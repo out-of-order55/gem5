@@ -46,6 +46,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     resteerTriggers.fill(MaxAddr);
     resteerWindows.fill(0);
     lastTakenBranches.fill(MaxAddr);
+    lastMispredictSeq.fill(0);
+    haveMispredictSeq.fill(false);
 }
 
 Tick
@@ -526,6 +528,10 @@ PriorityDirectedPrefetcher::notifyMispredict(const o3::DynInstPtr &inst)
     if (!enabled || !inst || (ignoreReturns && inst->isReturn()))
         return;
     const ThreadID tid = inst->threadNumber;
+    if (haveMispredictSeq[tid] && lastMispredictSeq[tid] == inst->seqNum)
+        return;
+    haveMispredictSeq[tid] = true;
+    lastMispredictSeq[tid] = inst->seqNum;
     resteerTriggers[tid] = blockAddress(inst->pcState().instAddr());
     // The default O3 FDIP configuration has a 24-entry FTQ. Keep the trigger
     // only over this refill window; later misses use the last-taken fallback.
@@ -538,8 +544,9 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     if (!enabled || !inst)
         return;
     const ThreadID tid = inst->threadNumber;
-    if (inst->isControl() && !(ignoreReturns && inst->isReturn()) &&
-        (inst->isUncondCtrl() || inst->readPredTaken() || inst->mispredicted()))
+    const bool actual_taken = inst->isControl() &&
+        (!inst->isCondCtrl() || inst->pcState().branching());
+    if (actual_taken && !(ignoreReturns && inst->isReturn()))
         lastTakenBranches[tid] = blockAddress(inst->pcState().instAddr());
     const Addr committed_block = blockAddress(inst->pcState().instAddr());
     if (pendingMissBlocks.find(committed_block) == pendingMissBlocks.end())
@@ -624,6 +631,10 @@ PriorityDirectedPrefetcher::regProbeListeners()
     using InstListener = ProbeListenerArgFunc<o3::DynInstPtr>;
     listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Mispredict",
         [this](const auto &inst) { notifyMispredict(inst); }));
+    listeners.push_back(cpu->getProbeManager()->connect<InstListener>(
+        "DecodeMispredict", [this](const auto &inst) {
+            notifyMispredict(inst);
+        }));
     listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Commit",
         [this](const auto &inst) { notifyCommit(inst); }));
     using BackendStallListener = ProbeListenerArgFunc<RequestPtr>;

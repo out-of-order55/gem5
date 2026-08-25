@@ -76,6 +76,7 @@ std::string BAC::BACStats::statusStrings[ThreadStatusMax] = {
 
 BAC::BAC(CPU *_cpu, const BaseO3CPUParams &params)
     : cpu(_cpu),
+      ppDecodeMispredict(nullptr),
       bpu(params.branchPred),
       ftq(nullptr),
       wroteToTimeBuffer(false),
@@ -120,6 +121,13 @@ BAC::setTimeBuffer(TimeBuffer<TimeStruct> *time_buffer)
     fromFetch = timeBuffer->getWire(-fetchToBacDelay);
     fromDecode = timeBuffer->getWire(-decodeToFetchDelay);
     fromCommit = timeBuffer->getWire(-commitToFetchDelay);
+}
+
+void
+BAC::regProbePoints()
+{
+    ppDecodeMispredict = new ProbePointArg<DynInstPtr>(
+        cpu->getProbeManager(), "DecodeMispredict");
 }
 
 void
@@ -345,6 +353,17 @@ BAC::checkAndUpdateBPUSignals(ThreadID tid)
 
         // Update the branch predictor.
         if (fromDecode->decodeInfo[tid].branchMispredict) {
+
+            // Decode resolves direct-control target mismatches before the
+            // instruction reaches IEW. Expose only this real control
+            // mispredict; BAC's other FTQ squashes are implementation
+            // bookkeeping and are not PDIP resteer triggers.
+            if (ppDecodeMispredict &&
+                !fromDecode->decodeInfo[tid].controlMispredict &&
+                fromDecode->decodeInfo[tid].mispredictInst) {
+                ppDecodeMispredict->notify(
+                    fromDecode->decodeInfo[tid].mispredictInst);
+            }
 
             bpu->squash(fromDecode->decodeInfo[tid].doneSeqNum,
                         *fromDecode->decodeInfo[tid].nextPC,

@@ -47,6 +47,7 @@
 #include "cpu/pred/bpred_unit.hh"
 #include "cpu/pred/branch_type.hh"
 #include "cpu/timebuf.hh"
+#include "sim/probe/probe.hh"
 
 namespace gem5
 {
@@ -133,9 +134,7 @@ class BAC
     std::string name() const;
 
     /** Registers probes and listeners. */
-    void
-    regProbePoints()
-    {}
+    void regProbePoints();
 
     /** Sets the main backwards communication time buffer pointer. */
     void setTimeBuffer(TimeBuffer<TimeStruct> *tb_ptr);
@@ -335,6 +334,9 @@ class BAC
   private:
     /** Pointer to the main CPU. */
     CPU *cpu;
+
+    /** Decode-stage direct-control target mispredicts. */
+    ProbePointArg<DynInstPtr> *ppDecodeMispredict;
 
     /** BPredUnit. */
     branch_prediction::BPredUnit *bpu;

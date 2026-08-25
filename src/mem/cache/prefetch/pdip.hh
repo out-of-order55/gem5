@@ -162,6 +162,8 @@ class PriorityDirectedPrefetcher : public Base
     std::array<Addr, o3::MaxThreads> resteerTriggers;
     std::array<unsigned, o3::MaxThreads> resteerWindows;
     std::array<Addr, o3::MaxThreads> lastTakenBranches;
+    std::array<uint64_t, o3::MaxThreads> lastMispredictSeq;
+    std::array<bool, o3::MaxThreads> haveMispredictSeq;
     std::list<PrefetchRequest> pfq;
 
     struct Stats : public statistics::Group {
