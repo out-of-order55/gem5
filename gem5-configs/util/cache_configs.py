@@ -1,0 +1,411 @@
+# Copyright (c) 2025 Technical University of Munich
+# All rights reserved.
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+"""
+This file contains utilities to create a chache hierarchy
+"""
+
+
+from gem5.isas import ISA
+from util.arguments import args
+
+from m5.objects import (
+    MultiPrefetcher,
+    FetchDirectedPrefetcher,
+    EntanglingPrefetcher,
+    PriorityDirectedPrefetcher,
+    UtilityDirectedPrefetcher,
+    UtilityFetchTargetQueuePrefetcher,
+    UtilityDirectedFetchTargetQueuePrefetcher,
+    DistantJoltPrefetcher,
+    TaggedPrefetcher,
+    StridePrefetcher,
+    L2XBar,
+    Cache,
+)
+from m5.objects import *
+from gem5.components.boards.abstract_board import AbstractBoard
+# from gem5.components.cachehierarchies.classic.caches.l1icache import L1ICache
+from gem5.components.cachehierarchies.classic.caches.mmu_cache import MMUCache
+# from gem5.components.cachehierarchies.classic.private_l1_private_l2_walk_cache_hierarchy import PrivateL1PrivateL2WalkCacheHierarchy
+from gem5.components.cachehierarchies.classic.private_l1_private_l2_cache_hierarchy import PrivateL1PrivateL2CacheHierarchy
+from gem5.components.cachehierarchies.classic.private_l1_cache_hierarchy import PrivateL1CacheHierarchy
+
+PREFETCH_QUEUE_SIZE = 40
+
+
+class L1ICache(Cache):
+    size = "32KiB"
+    assoc = 8
+    tag_latency = 2
+    data_latency = 2
+    response_latency = 0
+    mshrs = 16
+    tgts_per_mshr = 20
+    writeback_clean = True
+
+
+class L1DCache(Cache):
+    size = "64KiB"
+    assoc = 16
+    tag_latency = 2
+    data_latency = 2
+    response_latency = 0
+    mshrs = 16
+    tgts_per_mshr = 20
+    writeback_clean = False
+
+class L15DCache(Cache):
+    size = "192KiB"
+    # size = "64KiB"
+    assoc = 12
+    # assoc = 8
+    tag_latency = 9
+    data_latency = 9
+    response_latency = 9
+    mshrs = 16
+    tgts_per_mshr = 20
+    writeback_clean = False
+    prefetcher = StridePrefetcher(use_virtual_addresses=True)
+
+
+class L2Cache(Cache):
+    size = "1MiB"
+    assoc = 16
+    tag_latency = 10
+    data_latency = 10
+    response_latency = 0
+    mshrs = 32
+    tgts_per_mshr = 20
+    write_buffers = 8
+
+class L3Cache(Cache):
+    size = "2MiB"
+    assoc = 16
+    clusivity = "mostly_excl"
+    tag_latency = 20
+    data_latency = 20
+    response_latency = 0
+    mshrs = 64
+    tgts_per_mshr = 20
+    write_buffers = 64
+
+
+
+class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+    """
+    A three level cache hierarchy matching the PDIP paper's
+    Golden-Cove-like evaluation core:
+    - L1I: 32KiB, 8-way, private, 2 cycles
+    - L1D: 64KiB, 16-way, private, 2 cycles
+    - L2: 1MiB, 16-way, private, 10 cycles
+    - L3: 2MiB, 16-way, shared, 20 cycles
+
+    Setting `useL15D` adds another 195KiB LD cache between L1 and L2 hence L1.5D
+    Setting `fdp`, `pdip`, `udp`, `uftq`, `d_jolt`, or `eip_entries` adds the selected
+    instruction prefetcher to the L1I cache. D-JOLT is an FDIP companion and
+    is appended after the FDIP request stream.
+    When both `udp` and `uftq` are set, they are instantiated as one combined
+    FDIP stream so UDP filters candidates before UFTQ measures their feedback.
+    """
+    def __init__(
+        self,
+        fdp=False,
+        pdip=False,
+        pdip_table_sets=512,
+        pdip_table_assoc=8,
+        udp=False,
+        uftq=False,
+        d_jolt=False,
+        eip_entries=0,
+        eip_merge_distance=6,
+        use_tagged_prefetcher=True,
+        useL15D=False,
+    ):
+        super().__init__("", "", "")
+        self._fdp = fdp
+        self._pdip = pdip
+        self._pdip_table_sets = pdip_table_sets
+        self._pdip_table_assoc = pdip_table_assoc
+        self._udp = udp
+        self._uftq = uftq
+        self._d_jolt = d_jolt
+        self._eip_entries = eip_entries
+        self._eip_merge_distance = eip_merge_distance
+        self._use_tagged_prefetcher = use_tagged_prefetcher
+        self._useL15D = useL15D
+
+
+    def incorporate_cache(self, board: AbstractBoard) -> None:
+        board.connect_system_port(self.membus.cpu_side_ports)
+
+        for _, port in board.get_memory().get_mem_ports():
+            self.membus.mem_side_ports = port
+
+
+        ## L1I cache with prefetchers
+        self.l1icaches = [
+            L1ICache()
+            for i in range(board.get_processor().get_num_cores())
+        ]
+        fec_monitors = []
+        for i, cpu in enumerate(board.get_processor().cores):
+
+            self.l1icaches[i].prefetcher = MultiPrefetcher()
+            if self._eip_entries:
+                # EIP is an entangling extension of the fetch-directed
+                # instruction prefetch path.  Keep FDIP first in the shared
+                # L1I prefetch queue so EIP augments, rather than replaces,
+                # fetch-directed requests.
+                fdp = FetchDirectedPrefetcher(
+                    use_virtual_addresses=True,
+                    cpu=cpu.core,
+                    pfq_size=PREFETCH_QUEUE_SIZE,
+                )
+                fdp.registerCache(self.l1icaches[i])
+                self.l1icaches[i].prefetcher.prefetchers.append(fdp)
+                self.l1icaches[i].prefetcher.prefetchers.append(
+                    EntanglingPrefetcher(
+                        table_entries=self._eip_entries,
+                        merge_distance=self._eip_merge_distance,
+                        prefetch_queue_size=PREFETCH_QUEUE_SIZE,
+                    )
+                )
+            else:
+                if self._fdp:
+                    fdp_class = (
+                        UtilityDirectedFetchTargetQueuePrefetcher
+                        if self._udp and self._uftq
+                        else UtilityFetchTargetQueuePrefetcher
+                        if self._uftq
+                        else UtilityDirectedPrefetcher
+                        if self._udp
+                        else FetchDirectedPrefetcher
+                    )
+                    fdp = fdp_class(
+                        use_virtual_addresses=True,
+                        cpu=cpu.core,
+                        pfq_size=PREFETCH_QUEUE_SIZE,
+                    )
+                    fdp.registerCache(self.l1icaches[i])
+                    self.l1icaches[i].prefetcher.prefetchers.append(fdp)
+                if self._pdip:
+                    pdip = PriorityDirectedPrefetcher(
+                        # PDIP table entries and generated requests use physical
+                        # instruction-cache line addresses.
+                        use_virtual_addresses=False,
+                        cpu=cpu.core,
+                        table_sets=self._pdip_table_sets,
+                        table_assoc=self._pdip_table_assoc,
+                        pfq_size=PREFETCH_QUEUE_SIZE,
+                    )
+                    pdip.registerCache(self.l1icaches[i])
+                    self.l1icaches[i].prefetcher.prefetchers.append(pdip)
+                if self._d_jolt:
+                    self.l1icaches[i].prefetcher.prefetchers.append(
+                        DistantJoltPrefetcher(
+                            cpu=cpu.core,
+                            prefetch_queue_size=PREFETCH_QUEUE_SIZE,
+                        )
+                    )
+                if self._use_tagged_prefetcher:
+                    self.l1icaches[i].prefetcher.prefetchers.append(
+                        TaggedPrefetcher(
+                            use_virtual_addresses=True,
+                            queue_size=PREFETCH_QUEUE_SIZE,
+                        )
+                    )
+            if args.fec_monitor:
+                monitor = PriorityDirectedPrefetcher(
+                    use_virtual_addresses=False,
+                    cpu=cpu.core,
+                    monitor_only=True,
+                )
+                monitor.registerCache(self.l1icaches[i])
+                self.l1icaches[i].prefetcher.prefetchers.append(monitor)
+                fec_monitors.append((i, monitor))
+
+            for pf in self.l1icaches[i].prefetcher.prefetchers:
+                pf.registerMMU(cpu.core.mmu)
+
+
+        self.l1dcaches = [
+            L1DCache()
+            for i in range(board.get_processor().get_num_cores())
+        ]
+
+        if self._useL15D:
+            self.l15dcaches = [
+                L15DCache()
+                for i in range(board.get_processor().get_num_cores())
+            ]
+            self.l15buses = [
+                L2XBar() for i in range(board.get_processor().get_num_cores())
+            ]
+
+        self.l2buses = [
+            L2XBar(width=32)
+            for i in range(board.get_processor().get_num_cores())
+        ]
+        self.l2caches = [
+            L2Cache()
+            for i in range(board.get_processor().get_num_cores())
+        ]
+        for l2 in self.l2caches:
+            if args.l2_rp == "emissary":
+                l2.replacement_policy = EmissaryLRURP(
+                    protected_ways=args.emissary_protected_ways
+                )
+        self.mmucaches = [
+            MMUCache(size="8KiB")
+            for _ in range(board.get_processor().get_num_cores())
+        ]
+        for core_id, monitor in fec_monitors:
+            monitor.registerFECCache(self.l2caches[core_id])
+
+        self.mmubuses = [
+            L2XBar(width=64) for i in range(board.get_processor().get_num_cores())
+        ]
+
+        self.l3cache = L3Cache()
+        self.l3bus = L2XBar(width=32)
+        self.membus.cpu_side_ports = self.l3cache.mem_side
+        self.l3bus.mem_side_ports = self.l3cache.cpu_side
+
+
+        if board.has_coherent_io():
+            self._setup_io_cache(board)
+
+        for i, cpu in enumerate(board.get_processor().get_cores()):
+
+            cpu.connect_icache(self.l1icaches[i].cpu_side)
+            self.l1icaches[i].mem_side = self.l2buses[i].cpu_side_ports
+
+            cpu.connect_dcache(self.l1dcaches[i].cpu_side)
+            if self._useL15D:
+                self.l1dcaches[i].mem_side = self.l15buses[i].cpu_side_ports
+                self.l15dcaches[i].cpu_side = self.l15buses[i].mem_side_ports
+                self.l15dcaches[i].mem_side = self.l2buses[i].cpu_side_ports
+            else:
+                self.l1dcaches[i].mem_side = self.l2buses[i].cpu_side_ports
+
+            self.mmucaches[i].mem_side = self.l2buses[i].cpu_side_ports
+
+            self.mmubuses[i].mem_side_ports = self.mmucaches[i].cpu_side
+            self.l2buses[i].mem_side_ports = self.l2caches[i].cpu_side
+
+            self.l3bus.cpu_side_ports = self.l2caches[i].mem_side
+
+            cpu.connect_walker_ports(
+                self.mmubuses[i].cpu_side_ports, self.mmubuses[i].cpu_side_ports
+            )
+
+            if board.get_processor().get_isa() == ISA.X86:
+                int_req_port = self.membus.mem_side_ports
+                int_resp_port = self.membus.cpu_side_ports
+                cpu.connect_interrupt(int_req_port, int_resp_port)
+            else:
+                cpu.connect_interrupt()
+
+
+
+
+
+
+##############################################################
+# Giant Cache Hierarchy
+##############################################################
+
+class L1ICacheGiant(Cache):
+    size = "32MiB"
+    assoc = 8
+    tag_latency = 1
+    data_latency = 1
+    response_latency = 1
+    mshrs = 32
+    tgts_per_mshr = 20
+    writeback_clean = True
+
+
+class L1DCacheGiant(Cache):
+    size = "32MiB"
+    assoc = 8
+    tag_latency = 1
+    data_latency = 1
+    response_latency = 1
+    mshrs = 32
+    tgts_per_mshr = 20
+    writeback_clean = True
+
+
+class CacheHierarchyGiant(PrivateL1CacheHierarchy):
+    def __init__(self):
+        super().__init__(l1d_size="", l1i_size="")
+
+    def incorporate_cache(self, board: AbstractBoard) -> None:
+        board.connect_system_port(self.membus.cpu_side_ports)
+
+        for _, port in board.get_mem_ports():
+            self.membus.mem_side_ports = port
+
+        self.l1icaches = [
+            L1ICacheGiant()
+            for i in range(board.get_processor().get_num_cores())
+        ]
+
+        self.l1dcaches = [
+            L1DCacheGiant()
+            for i in range(board.get_processor().get_num_cores())
+        ]
+        # ITLB Page walk caches
+        self.iptw_caches = [
+            MMUCache(size="8MiB")
+            for _ in range(board.get_processor().get_num_cores())
+        ]
+        # DTLB Page walk caches
+        self.dptw_caches = [
+            MMUCache(size="8MiB")
+            for _ in range(board.get_processor().get_num_cores())
+        ]
+
+        if board.has_coherent_io():
+            self._setup_io_cache(board)
+
+        for i, cpu in enumerate(board.get_processor().get_cores()):
+            cpu.connect_icache(self.l1icaches[i].cpu_side)
+            cpu.connect_dcache(self.l1dcaches[i].cpu_side)
+
+            self.l1icaches[i].mem_side = self.membus.cpu_side_ports
+            self.l1dcaches[i].mem_side = self.membus.cpu_side_ports
+
+            self.iptw_caches[i].mem_side = self.membus.cpu_side_ports
+            self.dptw_caches[i].mem_side = self.membus.cpu_side_ports
+
+            cpu.connect_walker_ports(
+                self.iptw_caches[i].cpu_side, self.dptw_caches[i].cpu_side
+            )
+
+            if board.get_processor().get_isa() == ISA.X86:
+                int_req_port = self.membus.mem_side_ports
+                int_resp_port = self.membus.cpu_side_ports
+                cpu.connect_interrupt(int_req_port, int_resp_port)
+            else:
+                cpu.connect_interrupt()

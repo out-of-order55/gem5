@@ -19,7 +19,7 @@ from pathlib import Path
 
 GEM5_ROOT = Path(__file__).resolve().parent
 GEM5_BIN = GEM5_ROOT / "build/X86/gem5.fast"
-GEM5_CONFIG = GEM5_ROOT / "configs/deprecated/example/fs.py"
+GEM5_CONFIG = GEM5_ROOT / "gem5-configs/svr-simpoint-run-x86.py"
 CKPT_ROOT = Path("/data1/GB/pdip/PDIP-AE/x86.ckpts")
 DEFAULT_OUT = GEM5_ROOT / "results/paper-parallel"
 WORKLOADS = (
@@ -64,34 +64,42 @@ def signal_handler(signum: int, _frame: object) -> None:
 
 
 def command_for(args: argparse.Namespace, workload: str, config: str,
-                output: Path) -> list[str]:
-    checkpoint = args.checkpoints / workload
+                output: Path, checkpoint_root: Path,
+                simpoint_root: Path) -> list[str]:
     common = [
         str(args.gem5), f"--outdir={output}", str(args.config_script),
-        "-s", "10000000", "-W", "10000000", "-I", "100000000",
-        f"--kernel={args.checkpoints / 'boot/vmlinux-final'}",
-        "--root-device=/dev/vda2", "--btb-entries=8192", "--ftqSize=24",
-        f"--disk-image={args.checkpoints / 'boot/ubuntu-image-new_x86_octane.img'}",
-        "--l2cache", "--l2_rp=LRU", "--emissary-retirement",
-        "--emissary-enable-iq-empty", "--l2_size=1MB", "--l3cache",
-        "--l3_size=2MB", "--l1i_size=32kB", "--l1i_assoc=8",
-        "--l1d_assoc=16", "--cpu-type=DerivO3CPU", "--caches",
-        "--bp-type=TAGE", f"--checkpoint-dir={checkpoint}", "-r", "1",
-        "-n", "1", "--mem-size=8192MiB", "--disableApicTimerInterrupt",
-        "--pdip-out-of-page", "--pdip-mispred-br-trigger",
-        "--pdip-indirect-br-trigger", "--pdip-targets=2",
-        "--pdip-next-n-lines=0", "--pdip-lookup-all-brs",
-        "--pdip-tag-bits=10", "--pdip-compress-targets",
-        "--pdip-compress-targets-range=4",
+        "--workload", workload, "--sid", "0",
+        "--kernel", str(args.checkpoints / "boot/vmlinux-final"),
+        "--disk", str(args.checkpoints / "boot/ubuntu-image-new_x86_octane.img"),
+        "--checkpoint-dir", str(checkpoint_root),
+        "--simpoint-dir", str(simpoint_root),
+        "--warmup-insts", "10000000", "--measurement-insts", "100000000",
+        "--pdip-table-sets", "512", "--pdip-table-assoc", "8",
+        "--btb-entries", "8192", "--l2-rp", "lru",
+        "--emissary-protected-ways", "8",
     ]
     if config == "fdip":
-        return common + ["--fdip", "--preserve_ways=6"]
-    return common + [
-        "--fdip", "--preserve_ways=8", "--randomStarve",
-        "--starveRandomnessPDIP=25", "--starveRandomness=3.125",
-        "--enable-pdip", "--pdip-sets=512", "--pdip-assoc=8",
-        "--randomStarvePDIP",
-    ]
+        return common + ["--fdp"]
+    return common + ["--pdip"]
+
+
+def prepare_checkpoint(args: argparse.Namespace, workload: str) -> tuple[Path, Path]:
+    """Create non-destructive SimPoint metadata and a checkpoint symlink."""
+    source = args.checkpoints / workload
+    candidates = sorted(path for path in source.glob("cpt.*") if path.is_dir())
+    if len(candidates) != 1:
+        raise RuntimeError(f"expected one checkpoint under {source}, found {len(candidates)}")
+    root = args.out / ".paper-links"
+    checkpoint_root = root / "checkpoints"
+    simpoint_root = root / "simpoints" / workload
+    link = checkpoint_root / workload / "cpt.SimPoint0"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if not link.exists():
+        link.symlink_to(candidates[0], target_is_directory=True)
+    simpoint_root.mkdir(parents=True, exist_ok=True)
+    (simpoint_root / "results.simpts").write_text("0 0\n")
+    (simpoint_root / "results.weights").write_text("1.0\n")
+    return checkpoint_root, root / "simpoints"
 
 
 def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
@@ -105,7 +113,14 @@ def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
         print(f"[{workload}/{config}] missing checkpoint directory",
               file=sys.stderr, flush=True)
         return False
-    command = command_for(args, workload, config, output)
+    try:
+        checkpoint_root, simpoint_root = prepare_checkpoint(args, workload)
+        command = command_for(args, workload, config, output,
+                              checkpoint_root, simpoint_root)
+    except RuntimeError as error:
+        print(f"[{workload}/{config}] FAILED: {error}", file=sys.stderr,
+              flush=True)
+        return False
     (output / "command.sh").write_text(
         " ".join(subprocess.list2cmdline([item]) for item in command) + "\n"
     )
