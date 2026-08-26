@@ -20,6 +20,10 @@ CONFIG_LABELS = {
     "d-jolt": "FDIP+D-JOLT",
 }
 COLORS = ("#4c78a8", "#f58518", "#54a24b", "#b279a2", "#e45756")
+FIGURE_CONFIGS = {
+    # Figure 16 is a PDIP-only trigger-distribution experiment.
+    "fig16": ("pdip",),
+}
 INSTRUCTIONS = "board.processor.cores1.core.thread_0.numInsts"
 MISSES = "board.cache_hierarchy.l1icaches1.demandMisses::total"
 
@@ -53,15 +57,21 @@ def main() -> None:
                  "pdip-workloads-udp-uftq-warm100m-measure100m"),
     )
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--figure",
+        choices=tuple(FIGURE_CONFIGS),
+        help="Restrict the plot to the configurations used by this figure.",
+    )
     args = parser.parse_args()
 
     root = args.results.resolve()
     output = args.output or root / "summary"
     output.mkdir(parents=True, exist_ok=True)
 
+    configs = FIGURE_CONFIGS.get(args.figure, CONFIGS)
     rows: list[dict[str, object]] = []
     for workload in WORKLOADS:
-        for config in CONFIGS:
+        for config in configs:
             mpki = weighted_mpki(root, workload, config)
             if mpki is not None:
                 rows.append({"workload": workload, "config": config, "mpki": mpki})
@@ -70,7 +80,7 @@ def main() -> None:
 
     available = [workload for workload in WORKLOADS
                  if any(row["workload"] == workload for row in rows)]
-    for config in CONFIGS:
+    for config in configs:
         values = [float(row["mpki"]) for row in rows
                   if row["config"] == config]
         if values:
@@ -85,14 +95,15 @@ def main() -> None:
     paper_rc()
     labels = [PAPER_LABELS[workload] for workload in available] + ["mean"]
     x = list(range(len(labels)))
-    width = 0.15
+    width = min(0.72 / len(configs), 0.28)
     fig, ax = plt.subplots(figsize=(7.2, 2.35))
-    for index, config in enumerate(CONFIGS):
+    for index, config in enumerate(configs):
         points = {str(row["workload"]): float(row["mpki"])
                   for row in rows if row["config"] == config}
         values = [points.get(workload, float("nan"))
                   for workload in available + ["mean"]]
-        ax.bar([value + (index - 2) * width for value in x], values, width,
+        ax.bar([value + (index - (len(configs) - 1) / 2) * width
+                for value in x], values, width,
                label=CONFIG_LABELS[config], color=COLORS[index], edgecolor="none")
     ax.set_ylabel("L1I MPKI")
     ax.set_xticks(x, labels, rotation=35, ha="right")
@@ -100,7 +111,7 @@ def main() -> None:
     ax.set_axisbelow(True)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.legend(loc="upper center", ncol=len(CONFIGS), frameon=False,
+    ax.legend(loc="upper center", ncol=len(configs), frameon=False,
               bbox_to_anchor=(0.5, 1.25), columnspacing=0.8)
     fig.tight_layout()
     fig.savefig(output / "icache-mpki.png", dpi=180)
