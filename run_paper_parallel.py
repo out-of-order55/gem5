@@ -95,7 +95,7 @@ def command_for(args: argparse.Namespace, workload: str, config: str,
 
 
 def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
-    output = args.output / workload / config
+    output = args.out / workload / config
     output.mkdir(parents=True, exist_ok=True)
     stats = output / "stats.txt"
     if stats.is_file() and stats.stat().st_size and not args.force:
@@ -164,7 +164,7 @@ def main() -> int:
             parser.error(f"missing required path: {path}")
     workloads = args.workload or list(WORKLOADS)
     configs = args.config or list(CONFIGS)
-    args.output.mkdir(parents=True, exist_ok=True)
+    args.out.mkdir(parents=True, exist_ok=True)
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
     futures = []
