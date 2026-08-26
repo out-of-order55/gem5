@@ -19,6 +19,8 @@ def main() -> None:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--jobs", type=int, default=8)
+    parser.add_argument("--timeout", type=int, default=7200,
+                        help="Per-gem5-job timeout in seconds; 0 disables it")
     parser.add_argument("--workload", action="append", choices=WORKLOADS)
     parser.add_argument("--max-weight-only", action="store_true")
     args = parser.parse_args()
@@ -34,6 +36,7 @@ def main() -> None:
                 force=args.force,
                 dry_run=args.dry_run,
                 jobs=args.jobs,
+                timeout=args.timeout,
                 workloads=args.workload,
                 max_weight_only=args.max_weight_only,
             )

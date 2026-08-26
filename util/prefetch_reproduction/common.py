@@ -105,6 +105,7 @@ def run_configs(
     l2_rp: str = "lru",
     fec_monitor: bool = False,
     jobs: int = 8,
+    timeout: int = 7200,
     force: bool = False,
     dry_run: bool = False,
     workloads: Iterable[str] | None = None,
@@ -125,6 +126,8 @@ def run_configs(
         "10000000",
         "--jobs",
         str(jobs),
+        "--timeout",
+        str(timeout),
     ]
     for workload in workloads or WORKLOADS:
         command += ["--workload", workload]

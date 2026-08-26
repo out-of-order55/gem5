@@ -143,7 +143,9 @@ without running simulations, `--force` to rerun existing jobs, and
 `--skip-run` to regenerate CSV/PDF/PNG files from completed results. The
 optional `--workload NAME` (repeatable), `--max-weight-only`, and `--jobs N`
 options are useful for a quick subset or highest-weight SimPoint check before
-launching the full matrix.
+launching the full matrix. `--timeout SECONDS` controls the per-SimPoint
+limit (default: 7200; `0` disables it). The runner rejects concurrent use of
+the same output directory so an active run cannot be overwritten.
 
 Incomplete job directories are automatically retried; completed jobs with a
 valid `stats.txt` are reused.
