@@ -95,7 +95,11 @@ def prepare_checkpoint(args: argparse.Namespace, workload: str) -> tuple[Path, P
     link = checkpoint_root / workload / "cpt.SimPoint0"
     link.parent.mkdir(parents=True, exist_ok=True)
     if not link.exists():
-        link.symlink_to(candidates[0], target_is_directory=True)
+        try:
+            link.symlink_to(candidates[0], target_is_directory=True)
+        except FileExistsError:
+            # Another parallel configuration prepared the same workload.
+            pass
     simpoint_root.mkdir(parents=True, exist_ok=True)
     (simpoint_root / "results.simpts").write_text("0 0\n")
     (simpoint_root / "results.weights").write_text("1.0\n")
@@ -103,6 +107,8 @@ def prepare_checkpoint(args: argparse.Namespace, workload: str) -> tuple[Path, P
 
 
 def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
+    if _stopping.is_set():
+        return False
     output = args.out / workload / config
     output.mkdir(parents=True, exist_ok=True)
     stats = output / "stats.txt"
