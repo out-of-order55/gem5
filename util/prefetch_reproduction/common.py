@@ -6,21 +6,36 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
+import signal
 import subprocess
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Iterable
 
 
 GEM5_ROOT = Path(__file__).resolve().parents[2]
 BENCH_ROOT = Path("/data1/GB/gem5-svr-bench")
-GEM5_BIN = GEM5_ROOT / "build/X86/gem5.fast"
-RUNNER = BENCH_ROOT / "scripts/run-pdip-workloads.py"
+GEM5_BIN = Path(os.environ.get("PDIP_GEM5_BIN", GEM5_ROOT / "build/X86/gem5.fast"))
+GEM5_CONFIG = Path(os.environ.get(
+    "PDIP_GEM5_CONFIG", GEM5_ROOT / "gem5-configs/svr-simpoint-run-x86.py"
+))
+PAPER_CKPT_ROOT = Path(os.environ.get(
+    "PDIP_CKPT_ROOT", "/data1/GB/pdip/PDIP-AE/x86.ckpts"
+))
 
 WORKLOADS = (
+    "cassandra-new1",
     "verilator",
     "kafka.final",
+    "finagle-http",
     "benchbase-tpcc2.no_security_features",
+    "xalan-final",
     "tomcat.dacapo-new",
+    "dotty",
+    "speedometer2.0",
     "benchbase-ycsb",
     "benchbase-twitter",
     "benchbase-voter",
@@ -31,10 +46,15 @@ WORKLOADS = (
 )
 
 PAPER_LABELS = {
+    "cassandra-new1": "csndra",
     "verilator": "verilator",
     "kafka.final": "kafka",
+    "finagle-http": "fngl",
     "benchbase-tpcc2.no_security_features": "tpcc",
+    "xalan-final": "xln",
     "tomcat.dacapo-new": "tomcat",
+    "dotty": "dotty",
+    "speedometer2.0": "spm2",
     "benchbase-ycsb": "ycsb",
     "benchbase-twitter": "twitter",
     "benchbase-voter": "voter",
@@ -45,10 +65,11 @@ PAPER_LABELS = {
 }
 
 PAPER_ORDER = (
-    "kafka.final", "tomcat.dacapo-new", "benchbase-tpcc2.no_security_features",
+    "cassandra-new1", "tomcat.dacapo-new", "kafka.final", "xalan-final",
+    "finagle-http", "dotty", "benchbase-tpcc2.no_security_features",
     "benchbase-ycsb", "benchbase-twitter", "benchbase-voter",
     "benchbase-smallbank", "benchbase-tatp", "benchbase-sibench",
-    "benchbase-noop", "verilator",
+    "benchbase-noop", "verilator", "speedometer2.0",
 )
 
 
@@ -81,8 +102,31 @@ def paper_rc() -> None:
     })
 
 GEM5_NAMES = {
+    "cassandra-new1": "dacapo-cassandra",
     "verilator": "verilator",
     "kafka.final": "dacapo-kafka",
+    "finagle-http": "finagle-http",
+    "benchbase-tpcc2.no_security_features": "benchbase-tpcc",
+    "xalan-final": "dacapo-xalan",
+    "tomcat.dacapo-new": "dacapo-tomcat",
+    "dotty": "dotty",
+    "speedometer2.0": "speedometer2.0",
+    "benchbase-ycsb": "benchbase-ycsb",
+    "benchbase-twitter": "benchbase-twitter",
+    "benchbase-voter": "benchbase-voter",
+    "benchbase-smallbank": "benchbase-smallbank",
+    "benchbase-tatp": "benchbase-tatp",
+    "benchbase-sibench": "benchbase-sibench",
+    "benchbase-noop": "benchbase-noop",
+}
+
+# Names used by the paper -> keys in the vendored server workload config.
+# Entries absent from this map are reported as unavailable and skipped.
+PAPER_TO_GEM5 = {
+    "cassandra-new1": "dacapo-cassandra",
+    "verilator": "verilator",
+    "kafka.final": "dacapo-kafka",
+    "finagle-http": "renaissance-http",
     "benchbase-tpcc2.no_security_features": "benchbase-tpcc",
     "tomcat.dacapo-new": "dacapo-tomcat",
     "benchbase-ycsb": "benchbase-ycsb",
@@ -111,52 +155,227 @@ def run_configs(
     workloads: Iterable[str] | None = None,
     max_weight_only: bool = False,
 ) -> None:
+    selected_workloads = list(workloads or WORKLOADS)
+    selected_configs = list(configs)
+    selected_workloads = (max_weight_workloads(selected_workloads)
+                          if max_weight_only else selected_workloads)
+    unavailable = [name for name in selected_workloads if name not in PAPER_TO_GEM5]
+    for name in unavailable:
+        print(f"[{name}] SKIP: no equivalent workload in gem5-configs", file=sys.stderr)
+    selected_workloads = [name for name in selected_workloads
+                          if name in PAPER_TO_GEM5]
+    if dry_run:
+        checkpoint_root, simpoint_root = prepare_paper_inputs(output, selected_workloads)
+        for workload in selected_workloads:
+            for config in selected_configs:
+                print(" ".join(command_for_paper(
+                    output, workload, config, checkpoint_root, simpoint_root,
+                    pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
+                )))
+        return
+
+    output.mkdir(parents=True, exist_ok=True)
+    checkpoint_root, simpoint_root = prepare_paper_inputs(output, selected_workloads)
+    task_list = [(workload, config) for workload in selected_workloads
+                 for config in selected_configs]
+    failures = run_paper_tasks(
+        output, task_list, checkpoint_root, simpoint_root,
+        pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
+        jobs_limit=jobs,
+        timeout=timeout, force=force,
+    )
+    if failures:
+        raise RuntimeError(f"{failures} paper gem5 jobs failed or were cancelled")
+
+
+_active_processes: dict[int, subprocess.Popen[bytes]] = {}
+_active_lock = threading.Lock()
+_stop_event = threading.Event()
+
+
+def _terminate_process_group(process: subprocess.Popen[bytes], force: bool = False) -> None:
+    if process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    if not force:
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            _terminate_process_group(process, force=True)
+
+
+def _stop_all(signum: int, _frame: object) -> None:
+    if _stop_event.is_set():
+        return
+    _stop_event.set()
+    print(f"received {signal.Signals(signum).name}; terminating gem5 jobs",
+          file=sys.stderr, flush=True)
+    with _active_lock:
+        processes = list(_active_processes.values())
+    for process in processes:
+        _terminate_process_group(process)
+
+
+def _checkpoint_source(workload: str) -> Path:
+    source = PAPER_CKPT_ROOT / workload
+    candidates = sorted(path for path in source.glob("cpt.*") if path.is_dir())
+    if len(candidates) != 1:
+        raise RuntimeError(f"expected one paper checkpoint under {source}, found {len(candidates)}")
+    return candidates[0]
+
+
+def prepare_paper_inputs(output: Path, workloads: Iterable[str]) -> tuple[Path, Path]:
+    links = output / ".paper-links"
+    checkpoint_root = links / "checkpoints"
+    simpoint_root = links / "simpoints"
+    for workload in workloads:
+        source = _checkpoint_source(workload)
+        gem5_workload = PAPER_TO_GEM5[workload]
+        checkpoint = checkpoint_root / gem5_workload / "cpt.SimPoint0"
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        if not checkpoint.exists():
+            checkpoint.symlink_to(source, target_is_directory=True)
+        simpoint = simpoint_root / gem5_workload
+        simpoint.mkdir(parents=True, exist_ok=True)
+        (simpoint / "results.simpts").write_text("0 0\n")
+        (simpoint / "results.weights").write_text("1.0\n")
+    return checkpoint_root, simpoint_root
+
+
+def config_flags(config: str) -> tuple[str, ...]:
+    if config == "fdip":
+        return ("--fdp",)
+    if config == "pdip":
+        return ("--pdip",)
+    if config == "eip":
+        return ("--eip", "8k")
+    if config == "udp-uftq":
+        return ("--udp", "--uftq")
+    if config == "d-jolt":
+        return ("--d-jolt",)
+    raise ValueError(f"unknown paper prefetcher configuration: {config}")
+
+
+def command_for_paper(
+    output: Path,
+    workload: str,
+    config: str,
+    checkpoint_root: Path,
+    simpoint_root: Path,
+    pdip_sets: int,
+    pdip_assoc: int,
+    btb_entries: int,
+    l2_rp: str,
+    fec_monitor: bool,
+) -> list[str]:
+    run_output = output / workload / config / "simpoint-0"
+    gem5_workload = PAPER_TO_GEM5[workload]
     command = [
-        "python3",
-        str(RUNNER),
-        "--root",
-        str(BENCH_ROOT),
-        "--gem5",
-        str(GEM5_BIN),
-        "--out",
-        str(output),
-        "--warmup",
-        "10000000",
-        "--measurement",
-        "10000000",
-        "--jobs",
-        str(jobs),
-        "--timeout",
-        str(timeout),
-    ]
-    for workload in workloads or WORKLOADS:
-        command += ["--workload", workload]
-    for config in configs:
-        command += ["--config-name", config]
-    command += [
-        "--pdip-table-sets",
-        str(pdip_sets),
-        "--pdip-table-assoc",
-        str(pdip_assoc),
-        "--btb-entries",
-        str(btb_entries),
-        "--l2-rp",
-        l2_rp,
+        str(GEM5_BIN), f"--outdir={run_output}", str(GEM5_CONFIG),
+        "--workload", gem5_workload, "--sid", "0",
+        "--kernel", str(PAPER_CKPT_ROOT / "boot/vmlinux-final"),
+        "--disk", str(PAPER_CKPT_ROOT / "boot/ubuntu-image-new_x86_octane.img"),
+        "--checkpoint-dir", str(checkpoint_root),
+        "--simpoint-dir", str(simpoint_root),
+        "--warmup-insts", "10000000", "--measurement-insts", "100000000",
+        "--pdip-table-sets", str(pdip_sets), "--pdip-table-assoc", str(pdip_assoc),
+        "--btb-entries", str(btb_entries), "--l2-rp", l2_rp,
+        "--emissary-protected-ways", "8",
+        *config_flags(config),
     ]
     if fec_monitor:
         command.append("--fec-monitor")
-    if force:
-        command.append("--force")
-    else:
-        # Remove stale partial/dry-run job directories while preserving
-        # completed stats so an interrupted matrix can be resumed safely.
-        command.append("--retry-incomplete")
-    if dry_run:
-        command.append("--dry-run")
-    if max_weight_only:
-        command.append("--max-weight-only")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(command, check=True, cwd=GEM5_ROOT)
+    return command
+
+
+def _run_paper_job(output: Path, workload: str, config: str,
+                   checkpoint_root: Path, simpoint_root: Path,
+                   pdip_sets: int, pdip_assoc: int, btb_entries: int,
+                   l2_rp: str, fec_monitor: bool, timeout: int,
+                   force: bool) -> bool:
+    if _stop_event.is_set():
+        return False
+    run_output = output / workload / config / "simpoint-0"
+    stats = run_output / "stats.txt"
+    if stats.is_file() and stats.stat().st_size and not force:
+        print(f"[{workload}/{config}] SKIP existing stats", flush=True)
+        return True
+    run_output.mkdir(parents=True, exist_ok=True)
+    command = command_for_paper(
+        output, workload, config, checkpoint_root, simpoint_root,
+        pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
+    )
+    (run_output / "command.sh").write_text(
+        " ".join(subprocess.list2cmdline([part]) for part in command) + "\n"
+    )
+    log_path = run_output / "gem5.log"
+    print(f"[{workload}/{config}] START", flush=True)
+    env = os.environ.copy()
+    env["M5_PATH"] = str(GEM5_ROOT)
+    with log_path.open("w") as log:
+        process = subprocess.Popen(
+            command, cwd=GEM5_ROOT, env=env, stdout=log,
+            stderr=subprocess.STDOUT, start_new_session=True,
+        )
+        with _active_lock:
+            _active_processes[process.pid] = process
+        try:
+            try:
+                process.wait(timeout=timeout or None)
+            except subprocess.TimeoutExpired:
+                print(f"[{workload}/{config}] TIMEOUT; terminating process group",
+                      file=sys.stderr, flush=True)
+                _terminate_process_group(process)
+                return False
+            if process.returncode != 0:
+                print(f"[{workload}/{config}] FAILED exit={process.returncode}",
+                      file=sys.stderr, flush=True)
+                return False
+        finally:
+            with _active_lock:
+                _active_processes.pop(process.pid, None)
+    text = log_path.read_text(errors="replace")
+    if "end of SimPoint interval" not in text:
+        print(f"[{workload}/{config}] FAILED: missing interval marker",
+              file=sys.stderr, flush=True)
+        return False
+    print(f"[{workload}/{config}] DONE", flush=True)
+    return True
+
+
+def run_paper_tasks(
+    output: Path, task_list: list[tuple[str, str]], checkpoint_root: Path,
+    simpoint_root: Path, pdip_sets: int, pdip_assoc: int, btb_entries: int,
+    l2_rp: str, fec_monitor: bool, jobs_limit: int, timeout: int,
+    force: bool,
+) -> int:
+    _stop_event.clear()
+    signal.signal(signal.SIGINT, _stop_all)
+    signal.signal(signal.SIGTERM, _stop_all)
+    failures = 0
+    with ThreadPoolExecutor(max_workers=jobs_limit) as executor:
+        futures = [executor.submit(
+            _run_paper_job, output, workload, config, checkpoint_root,
+            simpoint_root, pdip_sets, pdip_assoc, btb_entries, l2_rp,
+            fec_monitor, timeout, force,
+        ) for workload, config in task_list]
+        for future in as_completed(futures):
+            try:
+                if not future.result():
+                    failures += 1
+            except Exception as error:
+                print(f"paper gem5 worker failed: {error}", file=sys.stderr)
+                failures += 1
+    return failures
+
+
+def max_weight_workloads(workloads: Iterable[str]) -> list[str]:
+    # The supplied paper bundle has one checkpoint per workload.  Keep all
+    # selected workloads; each is already a single SimPoint representative.
+    return list(workloads)
 
 
 def stats_blocks(path: Path) -> list[dict[str, float]]:
@@ -210,7 +429,9 @@ def weights(workload: str) -> dict[int, float]:
     )
     result: dict[int, float] = {}
     if not path.is_file():
-        return result
+        # The paper checkpoint bundle supplies one representative checkpoint
+        # per workload rather than the gem5-svr-bench SimPoint cluster files.
+        return {0: 1.0}
     for line in path.read_text().splitlines():
         fields = line.split()
         if len(fields) == 2:
@@ -218,7 +439,7 @@ def weights(workload: str) -> dict[int, float]:
                 result[int(fields[1])] = float(fields[0])
             except ValueError:
                 pass
-    return result
+    return result or {0: 1.0}
 
 
 def weighted_metric(

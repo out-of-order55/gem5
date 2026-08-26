@@ -115,12 +115,15 @@ missing top-level feedback in gem5 and double-counting an FDIP+D-JOLT run.
 ## PDIP figure experiments
 
 The four entry points below are self-contained wrappers located in the gem5
-tree. They call the existing full-system workload runner, use the workloads
-and SimPoint checkpoints currently available on this machine, and write every
-run and generated graph below `/data1/GB/gem5/results/prefetch_reproduction/`.
-The scripts use a 10M-instruction warmup and a 10M-instruction measurement by
-default. Missing paper workloads are recorded in each `manifest.json` and are
-skipped by the current runner.
+tree. They launch the current checkout's `build/X86/gem5.fast` with the
+vendored `gem5-configs/svr-simpoint-run-x86.py` configuration. The kernel,
+disk image, and one paper checkpoint per workload are read from
+`/data1/GB/pdip/PDIP-AE/x86.ckpts`; the original checkpoint files are never
+modified. Results and generated graphs are written below
+`/data1/GB/gem5/results/prefetch_reproduction/`.
+The scripts use the paper's 10M-instruction warmup and 100M-instruction
+measurement. Every gem5 job runs in its own process group; Ctrl-C or SIGTERM
+terminates all active groups, including their child processes.
 
 ```bash
 cd /data1/GB/gem5
@@ -138,8 +141,8 @@ cd /data1/GB/gem5
 ./util/prefetch_reproduction/run_fig16.sh
 ```
 
-Each script also accepts `--dry-run` to print and record all gem5 commands
-without running simulations, `--force` to rerun existing jobs, and
+Each script also accepts `--dry-run` to print all gem5 commands without
+running simulations, `--force` to rerun existing jobs, and
 `--skip-run` to regenerate CSV/PDF/PNG files from completed results. The
 optional `--workload NAME` (repeatable), `--max-weight-only`, and `--jobs N`
 options are useful for a quick subset or highest-weight SimPoint check before
@@ -148,7 +151,9 @@ limit (default: 7200; `0` disables it). The runner rejects concurrent use of
 the same output directory so an active run cannot be overwritten.
 
 Incomplete job directories are automatically retried; completed jobs with a
-valid `stats.txt` are reused.
+valid `stats.txt` are reused. To use a different checkpoint copy or gem5
+binary/configuration, set `PDIP_CKPT_ROOT`, `PDIP_GEM5_BIN`, or
+`PDIP_GEM5_CONFIG` in the environment before launching a figure script.
 
 To only generate the four graphs from existing simulation results, without
 starting gem5, run:
