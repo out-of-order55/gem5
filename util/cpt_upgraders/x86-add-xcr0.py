@@ -36,9 +36,13 @@ def upgrader(cpt):
 
     import re
 
+    is_x86 = cpt.get("root", "isa", fallback="") == "x86"
+
     for sec in cpt.sections():
         if re.search(r".*sys.*\.cpu.*\.isa$", sec):
-            if cpt.get(sec, "isaName") == "x86":
+            # Older full-system x86 checkpoints identify the ISA only in the
+            # root section. Newer checkpoints also carry isaName here.
+            if cpt.get(sec, "isaName", fallback="") == "x86" or is_x86:
                 regVals = cpt.get(sec, "regVal")
 
                 # Add the default value of XCR0 (1) if missing
