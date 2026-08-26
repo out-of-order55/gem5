@@ -31,9 +31,10 @@ def main() -> int:
     if args.jobs < 1 or args.timeout < 0 or args.instructions < 1:
         parser.error("jobs and instructions must be positive; timeout must be non-negative")
     selected = args.workload or list(WORKLOADS)
-    missing = [name for name in selected if name not in PAPER_TO_GEM5]
+    missing = [name for name in selected
+               if not (args.checkpoints / name).is_dir()]
     if missing:
-        parser.error("no current gem5 workload mapping: " + ", ".join(missing))
+        parser.error("no paper checkpoint directory: " + ", ".join(missing))
     # The common runner uses the default paper checkpoint root.  Temporarily
     # override it for this checker so --checkpoints remains useful.
     import common
