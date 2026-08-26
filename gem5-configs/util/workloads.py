@@ -282,6 +282,25 @@ svr_workloads.update({
 })
 
 
+def writeCheckpointRestoreRunScript(_cfg, _cpu=1):
+    """Minimal readfile for checkpoints that already contain a live guest.
+
+    The paper's x86 checkpoints include the application state at the restore
+    boundary.  These workloads must not launch a second application instance;
+    the readfile is only needed to satisfy X86Board's workload interface.
+    """
+    return "#!/bin/bash\n"
+
+
+# The paper includes these checkpoints, while the server benchmark runner does
+# not have native guest launch scripts for them.  They are restored directly.
+svr_workloads.update({
+    "dacapo-xalan": {"runscript": writeCheckpointRestoreRunScript},
+    "renaissance-dotty": {"runscript": writeCheckpointRestoreRunScript},
+    "speedometer2.0": {"runscript": writeCheckpointRestoreRunScript},
+})
+
+
 
 
 
