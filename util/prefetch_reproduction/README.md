@@ -160,6 +160,18 @@ starting gem5, run:
 Use `--figure fig12` (or `fig13`, `fig14`, `fig16`) for one graph. Add
 `--continue-on-error` to generate the other graphs when one result directory
 is incomplete.
+
+To compare weighted L1 instruction-cache MPKI across the complete workload
+matrix, run:
+
+```bash
+./util/prefetch_reproduction/plot_icache_mpki.py
+```
+
+The default input is the completed 100M-warmup/100M-measurement matrix under
+`gem5-svr-bench`; use `--results` and `--output` to select another matrix or
+destination. The command writes `icache-mpki.{csv,png,pdf}`.
+
 generated files are:
 
 * `fig12/fec-stall-reduction.{csv,png,pdf}`
