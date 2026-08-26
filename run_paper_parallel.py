@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import os
 import signal
+import shutil
 import subprocess
 import sys
 import threading
@@ -19,7 +20,7 @@ from pathlib import Path
 
 GEM5_ROOT = Path(__file__).resolve().parent
 GEM5_BIN = GEM5_ROOT / "build/X86/gem5.fast"
-GEM5_CONFIG = GEM5_ROOT / "gem5-configs/svr-simpoint-run-x86.py"
+GEM5_CONFIG = GEM5_ROOT / "gem5-configs/pdip-legacy-restore-x86.py"
 CKPT_ROOT = Path("/data1/GB/pdip/PDIP-AE/x86.ckpts")
 DEFAULT_OUT = GEM5_ROOT / "results/paper-parallel"
 WORKLOADS = (
@@ -33,6 +34,7 @@ CONFIGS = ("fdip", "pdip")
 
 _active: dict[int, subprocess.Popen[bytes]] = {}
 _active_lock = threading.Lock()
+_checkpoint_lock = threading.Lock()
 _stopping = threading.Event()
 
 
@@ -68,23 +70,27 @@ def command_for(args: argparse.Namespace, workload: str, config: str,
                 simpoint_root: Path) -> list[str]:
     common = [
         str(args.gem5), f"--outdir={output}", str(args.config_script),
-        "--workload", workload, "--sid", "0",
+        "-n", "1", "--cpu-type", "DerivO3CPU",
+        "--restore-with-cpu", "DerivO3CPU", "--mem-size", "8192MiB",
         "--kernel", str(args.checkpoints / "boot/vmlinux-final"),
-        "--disk", str(args.checkpoints / "boot/ubuntu-image-new_x86_octane.img"),
-        "--checkpoint-dir", str(checkpoint_root),
-        "--simpoint-dir", str(simpoint_root),
-        "--warmup-insts", "10000000", "--measurement-insts", "100000000",
+        "--disk-image", str(args.checkpoints / "boot/ubuntu-image-new_x86_octane.img"),
+        "--checkpoint-dir", str(checkpoint_root / workload), "-r", "1",
+        "--caches", "--l2cache", "--l1i_size", "32kB", "--l1i_assoc", "8",
+        "--l1d_assoc", "16", "--l2_size", "1MB",
         "--pdip-table-sets", "512", "--pdip-table-assoc", "8",
         "--btb-entries", "8192", "--l2-rp", "lru",
-        "--emissary-protected-ways", "8",
     ]
+    if args.test_insts:
+        common += ["--test-insts", str(args.test_insts)]
+    else:
+        common += ["--warmup-insts", "10000000", "--measurement-insts", "100000000"]
     if config == "fdip":
-        return common + ["--fdp"]
-    return common + ["--pdip"]
+        return common + ["--paper-prefetcher", "fdip"]
+    return common + ["--paper-prefetcher", "pdip"]
 
 
 def prepare_checkpoint(args: argparse.Namespace, workload: str) -> tuple[Path, Path]:
-    """Create non-destructive SimPoint metadata and a checkpoint symlink."""
+    """Create an upgraded checkpoint copy and symlink its large data files."""
     source = args.checkpoints / workload
     candidates = sorted(path for path in source.glob("cpt.*") if path.is_dir())
     if len(candidates) != 1:
@@ -92,14 +98,25 @@ def prepare_checkpoint(args: argparse.Namespace, workload: str) -> tuple[Path, P
     root = args.out / ".paper-links"
     checkpoint_root = root / "checkpoints"
     simpoint_root = root / "simpoints" / workload
-    link = checkpoint_root / workload / "cpt.SimPoint0"
+    link = checkpoint_root / workload / candidates[0].name
     link.parent.mkdir(parents=True, exist_ok=True)
+    if link.is_symlink():
+        link.unlink()
     if not link.exists():
-        try:
-            link.symlink_to(candidates[0], target_is_directory=True)
-        except FileExistsError:
-            # Another parallel configuration prepared the same workload.
-            pass
+        link.mkdir(exist_ok=True)
+        for data_file in candidates[0].iterdir():
+            target = link / data_file.name
+            if target.exists() or target.is_symlink():
+                continue
+            if data_file.name == "m5.cpt":
+                shutil.copy2(data_file, target)
+                subprocess.run(
+                    [sys.executable, str(GEM5_ROOT / "util/cpt_upgrader.py"),
+                     "--no-backup", str(target)],
+                    check=True,
+                )
+            else:
+                target.symlink_to(data_file)
     simpoint_root.mkdir(parents=True, exist_ok=True)
     (simpoint_root / "results.simpts").write_text("0 0\n")
     (simpoint_root / "results.weights").write_text("1.0\n")
@@ -120,10 +137,11 @@ def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
               file=sys.stderr, flush=True)
         return False
     try:
-        checkpoint_root, simpoint_root = prepare_checkpoint(args, workload)
+        with _checkpoint_lock:
+            checkpoint_root, simpoint_root = prepare_checkpoint(args, workload)
         command = command_for(args, workload, config, output,
                               checkpoint_root, simpoint_root)
-    except RuntimeError as error:
+    except (RuntimeError, subprocess.CalledProcessError) as error:
         print(f"[{workload}/{config}] FAILED: {error}", file=sys.stderr,
               flush=True)
         return False
@@ -175,6 +193,8 @@ def main() -> int:
     parser.add_argument("--workload", action="append", choices=WORKLOADS)
     parser.add_argument("--config", action="append", choices=CONFIGS)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--test-insts", type=int, default=0,
+                        help="Short restore test instead of paper intervals.")
     args = parser.parse_args()
     if args.jobs < 1 or args.timeout < 0:
         parser.error("--jobs must be positive and --timeout non-negative")

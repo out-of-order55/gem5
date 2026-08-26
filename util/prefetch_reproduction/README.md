@@ -116,7 +116,10 @@ missing top-level feedback in gem5 and double-counting an FDIP+D-JOLT run.
 
 The four entry points below are self-contained wrappers located in the gem5
 tree. They launch the current checkout's `build/X86/gem5.fast` with the
-vendored `gem5-configs/svr-simpoint-run-x86.py` configuration. The kernel,
+legacy-compatible `gem5-configs/pdip-legacy-restore-x86.py` configuration.
+The legacy configuration is required because the paper checkpoints serialize
+`system.*` objects and an 8 GiB memory map, while the stdlib X86Board runner
+uses `board.*` objects and supports only 3 GiB. The kernel,
 disk image, and one paper checkpoint per workload are read from
 `/data1/GB/pdip/PDIP-AE/x86.ckpts`; the original checkpoint files are never
 modified. Results and generated graphs are written below

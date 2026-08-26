@@ -7,6 +7,7 @@ import csv
 import json
 import math
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -20,7 +21,7 @@ GEM5_ROOT = Path(__file__).resolve().parents[2]
 BENCH_ROOT = Path("/data1/GB/gem5-svr-bench")
 GEM5_BIN = Path(os.environ.get("PDIP_GEM5_BIN", GEM5_ROOT / "build/X86/gem5.fast"))
 GEM5_CONFIG = Path(os.environ.get(
-    "PDIP_GEM5_CONFIG", GEM5_ROOT / "gem5-configs/svr-simpoint-run-x86.py"
+    "PDIP_GEM5_CONFIG", GEM5_ROOT / "gem5-configs/pdip-legacy-restore-x86.py"
 ))
 PAPER_CKPT_ROOT = Path(os.environ.get(
     "PDIP_CKPT_ROOT", "/data1/GB/pdip/PDIP-AE/x86.ckpts"
@@ -162,11 +163,12 @@ def run_configs(
     selected_configs = list(configs)
     selected_workloads = (max_weight_workloads(selected_workloads)
                           if max_weight_only else selected_workloads)
-    unavailable = [name for name in selected_workloads if name not in PAPER_TO_GEM5]
+    unavailable = [name for name in selected_workloads
+                   if not (PAPER_CKPT_ROOT / name).is_dir()]
     for name in unavailable:
         print(f"[{name}] SKIP: no equivalent workload in gem5-configs", file=sys.stderr)
     selected_workloads = [name for name in selected_workloads
-                          if name in PAPER_TO_GEM5]
+                          if name not in unavailable]
     if dry_run:
         checkpoint_root, simpoint_root = prepare_paper_inputs(output, selected_workloads)
         for workload in selected_workloads:
@@ -236,12 +238,32 @@ def prepare_paper_inputs(output: Path, workloads: Iterable[str]) -> tuple[Path, 
     simpoint_root = links / "simpoints"
     for workload in workloads:
         source = _checkpoint_source(workload)
-        gem5_workload = PAPER_TO_GEM5[workload]
-        checkpoint = checkpoint_root / gem5_workload / "cpt.SimPoint0"
+        # Legacy findCptDir() only accepts cpt.<numeric> directories.  Keep
+        # the paper checkpoint data read-only: copy and upgrade m5.cpt, while
+        # symlinking the large memory and disk-state files.
+        checkpoint_name = source.name
+        checkpoint = checkpoint_root / workload / checkpoint_name
         checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        if checkpoint.is_symlink():
+            checkpoint.unlink()
         if not checkpoint.exists():
-            checkpoint.symlink_to(source, target_is_directory=True)
-        simpoint = simpoint_root / gem5_workload
+            checkpoint.mkdir()
+            for data_file in source.iterdir():
+                target = checkpoint / data_file.name
+                if data_file.name == "m5.cpt":
+                    shutil.copy2(data_file, target)
+                    subprocess.run(
+                        [
+                            sys.executable,
+                            str(GEM5_ROOT / "util/cpt_upgrader.py"),
+                            "--no-backup",
+                            str(target),
+                        ],
+                        check=True,
+                    )
+                else:
+                    target.symlink_to(data_file)
+        simpoint = simpoint_root / workload
         simpoint.mkdir(parents=True, exist_ok=True)
         (simpoint / "results.simpts").write_text("0 0\n")
         (simpoint / "results.weights").write_text("1.0\n")
@@ -250,15 +272,15 @@ def prepare_paper_inputs(output: Path, workloads: Iterable[str]) -> tuple[Path, 
 
 def config_flags(config: str) -> tuple[str, ...]:
     if config == "fdip":
-        return ("--fdp",)
+        return ("--paper-prefetcher", "fdip")
     if config == "pdip":
-        return ("--pdip",)
+        return ("--paper-prefetcher", "pdip")
     if config == "eip":
-        return ("--eip", "8k")
+        return ("--paper-prefetcher", "eip")
     if config == "udp-uftq":
-        return ("--udp", "--uftq")
+        return ("--paper-prefetcher", "udp-uftq")
     if config == "d-jolt":
-        return ("--d-jolt",)
+        return ("--paper-prefetcher", "d-jolt")
     raise ValueError(f"unknown paper prefetcher configuration: {config}")
 
 
@@ -276,17 +298,18 @@ def command_for_paper(
     test_insts: int = 0,
 ) -> list[str]:
     run_output = output / workload / config / "simpoint-0"
-    gem5_workload = PAPER_TO_GEM5[workload]
+    checkpoint_dir = checkpoint_root / workload
     command = [
         str(GEM5_BIN), f"--outdir={run_output}", str(GEM5_CONFIG),
-        "--workload", gem5_workload, "--sid", "0",
+        "-n", "1", "--cpu-type", "DerivO3CPU",
+        "--restore-with-cpu", "DerivO3CPU", "--mem-size", "8192MiB",
         "--kernel", str(PAPER_CKPT_ROOT / "boot/vmlinux-final"),
-        "--disk", str(PAPER_CKPT_ROOT / "boot/ubuntu-image-new_x86_octane.img"),
-        "--checkpoint-dir", str(checkpoint_root),
-        "--simpoint-dir", str(simpoint_root),
+        "--disk-image", str(PAPER_CKPT_ROOT / "boot/ubuntu-image-new_x86_octane.img"),
+        "--checkpoint-dir", str(checkpoint_dir), "-r", "1",
+        "--caches", "--l2cache", "--l1i_size", "32kB", "--l1i_assoc", "8",
+        "--l1d_assoc", "16", "--l2_size", "1MB",
         "--pdip-table-sets", str(pdip_sets), "--pdip-table-assoc", str(pdip_assoc),
         "--btb-entries", str(btb_entries), "--l2-rp", l2_rp,
-        "--emissary-protected-ways", "8",
         *config_flags(config),
     ]
     if test_insts:
