@@ -273,6 +273,7 @@ def command_for_paper(
     btb_entries: int,
     l2_rp: str,
     fec_monitor: bool,
+    test_insts: int = 0,
 ) -> list[str]:
     run_output = output / workload / config / "simpoint-0"
     gem5_workload = PAPER_TO_GEM5[workload]
@@ -283,12 +284,18 @@ def command_for_paper(
         "--disk", str(PAPER_CKPT_ROOT / "boot/ubuntu-image-new_x86_octane.img"),
         "--checkpoint-dir", str(checkpoint_root),
         "--simpoint-dir", str(simpoint_root),
-        "--warmup-insts", "10000000", "--measurement-insts", "100000000",
         "--pdip-table-sets", str(pdip_sets), "--pdip-table-assoc", str(pdip_assoc),
         "--btb-entries", str(btb_entries), "--l2-rp", l2_rp,
         "--emissary-protected-ways", "8",
         *config_flags(config),
     ]
+    if test_insts:
+        command += ["--test-insts", str(test_insts)]
+    else:
+        command += [
+            "--warmup-insts", "10000000",
+            "--measurement-insts", "100000000",
+        ]
     if fec_monitor:
         command.append("--fec-monitor")
     return command
@@ -298,7 +305,7 @@ def _run_paper_job(output: Path, workload: str, config: str,
                    checkpoint_root: Path, simpoint_root: Path,
                    pdip_sets: int, pdip_assoc: int, btb_entries: int,
                    l2_rp: str, fec_monitor: bool, timeout: int,
-                   force: bool) -> bool:
+                   force: bool, test_insts: int = 0) -> bool:
     if _stop_event.is_set():
         return False
     run_output = output / workload / config / "simpoint-0"
@@ -310,6 +317,7 @@ def _run_paper_job(output: Path, workload: str, config: str,
     command = command_for_paper(
         output, workload, config, checkpoint_root, simpoint_root,
         pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
+        test_insts,
     )
     (run_output / "command.sh").write_text(
         " ".join(subprocess.list2cmdline([part]) for part in command) + "\n"
@@ -341,8 +349,13 @@ def _run_paper_job(output: Path, workload: str, config: str,
             with _active_lock:
                 _active_processes.pop(process.pid, None)
     text = log_path.read_text(errors="replace")
-    if "end of SimPoint interval" not in text:
-        print(f"[{workload}/{config}] FAILED: missing interval marker",
+    marker = "end of short instruction test" if test_insts else "end of SimPoint interval"
+    if marker not in text:
+        print(f"[{workload}/{config}] FAILED: missing completion marker",
+              file=sys.stderr, flush=True)
+        return False
+    if not stats.is_file() or not stats.stat().st_size:
+        print(f"[{workload}/{config}] FAILED: missing stats.txt",
               file=sys.stderr, flush=True)
         return False
     print(f"[{workload}/{config}] DONE", flush=True)
@@ -354,6 +367,7 @@ def run_paper_tasks(
     simpoint_root: Path, pdip_sets: int, pdip_assoc: int, btb_entries: int,
     l2_rp: str, fec_monitor: bool, jobs_limit: int, timeout: int,
     force: bool,
+    test_insts: int = 0,
 ) -> int:
     _stop_event.clear()
     signal.signal(signal.SIGINT, _stop_all)
@@ -364,6 +378,7 @@ def run_paper_tasks(
             _run_paper_job, output, workload, config, checkpoint_root,
             simpoint_root, pdip_sets, pdip_assoc, btb_entries, l2_rp,
             fec_monitor, timeout, force,
+            test_insts,
         ) for workload, config in task_list]
         for future in as_completed(futures):
             try:

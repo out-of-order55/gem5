@@ -155,6 +155,34 @@ valid `stats.txt` are reused. To use a different checkpoint copy or gem5
 binary/configuration, set `PDIP_CKPT_ROOT`, `PDIP_GEM5_BIN`, or
 `PDIP_GEM5_CONFIG` in the environment before launching a figure script.
 
+### Check checkpoint restore before a figure run
+
+Use the short restore test to determine whether a paper workload can run with
+the current gem5 binary and configuration.  It restores the paper checkpoint,
+runs a small instruction budget, and uses the same process-group cleanup as
+the figure runners.  It does not run the 10M/100M paper experiment.
+
+```bash
+cd /data1/GB/gem5
+
+# Start with one workload.  Use one job while other large gem5 experiments run.
+python3 util/prefetch_reproduction/check_workloads.py \
+  --workload xalan-final --config pdip \
+  --jobs 1 --timeout 1800 --instructions 1000
+
+# Check every paper workload after the single-workload test succeeds.
+python3 util/prefetch_reproduction/check_workloads.py \
+  --config pdip --jobs 4 --timeout 1800 --instructions 1000
+```
+
+A passing invocation ends with `checked=N passed=N failed=0`.  The associated
+`results/prefetch_reproduction/workload-check/<workload>/pdip/simpoint-0/`
+directory must contain a nonempty `stats.txt`, and `gem5.log` must include
+`end of short instruction test`.  A nonzero exit, `fatal`/`panic` in the log,
+or a timeout is a failed restore test.  A timeout during checkpoint restore
+only means that the chosen limit or machine load was insufficient; retry that
+workload alone before treating it as unsupported.
+
 To only generate the four graphs from existing simulation results, without
 starting gem5, run:
 
