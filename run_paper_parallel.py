@@ -188,13 +188,25 @@ def prepare_checkpoint(args: argparse.Namespace, workload: str) -> tuple[Path, P
     return staged_root, fallback.parent
 
 
+def run_completed(output: Path, args: argparse.Namespace) -> bool:
+    stats = output / "stats.txt"
+    log = output / "gem5.log"
+    if not stats.is_file() or not stats.stat().st_size or not log.is_file():
+        return False
+    text = log.read_text(errors="replace")
+    marker = (
+        "end of short instruction test"
+        if args.test_insts else "end of SimPoint interval"
+    )
+    return marker in text and (args.test_insts or "Ran SimPoint" in text)
+
+
 def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
     if _stopping.is_set():
         return False
     output = args.out / workload / config
     output.mkdir(parents=True, exist_ok=True)
-    stats = output / "stats.txt"
-    if stats.is_file() and stats.stat().st_size and not args.force:
+    if run_completed(output, args) and not args.force:
         print(f"[{workload}/{config}] SKIP existing stats", flush=True)
         return True
     if not source_paths(args.checkpoints, workload,
