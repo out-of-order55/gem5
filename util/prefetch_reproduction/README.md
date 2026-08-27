@@ -141,6 +141,19 @@ cd /data1/GB/gem5
 ./util/prefetch_reproduction/run_fig16.sh
 ```
 
+For a direct paper-workload run, `run_paper_parallel.py` accepts both
+SimPoint and functional checkpoints. SimPoint checkpoints remain the default;
+select a `wkdir` functional checkpoint and run PDIP alone with:
+
+```bash
+python3 run_paper_parallel.py \
+  --checkpoint-kind functional --config pdip --jobs 4
+```
+
+Functional runs default to `results/paper-functional`; SimPoint runs keep the
+`results/paper-parallel` default. Use `--workload` repeatedly to select a
+subset, or `--out` to choose another result directory.
+
 Each script also accepts `--dry-run` to print all gem5 commands without
 running simulations, `--force` to rerun existing jobs, and
 `--skip-run` to regenerate CSV/PDF/PNG files from completed results. The

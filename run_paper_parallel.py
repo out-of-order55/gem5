@@ -23,6 +23,7 @@ GEM5_BIN = GEM5_ROOT / "build/X86/gem5.fast"
 GEM5_CONFIG = GEM5_ROOT / "gem5-configs/svr-simpoint-run-x86.py"
 CKPT_ROOT = Path(os.environ.get("PDIP_CKPT_ROOT", "/data1/GB/gem5-svr-bench"))
 DEFAULT_OUT = GEM5_ROOT / "results/paper-parallel"
+FUNCTIONAL_OUT = GEM5_ROOT / "results/paper-functional"
 WORKLOADS = (
     "cassandra-new1", "verilator", "kafka.final", "finagle-http",
     "benchbase-tpcc2.no_security_features", "xalan-final",
@@ -31,6 +32,7 @@ WORKLOADS = (
     "benchbase-tatp", "benchbase-sibench", "benchbase-noop",
 )
 CONFIGS = ("fdip", "pdip")
+CHECKPOINT_KINDS = ("simpoint", "functional")
 GEM5_NAMES = {
     "cassandra-new1": "dacapo-cassandra", "verilator": "verilator",
     "kafka.final": "dacapo-kafka", "finagle-http": "renaissance-http",
@@ -44,12 +46,19 @@ GEM5_NAMES = {
 }
 
 
-def source_paths(root: Path, workload: str) -> tuple[Path, Path, Path]:
+def source_paths(root: Path, workload: str,
+                 checkpoint_kind: str = "simpoint") -> tuple[Path, Path, Path]:
     name = GEM5_NAMES[workload]
-    family = "amd64-java" if workload.startswith("benchbase-") or workload in {
-        "cassandra-new1", "kafka.final", "tomcat.dacapo-new"
-    } else "amd64"
-    return (root / "results" / family / "simpoint-checkpoints" / name,
+    family = (
+        "amd64-java"
+        if name.startswith(("benchbase-", "dacapo-", "renaissance-"))
+        else "amd64"
+    )
+    if checkpoint_kind == "functional":
+        checkpoint = root / "wkdir" / family / "checkpoints" / name
+    else:
+        checkpoint = root / "results" / family / "simpoint-checkpoints" / name
+    return (checkpoint,
             root / "results" / family / "simpoint-clusters" / name,
             root / "wkdir" / family)
 
@@ -89,12 +98,15 @@ def signal_handler(signum: int, _frame: object) -> None:
 def command_for(args: argparse.Namespace, workload: str, config: str,
                 output: Path, checkpoint_root: Path,
                 simpoint_root: Path) -> list[str]:
-    checkpoint_dir, cluster_dir, wkdir = source_paths(args.checkpoints, workload)
+    _, _, wkdir = source_paths(
+        args.checkpoints, workload, args.checkpoint_kind
+    )
     common = [
         str(args.gem5), f"--outdir={output}", str(args.config_script),
         "--workload", GEM5_NAMES[workload], "--sid", "0",
         "--kernel", str(wkdir / "kernel"), "--disk", str(wkdir / "disk.img"),
-        "--checkpoint-dir", str(checkpoint_dir), "--simpoint-dir", str(cluster_dir.parent),
+        "--checkpoint-dir", str(checkpoint_root),
+        "--simpoint-dir", str(simpoint_root),
         "--pdip-table-sets", "512", "--pdip-table-assoc", "8",
         "--btb-entries", "8192", "--l2-rp", "lru",
     ]
@@ -108,12 +120,67 @@ def command_for(args: argparse.Namespace, workload: str, config: str,
 
 
 def prepare_checkpoint(args: argparse.Namespace, workload: str) -> tuple[Path, Path]:
-    """Create an upgraded checkpoint copy and symlink its large data files."""
-    checkpoint_root, cluster_root, _ = source_paths(args.checkpoints, workload)
-    candidates = sorted(checkpoint_root.glob("cpt.SimPoint*") if checkpoint_root.is_dir() else [])
-    if not candidates:
-        raise RuntimeError(f"no checkpoint under {checkpoint_root}")
-    return checkpoint_root, cluster_root.parent
+    """Return checkpoint and SimPoint roots expected by the runner config."""
+    source, cluster_root, _ = source_paths(
+        args.checkpoints, workload, args.checkpoint_kind
+    )
+    name = GEM5_NAMES[workload]
+    if not source.is_dir():
+        raise RuntimeError(f"no checkpoint under {source}")
+
+    if args.checkpoint_kind == "simpoint":
+        candidates = sorted(source.glob("cpt.SimPoint*"))
+        if not candidates:
+            raise RuntimeError(f"no SimPoint checkpoint under {source}")
+        if not (cluster_root / "results.simpts").is_file() or not (
+            cluster_root / "results.weights"
+        ).is_file():
+            raise RuntimeError(f"missing SimPoint metadata under {cluster_root}")
+        return source.parent, cluster_root.parent
+
+    required = ("m5.cpt", "board.pc.south_bridge.ide.disks.image.cow")
+    pmem_files = tuple(source.glob("board.physmem.store*.pmem"))
+    missing = [item for item in required if not (source / item).is_file()]
+    if not pmem_files:
+        missing.append("board.physmem.store*.pmem")
+    if missing:
+        raise RuntimeError(
+            f"invalid functional checkpoint {source}: missing {', '.join(missing)}"
+        )
+
+    # The stdlib runner appends workload/cpt.SimPoint0 to --checkpoint-dir.
+    # Stage only mutable metadata and the COW image; PMEM remains shared.
+    staged_root = args.out / ".paper-links" / "functional-checkpoints"
+    staged = staged_root / name / "cpt.SimPoint0"
+    staged_pmem = tuple(staged.glob("board.physmem.store*.pmem"))
+    if (
+        not (staged / "m5.cpt").is_file()
+        or not (staged / "board.pc.south_bridge.ide.disks.image.cow").is_file()
+        or not staged_pmem
+    ):
+        if staged.exists():
+            shutil.rmtree(staged)
+        staged.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / "m5.cpt", staged / "m5.cpt")
+        shutil.copy2(
+            source / "board.pc.south_bridge.ide.disks.image.cow",
+            staged / "board.pc.south_bridge.ide.disks.image.cow",
+        )
+        for pmem in pmem_files:
+            (staged / pmem.name).symlink_to(pmem.resolve())
+
+    if (cluster_root / "results.simpts").is_file() and (
+        cluster_root / "results.weights"
+    ).is_file():
+        return staged_root, cluster_root.parent
+
+    # Functional checkpoints do not necessarily have SimPoint metadata. The
+    # fixed paper intervals still need a weight entry for the runner config.
+    fallback = args.out / ".paper-links" / "simpoints" / name
+    fallback.mkdir(parents=True, exist_ok=True)
+    (fallback / "results.simpts").write_text("0 0\n")
+    (fallback / "results.weights").write_text("1.0\n")
+    return staged_root, fallback.parent
 
 
 def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
@@ -125,7 +192,8 @@ def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
     if stats.is_file() and stats.stat().st_size and not args.force:
         print(f"[{workload}/{config}] SKIP existing stats", flush=True)
         return True
-    if not source_paths(args.checkpoints, workload)[0].is_dir():
+    if not source_paths(args.checkpoints, workload,
+                        args.checkpoint_kind)[0].is_dir():
         print(f"[{workload}/{config}] missing checkpoint directory",
               file=sys.stderr, flush=True)
         return False
@@ -179,10 +247,17 @@ def main() -> int:
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--timeout", type=int, default=0,
                         help="Per-job timeout in seconds; 0 disables it.")
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument(
+        "--out", type=Path, default=None,
+        help="Output directory (defaults to a separate directory per checkpoint kind).",
+    )
     parser.add_argument("--checkpoints", type=Path, default=CKPT_ROOT)
     parser.add_argument("--gem5", type=Path, default=GEM5_BIN)
     parser.add_argument("--config-script", type=Path, default=GEM5_CONFIG)
+    parser.add_argument(
+        "--checkpoint-kind", choices=CHECKPOINT_KINDS, default="simpoint",
+        help="Checkpoint source: SimPoint results or wkdir functional checkpoints.",
+    )
     parser.add_argument("--workload", action="append", choices=WORKLOADS)
     parser.add_argument("--config", action="append", choices=CONFIGS)
     parser.add_argument("--force", action="store_true")
@@ -191,6 +266,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.jobs < 1 or args.timeout < 0:
         parser.error("--jobs must be positive and --timeout non-negative")
+    if args.out is None:
+        args.out = FUNCTIONAL_OUT if args.checkpoint_kind == "functional" else DEFAULT_OUT
     for path in (args.gem5, args.config_script):
         if not path.exists():
             parser.error(f"missing required path: {path}")
