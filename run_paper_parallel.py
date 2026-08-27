@@ -33,6 +33,8 @@ WORKLOADS = (
 )
 CONFIGS = ("fdip", "pdip")
 CHECKPOINT_KINDS = ("simpoint", "functional")
+DEFAULT_WARMUP_INSTS = 10_000_000
+DEFAULT_MEASUREMENT_INSTS = 100_000_000
 GEM5_NAMES = {
     "cassandra-new1": "dacapo-cassandra", "verilator": "verilator",
     "kafka.final": "dacapo-kafka", "finagle-http": "renaissance-http",
@@ -113,7 +115,10 @@ def command_for(args: argparse.Namespace, workload: str, config: str,
     if args.test_insts:
         common += ["--test-insts", str(args.test_insts)]
     else:
-        common += ["--warmup-insts", "10000000", "--measurement-insts", "100000000"]
+        common += [
+            "--warmup-insts", str(args.warmup_insts),
+            "--measurement-insts", str(args.measurement_insts),
+        ]
     if config == "fdip":
         return common + ["--fdp"]
     return common + ["--pdip"]
@@ -261,11 +266,28 @@ def main() -> int:
     parser.add_argument("--workload", action="append", choices=WORKLOADS)
     parser.add_argument("--config", action="append", choices=CONFIGS)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument(
+        "--warmup-insts", type=int, default=DEFAULT_WARMUP_INSTS,
+        help="Warmup instructions per job (default: 10000000).",
+    )
+    parser.add_argument(
+        "--measurement-insts", type=int, default=DEFAULT_MEASUREMENT_INSTS,
+        help="Measurement instructions per job (default: 100000000).",
+    )
     parser.add_argument("--test-insts", type=int, default=0,
                         help="Short restore test instead of paper intervals.")
     args = parser.parse_args()
     if args.jobs < 1 or args.timeout < 0:
         parser.error("--jobs must be positive and --timeout non-negative")
+    if args.warmup_insts < 1 or args.measurement_insts < 1:
+        parser.error("warmup and measurement instructions must be positive")
+    if args.test_insts < 0:
+        parser.error("test instructions must be non-negative")
+    if args.test_insts and (
+        args.warmup_insts != DEFAULT_WARMUP_INSTS
+        or args.measurement_insts != DEFAULT_MEASUREMENT_INSTS
+    ):
+        parser.error("--test-insts cannot be combined with warmup/measurement options")
     if args.out is None:
         args.out = FUNCTIONAL_OUT if args.checkpoint_kind == "functional" else DEFAULT_OUT
     for path in (args.gem5, args.config_script):

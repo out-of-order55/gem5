@@ -152,7 +152,17 @@ python3 run_paper_parallel.py \
 
 Functional runs default to `results/paper-functional`; SimPoint runs keep the
 `results/paper-parallel` default. Use `--workload` repeatedly to select a
-subset, or `--out` to choose another result directory.
+subset, or `--out` to choose another result directory. Warmup and measurement
+instructions can be controlled independently:
+
+```bash
+python3 run_paper_parallel.py \
+  --checkpoint-kind functional --config pdip \
+  --warmup-insts 1000000 --measurement-insts 5000000
+```
+
+The short `--test-insts` mode remains available for restore checks and cannot
+be combined with custom warmup or measurement intervals.
 
 Each script also accepts `--dry-run` to print all gem5 commands without
 running simulations, `--force` to rerun existing jobs, and
