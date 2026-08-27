@@ -236,8 +236,13 @@ def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
             print(f"[{workload}/{config}] FAILED exit={proc.returncode}",
                   file=sys.stderr, flush=True)
             return False
-        if "Exiting" not in log.read_text(errors="replace"):
-            print(f"[{workload}/{config}] FAILED: no gem5 exit marker",
+        log_text = log.read_text(errors="replace")
+        marker = (
+            "end of short instruction test"
+            if args.test_insts else "end of SimPoint interval"
+        )
+        if marker not in log_text or (not args.test_insts and "Ran SimPoint" not in log_text):
+            print(f"[{workload}/{config}] FAILED: incomplete gem5 run",
                   file=sys.stderr, flush=True)
             return False
         print(f"[{workload}/{config}] DONE", flush=True)
