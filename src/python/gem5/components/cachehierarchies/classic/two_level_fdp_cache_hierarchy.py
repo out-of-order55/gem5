@@ -122,6 +122,7 @@ class TwoLevelFDPCacheHierarchy(PrivateL1SharedL2CacheHierarchy):
                     use_virtual_addresses=False, cpu=cpu
                 )
                 pf.registerCache(self.l1icaches[i])
+                pf.registerFECCache(self.l2cache)
                 self.l1icaches[i].prefetcher.prefetchers.append(pf)
             elif self._decoupled:
                 pf = FetchDirectedPrefetcher(

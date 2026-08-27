@@ -120,8 +120,12 @@ class IEW
 
     /** Probe points. */
     ProbePointArg<DynInstPtr> *ppMispredict;
-    /** Notifies listeners when a thread's issue queue has drained. */
-    ProbePointArg<ThreadID> *ppBackendStall;
+    /**
+     * Notifies listeners when the issue queue has drained while an L1I
+     * demand request is starving the front end. Carry the request so a
+     * consumer can associate the IQ-empty event with that exact miss.
+     */
+    ProbePointArg<RequestPtr> *ppBackendStall;
     ProbePointArg<DynInstPtr> *ppDispatch;
     /** To probe when instruction execution begins. */
     ProbePointArg<DynInstPtr> *ppExecute;

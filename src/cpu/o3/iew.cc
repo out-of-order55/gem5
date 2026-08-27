@@ -139,7 +139,7 @@ IEW::regProbePoints()
             cpu->getProbeManager(), "Dispatch");
     ppMispredict = new ProbePointArg<DynInstPtr>(
             cpu->getProbeManager(), "Mispredict");
-    ppBackendStall = new ProbePointArg<ThreadID>(
+    ppBackendStall = new ProbePointArg<RequestPtr>(
             cpu->getProbeManager(), "BackendStall");
     /**
      * Probe point with dynamic instruction as the argument used to probe when
@@ -671,8 +671,13 @@ IEW::updateStatus()
     bool any_unblocking = false;
 
     for (ThreadID tid : *activeThreads) {
-        if (instQueue.getCount(tid) == 0)
-            ppBackendStall->notify(tid);
+        // PDIP needs the IQ-empty event to be attributable to the same L1I
+        // miss that is starving decode. A bare thread-level signal cannot
+        // make that association when several misses are in flight.
+        if (instQueue.getCount(tid) == 0) {
+            if (const auto req = cpu->icacheStallRequest(tid))
+                ppBackendStall->notify(req);
+        }
         if (dispatchStatus[tid] == Unblocking) {
             any_unblocking = true;
             break;

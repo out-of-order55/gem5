@@ -1252,6 +1252,18 @@ class BaseCache : public ClockedObject
         return tags->findBlock({addr, is_secure});
     }
 
+    /** Mark a resident cache line as front-end critical, optionally prioritized. */
+    bool markFEC(Addr addr, bool is_secure, bool promote = false)
+    {
+        CacheBlk *block = tags->findBlock({addr, is_secure});
+        if (!block)
+            return false;
+        block->setFEC();
+        if (promote)
+            block->setPBit();
+        return true;
+    }
+
     bool hasBeenPrefetched(Addr addr, bool is_secure) const {
         CacheBlk *block = tags->findBlock({addr, is_secure});
         return block && block->wasPrefetched();

@@ -11,7 +11,7 @@ import argparse
 from pathlib import Path
 
 from common import (PAPER_TO_GEM5, PAPER_CKPT_ROOT, WORKLOADS, GEM5_ROOT,
-                    prepare_paper_inputs, run_paper_tasks)
+                    checkpoint_source, prepare_paper_inputs, run_paper_tasks)
 
 
 def main() -> int:
@@ -31,8 +31,7 @@ def main() -> int:
     if args.jobs < 1 or args.timeout < 0 or args.instructions < 1:
         parser.error("jobs and instructions must be positive; timeout must be non-negative")
     selected = args.workload or list(WORKLOADS)
-    missing = [name for name in selected
-               if not (args.checkpoints / name).is_dir()]
+    missing = [name for name in selected if checkpoint_source(name) is None]
     if missing:
         parser.error("no paper checkpoint directory: " + ", ".join(missing))
     # The common runner uses the default paper checkpoint root.  Temporarily

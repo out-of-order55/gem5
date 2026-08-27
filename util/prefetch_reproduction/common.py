@@ -18,13 +18,18 @@ from typing import Iterable
 
 
 GEM5_ROOT = Path(__file__).resolve().parents[2]
-BENCH_ROOT = Path("/data1/GB/gem5-svr-bench")
+SVR_BENCH_ROOT = Path(os.environ.get(
+    "PDIP_BENCH_ROOT", "/data1/GB/gem5-svr-bench"
+))
+# Checkpoints, kernels, disks, and legacy SimPoint results are provided by the
+# external server-benchmark checkout. This gem5 tree only runs the scripts.
+BENCH_ROOT = SVR_BENCH_ROOT
 GEM5_BIN = Path(os.environ.get("PDIP_GEM5_BIN", GEM5_ROOT / "build/X86/gem5.fast"))
 GEM5_CONFIG = Path(os.environ.get(
-    "PDIP_GEM5_CONFIG", GEM5_ROOT / "gem5-configs/pdip-legacy-restore-x86.py"
+    "PDIP_GEM5_CONFIG", GEM5_ROOT / "gem5-configs/svr-simpoint-run-x86.py"
 ))
 PAPER_CKPT_ROOT = Path(os.environ.get(
-    "PDIP_CKPT_ROOT", "/data1/GB/pdip/PDIP-AE/x86.ckpts"
+    "PDIP_CKPT_ROOT", SVR_BENCH_ROOT
 ))
 
 WORKLOADS = (
@@ -163,8 +168,12 @@ def run_configs(
     selected_configs = list(configs)
     selected_workloads = (max_weight_workloads(selected_workloads)
                           if max_weight_only else selected_workloads)
-    unavailable = [name for name in selected_workloads
-                   if not (PAPER_CKPT_ROOT / name).is_dir()]
+    unavailable = []
+    for name in selected_workloads:
+        try:
+            _checkpoint_source(name)
+        except RuntimeError:
+            unavailable.append(name)
     for name in unavailable:
         print(f"[{name}] SKIP: no equivalent workload in gem5-configs", file=sys.stderr)
     selected_workloads = [name for name in selected_workloads
@@ -226,44 +235,51 @@ def _stop_all(signum: int, _frame: object) -> None:
 
 def _checkpoint_source(workload: str) -> Path:
     source = PAPER_CKPT_ROOT / workload
+    if not source.is_dir():
+        source = (
+            PAPER_CKPT_ROOT / "results" / family(workload)
+            / "simpoint-checkpoints" / GEM5_NAMES[workload]
+        )
     candidates = sorted(path for path in source.glob("cpt.*") if path.is_dir())
-    if len(candidates) != 1:
-        raise RuntimeError(f"expected one paper checkpoint under {source}, found {len(candidates)}")
+    if not candidates:
+        raise RuntimeError(f"no checkpoint found under {source}")
+    # The external SVR benchmark checkout normally has several SimPoints;
+    # the figure scripts use the first representative unless a direct paper
+    # bundle supplies exactly one checkpoint.
+    if len(candidates) > 1:
+        preferred = source / "cpt.SimPoint0"
+        if preferred.is_dir():
+            return preferred
+        return candidates[0]
     return candidates[0]
 
 
+def checkpoint_source(workload: str) -> Path | None:
+    """Return an external checkpoint source when the workload is available."""
+    try:
+        return _checkpoint_source(workload)
+    except RuntimeError:
+        return None
+
+
+def _workload_input(name: str, filename: str) -> Path:
+    direct = PAPER_CKPT_ROOT / "boot" / filename
+    if direct.is_file():
+        return direct
+    return PAPER_CKPT_ROOT / "wkdir" / family(name) / (
+        "kernel" if filename == "vmlinux-final" else "disk.img"
+    )
+
+
 def prepare_paper_inputs(output: Path, workloads: Iterable[str]) -> tuple[Path, Path]:
+    """Validate provider inputs and create local fallback SimPoint metadata."""
     links = output / ".paper-links"
     checkpoint_root = links / "checkpoints"
     simpoint_root = links / "simpoints"
     for workload in workloads:
         source = _checkpoint_source(workload)
-        # Legacy findCptDir() only accepts cpt.<numeric> directories.  Keep
-        # the paper checkpoint data read-only: copy and upgrade m5.cpt, while
-        # symlinking the large memory and disk-state files.
-        checkpoint_name = source.name
-        checkpoint = checkpoint_root / workload / checkpoint_name
-        checkpoint.parent.mkdir(parents=True, exist_ok=True)
-        if checkpoint.is_symlink():
-            checkpoint.unlink()
-        if not checkpoint.exists():
-            checkpoint.mkdir()
-            for data_file in source.iterdir():
-                target = checkpoint / data_file.name
-                if data_file.name == "m5.cpt":
-                    shutil.copy2(data_file, target)
-                    subprocess.run(
-                        [
-                            sys.executable,
-                            str(GEM5_ROOT / "util/cpt_upgrader.py"),
-                            "--no-backup",
-                            str(target),
-                        ],
-                        check=True,
-                    )
-                else:
-                    target.symlink_to(data_file)
-        simpoint = simpoint_root / workload
+        gem5_workload = PAPER_TO_GEM5[workload]
+        simpoint = simpoint_root / gem5_workload
         simpoint.mkdir(parents=True, exist_ok=True)
         (simpoint / "results.simpts").write_text("0 0\n")
         (simpoint / "results.weights").write_text("1.0\n")
@@ -272,15 +288,15 @@ def prepare_paper_inputs(output: Path, workloads: Iterable[str]) -> tuple[Path, 
 
 def config_flags(config: str) -> tuple[str, ...]:
     if config == "fdip":
-        return ("--paper-prefetcher", "fdip")
+        return ("--fdp",)
     if config == "pdip":
-        return ("--paper-prefetcher", "pdip")
+        return ("--pdip",)
     if config == "eip":
-        return ("--paper-prefetcher", "eip")
+        return ("--eip", "8k")
     if config == "udp-uftq":
-        return ("--paper-prefetcher", "udp-uftq")
+        return ("--udp", "--uftq")
     if config == "d-jolt":
-        return ("--paper-prefetcher", "d-jolt")
+        return ("--d-jolt",)
     raise ValueError(f"unknown paper prefetcher configuration: {config}")
 
 
@@ -298,16 +314,18 @@ def command_for_paper(
     test_insts: int = 0,
 ) -> list[str]:
     run_output = output / workload / config / "simpoint-0"
-    checkpoint_dir = checkpoint_root / workload
+    gem5_workload = PAPER_TO_GEM5[workload]
+    checkpoint_dir = source.parent
+    cluster = (PAPER_CKPT_ROOT / "results" / family(workload)
+               / "simpoint-clusters" / gem5_workload)
+    simpoint_dir = cluster.parent if cluster.is_dir() else simpoint_root
     command = [
         str(GEM5_BIN), f"--outdir={run_output}", str(GEM5_CONFIG),
-        "-n", "1", "--cpu-type", "DerivO3CPU",
-        "--restore-with-cpu", "DerivO3CPU", "--mem-size", "8192MiB",
-        "--kernel", str(PAPER_CKPT_ROOT / "boot/vmlinux-final"),
-        "--disk-image", str(PAPER_CKPT_ROOT / "boot/ubuntu-image-new_x86_octane.img"),
-        "--checkpoint-dir", str(checkpoint_dir), "-r", "1",
-        "--caches", "--l2cache", "--l1i_size", "32kB", "--l1i_assoc", "8",
-        "--l1d_assoc", "16", "--l2_size", "1MB",
+        "--workload", gem5_workload, "--sid", "0",
+        "--kernel", str(_workload_input(workload, "vmlinux-final")),
+        "--disk", str(_workload_input(workload, "ubuntu-image-new_x86_octane.img")),
+        "--checkpoint-dir", str(checkpoint_dir),
+        "--simpoint-dir", str(simpoint_dir),
         "--pdip-table-sets", str(pdip_sets), "--pdip-table-assoc", str(pdip_assoc),
         "--btb-entries", str(btb_entries), "--l2-rp", l2_rp,
         *config_flags(config),

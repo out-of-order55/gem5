@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run paper-style checkpoint experiments with bounded parallelism.
 
-The simulator and configuration are taken from this gem5 checkout.  Only the
-kernel, disk image, and checkpoints default to the supplied PDIP-AE bundle.
+The simulator and configuration are taken from this gem5 checkout. Runtime
+kernel, disk-image, and checkpoint inputs default to gem5-svr-bench.
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ from pathlib import Path
 
 GEM5_ROOT = Path(__file__).resolve().parent
 GEM5_BIN = GEM5_ROOT / "build/X86/gem5.fast"
-GEM5_CONFIG = GEM5_ROOT / "gem5-configs/pdip-legacy-restore-x86.py"
-CKPT_ROOT = Path("/data1/GB/pdip/PDIP-AE/x86.ckpts")
+GEM5_CONFIG = GEM5_ROOT / "gem5-configs/svr-simpoint-run-x86.py"
+CKPT_ROOT = Path(os.environ.get("PDIP_CKPT_ROOT", "/data1/GB/gem5-svr-bench"))
 DEFAULT_OUT = GEM5_ROOT / "results/paper-parallel"
 WORKLOADS = (
     "cassandra-new1", "verilator", "kafka.final", "finagle-http",
@@ -31,6 +31,27 @@ WORKLOADS = (
     "benchbase-tatp", "benchbase-sibench", "benchbase-noop",
 )
 CONFIGS = ("fdip", "pdip")
+GEM5_NAMES = {
+    "cassandra-new1": "dacapo-cassandra", "verilator": "verilator",
+    "kafka.final": "dacapo-kafka", "finagle-http": "renaissance-http",
+    "benchbase-tpcc2.no_security_features": "benchbase-tpcc",
+    "xalan-final": "dacapo-xalan", "tomcat.dacapo-new": "dacapo-tomcat",
+    "dotty": "renaissance-dotty", "speedometer2.0": "speedometer2.0",
+    "benchbase-ycsb": "benchbase-ycsb", "benchbase-twitter": "benchbase-twitter",
+    "benchbase-voter": "benchbase-voter", "benchbase-smallbank": "benchbase-smallbank",
+    "benchbase-tatp": "benchbase-tatp", "benchbase-sibench": "benchbase-sibench",
+    "benchbase-noop": "benchbase-noop",
+}
+
+
+def source_paths(root: Path, workload: str) -> tuple[Path, Path, Path]:
+    name = GEM5_NAMES[workload]
+    family = "amd64-java" if workload.startswith("benchbase-") or workload in {
+        "cassandra-new1", "kafka.final", "tomcat.dacapo-new"
+    } else "amd64"
+    return (root / "results" / family / "simpoint-checkpoints" / name,
+            root / "results" / family / "simpoint-clusters" / name,
+            root / "wkdir" / family)
 
 _active: dict[int, subprocess.Popen[bytes]] = {}
 _active_lock = threading.Lock()
@@ -68,15 +89,12 @@ def signal_handler(signum: int, _frame: object) -> None:
 def command_for(args: argparse.Namespace, workload: str, config: str,
                 output: Path, checkpoint_root: Path,
                 simpoint_root: Path) -> list[str]:
+    checkpoint_dir, cluster_dir, wkdir = source_paths(args.checkpoints, workload)
     common = [
         str(args.gem5), f"--outdir={output}", str(args.config_script),
-        "-n", "1", "--cpu-type", "DerivO3CPU",
-        "--restore-with-cpu", "DerivO3CPU", "--mem-size", "8192MiB",
-        "--kernel", str(args.checkpoints / "boot/vmlinux-final"),
-        "--disk-image", str(args.checkpoints / "boot/ubuntu-image-new_x86_octane.img"),
-        "--checkpoint-dir", str(checkpoint_root / workload), "-r", "1",
-        "--caches", "--l2cache", "--l1i_size", "32kB", "--l1i_assoc", "8",
-        "--l1d_assoc", "16", "--l2_size", "1MB",
+        "--workload", GEM5_NAMES[workload], "--sid", "0",
+        "--kernel", str(wkdir / "kernel"), "--disk", str(wkdir / "disk.img"),
+        "--checkpoint-dir", str(checkpoint_dir), "--simpoint-dir", str(cluster_dir.parent),
         "--pdip-table-sets", "512", "--pdip-table-assoc", "8",
         "--btb-entries", "8192", "--l2-rp", "lru",
     ]
@@ -85,42 +103,17 @@ def command_for(args: argparse.Namespace, workload: str, config: str,
     else:
         common += ["--warmup-insts", "10000000", "--measurement-insts", "100000000"]
     if config == "fdip":
-        return common + ["--paper-prefetcher", "fdip"]
-    return common + ["--paper-prefetcher", "pdip"]
+        return common + ["--fdp"]
+    return common + ["--pdip"]
 
 
 def prepare_checkpoint(args: argparse.Namespace, workload: str) -> tuple[Path, Path]:
     """Create an upgraded checkpoint copy and symlink its large data files."""
-    source = args.checkpoints / workload
-    candidates = sorted(path for path in source.glob("cpt.*") if path.is_dir())
-    if len(candidates) != 1:
-        raise RuntimeError(f"expected one checkpoint under {source}, found {len(candidates)}")
-    root = args.out / ".paper-links"
-    checkpoint_root = root / "checkpoints"
-    simpoint_root = root / "simpoints" / workload
-    link = checkpoint_root / workload / candidates[0].name
-    link.parent.mkdir(parents=True, exist_ok=True)
-    if link.is_symlink():
-        link.unlink()
-    if not link.exists():
-        link.mkdir(exist_ok=True)
-        for data_file in candidates[0].iterdir():
-            target = link / data_file.name
-            if target.exists() or target.is_symlink():
-                continue
-            if data_file.name == "m5.cpt":
-                shutil.copy2(data_file, target)
-                subprocess.run(
-                    [sys.executable, str(GEM5_ROOT / "util/cpt_upgrader.py"),
-                     "--no-backup", str(target)],
-                    check=True,
-                )
-            else:
-                target.symlink_to(data_file)
-    simpoint_root.mkdir(parents=True, exist_ok=True)
-    (simpoint_root / "results.simpts").write_text("0 0\n")
-    (simpoint_root / "results.weights").write_text("1.0\n")
-    return checkpoint_root, root / "simpoints"
+    checkpoint_root, cluster_root, _ = source_paths(args.checkpoints, workload)
+    candidates = sorted(checkpoint_root.glob("cpt.SimPoint*") if checkpoint_root.is_dir() else [])
+    if not candidates:
+        raise RuntimeError(f"no checkpoint under {checkpoint_root}")
+    return checkpoint_root, cluster_root.parent
 
 
 def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
@@ -132,7 +125,7 @@ def run_one(args: argparse.Namespace, workload: str, config: str) -> bool:
     if stats.is_file() and stats.stat().st_size and not args.force:
         print(f"[{workload}/{config}] SKIP existing stats", flush=True)
         return True
-    if not (args.checkpoints / workload).is_dir():
+    if not source_paths(args.checkpoints, workload)[0].is_dir():
         print(f"[{workload}/{config}] missing checkpoint directory",
               file=sys.stderr, flush=True)
         return False
@@ -198,9 +191,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.jobs < 1 or args.timeout < 0:
         parser.error("--jobs must be positive and --timeout non-negative")
-    for path in (args.gem5, args.config_script,
-                 args.checkpoints / "boot/vmlinux-final",
-                 args.checkpoints / "boot/ubuntu-image-new_x86_octane.img"):
+    for path in (args.gem5, args.config_script):
         if not path.exists():
             parser.error(f"missing required path: {path}")
     workloads = args.workload or list(WORKLOADS)

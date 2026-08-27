@@ -166,6 +166,7 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             neoverse_v2.L1I()
             for i in range(board.get_processor().get_num_cores())
         ]
+        pdip_prefetchers = [None] * board.get_processor().get_num_cores()
 
         # Add the prefetchers to the L1I caches and register the MMU.
         for i in range(board.get_processor().get_num_cores()):
@@ -193,6 +194,7 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     use_virtual_addresses=False, cpu=cpu
                 )
                 pf.registerCache(self.l1icaches[i])
+                pdip_prefetchers[i] = pf
                 self.l1icaches[i].prefetcher.prefetchers.append(pf)
             elif not args.disable_fdp:
                 pf = FetchDirectedPrefetcher(
@@ -221,6 +223,9 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             neoverse_v2.L2()
             for i in range(board.get_processor().get_num_cores())
         ]
+        for i, pf in enumerate(pdip_prefetchers):
+            if pf:
+                pf.registerFECCache(self.l2caches[i])
         self.mmucaches = [
             MMUCache(size="8KiB")
             for _ in range(board.get_processor().get_num_cores())

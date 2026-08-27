@@ -115,14 +115,11 @@ missing top-level feedback in gem5 and double-counting an FDIP+D-JOLT run.
 ## PDIP figure experiments
 
 The four entry points below are self-contained wrappers located in the gem5
-tree. They launch the current checkout's `build/X86/gem5.fast` with the
-legacy-compatible `gem5-configs/pdip-legacy-restore-x86.py` configuration.
-The legacy configuration is required because the paper checkpoints serialize
-`system.*` objects and an 8 GiB memory map, while the stdlib X86Board runner
-uses `board.*` objects and supports only 3 GiB. The kernel,
-disk image, and one paper checkpoint per workload are read from
-`/data1/GB/pdip/PDIP-AE/x86.ckpts`; the original checkpoint files are never
-modified. Results and generated graphs are written below
+tree. They launch the current checkout's `build/X86/gem5.fast` with
+`gem5-configs/svr-simpoint-run-x86.py`. Kernel, disk image, SimPoint metadata,
+and checkpoints are provided read-only by
+`/data1/GB/gem5-svr-bench`; this checkout only runs the PDIP scripts. Results
+and generated graphs are written below
 `/data1/GB/gem5/results/prefetch_reproduction/`.
 The scripts use the paper's 10M-instruction warmup and 100M-instruction
 measurement. Every gem5 job runs in its own process group; Ctrl-C or SIGTERM
@@ -154,9 +151,11 @@ limit (default: 7200; `0` disables it). The runner rejects concurrent use of
 the same output directory so an active run cannot be overwritten.
 
 Incomplete job directories are automatically retried; completed jobs with a
-valid `stats.txt` are reused. To use a different checkpoint copy or gem5
-binary/configuration, set `PDIP_CKPT_ROOT`, `PDIP_GEM5_BIN`, or
-`PDIP_GEM5_CONFIG` in the environment before launching a figure script.
+valid `stats.txt` are reused. Checkpoints, kernels, disks, and SimPoint data
+default to `/data1/GB/gem5-svr-bench`; this gem5 checkout only invokes the
+runner scripts. Set `PDIP_CKPT_ROOT` or `PDIP_BENCH_ROOT` to use another
+server-benchmark checkout, and set `PDIP_GEM5_BIN` or `PDIP_GEM5_CONFIG` to
+override the simulator or configuration.
 
 ### Check checkpoint restore before a figure run
 
@@ -204,9 +203,9 @@ matrix, run:
 ./util/prefetch_reproduction/plot_icache_mpki.py
 ```
 
-The default input is the completed 100M-warmup/100M-measurement matrix under
-`gem5-svr-bench`; use `--results` and `--output` to select another matrix or
-destination. The command writes `icache-mpki.{csv,png,pdf}`.
+The default input is the completed 100M-warmup/100M-measurement matrix below
+`/data1/GB/gem5-svr-bench`; use `--results` and `--output` to select another
+matrix or destination. The command writes `icache-mpki.{csv,png,pdf}`.
 
 generated files are:
 

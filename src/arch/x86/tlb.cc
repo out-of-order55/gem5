@@ -332,7 +332,22 @@ TLB::translate(const RequestPtr &req,
     // If this is true, we're dealing with a request to a non-memory address
     // space.
     if (seg == segment_idx::Ms) {
-        return translateInt(mode == BaseMMU::Read, req, tc);
+        /*
+         * The internal segment is used by the synthetic RDMSR/WRMSR and I/O
+         * micro-ops.  A few old full-system checkpoints can restore an
+         * ordinary kernel access with this segment tag, however.  Such an
+         * access carries a normal canonical virtual address, rather than one
+         * of the encoded internal prefixes.  Treat it as a flat memory access
+         * instead of aborting in translateInt().
+         */
+        const Addr internal_prefix =
+            (req->getVaddr() >> 3) & IntAddrPrefixMask;
+        if (internal_prefix == IntAddrPrefixCPUID ||
+            internal_prefix == IntAddrPrefixMSR ||
+            internal_prefix == IntAddrPrefixIO) {
+            return translateInt(mode == BaseMMU::Read, req, tc);
+        }
+        req->clearFlags(SegmentFlagMask);
     }
 
     Addr vaddr = req->getVaddr();

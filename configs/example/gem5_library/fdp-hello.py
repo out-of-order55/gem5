@@ -209,6 +209,7 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             L1ICache(size=self._l1i_size)
             for i in range(board.get_processor().get_num_cores())
         ]
+        pdip_prefetchers = [None] * board.get_processor().get_num_cores()
 
         # Add the prefetchers to the L1I caches and register the MMU.
         for i in range(board.get_processor().get_num_cores()):
@@ -239,6 +240,7 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     table_assoc=args.pdip_table_assoc,
                 )
                 pf.registerCache(self.l1icaches[i])
+                pdip_prefetchers[i] = pf
                 self.l1icaches[i].prefetcher.prefetchers.append(pf)
             elif not args.disable_fdp:
                 pf = FetchDirectedPrefetcher(
@@ -273,6 +275,9 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 if args.l2_rp == "emissary"
                 else LRURP()
             )
+        for i, pf in enumerate(pdip_prefetchers):
+            if pf:
+                pf.registerFECCache(self.l2caches[i])
         self.mmucaches = [
             MMUCache(size="8KiB")
             for _ in range(board.get_processor().get_num_cores())
