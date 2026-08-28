@@ -6,7 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from common import WORKLOADS, geomean, paper_rc, run_configs, weighted_ipc, write_csv
+from common import (CHECKPOINT_KINDS, WORKLOADS, figure_root, geomean,
+                    paper_rc, run_configs, weighted_ipc, write_csv)
 
 
 BTBS = (4096, 8192, 16384, 32768, 65536, 131072)
@@ -28,8 +29,10 @@ def main() -> None:
                         help="Per-gem5-job timeout in seconds; 0 disables it")
     parser.add_argument("--workload", action="append", choices=WORKLOADS)
     parser.add_argument("--max-weight-only", action="store_true")
+    parser.add_argument("--checkpoint-kind", choices=CHECKPOINT_KINDS,
+                        default="simpoint")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[2] / "results/prefetch_reproduction/fig14"
+    root = figure_root("fig14", args.checkpoint_kind)
 
     if not args.skip_run:
         for btb in BTBS:
@@ -43,6 +46,7 @@ def main() -> None:
                 timeout=args.timeout,
                 workloads=args.workload,
                 max_weight_only=args.max_weight_only,
+                checkpoint_kind=args.checkpoint_kind,
             )
             for name, config, assoc, l2_rp in POLICIES:
                 run_configs(
@@ -57,6 +61,7 @@ def main() -> None:
                     timeout=args.timeout,
                     workloads=args.workload,
                     max_weight_only=args.max_weight_only,
+                    checkpoint_kind=args.checkpoint_kind,
                 )
         if args.dry_run:
             return

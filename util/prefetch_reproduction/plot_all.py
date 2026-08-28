@@ -34,12 +34,15 @@ def main() -> int:
         "--continue-on-error", action="store_true",
         help="Continue plotting other figures if one has incomplete data.",
     )
+    parser.add_argument("--checkpoint-kind", choices=("simpoint", "functional"),
+                        default="simpoint")
     args = parser.parse_args()
 
     names = list(FIGURES) if args.figure == "all" else [args.figure]
     failures = 0
     for name in names:
-        command = [sys.executable, str(FIGURES[name]), "--skip-run"]
+        command = [sys.executable, str(FIGURES[name]), "--skip-run",
+                   "--checkpoint-kind", args.checkpoint_kind]
         print(f"[plot] {name}: {' '.join(command)}", flush=True)
         completed = subprocess.run(command, cwd=ROOT.parent.parent)
         if completed.returncode:

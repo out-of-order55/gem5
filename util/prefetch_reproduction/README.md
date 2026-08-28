@@ -141,6 +141,61 @@ cd /data1/GB/gem5
 ./util/prefetch_reproduction/run_fig16.sh
 ```
 
+All four figure runners accept `--checkpoint-kind simpoint|functional`.
+SimPoint is the default and reads `results/<family>/simpoint-checkpoints`.
+Functional mode reads `wkdir/<family>/checkpoints`, stages the flat
+`m5.cpt`/COW/PMEM checkpoint into the runner's expected
+`<workload>/cpt.SimPoint0` layout, and writes results under
+`results/prefetch_reproduction/fig{12,13,14,16}-functional` so the two
+matrices cannot be mixed. For example:
+
+```bash
+python3 util/prefetch_reproduction/run_fig16.py \
+  --checkpoint-kind functional --workload tomcat.dacapo-new --jobs 1
+```
+
+The same option is available in `check_workloads.py`; use it with
+`--instructions 1000` for a short restore check before a full run.
+`plot_all.py --checkpoint-kind functional` regenerates plots from the
+functional result directories without starting gem5.
+
+The supported non-paper functional set excludes `nodeapp` and
+`nodeapp-nginx`, which require their dedicated direct-services flow:
+
+```bash
+./util/prefetch_reproduction/run_prefetchers.sh \
+  --non-paper --checkpoint-kind functional --jobs 4
+```
+
+This runs `compression`, `hashing`, `libc`, `mediawiki`, `mediawiki-nginx`,
+`proto`, `stl`, `swissmap`, and `tcmalloc` with all five prefetcher
+configurations. Use `check_workloads.py --non-paper --checkpoint-kind
+functional` for short restore checks.
+
+Set the warmup and measured instruction counts independently with
+`--warmup-insts` and `--measurement-insts`:
+
+```bash
+./util/prefetch_reproduction/run_prefetchers.sh \
+  --non-paper --checkpoint-kind functional --jobs 4 \
+  --warmup-insts 10000000 --measurement-insts 100000000
+```
+
+When changing either interval, use a new `--out` directory or add `--force`;
+otherwise an existing nonempty `stats.txt` is treated as a completed job.
+
+To run all five implemented prefetchers in one matrix, use:
+
+```bash
+./util/prefetch_reproduction/run_prefetchers.sh \
+  --checkpoint-kind simpoint --jobs 4
+```
+
+This runs `fdip`, `pdip`, `d-jolt`, `eip`, and pure `udp`. Add
+`--config udp-uftq` to include the combined UDP+UFTQ variant, or repeat
+`--config` to select a subset. Functional checkpoints use the same command
+with `--checkpoint-kind functional` and write to a separate result directory.
+
 For a direct paper-workload run, `run_paper_parallel.py` accepts both
 SimPoint and functional checkpoints. SimPoint checkpoints remain the default;
 select a `wkdir` functional checkpoint and run PDIP alone with:

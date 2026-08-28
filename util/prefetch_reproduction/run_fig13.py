@@ -6,8 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from common import (PAPER_LABELS, PAPER_ORDER, WORKLOADS, geomean, paper_rc,
-                    run_configs, weighted_ipc, write_csv)
+from common import (CHECKPOINT_KINDS, PAPER_LABELS, PAPER_ORDER, WORKLOADS, geomean, paper_rc,
+                    run_configs, weighted_ipc, write_csv, figure_root)
 
 
 ASSOCIATIVITIES = (2, 4, 8, 16)
@@ -23,8 +23,10 @@ def main() -> None:
                         help="Per-gem5-job timeout in seconds; 0 disables it")
     parser.add_argument("--workload", action="append", choices=WORKLOADS)
     parser.add_argument("--max-weight-only", action="store_true")
+    parser.add_argument("--checkpoint-kind", choices=CHECKPOINT_KINDS,
+                        default="simpoint")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[2] / "results/prefetch_reproduction/fig13"
+    root = figure_root("fig13", args.checkpoint_kind)
 
     if not args.skip_run:
         for assoc in ASSOCIATIVITIES:
@@ -39,6 +41,7 @@ def main() -> None:
                 timeout=args.timeout,
                 workloads=args.workload,
                 max_weight_only=args.max_weight_only,
+                checkpoint_kind=args.checkpoint_kind,
             )
         if args.dry_run:
             return

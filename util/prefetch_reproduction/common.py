@@ -51,6 +51,23 @@ WORKLOADS = (
     "benchbase-noop",
 )
 
+# Non-paper server workloads with native X86 runner definitions and functional
+# checkpoints. Nodeapp variants are intentionally excluded: their service
+# orchestration requires a separate direct-services flow.
+NONPAPER_WORKLOADS = (
+    "compression", "hashing", "libc", "mediawiki", "mediawiki-nginx",
+    "proto", "stl", "swissmap", "tcmalloc",
+)
+RUNNER_WORKLOADS = WORKLOADS + NONPAPER_WORKLOADS
+
+CHECKPOINT_KINDS = ("simpoint", "functional")
+
+
+def figure_root(name: str, checkpoint_kind: str) -> Path:
+    """Keep functional and SimPoint result matrices separate."""
+    suffix = "" if checkpoint_kind == "simpoint" else "-functional"
+    return GEM5_ROOT / f"results/prefetch_reproduction/{name}{suffix}"
+
 PAPER_LABELS = {
     "cassandra-new1": "csndra",
     "verilator": "verilator",
@@ -124,6 +141,7 @@ GEM5_NAMES = {
     "benchbase-tatp": "benchbase-tatp",
     "benchbase-sibench": "benchbase-sibench",
     "benchbase-noop": "benchbase-noop",
+    **{name: name for name in NONPAPER_WORKLOADS},
 }
 
 # Names used by the paper -> keys in the vendored server workload config.
@@ -145,6 +163,7 @@ PAPER_TO_GEM5 = {
     "benchbase-tatp": "benchbase-tatp",
     "benchbase-sibench": "benchbase-sibench",
     "benchbase-noop": "benchbase-noop",
+    **{name: name for name in NONPAPER_WORKLOADS},
 }
 
 
@@ -163,7 +182,14 @@ def run_configs(
     dry_run: bool = False,
     workloads: Iterable[str] | None = None,
     max_weight_only: bool = False,
+    checkpoint_kind: str = "simpoint",
+    warmup_insts: int = 10_000_000,
+    measurement_insts: int = 100_000_000,
 ) -> None:
+    if checkpoint_kind not in CHECKPOINT_KINDS:
+        raise ValueError(f"unknown checkpoint kind: {checkpoint_kind}")
+    if warmup_insts < 1 or measurement_insts < 1:
+        raise ValueError("warmup_insts and measurement_insts must be positive")
     selected_workloads = list(workloads or WORKLOADS)
     selected_configs = list(configs)
     selected_workloads = (max_weight_workloads(selected_workloads)
@@ -171,7 +197,7 @@ def run_configs(
     unavailable = []
     for name in selected_workloads:
         try:
-            _checkpoint_source(name)
+            _checkpoint_source(name, checkpoint_kind)
         except RuntimeError:
             unavailable.append(name)
     for name in unavailable:
@@ -179,17 +205,23 @@ def run_configs(
     selected_workloads = [name for name in selected_workloads
                           if name not in unavailable]
     if dry_run:
-        checkpoint_root, simpoint_root = prepare_paper_inputs(output, selected_workloads)
+        checkpoint_root, simpoint_root = prepare_paper_inputs(
+            output, selected_workloads, checkpoint_kind
+        )
         for workload in selected_workloads:
             for config in selected_configs:
                 print(" ".join(command_for_paper(
                     output, workload, config, checkpoint_root, simpoint_root,
                     pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
+                    checkpoint_kind,
+                    0, warmup_insts, measurement_insts,
                 )))
         return
 
     output.mkdir(parents=True, exist_ok=True)
-    checkpoint_root, simpoint_root = prepare_paper_inputs(output, selected_workloads)
+    checkpoint_root, simpoint_root = prepare_paper_inputs(
+        output, selected_workloads, checkpoint_kind
+    )
     task_list = [(workload, config) for workload in selected_workloads
                  for config in selected_configs]
     failures = run_paper_tasks(
@@ -197,6 +229,9 @@ def run_configs(
         pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
         jobs_limit=jobs,
         timeout=timeout, force=force,
+        checkpoint_kind=checkpoint_kind,
+        warmup_insts=warmup_insts,
+        measurement_insts=measurement_insts,
     )
     if failures:
         raise RuntimeError(f"{failures} paper gem5 jobs failed or were cancelled")
@@ -233,13 +268,27 @@ def _stop_all(signum: int, _frame: object) -> None:
         _terminate_process_group(process)
 
 
-def _checkpoint_source(workload: str) -> Path:
+def _checkpoint_source(workload: str, checkpoint_kind: str = "simpoint") -> Path:
+    if checkpoint_kind not in CHECKPOINT_KINDS:
+        raise RuntimeError(f"unknown checkpoint kind: {checkpoint_kind}")
+    gem5_workload = PAPER_TO_GEM5[workload]
+    if checkpoint_kind == "functional":
+        source = (PAPER_CKPT_ROOT / "wkdir" / family(workload)
+                  / "checkpoints" / gem5_workload)
+        if not source.is_dir():
+            source = PAPER_CKPT_ROOT / workload
+        if source.is_dir() and (source / "m5.cpt").is_file():
+            return source
+        raise RuntimeError(f"no functional checkpoint found under {source}")
     source = PAPER_CKPT_ROOT / workload
     if not source.is_dir():
         source = (
             PAPER_CKPT_ROOT / "results" / family(workload)
-            / "simpoint-checkpoints" / GEM5_NAMES[workload]
+            / "simpoint-checkpoints" / gem5_workload
         )
+    if not source.is_dir() and gem5_workload != GEM5_NAMES[workload]:
+        source = (PAPER_CKPT_ROOT / "results" / family(workload)
+                  / "simpoint-checkpoints" / GEM5_NAMES[workload])
     candidates = sorted(path for path in source.glob("cpt.*") if path.is_dir())
     if not candidates:
         raise RuntimeError(f"no checkpoint found under {source}")
@@ -254,10 +303,10 @@ def _checkpoint_source(workload: str) -> Path:
     return candidates[0]
 
 
-def checkpoint_source(workload: str) -> Path | None:
+def checkpoint_source(workload: str, checkpoint_kind: str = "simpoint") -> Path | None:
     """Return an external checkpoint source when the workload is available."""
     try:
-        return _checkpoint_source(workload)
+        return _checkpoint_source(workload, checkpoint_kind)
     except RuntimeError:
         return None
 
@@ -271,14 +320,44 @@ def _workload_input(name: str, filename: str) -> Path:
     )
 
 
-def prepare_paper_inputs(output: Path, workloads: Iterable[str]) -> tuple[Path, Path]:
-    """Validate provider inputs and create local fallback SimPoint metadata."""
+def prepare_paper_inputs(
+    output: Path, workloads: Iterable[str], checkpoint_kind: str = "simpoint"
+) -> tuple[Path, Path]:
+    """Prepare SimPoint or functional checkpoints for the common runner."""
+    if checkpoint_kind not in CHECKPOINT_KINDS:
+        raise ValueError(f"unknown checkpoint kind: {checkpoint_kind}")
     links = output / ".paper-links"
     checkpoint_root = links / "checkpoints"
     simpoint_root = links / "simpoints"
     for workload in workloads:
-        source = _checkpoint_source(workload)
+        source = _checkpoint_source(workload, checkpoint_kind)
         gem5_workload = PAPER_TO_GEM5[workload]
+        if checkpoint_kind == "functional":
+            required = ("m5.cpt", "board.pc.south_bridge.ide.disks.image.cow")
+            pmem_files = tuple(source.glob("board.physmem.store*.pmem"))
+            missing = [item for item in required if not (source / item).is_file()]
+            if not pmem_files:
+                missing.append("board.physmem.store*.pmem")
+            if missing:
+                raise RuntimeError(
+                    f"invalid functional checkpoint {source}: missing {', '.join(missing)}"
+                )
+            staged = checkpoint_root / gem5_workload / "cpt.SimPoint0"
+            if (not (staged / "m5.cpt").is_file()
+                    or not (staged / "board.pc.south_bridge.ide.disks.image.cow").is_file()
+                    or not list(
+                staged.glob("board.physmem.store*.pmem")
+            )):
+                if staged.exists():
+                    shutil.rmtree(staged)
+                staged.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source / "m5.cpt", staged / "m5.cpt")
+                shutil.copy2(
+                    source / "board.pc.south_bridge.ide.disks.image.cow",
+                    staged / "board.pc.south_bridge.ide.disks.image.cow",
+                )
+                for pmem in pmem_files:
+                    (staged / pmem.name).symlink_to(pmem.resolve())
         simpoint = simpoint_root / gem5_workload
         simpoint.mkdir(parents=True, exist_ok=True)
         (simpoint / "results.simpts").write_text("0 0\n")
@@ -295,6 +374,8 @@ def config_flags(config: str) -> tuple[str, ...]:
         return ("--eip", "8k")
     if config == "udp-uftq":
         return ("--udp", "--uftq")
+    if config == "udp":
+        return ("--udp",)
     if config == "d-jolt":
         return ("--d-jolt",)
     raise ValueError(f"unknown paper prefetcher configuration: {config}")
@@ -311,14 +392,23 @@ def command_for_paper(
     btb_entries: int,
     l2_rp: str,
     fec_monitor: bool,
+    checkpoint_kind: str = "simpoint",
     test_insts: int = 0,
+    warmup_insts: int = 10_000_000,
+    measurement_insts: int = 100_000_000,
 ) -> list[str]:
     run_output = output / workload / config / "simpoint-0"
     gem5_workload = PAPER_TO_GEM5[workload]
-    checkpoint_dir = source.parent
+    if checkpoint_kind == "functional":
+        checkpoint_dir = output / ".paper-links" / "checkpoints"
+    else:
+        source = _checkpoint_source(workload)
+        # svr-simpoint-run-x86.py appends <workload>/cpt.SimPoint<sid>.
+        checkpoint_dir = source.parent.parent
     cluster = (PAPER_CKPT_ROOT / "results" / family(workload)
                / "simpoint-clusters" / gem5_workload)
-    simpoint_dir = cluster.parent if cluster.is_dir() else simpoint_root
+    simpoint_dir = (simpoint_root if checkpoint_kind == "functional"
+                    else cluster.parent if cluster.is_dir() else simpoint_root)
     command = [
         str(GEM5_BIN), f"--outdir={run_output}", str(GEM5_CONFIG),
         "--workload", gem5_workload, "--sid", "0",
@@ -334,8 +424,8 @@ def command_for_paper(
         command += ["--test-insts", str(test_insts)]
     else:
         command += [
-            "--warmup-insts", "10000000",
-            "--measurement-insts", "100000000",
+            "--warmup-insts", str(warmup_insts),
+            "--measurement-insts", str(measurement_insts),
         ]
     if fec_monitor:
         command.append("--fec-monitor")
@@ -346,7 +436,9 @@ def _run_paper_job(output: Path, workload: str, config: str,
                    checkpoint_root: Path, simpoint_root: Path,
                    pdip_sets: int, pdip_assoc: int, btb_entries: int,
                    l2_rp: str, fec_monitor: bool, timeout: int,
-                   force: bool, test_insts: int = 0) -> bool:
+                   force: bool, checkpoint_kind: str = "simpoint",
+                   test_insts: int = 0, warmup_insts: int = 10_000_000,
+                   measurement_insts: int = 100_000_000) -> bool:
     if _stop_event.is_set():
         return False
     run_output = output / workload / config / "simpoint-0"
@@ -358,7 +450,7 @@ def _run_paper_job(output: Path, workload: str, config: str,
     command = command_for_paper(
         output, workload, config, checkpoint_root, simpoint_root,
         pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
-        test_insts,
+        checkpoint_kind, test_insts, warmup_insts, measurement_insts,
     )
     (run_output / "command.sh").write_text(
         " ".join(subprocess.list2cmdline([part]) for part in command) + "\n"
@@ -408,7 +500,10 @@ def run_paper_tasks(
     simpoint_root: Path, pdip_sets: int, pdip_assoc: int, btb_entries: int,
     l2_rp: str, fec_monitor: bool, jobs_limit: int, timeout: int,
     force: bool,
+    checkpoint_kind: str = "simpoint",
     test_insts: int = 0,
+    warmup_insts: int = 10_000_000,
+    measurement_insts: int = 100_000_000,
 ) -> int:
     _stop_event.clear()
     signal.signal(signal.SIGINT, _stop_all)
@@ -419,7 +514,10 @@ def run_paper_tasks(
             _run_paper_job, output, workload, config, checkpoint_root,
             simpoint_root, pdip_sets, pdip_assoc, btb_entries, l2_rp,
             fec_monitor, timeout, force,
+            checkpoint_kind,
             test_insts,
+            warmup_insts,
+            measurement_insts,
         ) for workload, config in task_list]
         for future in as_completed(futures):
             try:
@@ -476,15 +574,16 @@ def measurement(run_dir: Path) -> dict[str, float] | None:
 
 
 def family(workload: str) -> str:
-    return "amd64-java" if workload.startswith("benchbase-") or workload in {
-        "kafka.final", "tomcat.dacapo-new"
-    } else "amd64"
+    gem5_workload = PAPER_TO_GEM5[workload]
+    return ("amd64-java" if gem5_workload.startswith(
+        ("benchbase-", "dacapo-", "renaissance-")
+    ) else "amd64")
 
 
 def weights(workload: str) -> dict[int, float]:
     path = (
         BENCH_ROOT / "results" / family(workload) / "simpoint-clusters"
-        / GEM5_NAMES[workload] / "results.weights"
+        / PAPER_TO_GEM5[workload] / "results.weights"
     )
     result: dict[int, float] = {}
     if not path.is_file():

@@ -6,8 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from common import (PAPER_LABELS, PAPER_ORDER, WORKLOADS, paper_rc, run_configs,
-                    weighted_metric, write_csv)
+from common import (CHECKPOINT_KINDS, PAPER_LABELS, PAPER_ORDER, WORKLOADS, paper_rc, run_configs,
+                    weighted_metric, write_csv, figure_root)
 
 
 def main() -> None:
@@ -20,14 +20,17 @@ def main() -> None:
                         help="Per-gem5-job timeout in seconds; 0 disables it")
     parser.add_argument("--workload", action="append", choices=WORKLOADS)
     parser.add_argument("--max-weight-only", action="store_true")
+    parser.add_argument("--checkpoint-kind", choices=CHECKPOINT_KINDS,
+                        default="simpoint")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[2] / "results/prefetch_reproduction/fig16"
+    root = figure_root("fig16", args.checkpoint_kind)
     if not args.skip_run:
         run_configs(root, ("pdip",), pdip_sets=512, pdip_assoc=8,
                     force=args.force, dry_run=args.dry_run,
                     jobs=args.jobs, workloads=args.workload,
                     timeout=args.timeout,
-                    max_weight_only=args.max_weight_only)
+                    max_weight_only=args.max_weight_only,
+                    checkpoint_kind=args.checkpoint_kind)
         if args.dry_run:
             return
 
