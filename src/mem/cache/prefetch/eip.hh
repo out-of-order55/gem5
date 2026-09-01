@@ -56,7 +56,9 @@ class EntanglingPrefetcher : public Base
     // A 32 KiB, 64 B-line L1I has 512 cache lines. Keep commit association
     // metadata bounded to that scale; insertion and lookup remain O(1).
     static constexpr size_t MaxPendingAccesses = 512;
-    static constexpr size_t MaxTimingEntries = 512;
+    static constexpr size_t MaxPrefetchQueue = 32;
+    static constexpr size_t MaxTimingMshr = 10;
+    static constexpr size_t MaxTimingCache = 512;
 
     struct HistoryEntry {
         bool valid = false;
@@ -93,6 +95,13 @@ class EntanglingPrefetcher : public Base
         bool committed = false;
         bool filled = false;
         bool demandMiss = false;
+    };
+
+    // After fill, the paper retains only source identity and the access bit
+    // in the L1I metadata; timestamps and history positions are discarded.
+    struct CacheTimingEntry {
+        SourceRef source;
+        bool accessed = false;
     };
 
     struct PendingKey {
@@ -188,7 +197,7 @@ class EntanglingPrefetcher : public Base
     unsigned historyCount = 0;
     std::deque<QueuedPacket> queue;
     std::unordered_map<Addr, TimingEntry> timingMSHR;
-    std::unordered_map<Addr, TimingEntry> timingCache;
+    std::unordered_map<Addr, CacheTimingEntry> timingCache;
     std::vector<ProbeListenerPtr<>> cacheListeners;
     std::vector<ProbeListenerPtr<>> cpuListeners;
     std::unordered_map<PendingKey, PendingAccess, PendingKeyHash> pendingAccesses;

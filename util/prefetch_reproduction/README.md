@@ -167,6 +167,13 @@ without an instruction-sized event queue. `pendingAccessEvictions`,
 `committedAccesses`, and `deferredFillTraining` in `stats.txt` expose that
 bridge. Run this revised model into a new directory, for example:
 
+The EIP lifetime structures follow the paper's practical limits: PQ=32,
+in-flight timing-MSHR metadata=10, and filled-L1I feedback metadata=512.
+When the ten timing-MSHR records are occupied, the next prefetch remains in
+the PQ until a fill or drop releases a record. The filled-L1I record keeps
+only the source reference and access bit; issue timestamps and history
+positions are discarded after training.
+
 ```bash
 ./util/prefetch_reproduction/run_fig12.sh \
   --quick-points /data1/GB/gem5/results/fig12-quick-fec-stall/quick-points.csv \

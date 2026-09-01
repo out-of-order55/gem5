@@ -44,6 +44,7 @@ from common.SysPaths import binary
 PAPER_WARMUP_INSTS = 10_000_000
 PAPER_MEASUREMENT_INSTS = 100_000_000
 PREFETCH_QUEUE_SIZE = 40
+EIP_PREFETCH_QUEUE_SIZE = 32
 
 
 class X86BPU(BranchPredictor):
@@ -128,9 +129,10 @@ def configure_prefetchers(args, cpu) -> None:
         table_entries = 8192
         merge_distance = 5
         prefetchers.append(EntanglingPrefetcher(
+            cpu=cpu,
             table_entries=table_entries,
             merge_distance=merge_distance,
-            prefetch_queue_size=PREFETCH_QUEUE_SIZE,
+            prefetch_queue_size=EIP_PREFETCH_QUEUE_SIZE,
         ))
     elif args.paper_prefetcher == "udp-uftq":
         udp_uftq = UtilityDirectedFetchTargetQueuePrefetcher(

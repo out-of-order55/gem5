@@ -50,6 +50,7 @@ from gem5.components.cachehierarchies.classic.private_l1_private_l2_cache_hierar
 from gem5.components.cachehierarchies.classic.private_l1_cache_hierarchy import PrivateL1CacheHierarchy
 
 PREFETCH_QUEUE_SIZE = 40
+EIP_PREFETCH_QUEUE_SIZE = 32
 
 
 class L1ICache(Cache):
@@ -192,7 +193,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         # The PDIP paper's EIP(46) model uses a 40-entry
                         # history buffer for all EIP configurations.
                         history_entries=40,
-                        prefetch_queue_size=PREFETCH_QUEUE_SIZE,
+                        prefetch_queue_size=EIP_PREFETCH_QUEUE_SIZE,
                     )
                 )
             else:

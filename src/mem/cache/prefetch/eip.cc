@@ -60,7 +60,8 @@ EntanglingPrefetcher::EntanglingPrefetcher(const Params &p)
              "Physical-address EIP requires four compressed destinations");
     fatal_if(confidenceBits != 2,
              "EntanglingPrefetcher requires 2-bit confidence counters");
-    fatal_if(queueSize == 0, "EntanglingPrefetcher prefetch_queue_size must be > 0");
+    fatal_if(queueSize != MaxPrefetchQueue,
+             "EntanglingPrefetcher requires a 32-entry prefetch queue");
 
     // Physical-address table: full 42-bit source line, 6-bit block size, and a
     // 46-bit compressed destination field.  The timing metadata is modeled
@@ -69,9 +70,14 @@ EntanglingPrefetcher::EntanglingPrefetcher(const Params &p)
     const uint64_t tableBits = uint64_t(tableEntries) *
         (SourceTagBits + BasicBlockSizeBits + 46);
     const uint64_t historyBits = uint64_t(historyEntries) * (42 + 20 + 6) + 4;
-    const uint64_t timingBits = uint64_t(queueSize + 12 + 64) *
-        (12 + 4 + setBits + 4 + 1);
-    stats.logicalStorageBytes = (tableBits + historyBits + timingBits + 7) / 8;
+    const uint64_t pqBits = uint64_t(MaxPrefetchQueue) *
+        (SourceTagBits + setBits + 4 + 12);
+    const uint64_t mshrBits = uint64_t(MaxTimingMshr) *
+        (12 + 12 + 4 + setBits + 1 + 3);
+    const uint64_t l1MetadataBits = uint64_t(MaxTimingCache) *
+        (setBits + 4 + 1);
+    stats.logicalStorageBytes =
+        (tableBits + historyBits + pqBits + mshrBits + l1MetadataBits + 7) / 8;
 }
 
 EntanglingPrefetcher::~EntanglingPrefetcher()
@@ -696,7 +702,7 @@ EntanglingPrefetcher::observeDemandMiss(Addr line, int historyPos)
     stats.demandInstructionMisses++;
     const auto existing = timingMSHR.find(line);
     if (existing == timingMSHR.end()) {
-        if (timingMSHR.size() >= MaxTimingEntries)
+        if (timingMSHR.size() >= MaxTimingMshr)
             return;
         timingMSHR.emplace(line, TimingEntry{
             currentCycle(), 0, historyPos, SourceRef{}, true, true, false, true
@@ -802,7 +808,7 @@ EntanglingPrefetcher::recordFetchAccess(const CacheAccessProbeArg &arg,
     // remains invalid until commit. Thus a wrong-path miss can neither train
     // nor issue prefetches even if it fills before being squashed.
     if (access.demandMiss && !timingMSHR.count(access.physicalLine) &&
-        timingMSHR.size() < MaxTimingEntries) {
+        timingMSHR.size() < MaxTimingMshr) {
         timingMSHR.emplace(access.physicalLine, TimingEntry{
             currentCycle(), 0, InvalidHistory, SourceRef{},
             false, false, false, true
@@ -890,8 +896,8 @@ EntanglingPrefetcher::retireFilledTiming(Addr line)
         trainAtFill(line, timing);
     // Only destination heads need to persist metadata in the timing-cache
     // table for timely/wrong confidence feedback.
-    if (timing.source.valid && timingCache.size() < MaxTimingEntries)
-        timingCache[line] = timing;
+    if (timing.source.valid && timingCache.size() < MaxTimingCache)
+        timingCache[line] = {timing.source, false};
     if (stats.timingCacheHighWatermark.value() < timingCache.size())
         stats.timingCacheHighWatermark = timingCache.size();
 }
@@ -920,11 +926,14 @@ EntanglingPrefetcher::getPacket()
 {
     if (queue.empty() || queue.front().readyTick > curTick())
         return nullptr;
+    // The paper models only ten timing-MSHR records. Keep the request in PQ
+    // until one of those records is released by a fill or drop.
+    if (timingMSHR.size() >= MaxTimingMshr)
+        return nullptr;
 
     auto queued = queue.front();
     queue.pop_front();
-    if (!timingMSHR.count(queued.address) &&
-        timingMSHR.size() < MaxTimingEntries) {
+    if (!timingMSHR.count(queued.address)) {
         timingMSHR.emplace(queued.address, TimingEntry{
             currentCycle(), 0, InvalidHistory, queued.source,
             false, true, false, false
@@ -941,7 +950,9 @@ EntanglingPrefetcher::getPacket()
 Tick
 EntanglingPrefetcher::nextPrefetchReadyTime() const
 {
-    return queue.empty() ? MaxTick : queue.front().readyTick;
+    if (queue.empty() || timingMSHR.size() >= MaxTimingMshr)
+        return MaxTick;
+    return queue.front().readyTick;
 }
 
 } // namespace prefetch
