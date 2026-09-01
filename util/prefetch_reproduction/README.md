@@ -78,13 +78,13 @@ The D-JOLT implementation follows Scarab's public 8 KiB comparison setup:
 | Short (history=4, distance=4) and long (7,15) rolling signatures. | SignatureGenerator plus SignatureQueue instances. |
 | 32-set/4-way short table, 64-set/4-way long table, shared 256-set/4-way extra table; two 8-line vectors per entry. | MissTable instances and MissInfo. |
 | Fixed 31-entry upper-bit compression table. | UpperBitTable. |
-| Learn only L1I demand misses; use the delayed signature; keep primary and extra-table LRU state current. | L1I probes call accessCache() and learn(). |
+| Capture only L1I demand misses with their delayed signatures; write the tables only when the associated fetch instruction commits, and discard entries on a squash. | L1I, Fetch, Commit, and squash probes maintain the pending-miss queue. |
 | 16-entry training and 16-entry monitoring stream fallback, with 2-line window/distance and degree 2. | StreamPrefetcher, using cache-line addresses exactly as Scarab does. |
 
---d-jolt forces the FDIP decoupled front end and creates one
-MultiPrefetcher containing FetchDirectedPrefetcher and
-DistantJoltPrefetcher. Thus D-JOLT augments the FDIP request stream instead
-of replacing it; the generated config.ini is checked for this pair.
+`--d-jolt` keeps the historical FDIP+D-JOLT configuration. For an isolated
+D-JOLT run, use `--config pure-d-jolt`; this passes `--pure-d-jolt` and creates
+only `DistantJoltPrefetcher` in the L1I `MultiPrefetcher` while retaining the
+decoupled frontend needed by its Fetch probe.
 
 Run the full experiment with:
 
@@ -131,6 +131,12 @@ cd /data1/GB/gem5
 # Figure 12: FEC-stall reduction for PDIP(44) and EIP(46) vs FDIP
 ./util/prefetch_reproduction/run_fig12.sh
 
+# Figure 12 on the selected quick SimPoint for each workload
+./util/prefetch_reproduction/run_fig12.sh \
+  --quick-points /data1/GB/gem5/results/quick-max-speedup-warm10m-measure100m/quick-points.csv \
+  --out /data1/GB/gem5/results/fig12-quick-fec \
+  --jobs 8
+
 # Figure 13: PDIP table-associativity sensitivity (512 sets, 2/4/8/16 ways)
 ./util/prefetch_reproduction/run_fig13.sh
 
@@ -143,6 +149,32 @@ cd /data1/GB/gem5
 
 All four figure runners accept `--checkpoint-kind simpoint|functional`.
 SimPoint is the default and reads `results/<family>/simpoint-checkpoints`.
+`run_fig12.sh` also accepts `--quick-points` to select the `sid` listed for
+each workload (or the highest-speedup row from a per-SimPoint speedup CSV),
+and `--out` to keep the resulting matrix separate from the default `fig12`
+directory. FEC monitoring is enabled automatically for every Figure 12 run.
+The Figure 12 runner fixes the baseline BTB at 8K entries and configures
+EIP(46) as a 4K-entry, 16-way physical-address table with a 40-entry history
+buffer. These are the settings stated for the PDIP comparison; do not compare
+the old 16K-BTB/EIP-8K results against the paper figure.
+
+The EIP model records an L1I access at fetch, but changes its history/table
+state and issues prefetches only when the matching instruction commits. A
+miss that fills before retirement retains its timestamp and trains only after
+that commit. The fetch-to-commit association is a fixed 512-slot ring (one
+32 KiB L1I's worth of 64-byte lines), so these probes add bounded O(1) work
+without an instruction-sized event queue. `pendingAccessEvictions`,
+`committedAccesses`, and `deferredFillTraining` in `stats.txt` expose that
+bridge. Run this revised model into a new directory, for example:
+
+```bash
+./util/prefetch_reproduction/run_fig12.sh \
+  --quick-points /data1/GB/gem5/results/fig12-quick-fec-stall/quick-points.csv \
+  --out /data1/GB/gem5/results/fig12-quick-fec-stall-commit-eip --jobs 8
+```
+
+The existing `fig12-quick-fec-stall` matrix predates this commit-gated EIP
+path and remains useful only as the previous implementation's measurement.
 Functional mode reads `wkdir/<family>/checkpoints`, stages the flat
 `m5.cpt`/COW/PMEM checkpoint into the runner's expected
 `<workload>/cpt.SimPoint0` layout, and writes results under
@@ -192,9 +224,29 @@ To run all five implemented prefetchers in one matrix, use:
 ```
 
 This runs `fdip`, `pdip`, `d-jolt`, `eip`, and pure `udp`. Add
-`--config udp-uftq` to include the combined UDP+UFTQ variant, or repeat
+`--config pure-d-jolt` for isolated D-JOLT, `--config udp-uftq` for the
+combined UDP+UFTQ variant, or repeat
 `--config` to select a subset. Functional checkpoints use the same command
 with `--checkpoint-kind functional` and write to a separate result directory.
+
+To run one representative high-gain SimPoint per workload, pass the existing
+per-SimPoint speedup CSV. The runner selects the highest complete
+`speedup_over_fdip_pct` row for each workload, writes the selected points to
+`quick-points.csv`, and uses the selected `sid` for every requested
+configuration:
+
+```bash
+./util/prefetch_reproduction/run_prefetchers.sh \
+  --quick-points /data1/GB/gem5-svr-bench/results/prefetch-reproduction/pdip-workloads-udp-uftq-warm100m-measure100m/summary/per-simpoint/per-simpoint-speedup.csv \
+  --out /data1/GB/gem5-svr-bench/results/prefetch-reproduction/quick-max-speedup-warm10m-measure100m \
+  --config fdip --config pdip --config udp-uftq \
+  --config eip --config d-jolt \
+  --warmup-insts 10000000 --measurement-insts 100000000 --jobs 8
+```
+
+Use `--dry-run` first to print the selected `--sid` values without launching
+gem5. Incomplete FDIP/candidate pairs are absent from the source CSV and are
+not selected.
 
 For a direct paper-workload run, `run_paper_parallel.py` accepts both
 SimPoint and functional checkpoints. SimPoint checkpoints remain the default;
@@ -297,3 +349,11 @@ remain in the corresponding figure directory for auditability. Figure 12
 uses the monitor-only PDIP counter to count decode/FEC stalls without adding
 prefetch requests. Figure 16 reports the two issued-target counters recorded
 by the active PDIP instance.
+
+For a completed Figure 12 root, inspect FEC attribution, PDIP training, and
+prefetch traffic with:
+
+```bash
+python3 util/prefetch_reproduction/analyze_fec.py \
+  results/fig12-quick-fec-stall
+```

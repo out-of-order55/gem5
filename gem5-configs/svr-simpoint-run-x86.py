@@ -40,10 +40,12 @@ if args.test_insts and (args.warmup_insts or args.measurement_insts):
     )
 alternatives = sum((args.pdip, args.udp and not args.uftq,
                     args.uftq and not args.udp, args.d_jolt,
+                    args.pure_d_jolt,
                     args.eip != "off"))
 if alternatives > 1:
     raise ValueError(
-        "--pdip, --udp/--uftq, --d-jolt, and --eip select alternatives; "
+        "--pdip, --udp/--uftq, --d-jolt, --pure-d-jolt, and --eip "
+        "select alternatives; "
         "--udp and --uftq are one combined configuration"
     )
 
@@ -55,8 +57,12 @@ fdp_enabled = (
     or args.udp
     or args.uftq
     or args.d_jolt
+    or args.pure_d_jolt
     or args.eip != "off"
 )
+# D-JOLT needs the decoupled frontend's Fetch probe, but pure D-JOLT must
+# not create an FDIP request stream in the cache hierarchy.
+fdp_prefetcher_enabled = fdp_enabled and not args.pure_d_jolt
 
 measurement_interval = args.measurement_insts or SIMPOINT_INTERVAL
 
@@ -76,7 +82,7 @@ class X86BPU(BranchPredictor):
     takenOnlyHistory = True
 
 
-def configure_paper_core(core, branch_pred=True):
+def configure_paper_core(core, branch_pred=True, num_ftq_entries=24):
     """Apply the Golden-Cove-like core from PDIP Table 1.
 
     The FS checkpoint still needs three CPUs for service/client workflows,
@@ -119,11 +125,16 @@ def configure_paper_core(core, branch_pred=True):
     core.issueToExecuteDelay = 1
     core.iewToCommitDelay = 1
 
-    core.numFTQEntries = 24
+    # UFTQ's default max_depth is 64; its physical FTQ must be at least that
+    # large when UDP+UFTQ is selected.
+    core.numFTQEntries = num_ftq_entries
 
 
 for processor_core in processor.get_cores():
-    configure_paper_core(processor_core.core)
+    configure_paper_core(
+        processor_core.core,
+        num_ftq_entries=64 if args.uftq else 24,
+    )
 
 cpu.decoupledFrontEnd = fdp_enabled
 cpu.minInstSize = 1
@@ -150,13 +161,14 @@ board = X86Board(
         # PDIP is selected so --pdip evaluates the paper's FDIP+PDIP design.
         # EIP is defined as an extension of FDIP, so always keep the
         # fetch-directed prefetcher in the EIP configuration.
-        fdp=fdp_enabled,
+        fdp=fdp_prefetcher_enabled,
         pdip=args.pdip,
         pdip_table_sets=args.pdip_table_sets,
         pdip_table_assoc=args.pdip_table_assoc,
         udp=args.udp,
         uftq=args.uftq,
-        d_jolt=args.d_jolt,
+        d_jolt=args.d_jolt or args.pure_d_jolt,
+        pure_d_jolt=args.pure_d_jolt,
         eip_entries=eip_entries[args.eip],
         eip_merge_distance=eip_merge_distance[args.eip],
         # Compare FDIP, FDIP+PDIP, and FDIP+EIP without an unrelated

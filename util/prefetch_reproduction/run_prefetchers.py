@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Run the current FDIP instruction-prefetcher configurations.
 
-The default matrix compares FDIP, PDIP, D-JOLT, EIP, and pure UDP. Results
+The default matrix compares FDIP, PDIP, FDIP+D-JOLT, EIP, and pure UDP. Pure
+D-JOLT is available as an explicit configuration. Results
 are stored below ``results/prefetch_reproduction/prefetchers``.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 from pathlib import Path
 
 from common import (CHECKPOINT_KINDS, NONPAPER_WORKLOADS, RUNNER_WORKLOADS,
@@ -15,13 +17,47 @@ from common import (CHECKPOINT_KINDS, NONPAPER_WORKLOADS, RUNNER_WORKLOADS,
 
 
 CONFIGS = ("fdip", "pdip", "d-jolt", "eip", "udp")
+EXTRA_CONFIGS = ("pure-d-jolt",)
+
+
+def load_quick_points(path: Path) -> tuple[dict[str, int], list[dict[str, str]]]:
+    """Select the highest complete speedup point for each workload."""
+    required = {"workload", "sid", "speedup_over_fdip_pct"}
+    best: dict[str, dict[str, str]] = {}
+    with path.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            if not required.issubset(row):
+                missing = ", ".join(sorted(required - set(row)))
+                raise ValueError(f"{path} is missing columns: {missing}")
+            workload = row["workload"]
+            try:
+                int(row["sid"])
+                speedup = float(row["speedup_over_fdip_pct"])
+            except ValueError as error:
+                raise ValueError(f"invalid quick-point row in {path}: {row}") from error
+            if workload not in best or speedup > float(best[workload]["speedup_over_fdip_pct"]):
+                best[workload] = row
+    if not best:
+        raise ValueError(f"no quick points found in {path}")
+    return {workload: int(row["sid"]) for workload, row in best.items()}, list(best.values())
+
+
+def write_quick_points(path: Path, rows: list[dict[str, str]]) -> None:
+    fields = ("workload", "sid", "weight", "config", "fdip_ipc",
+              "candidate_ipc", "speedup_over_fdip_pct",
+              "weight_scaled_contribution_pp")
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint-kind", choices=CHECKPOINT_KINDS,
                         default="simpoint")
-    parser.add_argument("--config", action="append", choices=(*CONFIGS, "udp-uftq"),
+    parser.add_argument("--config", action="append",
+                        choices=(*CONFIGS, *EXTRA_CONFIGS, "udp-uftq"),
                         help="Configuration to run; repeat for a subset.")
     parser.add_argument("--workload", action="append", choices=RUNNER_WORKLOADS)
     parser.add_argument(
@@ -37,6 +73,11 @@ def main() -> int:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--max-weight-only", action="store_true")
+    parser.add_argument(
+        "--quick-points", type=Path,
+        help=("Select one highest-speedup complete SimPoint per workload from "
+              "a per-simpoint-speedup.csv file."),
+    )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if (args.jobs < 1 or args.timeout < 0 or args.warmup_insts < 1
@@ -54,6 +95,12 @@ def main() -> int:
         / ("prefetchers-functional" if args.checkpoint_kind == "functional"
            else "prefetchers")
     )
+    simpoint_selection = None
+    if args.quick_points:
+        simpoint_selection, selected_points = load_quick_points(args.quick_points.resolve())
+        output.mkdir(parents=True, exist_ok=True)
+        write_quick_points(output / "quick-points.csv", selected_points)
+        print(f"selected {len(simpoint_selection)} quick SimPoints")
     run_configs(
         output, configs, jobs=args.jobs, timeout=args.timeout,
         force=args.force, dry_run=args.dry_run, workloads=workloads,
@@ -61,6 +108,7 @@ def main() -> int:
         checkpoint_kind=args.checkpoint_kind,
         warmup_insts=args.warmup_insts,
         measurement_insts=args.measurement_insts,
+        simpoint_selection=simpoint_selection,
     )
     return 0
 

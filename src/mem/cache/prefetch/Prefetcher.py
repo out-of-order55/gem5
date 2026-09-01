@@ -924,9 +924,10 @@ class EntanglingPrefetcher(BasePrefetcher):
     cxx_header = "mem/cache/prefetch/eip.hh"
 
     enabled = Param.Bool(True, "Enable EIP training and issuance")
+    cpu = Param.BaseCPU(Parent.any, "The O3 CPU supplying commit probes")
     table_entries = Param.Unsigned(4096, "Number of EIP source entries")
     table_assoc = Param.Unsigned(16, "EIP source table associativity")
-    history_entries = Param.Unsigned(16, "History buffer entries")
+    history_entries = Param.Unsigned(40, "History buffer entries")
     max_basic_block_size = Param.Unsigned(
         63, "Maximum cache lines following an EIP basic-block head"
     )

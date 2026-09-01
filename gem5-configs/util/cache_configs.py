@@ -121,8 +121,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
 
     Setting `useL15D` adds another 195KiB LD cache between L1 and L2 hence L1.5D
     Setting `fdp`, `pdip`, `udp`, `uftq`, `d_jolt`, or `eip_entries` adds the selected
-    instruction prefetcher to the L1I cache. D-JOLT is an FDIP companion and
-    is appended after the FDIP request stream.
+    instruction prefetcher to the L1I cache. `d_jolt` keeps the historical
+    FDIP+D-JOLT combination; `pure_d_jolt` adds only D-JOLT.
     When both `udp` and `uftq` are set, they are instantiated as one combined
     FDIP stream so UDP filters candidates before UFTQ measures their feedback.
     """
@@ -135,6 +135,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         udp=False,
         uftq=False,
         d_jolt=False,
+        pure_d_jolt=False,
         eip_entries=0,
         eip_merge_distance=6,
         use_tagged_prefetcher=True,
@@ -148,6 +149,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._udp = udp
         self._uftq = uftq
         self._d_jolt = d_jolt
+        self._pure_d_jolt = pure_d_jolt
         self._eip_entries = eip_entries
         self._eip_merge_distance = eip_merge_distance
         self._use_tagged_prefetcher = use_tagged_prefetcher
@@ -184,8 +186,12 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 self.l1icaches[i].prefetcher.prefetchers.append(fdp)
                 self.l1icaches[i].prefetcher.prefetchers.append(
                     EntanglingPrefetcher(
+                        cpu=cpu.core,
                         table_entries=self._eip_entries,
                         merge_distance=self._eip_merge_distance,
+                        # The PDIP paper's EIP(46) model uses a 40-entry
+                        # history buffer for all EIP configurations.
+                        history_entries=40,
                         prefetch_queue_size=PREFETCH_QUEUE_SIZE,
                     )
                 )
@@ -219,7 +225,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     )
                     pdip.registerCache(self.l1icaches[i])
                     self.l1icaches[i].prefetcher.prefetchers.append(pdip)
-                if self._d_jolt:
+                if self._d_jolt or self._pure_d_jolt:
                     self.l1icaches[i].prefetcher.prefetchers.append(
                         DistantJoltPrefetcher(
                             cpu=cpu.core,

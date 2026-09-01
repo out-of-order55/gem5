@@ -414,7 +414,7 @@ sleep 3
 taskset -c {cpu} /{home}/Variane_testharness /{home}/dhrystone.riscv &
 PID=$!
 
-sleep 20
+sleep 10
 m5 fail 4 ## take checkpoint
 
 

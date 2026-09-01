@@ -10,6 +10,7 @@
 
 #include "base/intmath.hh"
 #include "base/logging.hh"
+#include "cpu/o3/dyn_inst.hh"
 #include "mem/request.hh"
 #include "params/EntanglingPrefetcher.hh"
 #include "sim/system.hh"
@@ -22,7 +23,10 @@ namespace prefetch
 namespace
 {
 
-constexpr unsigned SourceTagBits = 10;
+// PDIP's EIP(46) evaluation stores full physical source line addresses so
+// that the prefetcher does not need an instruction-TLB lookup.  A 48-bit
+// physical byte address therefore contributes 42 cache-line-address bits.
+constexpr unsigned SourceTagBits = 42;
 constexpr unsigned BasicBlockSizeBits = 6;
 constexpr unsigned MaxPaperBasicBlockSize = (1U << BasicBlockSizeBits) - 1;
 constexpr unsigned ConfidenceThreshold = 1;
@@ -36,10 +40,11 @@ EntanglingPrefetcher::EntanglingPrefetcher(const Params &p)
     destinationsPerEntry(p.destinations_per_entry),
     confidenceBits(p.confidence_bits), mergeDistance(p.merge_distance),
     queueSize(p.prefetch_queue_size), latency(p.latency),
-    cacheSnoop(p.cache_snoop), table(p.table_entries),
+    cacheSnoop(p.cache_snoop), cpu(p.cpu), table(p.table_entries),
     setVictim(std::max(1U, p.table_entries / p.table_assoc), 0),
     history(p.history_entries)
 {
+    fatal_if(cpu == nullptr, "EntanglingPrefetcher requires an O3 CPU");
     fatal_if(tableAssoc != 16,
              "EntanglingPrefetcher requires the paper's 16-way table");
     fatal_if(tableEntries == 0 || tableEntries % tableAssoc != 0,
@@ -47,8 +52,8 @@ EntanglingPrefetcher::EntanglingPrefetcher(const Params &p)
     const unsigned sets = tableEntries / tableAssoc;
     fatal_if((sets & (sets - 1)) != 0,
              "EntanglingPrefetcher table set count must be a power of two");
-    fatal_if(historyEntries != 16,
-             "EntanglingPrefetcher requires the paper's 16-entry history");
+    fatal_if(historyEntries != 40,
+             "EntanglingPrefetcher requires the PDIP paper's 40-entry history");
     fatal_if(maxBasicBlockSize != MaxPaperBasicBlockSize,
              "EntanglingPrefetcher basic-block size must use 6 bits (63)");
     fatal_if(destinationsPerEntry != PhysicalDestinationFormats,
@@ -57,7 +62,7 @@ EntanglingPrefetcher::EntanglingPrefetcher(const Params &p)
              "EntanglingPrefetcher requires 2-bit confidence counters");
     fatal_if(queueSize == 0, "EntanglingPrefetcher prefetch_queue_size must be > 0");
 
-    // Physical-address table: 10-bit source tag, 6-bit block size, and a
+    // Physical-address table: full 42-bit source line, 6-bit block size, and a
     // 46-bit compressed destination field.  The timing metadata is modeled
     // separately, as in the paper's PQ/MSHR/L1I extensions.
     const unsigned setBits = floorLog2(sets);
@@ -86,14 +91,14 @@ EntanglingPrefetcher::regProbeListeners()
         [this](const auto &arg) {
             if (!arg.pkt->req->isPrefetch() && arg.pkt->req->hasPaddr()) {
                 PrefetchInfo pfi(arg.pkt, arg.pkt->req->getPaddr(), true);
-                notify(arg, pfi);
+                recordFetchAccess(arg, pfi);
             }
         }));
     cacheListeners.push_back(probeManager->connect<CacheListener>("Hit",
         [this](const auto &arg) {
             if (!arg.pkt->req->isPrefetch() && arg.pkt->req->hasPaddr()) {
                 PrefetchInfo pfi(arg.pkt, arg.pkt->req->getPaddr(), false);
-                notify(arg, pfi);
+                recordFetchAccess(arg, pfi);
             }
         }));
     cacheListeners.push_back(probeManager->connect<CacheListener>("Fill",
@@ -101,6 +106,10 @@ EntanglingPrefetcher::regProbeListeners()
     using EvictListener = ProbeListenerArgFunc<CacheDataUpdateProbeArg>;
     cacheListeners.push_back(probeManager->connect<EvictListener>(
         "Data Update", [this](const auto &arg) { notifyEvict(arg); }));
+
+    using InstListener = ProbeListenerArgFunc<o3::DynInstPtr>;
+    cpuListeners.push_back(cpu->getProbeManager()->connect<InstListener>(
+        "Commit", [this](const auto &inst) { notifyCommit(inst); }));
 }
 
 EntanglingPrefetcher::Stats::Stats(statistics::Group *parent)
@@ -159,6 +168,12 @@ EntanglingPrefetcher::Stats::Stats(statistics::Group *parent)
              "Maximum EIP timing-MSHR metadata entries"),
     ADD_STAT(timingCacheHighWatermark, statistics::units::Count::get(),
              "Maximum EIP timing-cache metadata entries"),
+    ADD_STAT(pendingAccessEvictions, statistics::units::Count::get(),
+             "Oldest fetch records evicted from the bounded association table"),
+    ADD_STAT(committedAccesses, statistics::units::Count::get(),
+             "Correct-path cache-line accesses consumed at commit"),
+    ADD_STAT(deferredFillTraining, statistics::units::Count::get(),
+             "Demand fills retained until their line commits"),
     ADD_STAT(logicalStorageBytes, statistics::units::Byte::get(),
              "Paper-style physical-address EIP storage estimate")
 {
@@ -172,15 +187,6 @@ EntanglingPrefetcher::tableSet(Addr source) const
     return hash & ((tableEntries / tableAssoc) - 1);
 }
 
-Addr
-EntanglingPrefetcher::tableTag(Addr source) const
-{
-    const Addr line = source >> lBlkSize;
-    const Addr hash = line ^ (line >> 2) ^ (line >> 5);
-    const unsigned setBits = floorLog2(tableEntries / tableAssoc);
-    return (hash >> setBits) & ((Addr(1) << SourceTagBits) - 1);
-}
-
 Tick
 EntanglingPrefetcher::currentCycle() const
 {
@@ -192,10 +198,9 @@ EntanglingPrefetcher::findEntry(Addr source)
 {
     const unsigned set = tableSet(source);
     const unsigned begin = set * tableAssoc;
-    const Addr tag = tableTag(source);
     for (unsigned way = 0; way < tableAssoc; ++way) {
         auto &entry = table[begin + way];
-        if (entry.valid && entry.tag == tag)
+        if (entry.valid && entry.source == source)
             return &entry;
     }
     return nullptr;
@@ -247,7 +252,6 @@ EntanglingPrefetcher::allocateEntry(Addr source)
     victim = TableEntry();
     victim.valid = true;
     victim.source = source;
-    victim.tag = tableTag(source);
     setVictim[set] = (way + 1) % tableAssoc;
     return victim;
 }
@@ -554,7 +558,7 @@ EntanglingPrefetcher::trainAtFill(Addr destination,
         return;
     }
 
-    const Tick missLatency = currentCycle() - timing.issueTick;
+    const Tick missLatency = timing.fillTick - timing.issueTick;
     for (unsigned skip = 0; skip < 2; ++skip) {
         const auto source = findTimelySource(destination, timing.historyPos,
                                               timing.issueTick, missLatency,
@@ -577,7 +581,7 @@ EntanglingPrefetcher::trainAtFill(Addr destination,
 
 void
 EntanglingPrefetcher::enqueue(Addr address, const SourceRef &source,
-                              const PrefetchInfo &pfi,
+                              bool secure,
                               const CacheAccessor &cache)
 {
     const Addr line = blockAddress(address);
@@ -589,8 +593,8 @@ EntanglingPrefetcher::enqueue(Addr address, const SourceRef &source,
         timingCache.count(line)) {
         return;
     }
-    if (cacheSnoop && (cache.inCache(line, pfi.isSecure()) ||
-                       cache.inMissQueue(line, pfi.isSecure()))) {
+    if (cacheSnoop && (cache.inCache(line, secure) ||
+                       cache.inMissQueue(line, secure))) {
         return;
     }
 
@@ -608,7 +612,7 @@ EntanglingPrefetcher::enqueue(Addr address, const SourceRef &source,
 }
 
 void
-EntanglingPrefetcher::issueFor(Addr line, const PrefetchInfo &pfi,
+EntanglingPrefetcher::issueFor(Addr line, bool secure,
                                const CacheAccessor &cache)
 {
     stats.tableLookups++;
@@ -624,7 +628,7 @@ EntanglingPrefetcher::issueFor(Addr line, const PrefetchInfo &pfi,
     // The stored size is the number of lines following the source head.
     for (unsigned i = 1; i <= entry->size; ++i) {
         stats.prefetchCandidates++;
-        enqueue(line + i * blkSize, SourceRef{}, pfi, cache);
+        enqueue(line + i * blkSize, SourceRef{}, secure, cache);
     }
 
     for (const auto &destination : entry->destinations) {
@@ -644,7 +648,7 @@ EntanglingPrefetcher::issueFor(Addr line, const PrefetchInfo &pfi,
             // Only the destination head carries the source reference used
             // for confidence updates, matching the paper's timing metadata.
             enqueue(destinationHead + i * blkSize,
-                    i == 0 ? source : SourceRef{}, pfi, cache);
+                    i == 0 ? source : SourceRef{}, secure, cache);
         }
     }
 }
@@ -692,8 +696,11 @@ EntanglingPrefetcher::observeDemandMiss(Addr line, int historyPos)
     stats.demandInstructionMisses++;
     const auto existing = timingMSHR.find(line);
     if (existing == timingMSHR.end()) {
-        timingMSHR.emplace(line,
-            TimingEntry{currentCycle(), historyPos, SourceRef{}, true});
+        if (timingMSHR.size() >= MaxTimingEntries)
+            return;
+        timingMSHR.emplace(line, TimingEntry{
+            currentCycle(), 0, historyPos, SourceRef{}, true, true, false, true
+        });
         if (stats.timingMshrHighWatermark.value() < timingMSHR.size())
             stats.timingMshrHighWatermark = timingMSHR.size();
         return;
@@ -708,6 +715,10 @@ EntanglingPrefetcher::observeDemandMiss(Addr line, int historyPos)
     }
     timing.accessed = true;
     timing.historyPos = historyPos;
+    timing.committed = true;
+    timing.demandMiss = true;
+    if (timing.filled)
+        retireFilledTiming(line);
 }
 
 void
@@ -741,38 +752,145 @@ EntanglingPrefetcher::observeDemandHit(Addr line)
 }
 
 void
+EntanglingPrefetcher::recordFetchAccess(const CacheAccessProbeArg &arg,
+                                        const PrefetchInfo &pfi)
+{
+    if (!enabled || !arg.pkt || !arg.pkt->req ||
+        arg.pkt->req->isPrefetch() || !arg.pkt->req->isInstFetch() ||
+        !arg.pkt->req->hasVaddr()) {
+        return;
+    }
+
+    const auto &req = arg.pkt->req;
+    const PendingKey key{
+        cpu->contextToThread(req->contextId()), blockAddress(req->getVaddr())
+    };
+    PendingAccess access{
+        blockAddress(pfi.getPaddr()), pfi.isCacheMiss(), pfi.isSecure(),
+        &arg.cache, 0
+    };
+    const auto existing = pendingAccesses.find(key);
+    if (existing != pendingAccesses.end()) {
+        // A squash can refetch this virtual line before the older request
+        // reaches commit. Retain the newest observation without creating a
+        // per-instruction queue.
+        access.slot = existing->second.slot;
+        existing->second = access;
+    } else {
+        auto &slot = pendingSlots[nextPendingSlot];
+        if (slot.valid) {
+            const auto victim = pendingAccesses.find(slot.key);
+            if (victim != pendingAccesses.end() &&
+                victim->second.slot == nextPendingSlot) {
+                const Addr victimLine = victim->second.physicalLine;
+                pendingAccesses.erase(victim);
+                const auto timing = timingMSHR.find(victimLine);
+                if (timing != timingMSHR.end() && timing->second.demandMiss &&
+                    !timing->second.committed) {
+                    timingMSHR.erase(timing);
+                }
+                stats.pendingAccessEvictions++;
+            }
+        }
+        access.slot = nextPendingSlot;
+        pendingAccesses.emplace(key, access);
+        slot = {true, key};
+        nextPendingSlot = (nextPendingSlot + 1) % MaxPendingAccesses;
+    }
+
+    // The MSHR-side timestamp is captured at fetch, but its history pointer
+    // remains invalid until commit. Thus a wrong-path miss can neither train
+    // nor issue prefetches even if it fills before being squashed.
+    if (access.demandMiss && !timingMSHR.count(access.physicalLine) &&
+        timingMSHR.size() < MaxTimingEntries) {
+        timingMSHR.emplace(access.physicalLine, TimingEntry{
+            currentCycle(), 0, InvalidHistory, SourceRef{},
+            false, false, false, true
+        });
+        if (stats.timingMshrHighWatermark.value() < timingMSHR.size())
+            stats.timingMshrHighWatermark = timingMSHR.size();
+    }
+}
+
+void
+EntanglingPrefetcher::commitAccess(const PendingAccess &access)
+{
+    const int historyPos = observeBasicBlock(access.physicalLine,
+                                             access.demandMiss);
+    if (access.demandMiss)
+        observeDemandMiss(access.physicalLine, historyPos);
+    else
+        observeDemandHit(access.physicalLine);
+
+    // The paper triggers EIP prefetching from retired instructions. This is
+    // deliberately after the history update so the trigger sees correct-path
+    // basic-block state only.
+    issueFor(access.physicalLine, access.secure, *access.cache);
+}
+
+void
+EntanglingPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
+{
+    if (!enabled || !inst)
+        return;
+
+    const PendingKey key{
+        inst->threadNumber, blockAddress(inst->pcState().instAddr())
+    };
+    const auto found = pendingAccesses.find(key);
+    if (found == pendingAccesses.end())
+        return;
+
+    const PendingAccess access = found->second;
+    pendingAccesses.erase(found);
+    if (pendingSlots[access.slot].valid &&
+        pendingSlots[access.slot].key == key) {
+        pendingSlots[access.slot].valid = false;
+    }
+    stats.committedAccesses++;
+    commitAccess(access);
+}
+
+void
 EntanglingPrefetcher::notify(const CacheAccessProbeArg &arg,
                              const PrefetchInfo &pfi)
 {
-    if (!enabled || arg.pkt->req->isPrefetch())
-        return;
-
-    const Addr line = blockAddress(pfi.getPaddr());
-    const int historyPos = observeBasicBlock(line, pfi.isCacheMiss());
-    if (pfi.isCacheMiss())
-        observeDemandMiss(line, historyPos);
-    else
-        observeDemandHit(line);
-
-    // A table lookup is keyed by the accessed line, so only a basic-block
-    // head can trigger its own entanglements.
-    issueFor(line, pfi, arg.cache);
+    recordFetchAccess(arg, pfi);
 }
 
 void
 EntanglingPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
 {
     const Addr line = blockAddress(arg.pkt->getAddr());
-    const auto found = timingMSHR.find(line);
+    auto found = timingMSHR.find(line);
     if (found == timingMSHR.end())
+        return;
+
+    found->second.filled = true;
+    found->second.fillTick = currentCycle();
+    if (!found->second.committed && found->second.demandMiss) {
+        // A speculative demand miss may return before its line retires. It
+        // cannot train until Commit proves that the access was correct-path.
+        stats.deferredFillTraining++;
+        return;
+    }
+    retireFilledTiming(line);
+}
+
+void
+EntanglingPrefetcher::retireFilledTiming(Addr line)
+{
+    const auto found = timingMSHR.find(line);
+    if (found == timingMSHR.end() || !found->second.filled)
         return;
 
     TimingEntry timing = found->second;
     timingMSHR.erase(found);
-    trainAtFill(line, timing);
+    if (timing.demandMiss)
+        trainAtFill(line, timing);
     // Only destination heads need to persist metadata in the timing-cache
     // table for timely/wrong confidence feedback.
-    if (timing.source.valid)
+    if (timing.source.valid && timingCache.size() < MaxTimingEntries)
         timingCache[line] = timing;
     if (stats.timingCacheHighWatermark.value() < timingCache.size())
         stats.timingCacheHighWatermark = timingCache.size();
@@ -805,9 +923,12 @@ EntanglingPrefetcher::getPacket()
 
     auto queued = queue.front();
     queue.pop_front();
-    if (!timingMSHR.count(queued.address)) {
-        timingMSHR.emplace(queued.address,
-            TimingEntry{currentCycle(), InvalidHistory, queued.source, false});
+    if (!timingMSHR.count(queued.address) &&
+        timingMSHR.size() < MaxTimingEntries) {
+        timingMSHR.emplace(queued.address, TimingEntry{
+            currentCycle(), 0, InvalidHistory, queued.source,
+            false, true, false, false
+        });
         if (stats.timingMshrHighWatermark.value() < timingMSHR.size())
             stats.timingMshrHighWatermark = timingMSHR.size();
     }

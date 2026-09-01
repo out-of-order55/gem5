@@ -7,12 +7,15 @@
 #define __MEM_CACHE_PREFETCH_EIP_HH__
 
 #include <deque>
+#include <array>
 #include <optional>
 #include <unordered_map>
 #include <vector>
 
 #include "base/statistics.hh"
 #include "base/types.hh"
+#include "cpu/base.hh"
+#include "cpu/o3/dyn_inst_ptr.hh"
 #include "mem/cache/prefetch/base.hh"
 
 namespace gem5
@@ -50,6 +53,10 @@ class EntanglingPrefetcher : public Base
   private:
     static constexpr int InvalidHistory = -1;
     static constexpr unsigned PhysicalDestinationFormats = 4;
+    // A 32 KiB, 64 B-line L1I has 512 cache lines. Keep commit association
+    // metadata bounded to that scale; insertion and lookup remain O(1).
+    static constexpr size_t MaxPendingAccesses = 512;
+    static constexpr size_t MaxTimingEntries = 512;
 
     struct HistoryEntry {
         bool valid = false;
@@ -66,7 +73,6 @@ class EntanglingPrefetcher : public Base
     struct TableEntry {
         bool valid = false;
         Addr source = 0;
-        Addr tag = 0;
         unsigned size = 0;
         unsigned format = 1;
         std::vector<Destination> destinations;
@@ -80,9 +86,44 @@ class EntanglingPrefetcher : public Base
 
     struct TimingEntry {
         Tick issueTick = 0;
+        Tick fillTick = 0;
         int historyPos = InvalidHistory;
         SourceRef source;
         bool accessed = false;
+        bool committed = false;
+        bool filled = false;
+        bool demandMiss = false;
+    };
+
+    struct PendingKey {
+        ThreadID tid = 0;
+        Addr virtualLine = 0;
+
+        bool operator==(const PendingKey &other) const
+        {
+            return tid == other.tid && virtualLine == other.virtualLine;
+        }
+    };
+
+    struct PendingKeyHash {
+        size_t operator()(const PendingKey &key) const
+        {
+            return std::hash<Addr>{}(key.virtualLine) ^
+                (std::hash<ThreadID>{}(key.tid) << 1);
+        }
+    };
+
+    struct PendingAccess {
+        Addr physicalLine = 0;
+        bool demandMiss = false;
+        bool secure = false;
+        const CacheAccessor *cache = nullptr;
+        size_t slot = 0;
+    };
+
+    struct PendingSlot {
+        bool valid = false;
+        PendingKey key;
     };
 
     struct QueuedPacket {
@@ -121,6 +162,9 @@ class EntanglingPrefetcher : public Base
         statistics::Scalar queueHighWatermark;
         statistics::Scalar timingMshrHighWatermark;
         statistics::Scalar timingCacheHighWatermark;
+        statistics::Scalar pendingAccessEvictions;
+        statistics::Scalar committedAccesses;
+        statistics::Scalar deferredFillTraining;
         statistics::Scalar logicalStorageBytes;
     } stats;
 
@@ -135,6 +179,7 @@ class EntanglingPrefetcher : public Base
     const unsigned queueSize;
     const Cycles latency;
     const bool cacheSnoop;
+    BaseCPU *cpu;
 
     std::vector<TableEntry> table;
     std::vector<unsigned> setVictim;
@@ -145,6 +190,10 @@ class EntanglingPrefetcher : public Base
     std::unordered_map<Addr, TimingEntry> timingMSHR;
     std::unordered_map<Addr, TimingEntry> timingCache;
     std::vector<ProbeListenerPtr<>> cacheListeners;
+    std::vector<ProbeListenerPtr<>> cpuListeners;
+    std::unordered_map<PendingKey, PendingAccess, PendingKeyHash> pendingAccesses;
+    std::array<PendingSlot, MaxPendingAccesses> pendingSlots{};
+    size_t nextPendingSlot = 0;
 
     Addr currentHead = 0;
     Addr currentLastLine = 0;
@@ -153,7 +202,6 @@ class EntanglingPrefetcher : public Base
     bool haveCurrent = false;
 
     unsigned tableSet(Addr source) const;
-    Addr tableTag(Addr source) const;
     Tick currentCycle() const;
     TableEntry *findEntry(Addr source);
     const TableEntry *findEntry(Addr source) const;
@@ -178,15 +226,19 @@ class EntanglingPrefetcher : public Base
                                          Tick missStart, Tick missLatency,
                                          unsigned skip);
     void trainAtFill(Addr destination, const TimingEntry &timing);
+    void retireFilledTiming(Addr line);
 
-    void issueFor(Addr line, const PrefetchInfo &pfi,
-                  const CacheAccessor &cache);
+    void issueFor(Addr line, bool secure, const CacheAccessor &cache);
     void enqueue(Addr address, const SourceRef &source,
-                 const PrefetchInfo &pfi, const CacheAccessor &cache);
+                 bool secure, const CacheAccessor &cache);
     void adjustConfidence(const SourceRef &source, Addr destination,
                           bool increment);
     void observeDemandMiss(Addr line, int historyPos);
     void observeDemandHit(Addr line);
+    void recordFetchAccess(const CacheAccessProbeArg &arg,
+                           const PrefetchInfo &pfi);
+    void notifyCommit(const o3::DynInstPtr &inst);
+    void commitAccess(const PendingAccess &access);
 };
 
 } // namespace prefetch

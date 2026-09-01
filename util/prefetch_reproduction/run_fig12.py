@@ -9,6 +9,7 @@ from pathlib import Path
 from common import (CHECKPOINT_KINDS, PAPER_LABELS, PAPER_ORDER, WORKLOADS, geomean,
                     monitor_metric, paper_rc, run_configs, write_csv,
                     figure_root)
+from run_prefetchers import load_quick_points, write_quick_points
 
 
 def main() -> None:
@@ -23,14 +24,32 @@ def main() -> None:
     parser.add_argument("--max-weight-only", action="store_true")
     parser.add_argument("--checkpoint-kind", choices=CHECKPOINT_KINDS,
                         default="simpoint")
+    parser.add_argument(
+        "--quick-points", type=Path,
+        help=("Select one highest-speedup complete SimPoint per workload from "
+              "a per-simpoint-speedup.csv or quick-points.csv file."),
+    )
+    parser.add_argument(
+        "--out", type=Path,
+        help="Result directory (default: results/prefetch_reproduction/fig12).",
+    )
     args = parser.parse_args()
 
-    root = figure_root("fig12", args.checkpoint_kind)
+    root = args.out or figure_root("fig12", args.checkpoint_kind)
+    simpoint_selection = None
+    if args.quick_points:
+        simpoint_selection, selected_points = load_quick_points(
+            args.quick_points.resolve()
+        )
+        root.mkdir(parents=True, exist_ok=True)
+        write_quick_points(root / "quick-points.csv", selected_points)
+        print(f"selected {len(simpoint_selection)} quick SimPoints")
     if not args.skip_run:
         run_configs(
             root,
             ("fdip", "pdip", "eip"),
             pdip_assoc=8,
+            btb_entries=8 * 1024,
             fec_monitor=True,
             force=args.force,
             dry_run=args.dry_run,
@@ -39,6 +58,7 @@ def main() -> None:
             workloads=args.workload,
             max_weight_only=args.max_weight_only,
             checkpoint_kind=args.checkpoint_kind,
+            simpoint_selection=simpoint_selection,
         )
         if args.dry_run:
             return

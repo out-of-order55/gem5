@@ -229,6 +229,13 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pure-d-jolt",
+    action="store_true",
+    default=False,
+    help="Enable D-JOLT without instantiating the FDIP prefetcher.",
+)
+
+parser.add_argument(
     "--eip",
     choices=["off", "2k", "4k", "8k"],
     default="off",

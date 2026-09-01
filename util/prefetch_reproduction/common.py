@@ -173,7 +173,8 @@ def run_configs(
     *,
     pdip_assoc: int = 8,
     pdip_sets: int = 512,
-    btb_entries: int = 16 * 1024,
+    # PDIP paper Table 1 / Figure 12 baseline.
+    btb_entries: int = 8 * 1024,
     l2_rp: str = "lru",
     fec_monitor: bool = False,
     jobs: int = 8,
@@ -185,12 +186,25 @@ def run_configs(
     checkpoint_kind: str = "simpoint",
     warmup_insts: int = 10_000_000,
     measurement_insts: int = 100_000_000,
+    simpoint_selection: dict[str, int] | None = None,
 ) -> None:
     if checkpoint_kind not in CHECKPOINT_KINDS:
         raise ValueError(f"unknown checkpoint kind: {checkpoint_kind}")
     if warmup_insts < 1 or measurement_insts < 1:
         raise ValueError("warmup_insts and measurement_insts must be positive")
-    selected_workloads = list(workloads or WORKLOADS)
+    if workloads is not None:
+        selected_workloads = list(workloads)
+    elif simpoint_selection is not None:
+        selected_workloads = list(simpoint_selection)
+    else:
+        selected_workloads = list(WORKLOADS)
+    if simpoint_selection is not None:
+        missing_points = [name for name in selected_workloads if name not in simpoint_selection]
+        if missing_points:
+            raise ValueError(
+                "quick-point selection has no SimPoint for: "
+                + ", ".join(missing_points)
+            )
     selected_configs = list(configs)
     selected_workloads = (max_weight_workloads(selected_workloads)
                           if max_weight_only else selected_workloads)
@@ -210,11 +224,12 @@ def run_configs(
         )
         for workload in selected_workloads:
             for config in selected_configs:
+                simpoint_id = (simpoint_selection or {}).get(workload, 0)
                 print(" ".join(command_for_paper(
                     output, workload, config, checkpoint_root, simpoint_root,
                     pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
-                    checkpoint_kind,
-                    0, warmup_insts, measurement_insts,
+                    checkpoint_kind, 0, warmup_insts, measurement_insts,
+                    simpoint_id=simpoint_id,
                 )))
         return
 
@@ -222,8 +237,10 @@ def run_configs(
     checkpoint_root, simpoint_root = prepare_paper_inputs(
         output, selected_workloads, checkpoint_kind
     )
-    task_list = [(workload, config) for workload in selected_workloads
-                 for config in selected_configs]
+    task_list = [
+        (workload, config, (simpoint_selection or {}).get(workload, 0))
+        for workload in selected_workloads for config in selected_configs
+    ]
     failures = run_paper_tasks(
         output, task_list, checkpoint_root, simpoint_root,
         pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
@@ -371,13 +388,17 @@ def config_flags(config: str) -> tuple[str, ...]:
     if config == "pdip":
         return ("--pdip",)
     if config == "eip":
-        return ("--eip", "8k")
+        # PDIP Figure 12 compares against EIP(46), the 4K-entry
+        # storage-limited configuration, not EIP-Analytical/8K.
+        return ("--eip", "4k")
     if config == "udp-uftq":
         return ("--udp", "--uftq")
     if config == "udp":
         return ("--udp",)
     if config == "d-jolt":
         return ("--d-jolt",)
+    if config == "pure-d-jolt":
+        return ("--pure-d-jolt",)
     raise ValueError(f"unknown paper prefetcher configuration: {config}")
 
 
@@ -396,8 +417,9 @@ def command_for_paper(
     test_insts: int = 0,
     warmup_insts: int = 10_000_000,
     measurement_insts: int = 100_000_000,
+    simpoint_id: int = 0,
 ) -> list[str]:
-    run_output = output / workload / config / "simpoint-0"
+    run_output = output / workload / config / f"simpoint-{simpoint_id}"
     gem5_workload = PAPER_TO_GEM5[workload]
     if checkpoint_kind == "functional":
         checkpoint_dir = output / ".paper-links" / "checkpoints"
@@ -411,7 +433,7 @@ def command_for_paper(
                     else cluster.parent if cluster.is_dir() else simpoint_root)
     command = [
         str(GEM5_BIN), f"--outdir={run_output}", str(GEM5_CONFIG),
-        "--workload", gem5_workload, "--sid", "0",
+        "--workload", gem5_workload, "--sid", str(simpoint_id),
         "--kernel", str(_workload_input(workload, "vmlinux-final")),
         "--disk", str(_workload_input(workload, "ubuntu-image-new_x86_octane.img")),
         "--checkpoint-dir", str(checkpoint_dir),
@@ -438,12 +460,23 @@ def _run_paper_job(output: Path, workload: str, config: str,
                    l2_rp: str, fec_monitor: bool, timeout: int,
                    force: bool, checkpoint_kind: str = "simpoint",
                    test_insts: int = 0, warmup_insts: int = 10_000_000,
-                   measurement_insts: int = 100_000_000) -> bool:
+                   measurement_insts: int = 100_000_000,
+                   simpoint_id: int = 0) -> bool:
     if _stop_event.is_set():
         return False
-    run_output = output / workload / config / "simpoint-0"
+    run_output = output / workload / config / f"simpoint-{simpoint_id}"
     stats = run_output / "stats.txt"
-    if stats.is_file() and stats.stat().st_size and not force:
+    log_path = run_output / "gem5.log"
+    completion_marker = (
+        "end of short instruction test" if test_insts
+        else "end of SimPoint interval"
+    )
+    completed = (
+        stats.is_file() and stats.stat().st_size
+        and log_path.is_file()
+        and completion_marker in log_path.read_text(errors="replace")
+    )
+    if completed and not force:
         print(f"[{workload}/{config}] SKIP existing stats", flush=True)
         return True
     run_output.mkdir(parents=True, exist_ok=True)
@@ -451,11 +484,11 @@ def _run_paper_job(output: Path, workload: str, config: str,
         output, workload, config, checkpoint_root, simpoint_root,
         pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
         checkpoint_kind, test_insts, warmup_insts, measurement_insts,
+        simpoint_id=simpoint_id,
     )
     (run_output / "command.sh").write_text(
         " ".join(subprocess.list2cmdline([part]) for part in command) + "\n"
     )
-    log_path = run_output / "gem5.log"
     print(f"[{workload}/{config}] START", flush=True)
     env = os.environ.copy()
     env["M5_PATH"] = str(GEM5_ROOT)
@@ -496,7 +529,7 @@ def _run_paper_job(output: Path, workload: str, config: str,
 
 
 def run_paper_tasks(
-    output: Path, task_list: list[tuple[str, str]], checkpoint_root: Path,
+    output: Path, task_list: list[tuple[str, str] | tuple[str, str, int]], checkpoint_root: Path,
     simpoint_root: Path, pdip_sets: int, pdip_assoc: int, btb_entries: int,
     l2_rp: str, fec_monitor: bool, jobs_limit: int, timeout: int,
     force: bool,
@@ -511,14 +544,15 @@ def run_paper_tasks(
     failures = 0
     with ThreadPoolExecutor(max_workers=jobs_limit) as executor:
         futures = [executor.submit(
-            _run_paper_job, output, workload, config, checkpoint_root,
+            _run_paper_job, output, task[0], task[1], checkpoint_root,
             simpoint_root, pdip_sets, pdip_assoc, btb_entries, l2_rp,
             fec_monitor, timeout, force,
             checkpoint_kind,
             test_insts,
             warmup_insts,
             measurement_insts,
-        ) for workload, config in task_list]
+            task[2] if len(task) > 2 else 0,
+        ) for task in task_list]
         for future in as_completed(futures):
             try:
                 if not future.result():
