@@ -71,6 +71,8 @@ def main() -> int:
     parser.add_argument("--measurement-insts", type=int, default=100_000_000,
                         help="Measured instructions per job (default: 100000000).")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--fec-monitor", action="store_true",
+                        help="Enable the monitor-only FEC stall counter.")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--max-weight-only", action="store_true")
     parser.add_argument(
@@ -106,6 +108,7 @@ def main() -> int:
         force=args.force, dry_run=args.dry_run, workloads=workloads,
         max_weight_only=args.max_weight_only,
         checkpoint_kind=args.checkpoint_kind,
+        fec_monitor=args.fec_monitor,
         warmup_insts=args.warmup_insts,
         measurement_insts=args.measurement_insts,
         simpoint_selection=simpoint_selection,
