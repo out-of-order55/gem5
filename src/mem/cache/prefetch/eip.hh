@@ -196,6 +196,10 @@ class EntanglingPrefetcher : public Base
     unsigned historyHead = 0;
     unsigned historyCount = 0;
     std::deque<QueuedPacket> queue;
+    // Prefetch metadata is created only after the cache reports that the
+    // request missed and allocated an MSHR.  A hit therefore consumes no
+    // timing-MSHR record, matching the paper's PQ-to-MSHR transfer.
+    std::unordered_map<Addr, SourceRef> issuedPrefetchSources;
     std::unordered_map<Addr, TimingEntry> timingMSHR;
     std::unordered_map<Addr, CacheTimingEntry> timingCache;
     std::vector<ProbeListenerPtr<>> cacheListeners;

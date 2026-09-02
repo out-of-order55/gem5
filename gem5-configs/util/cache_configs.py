@@ -169,6 +169,11 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             L1ICache()
             for i in range(board.get_processor().get_num_cores())
         ]
+        if self._eip_entries:
+            # EIP's paper configuration has ten real L1I MSHRs.  Its timing
+            # metadata follows those MSHRs; it is not an extra pre-issue gate.
+            for cache in self.l1icaches:
+                cache.mshrs = 10
         fec_monitors = []
         for i, cpu in enumerate(board.get_processor().cores):
 

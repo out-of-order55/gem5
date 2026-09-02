@@ -95,14 +95,40 @@ EntanglingPrefetcher::regProbeListeners()
     using CacheListener = ProbeListenerArgFunc<CacheAccessProbeArg>;
     cacheListeners.push_back(probeManager->connect<CacheListener>("Miss",
         [this](const auto &arg) {
-            if (!arg.pkt->req->isPrefetch() && arg.pkt->req->hasPaddr()) {
+            if (arg.pkt->req->isPrefetch() && arg.pkt->req->isInstFetch()) {
+                const Addr line = blockAddress(arg.pkt->getAddr());
+                auto issued = issuedPrefetchSources.find(line);
+                if (issued != issuedPrefetchSources.end()) {
+                    // The PQ metadata is transferred to the cache MSHR only
+                    // for an actual prefetch miss.  If all ten timing-MSHR
+                    // records are occupied, retain no timing metadata for
+                    // this overflow (the cache still owns the miss).
+                    if (!timingMSHR.count(line) &&
+                        timingMSHR.size() < MaxTimingMshr) {
+                        timingMSHR.emplace(line, TimingEntry{
+                            currentCycle(), 0, InvalidHistory, issued->second,
+                            false, false, false, false
+                        });
+                        if (stats.timingMshrHighWatermark.value() <
+                            timingMSHR.size())
+                            stats.timingMshrHighWatermark = timingMSHR.size();
+                    }
+                    issuedPrefetchSources.erase(issued);
+                }
+            } else if (!arg.pkt->req->isPrefetch() &&
+                       arg.pkt->req->hasPaddr()) {
                 PrefetchInfo pfi(arg.pkt, arg.pkt->req->getPaddr(), true);
                 recordFetchAccess(arg, pfi);
             }
         }));
     cacheListeners.push_back(probeManager->connect<CacheListener>("Hit",
         [this](const auto &arg) {
-            if (!arg.pkt->req->isPrefetch() && arg.pkt->req->hasPaddr()) {
+            if (arg.pkt->req->isPrefetch() && arg.pkt->req->isInstFetch()) {
+                // A prefetched line that hits never allocates an MSHR, so its
+                // PQ timing metadata is discarded at the hit.
+                issuedPrefetchSources.erase(blockAddress(arg.pkt->getAddr()));
+            } else if (!arg.pkt->req->isPrefetch() &&
+                       arg.pkt->req->hasPaddr()) {
                 PrefetchInfo pfi(arg.pkt, arg.pkt->req->getPaddr(), false);
                 recordFetchAccess(arg, pfi);
             }
@@ -735,6 +761,7 @@ EntanglingPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
 
     stats.prefetchDrops++;
     const Addr line = blockAddress(pkt->getAddr());
+    issuedPrefetchSources.erase(line);
     if (timingMSHR.erase(line))
         stats.prefetchDropMetadataRetirements++;
 }
@@ -926,21 +953,12 @@ EntanglingPrefetcher::getPacket()
 {
     if (queue.empty() || queue.front().readyTick > curTick())
         return nullptr;
-    // The paper models only ten timing-MSHR records. Keep the request in PQ
-    // until one of those records is released by a fill or drop.
-    if (timingMSHR.size() >= MaxTimingMshr)
-        return nullptr;
-
     auto queued = queue.front();
     queue.pop_front();
-    if (!timingMSHR.count(queued.address)) {
-        timingMSHR.emplace(queued.address, TimingEntry{
-            currentCycle(), 0, InvalidHistory, queued.source,
-            false, true, false, false
-        });
-        if (stats.timingMshrHighWatermark.value() < timingMSHR.size())
-            stats.timingMshrHighWatermark = timingMSHR.size();
-    }
+    // Keep only a lightweight PQ-side source handle until the cache tells us
+    // that this request missed.  On a hit the handle is discarded without
+    // consuming one of the ten timing-MSHR records.
+    issuedPrefetchSources[queued.address] = queued.source;
     stats.prefetchIssued++;
     prefetchStats.pfIssued++;
     issuedPrefetches++;
@@ -950,7 +968,7 @@ EntanglingPrefetcher::getPacket()
 Tick
 EntanglingPrefetcher::nextPrefetchReadyTime() const
 {
-    if (queue.empty() || timingMSHR.size() >= MaxTimingMshr)
+    if (queue.empty())
         return MaxTick;
     return queue.front().readyTick;
 }
