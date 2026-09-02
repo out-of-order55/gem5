@@ -56,6 +56,11 @@ with (OUT / "latest-eip-fec-stall.csv").open("w", newline="") as handle:
     writer.writerows((w, e, p, f, 100*(f-e)/f, 100*(f-p)/f)
                       for w, e, f, p, _ in rows)
 
+with (OUT / "latest-eip-fec-stall-reduction.csv").open("w", newline="") as handle:
+    writer = csv.writer(handle)
+    writer.writerow(("workload", "pdip_reduced_stalls", "eip_reduced_stalls"))
+    writer.writerows((w, f - p, f - e) for w, e, f, p, _ in rows)
+
 labels = [row[0].replace("benchbase-", "") for row in rows]
 x = list(range(len(rows)))
 width = 0.25
@@ -74,6 +79,22 @@ ax.legend(frameon=False, ncol=2, loc="upper right")
 fig.tight_layout()
 fig.savefig(OUT / "latest-eip-fec-stall.png", dpi=220)
 fig.savefig(OUT / "latest-eip-fec-stall.pdf")
+plt.close(fig)
+
+fig, ax = plt.subplots(figsize=(9.2, 4.3))
+ax.bar([i - width / 2 for i in x], [(r[2] - r[3]) / 1e6 for r in rows],
+       width, label="PDIP", color="#f58518")
+ax.bar([i + width / 2 for i in x], [(r[2] - r[1]) / 1e6 for r in rows],
+       width, label="EIP (latest)", color="#e377c2")
+ax.set_ylabel("FEC stalls reduced (million cycles)")
+ax.set_xticks(x, labels, rotation=35, ha="right")
+ax.axhline(0, color="black", linewidth=0.7)
+ax.grid(axis="y", alpha=0.3)
+ax.set_axisbelow(True)
+ax.legend(frameon=False, ncol=2, loc="upper right")
+fig.tight_layout()
+fig.savefig(OUT / "latest-eip-fec-stall-reduction.png", dpi=220)
+fig.savefig(OUT / "latest-eip-fec-stall-reduction.pdf")
 plt.close(fig)
 
 total_eip = sum(row[1] for row in rows)
