@@ -33,26 +33,38 @@ def metric(stats, suffix):
     return sum(value for key, value in stats.items() if key.endswith(suffix))
 
 rows = []
+pdip_rows = {}
+pdip_csv = BASE_ROOT / "fec-stall-reduction.csv"
+if pdip_csv.is_file():
+    with pdip_csv.open(newline="") as handle:
+        for row in csv.DictReader(handle):
+            if row.get("workload") and row["workload"] != "geomean":
+                pdip_rows[row["workload"]] = float(row["pdip44_fec_stalls"])
 for path in sorted(EIP_ROOT.glob("*/eip/simpoint-*/stats.txt")):
     workload, simpoint = path.parts[-4], path.parts[-2]
     eip = metric(final_stats(path), "prefetchers2.decodeStallEvents")
     fdip_path = BASE_ROOT / workload / "fdip" / simpoint / "stats.txt"
     # The monitor-only PDIP object is prefetchers1 in the FDIP configuration.
     fdip = metric(final_stats(fdip_path), "prefetchers1.decodeStallEvents")
-    rows.append((workload, eip, fdip, 100.0 * (fdip - eip) / fdip))
+    pdip = pdip_rows.get(workload, float("nan"))
+    rows.append((workload, eip, fdip, pdip, 100.0 * (fdip - eip) / fdip))
 
 with (OUT / "latest-eip-fec-stall.csv").open("w", newline="") as handle:
     writer = csv.writer(handle)
-    writer.writerow(("workload", "eip_fec_stalls", "fdip_fec_stalls", "reduction_pct"))
-    writer.writerows(rows)
+    writer.writerow(("workload", "eip_fec_stalls", "pdip_fec_stalls",
+                     "fdip_fec_stalls", "eip_reduction_pct", "pdip_reduction_pct"))
+    writer.writerows((w, e, p, f, 100*(f-e)/f, 100*(f-p)/f)
+                      for w, e, f, p, _ in rows)
 
 labels = [row[0].replace("benchbase-", "") for row in rows]
 x = list(range(len(rows)))
-width = 0.38
+width = 0.25
 fig, ax = plt.subplots(figsize=(9.2, 4.3))
-ax.bar([i - width / 2 for i in x], [r[2] / 1e6 for r in rows], width,
+ax.bar([i - width for i in x], [r[2] / 1e6 for r in rows], width,
        label="FDIP", color="#4c78a8")
-ax.bar([i + width / 2 for i in x], [r[1] / 1e6 for r in rows], width,
+ax.bar(x, [r[3] / 1e6 for r in rows], width,
+       label="PDIP", color="#f58518")
+ax.bar([i + width for i in x], [r[1] / 1e6 for r in rows], width,
        label="EIP (latest)", color="#e377c2")
 ax.set_ylabel("FEC stalls (million cycles)")
 ax.set_xticks(x, labels, rotation=35, ha="right")
@@ -66,6 +78,10 @@ plt.close(fig)
 
 total_eip = sum(row[1] for row in rows)
 total_fdip = sum(row[2] for row in rows)
-geo = 100.0 * (1.0 - math.prod(row[1] / row[2] for row in rows) ** (1.0 / len(rows)))
-print(f"rows={len(rows)} eip={total_eip:.0f} fdip={total_fdip:.0f} "
-      f"total_reduction={100*(total_fdip-total_eip)/total_fdip:.4f}% geomean={geo:.4f}%")
+total_pdip = sum(row[3] for row in rows)
+geo_eip = 100.0 * (1.0 - math.prod(row[1] / row[2] for row in rows) ** (1.0 / len(rows)))
+geo_pdip = 100.0 * (1.0 - math.prod(row[3] / row[2] for row in rows) ** (1.0 / len(rows)))
+print(f"rows={len(rows)} fdip={total_fdip:.0f} pdip={total_pdip:.0f} eip={total_eip:.0f} "
+      f"pdip_total_reduction={100*(total_fdip-total_pdip)/total_fdip:.4f}% "
+      f"eip_total_reduction={100*(total_fdip-total_eip)/total_fdip:.4f}% "
+      f"pdip_geomean={geo_pdip:.4f}% eip_geomean={geo_eip:.4f}%")
