@@ -97,6 +97,37 @@ fig.savefig(OUT / "latest-eip-fec-stall-reduction.png", dpi=220)
 fig.savefig(OUT / "latest-eip-fec-stall-reduction.pdf")
 plt.close(fig)
 
+# Plot percentage reductions and include the workload geometric mean.
+geo_eip = 100.0 * (1.0 - math.prod(row[1] / row[2] for row in rows) **
+                    (1.0 / len(rows)))
+geo_pdip = 100.0 * (1.0 - math.prod(row[3] / row[2] for row in rows) **
+                     (1.0 / len(rows)))
+ratio_rows = [(w, 100.0 * (f - p) / f, 100.0 * (f - e) / f)
+              for w, e, f, p, _ in rows]
+ratio_rows.append(("geomean", geo_pdip, geo_eip))
+with (OUT / "latest-eip-fec-stall-reduction-pct.csv").open("w", newline="") as handle:
+    writer = csv.writer(handle)
+    writer.writerow(("workload", "pdip_reduction_pct", "eip_reduction_pct"))
+    writer.writerows(ratio_rows)
+
+ratio_labels = [w.replace("benchbase-", "") for w, _, _ in ratio_rows]
+rx = list(range(len(ratio_rows)))
+fig, ax = plt.subplots(figsize=(9.2, 4.3))
+ax.bar([i - width / 2 for i in rx], [p for _, p, _ in ratio_rows], width,
+       label="PDIP", color="#f58518")
+ax.bar([i + width / 2 for i in rx], [e for _, _, e in ratio_rows], width,
+       label="EIP (latest)", color="#e377c2")
+ax.set_ylabel("FEC stall reduction (%)")
+ax.set_xticks(rx, ratio_labels, rotation=35, ha="right")
+ax.axhline(0, color="black", linewidth=0.7)
+ax.grid(axis="y", alpha=0.3)
+ax.set_axisbelow(True)
+ax.legend(frameon=False, ncol=2, loc="upper right")
+fig.tight_layout()
+fig.savefig(OUT / "latest-eip-fec-stall-reduction-pct.png", dpi=220)
+fig.savefig(OUT / "latest-eip-fec-stall-reduction-pct.pdf")
+plt.close(fig)
+
 total_eip = sum(row[1] for row in rows)
 total_fdip = sum(row[2] for row in rows)
 total_pdip = sum(row[3] for row in rows)
