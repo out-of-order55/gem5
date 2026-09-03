@@ -108,6 +108,9 @@ class FetchTarget
     /** If the exit branch is predicted taken */
     bool taken;
 
+    /** Whether the branch prediction used a BTB entry. */
+    bool btbHit;
+
   public:
     /** Anchor point to attach a branch predictor history.
      * Will carry information while FT is waiting in th FTQ. */
@@ -209,6 +212,9 @@ class FetchTarget
     {
         return taken;
     }
+
+    void setBtbHit(bool hit) { btbHit = hit; }
+    bool predBtbHit() const { return btbHit; }
 
     /** Complete a fetch target with the exit instruction */
     void finalize(const PCStateBase &exit_pc, bool _is_branch, bool pred_taken,

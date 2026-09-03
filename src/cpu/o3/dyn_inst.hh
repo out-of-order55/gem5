@@ -325,6 +325,10 @@ class DynInst : public ExecContext, public RefCounted
     /** Predicted PC state after this instruction. */
     std::unique_ptr<PCStateBase> predPC;
 
+    /** Whether the decoupled branch prediction found a BTB entry. */
+    bool predBtbHit = false;
+    bool predBtbHitValid = false;
+
     /** The Macroop if one exists */
     const StaticInstPtr macroop;
 
@@ -529,6 +533,15 @@ class DynInst : public ExecContext, public RefCounted
     {
         instFlags[PredTaken] = predicted_taken;
     }
+
+    /** Whether the decoupled BPU found a BTB entry for this branch. */
+    void setPredBtbHit(bool hit, bool valid = true)
+    {
+        predBtbHit = hit;
+        predBtbHitValid = valid;
+    }
+    bool readPredBtbHit() const { return predBtbHit; }
+    bool readPredBtbHitValid() const { return predBtbHitValid; }
 
     /** Returns whether the instruction mispredicted. */
     bool

@@ -8,8 +8,10 @@
 
 #include <array>
 #include <deque>
+#include <limits>
 #include <list>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "arch/generic/mmu.hh"
@@ -49,6 +51,26 @@ class PriorityDirectedPrefetcher : public Base
     void notify(const CacheAccessProbeArg &, const PrefetchInfo &) override {}
 
   private:
+    static constexpr unsigned NoBtbMissDistance =
+        std::numeric_limits<unsigned>::max();
+
+    enum class TriggerCause : uint8_t {
+        NoControlFlow = 0,
+        LastTaken,
+        Resteer,
+        DirectionMispredict,
+        BtbTargetMiss,
+        NumCauses
+    };
+
+    enum class BtbMissDistanceBucket : uint8_t {
+        Direct = 0,
+        Ftq1To3,
+        Ftq4To7,
+        Ftq8To23,
+        NumBuckets
+    };
+
     struct Target {
         Addr address = 0;
         // The base line is always prefetched. Bit n denotes the (n + 1)th
@@ -81,13 +103,20 @@ class PriorityDirectedPrefetcher : public Base
         Addr trigger = MaxAddr;
         ThreadID tid = InvalidThreadID;
         bool resteerPath = false;
+        TriggerCause cause = TriggerCause::NoControlFlow;
+        // FTQ distance from the BTB-miss resteer. NoBtbMissDistance denotes a
+        // non-BTB-miss FTQ, so it must not contribute to this breakdown.
+        unsigned btbMissDistance = NoBtbMissDistance;
         std::vector<MissState> misses;
     };
     struct PrefetchRequest {
         PrefetchRequest(PriorityDirectedPrefetcher &owner, Addr addr,
-                        ThreadID tid, o3::FTSeqNum ftn);
+                        ThreadID tid, o3::FTSeqNum ftn, uint8_t targetOffset,
+                        bool btbMissTrigger);
         const Addr addr;
         const o3::FTSeqNum ftn;
+        const uint8_t targetOffset;
+        const bool btbMissTrigger;
         RequestPtr req;
         PacketPtr pkt = nullptr;
         Tick readyTime = MaxTick;
@@ -98,18 +127,24 @@ class PriorityDirectedPrefetcher : public Base
     void notifyFTQRemove(const o3::FetchTargetPtr &ft);
     void notifyFTQSquash(const o3::FetchTargetPtr &ft);
     void notifyCacheMiss(const CacheAccessProbeArg &arg);
+    void notifyCacheHit(const CacheAccessProbeArg &arg);
+    void notifyFill(const CacheAccessProbeArg &arg) override;
+    void notifyEvict(const CacheDataUpdateProbeArg &arg) override;
+    void notifyPrefetchDropped(const PacketPtr &pkt) override;
     void notifyDecodeIcacheStall(const RequestPtr &req);
     void notifyMispredict(const o3::DynInstPtr &inst);
     void notifyCommit(const o3::DynInstPtr &inst);
     void notifyBackendStall(const RequestPtr &req);
     void finalizeFEC(FTQState &state, Addr retiredPC);
+    TriggerCause classifyMispredict(const o3::DynInstPtr &inst) const;
     void retirePendingMiss(Addr pc);
     void discardPendingMisses(const FTQState &state);
     FTQState *findFTQ(Addr pc, ThreadID tid);
     FTQState *findFTQByNum(o3::FTSeqNum ftn, ThreadID tid);
     void retireOldFTQs();
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
-    void enqueue(Addr address, ThreadID tid, o3::FTSeqNum ftn);
+    void enqueue(Addr address, ThreadID tid, o3::FTSeqNum ftn,
+                 uint8_t targetOffset = 0);
     void train(Addr trigger, Addr target);
     MissState *findDecodeStallMiss(const RequestPtr &req);
     Entry *find(Addr trigger);
@@ -161,9 +196,25 @@ class PriorityDirectedPrefetcher : public Base
     ThreadID lastCommitTid = InvalidThreadID;
     std::array<Addr, o3::MaxThreads> resteerTriggers;
     std::array<unsigned, o3::MaxThreads> resteerWindows;
+    std::array<TriggerCause, o3::MaxThreads> resteerCauses;
+    std::array<unsigned, o3::MaxThreads> resteerFtqDistances;
     std::array<Addr, o3::MaxThreads> lastTakenBranches;
     std::array<uint64_t, o3::MaxThreads> lastMispredictSeq;
     std::array<bool, o3::MaxThreads> haveMispredictSeq;
+    // Virtual-to-physical instruction-line translation observed at the L1I.
+    // It lets a later branch-mispredict probe identify the physical line that
+    // was prefetched, without adding a translation lookup to the predictor.
+    std::array<std::unordered_map<Addr, Addr>, o3::MaxThreads>
+        fetchPcToPaddr;
+    struct PrefetchedLineInfo {
+        uint8_t targetOffset = 0;
+        bool btbMissTrigger = false;
+    };
+    // Resident L1I lines filled by this PDIP instance. Entries are removed
+    // on eviction. The trigger bit preserves whether the request was issued
+    // from the BtbTargetMiss FEC-resteer path.
+    std::unordered_map<Addr, PrefetchedLineInfo> pdipPrefetchedLines;
+    std::unordered_map<Addr, PrefetchedLineInfo> pdipIssuedLines;
     std::list<PrefetchRequest> pfq;
 
     struct Stats : public statistics::Group {
@@ -200,6 +251,29 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar droppedCacheSnoop;
         statistics::Scalar droppedMSHR;
         statistics::Scalar droppedQueue;
+        // FEC cause breakdown.  The first dimension is the cause category;
+        // indices are exposed as scalar counters for easy stats parsing.
+        statistics::Vector fecLinesByCause;
+        statistics::Vector highCostFecsByCause;
+        statistics::Vector highCostIqEmptyFecsByCause;
+        statistics::Vector decodeStallCyclesByCause;
+        statistics::Scalar directBtbMissFecs;
+        statistics::Scalar directBtbMissHighCostFecs;
+        statistics::Scalar directBtbMissHighCostIqEmptyFecs;
+        statistics::Vector btbMissToFecDistance;
+        statistics::Vector btbMissToHighCostFecDistance;
+        statistics::Vector btbMissToHighCostIqEmptyFecDistance;
+        statistics::Scalar pdipPrefetchFills;
+        statistics::Vector pdipPrefetchFillsByOffset;
+        statistics::Scalar btbMissesOnKnownLines;
+        statistics::Scalar btbMissesOnPrefetchedLines;
+        statistics::Vector btbMissesOnPrefetchedLineOffset;
+        statistics::Vector btbMissTriggeredPdipFillsByOffset;
+        statistics::Scalar btbMissesOnBtbMissTriggeredPdipLines;
+        statistics::Vector btbMissesOnBtbMissTriggeredPdipLinesByOffset;
+        statistics::Vector btbMissesOnBtbMissTriggeredPdipLinesByBranchType;
+        statistics::Scalar btbMissesOnNonPrefetchedLines;
+        statistics::Scalar btbMissesOnUnknownLines;
     } stats;
 };
 

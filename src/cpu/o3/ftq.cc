@@ -57,6 +57,7 @@ FetchTarget::FetchTarget(const ThreadID _tid, const PCStateBase &_start_pc,
       tid(_tid),
       is_branch(false),
       taken(false),
+      btbHit(false),
       bpuHistory(nullptr)
 {
     set(startPC, _start_pc);

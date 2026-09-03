@@ -8,6 +8,7 @@
 #include "base/logging.hh"
 #include "base/random.hh"
 #include "cpu/o3/dyn_inst.hh"
+#include "cpu/pred/branch_type.hh"
 #include "debug/HWPrefetch.hh"
 #include "params/PriorityDirectedPrefetcher.hh"
 
@@ -45,9 +46,30 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP fec_promotion_denominator must be non-zero");
     resteerTriggers.fill(MaxAddr);
     resteerWindows.fill(0);
+    resteerCauses.fill(TriggerCause::Resteer);
+    resteerFtqDistances.fill(0);
     lastTakenBranches.fill(MaxAddr);
     lastMispredictSeq.fill(0);
     haveMispredictSeq.fill(false);
+}
+
+PriorityDirectedPrefetcher::TriggerCause
+PriorityDirectedPrefetcher::classifyMispredict(const o3::DynInstPtr &inst) const
+{
+    if (!inst || !inst->isControl())
+        return TriggerCause::Resteer;
+    const bool predicted_taken = inst->readPredTaken();
+    const bool actual_taken = inst->isUncondCtrl() ||
+        inst->pcState().branching();
+    // An actually taken branch with no BTB entry is a BTB-miss resteer even
+    // though its effective prediction is fall-through/not-taken.
+    if (actual_taken && inst->readPredBtbHitValid() &&
+            !inst->readPredBtbHit()) {
+        return TriggerCause::BtbTargetMiss;
+    }
+    if (predicted_taken != actual_taken)
+        return TriggerCause::DirectionMispredict;
+    return TriggerCause::Resteer;
 }
 
 Tick
@@ -168,7 +190,8 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
 }
 
 void
-PriorityDirectedPrefetcher::enqueue(Addr address, ThreadID tid, o3::FTSeqNum ftn)
+PriorityDirectedPrefetcher::enqueue(Addr address, ThreadID tid,
+                                    o3::FTSeqNum ftn, uint8_t target_offset)
 {
     if (pfq.size() >= pfqSize) {
         stats.droppedQueue++;
@@ -183,10 +206,14 @@ PriorityDirectedPrefetcher::enqueue(Addr address, ThreadID tid, o3::FTSeqNum ftn
         stats.droppedCacheSnoop++;
         return;
     }
-    pfq.emplace_back(*this, address, tid, ftn);
+    auto *state = findFTQByNum(ftn, tid);
+    const bool btb_miss_trigger = state &&
+        state->cause == TriggerCause::BtbTargetMiss;
+    pfq.emplace_back(*this, address, tid, ftn, target_offset,
+                     btb_miss_trigger);
     pfq.back().createPkt();
     pfq.back().readyTime = curTick() + latency;
-    if (auto *state = findFTQByNum(ftn, tid)) {
+    if (state) {
         if (state->resteerPath)
             stats.issuedResteerTargets++;
         else
@@ -217,7 +244,8 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
             if (target.mask & (Addr(1) << bit)) {
                 stats.candidates++;
-                enqueue(target.address + (bit + 1) * blkSize, tid, ftn);
+                enqueue(target.address + (bit + 1) * blkSize, tid, ftn,
+                        static_cast<uint8_t>(bit + 1));
             }
         }
     }
@@ -233,12 +261,16 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     const ThreadID tid = ft->getTid();
     Addr trigger = MaxAddr;
     bool resteer_path = false;
+    TriggerCause cause = TriggerCause::NoControlFlow;
     if (resteerWindows[tid] != 0) {
         trigger = resteerTriggers[tid];
         --resteerWindows[tid];
         resteer_path = true;
+        cause = resteerCauses[tid];
     } else {
         trigger = lastTakenBranches[tid];
+        cause = trigger == MaxAddr ? TriggerCause::NoControlFlow :
+                                     TriggerCause::LastTaken;
     }
     FTQState state;
     state.ftn = ft->ftNum();
@@ -247,6 +279,11 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     state.trigger = trigger;
     state.tid = tid;
     state.resteerPath = resteer_path;
+    state.cause = cause;
+    if (cause == TriggerCause::BtbTargetMiss)
+        state.btbMissDistance = resteerFtqDistances[tid];
+    if (resteer_path)
+        ++resteerFtqDistances[tid];
 
     // Avoid overwriting metadata if a producer reuses an FTQ sequence number.
     auto stale = ftqs.find(ft->ftNum());
@@ -303,6 +340,19 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
             continue;
         }
         stats.finalizedFECs++;
+        const auto cause = static_cast<size_t>(state.cause);
+        stats.fecLinesByCause[cause]++;
+        stats.decodeStallCyclesByCause[cause] += miss.decodeStallCycles;
+        if (state.btbMissDistance != NoBtbMissDistance) {
+            const auto bucket = state.btbMissDistance == 0 ?
+                BtbMissDistanceBucket::Direct :
+                state.btbMissDistance <= 3 ? BtbMissDistanceBucket::Ftq1To3 :
+                state.btbMissDistance <= 7 ? BtbMissDistanceBucket::Ftq4To7 :
+                BtbMissDistanceBucket::Ftq8To23;
+            stats.btbMissToFecDistance[static_cast<size_t>(bucket)]++;
+            if (bucket == BtbMissDistanceBucket::Direct)
+                stats.directBtbMissFecs++;
+        }
         if (cache)
             cache->markFEC(miss.address, false);
         // FEC metadata is shared by PDIP and EMISSARY. The line is promoted
@@ -317,6 +367,32 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
         if (!high_cost) {
             stats.filteredLowCost++;
             continue;
+        }
+        stats.highCostFecsByCause[cause]++;
+        if (state.btbMissDistance != NoBtbMissDistance) {
+            const auto bucket = state.btbMissDistance == 0 ?
+                BtbMissDistanceBucket::Direct :
+                state.btbMissDistance <= 3 ? BtbMissDistanceBucket::Ftq1To3 :
+                state.btbMissDistance <= 7 ? BtbMissDistanceBucket::Ftq4To7 :
+                BtbMissDistanceBucket::Ftq8To23;
+            stats.btbMissToHighCostFecDistance[static_cast<size_t>(bucket)]++;
+            if (bucket == BtbMissDistanceBucket::Direct)
+                stats.directBtbMissHighCostFecs++;
+        }
+        // This is an observational breakdown counter.  Unlike the training
+        // gate below, it must retain its IQ-empty meaning even when a run
+        // deliberately disables the backend-stall training filter.
+        if (miss.backendStalled)
+            stats.highCostIqEmptyFecsByCause[cause]++;
+        if (miss.backendStalled && state.btbMissDistance != NoBtbMissDistance) {
+            const auto bucket = state.btbMissDistance == 0 ?
+                BtbMissDistanceBucket::Direct :
+                state.btbMissDistance <= 3 ? BtbMissDistanceBucket::Ftq1To3 :
+                state.btbMissDistance <= 7 ? BtbMissDistanceBucket::Ftq4To7 :
+                BtbMissDistanceBucket::Ftq8To23;
+            stats.btbMissToHighCostIqEmptyFecDistance[static_cast<size_t>(bucket)]++;
+            if (bucket == BtbMissDistanceBucket::Direct)
+                stats.directBtbMissHighCostIqEmptyFecs++;
         }
         if (requireBackendStall && !miss.backendStalled) {
             stats.filteredNoBackendStall++;
@@ -397,6 +473,8 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
         cpu->contextToThread(req->contextId()) : InvalidThreadID;
     const Addr block = blockAddress(req->getPC());
     const Addr paddr = blockAddress(req->getPaddr());
+    if (tid != InvalidThreadID && req->hasPC() && req->hasPaddr())
+        fetchPcToPaddr[tid][block] = paddr;
     FTQState *matched_state = nullptr;
     for (auto &entry : ftqs) {
         auto &state = entry.second;
@@ -438,6 +516,49 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
         }
     }
     stats.missesUnmatchedFTQ++;
+}
+
+void
+PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
+{
+    if (!enabled || !arg.pkt || !arg.pkt->req ||
+        !arg.pkt->req->isInstFetch() || arg.pkt->req->isPrefetch())
+        return;
+
+    const auto &req = arg.pkt->req;
+    if (!req->hasPC() || !req->hasPaddr())
+        return;
+    const ThreadID tid = req->hasContextId() ?
+        cpu->contextToThread(req->contextId()) : InvalidThreadID;
+    if (tid != InvalidThreadID)
+        fetchPcToPaddr[tid][blockAddress(req->getPC())] =
+            blockAddress(req->getPaddr());
+}
+
+void
+PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
+{
+    if (!enabled || !arg.pkt)
+        return;
+
+    const Addr line = blockAddress(arg.pkt->getAddr());
+    auto issued = pdipIssuedLines.find(line);
+    if (issued == pdipIssuedLines.end())
+        return;
+    const PrefetchedLineInfo info = issued->second;
+    pdipIssuedLines.erase(issued);
+    pdipPrefetchedLines[line] = info;
+    stats.pdipPrefetchFills++;
+    const auto offset = std::min<uint8_t>(info.targetOffset, 4);
+    stats.pdipPrefetchFillsByOffset[offset]++;
+    if (info.btbMissTrigger)
+        stats.btbMissTriggeredPdipFillsByOffset[offset]++;
+}
+
+void
+PriorityDirectedPrefetcher::notifyEvict(const CacheDataUpdateProbeArg &arg)
+{
+    pdipPrefetchedLines.erase(blockAddress(arg.addr));
 }
 
 PriorityDirectedPrefetcher::MissState *
@@ -532,7 +653,37 @@ PriorityDirectedPrefetcher::notifyMispredict(const o3::DynInstPtr &inst)
         return;
     haveMispredictSeq[tid] = true;
     lastMispredictSeq[tid] = inst->seqNum;
+    const auto cause = classifyMispredict(inst);
+    if (cause == TriggerCause::BtbTargetMiss) {
+        const Addr pcLine = blockAddress(inst->pcState().instAddr());
+        auto mapping = fetchPcToPaddr[tid].find(pcLine);
+        if (mapping == fetchPcToPaddr[tid].end()) {
+            stats.btbMissesOnUnknownLines++;
+        } else {
+            stats.btbMissesOnKnownLines++;
+            auto prefetched = pdipPrefetchedLines.find(mapping->second);
+            if (prefetched != pdipPrefetchedLines.end()) {
+                stats.btbMissesOnPrefetchedLines++;
+                stats.btbMissesOnPrefetchedLineOffset[
+                    std::min<uint8_t>(prefetched->second.targetOffset, 4)]++;
+                if (prefetched->second.btbMissTrigger) {
+                    stats.btbMissesOnBtbMissTriggeredPdipLines++;
+                    stats.btbMissesOnBtbMissTriggeredPdipLinesByOffset[
+                        std::min<uint8_t>(
+                            prefetched->second.targetOffset, 4)]++;
+                    const auto branch_type =
+                        branch_prediction::getBranchType(inst->staticInst);
+                    stats.btbMissesOnBtbMissTriggeredPdipLinesByBranchType[
+                        static_cast<size_t>(branch_type)]++;
+                }
+            } else {
+                stats.btbMissesOnNonPrefetchedLines++;
+            }
+        }
+    }
     resteerTriggers[tid] = blockAddress(inst->pcState().instAddr());
+    resteerCauses[tid] = cause;
+    resteerFtqDistances[tid] = 0;
     // The default O3 FDIP configuration has a 24-entry FTQ. Keep the trigger
     // only over this refill window; later misses use the last-taken fallback.
     resteerWindows[tid] = 24;
@@ -588,16 +739,29 @@ PriorityDirectedPrefetcher::getPacket()
     if (pfq.empty())
         return nullptr;
     PacketPtr packet = pfq.front().pkt;
+    const uint8_t target_offset = pfq.front().targetOffset;
+    const bool btb_miss_trigger = pfq.front().btbMissTrigger;
     pfq.pop_front();
+    pdipIssuedLines[blockAddress(packet->getAddr())] = {
+        target_offset, btb_miss_trigger
+    };
     stats.issued++;
     prefetchStats.pfIssued++;
     return packet;
 }
 
+void
+PriorityDirectedPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
+{
+    if (pkt)
+        pdipIssuedLines.erase(blockAddress(pkt->getAddr()));
+}
+
 PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     PriorityDirectedPrefetcher &_owner, Addr _addr, ThreadID tid,
-    o3::FTSeqNum _ftn)
-    : addr(_addr), ftn(_ftn)
+    o3::FTSeqNum _ftn, uint8_t _target_offset, bool _btb_miss_trigger)
+    : addr(_addr), ftn(_ftn), targetOffset(_target_offset),
+      btbMissTrigger(_btb_miss_trigger)
 {
     req = std::make_shared<Request>(addr, _owner.blkSize, Request::INST_FETCH,
         _owner.requestorId);
@@ -637,6 +801,11 @@ PriorityDirectedPrefetcher::regProbeListeners()
         }));
     listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Commit",
         [this](const auto &inst) { notifyCommit(inst); }));
+    using CacheListener = ProbeListenerArgFunc<CacheAccessProbeArg>;
+    if (cache) {
+        listeners.push_back(cache->getProbeManager()->connect<CacheListener>(
+            "Hit", [this](const auto &arg) { notifyCacheHit(arg); }));
+    }
     using BackendStallListener = ProbeListenerArgFunc<RequestPtr>;
     listeners.push_back(cpu->getProbeManager()->connect<BackendStallListener>(
         "BackendStall", [this](const auto &req) { notifyBackendStall(req); }));
@@ -703,8 +872,106 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(droppedCacheSnoop, statistics::units::Count::get(),
                "Candidates already present in the cache or an MSHR"),
       ADD_STAT(droppedMSHR, statistics::units::Count::get(), "Candidates held for MSHRs"),
-      ADD_STAT(droppedQueue, statistics::units::Count::get(), "Queue drops")
-{}
+      ADD_STAT(droppedQueue, statistics::units::Count::get(), "Queue drops"),
+      ADD_STAT(fecLinesByCause, statistics::units::Count::get(),
+               "FEC lines by trigger cause"),
+      ADD_STAT(highCostFecsByCause, statistics::units::Count::get(),
+               "High-cost FEC lines by trigger cause"),
+      ADD_STAT(highCostIqEmptyFecsByCause, statistics::units::Count::get(),
+               "High-cost FEC lines with IQ-empty by trigger cause"),
+      ADD_STAT(decodeStallCyclesByCause, statistics::units::Cycle::get(),
+               "Decode stall cycles by trigger cause"),
+      ADD_STAT(directBtbMissFecs, statistics::units::Count::get(),
+               "FECs in the first FTQ after a BTB-miss resteer"),
+      ADD_STAT(directBtbMissHighCostFecs, statistics::units::Count::get(),
+               "High-cost FECs in the first FTQ after a BTB-miss resteer"),
+      ADD_STAT(directBtbMissHighCostIqEmptyFecs, statistics::units::Count::get(),
+               "High-cost IQ-empty FECs in the first FTQ after a BTB-miss resteer"),
+      ADD_STAT(btbMissToFecDistance, statistics::units::Count::get(),
+               "All-FEC FTQ distance from a BTB-miss resteer"),
+      ADD_STAT(btbMissToHighCostFecDistance, statistics::units::Count::get(),
+               "High-cost FEC FTQ distance from a BTB-miss resteer"),
+      ADD_STAT(btbMissToHighCostIqEmptyFecDistance, statistics::units::Count::get(),
+               "High-cost IQ-empty FEC FTQ distance from a BTB-miss resteer"),
+      ADD_STAT(pdipPrefetchFills, statistics::units::Count::get(),
+               "L1I fills caused by this PDIP instance"),
+      ADD_STAT(pdipPrefetchFillsByOffset, statistics::units::Count::get(),
+               "PDIP L1I fills by base-FEC or mask-successor offset"),
+      ADD_STAT(btbMissesOnKnownLines, statistics::units::Count::get(),
+               "Taken BTB misses with a known instruction VA-to-PA line"),
+      ADD_STAT(btbMissesOnPrefetchedLines, statistics::units::Count::get(),
+               "Taken BTB misses on resident PDIP-prefetched instruction lines"),
+      ADD_STAT(btbMissesOnPrefetchedLineOffset,
+               statistics::units::Count::get(),
+               "Taken BTB misses by resident PDIP base-FEC or mask-successor offset"),
+      ADD_STAT(btbMissTriggeredPdipFillsByOffset,
+               statistics::units::Count::get(),
+               "PDIP fills by offset when the issuing FTQ was BTB-miss-triggered"),
+      ADD_STAT(btbMissesOnBtbMissTriggeredPdipLines,
+               statistics::units::Count::get(),
+               "Taken BTB misses on resident PDIP lines issued by a BTB-miss trigger"),
+      ADD_STAT(btbMissesOnBtbMissTriggeredPdipLinesByOffset,
+               statistics::units::Count::get(),
+               "Taken BTB misses by offset on BTB-miss-triggered PDIP lines"),
+      ADD_STAT(btbMissesOnBtbMissTriggeredPdipLinesByBranchType,
+               statistics::units::Count::get(),
+               "Branch types of taken BTB misses on BTB-miss-triggered PDIP lines"),
+      ADD_STAT(btbMissesOnNonPrefetchedLines, statistics::units::Count::get(),
+               "Taken BTB misses on known non-PDIP-prefetched instruction lines"),
+      ADD_STAT(btbMissesOnUnknownLines, statistics::units::Count::get(),
+               "Taken BTB misses without a known instruction VA-to-PA line")
+{
+    using namespace statistics;
+    static const char *causeNames[] = {
+        "NoControlFlow", "LastTaken", "Resteer", "DirectionMispredict",
+        "BtbTargetMiss"
+    };
+    static const char *distanceNames[] = {
+        "Direct", "Ftq1To3", "Ftq4To7", "Ftq8To23"
+    };
+    static const char *targetOffsetNames[] = {
+        "BaseFec", "Successor1", "Successor2", "Successor3",
+        "Successor4Plus"
+    };
+    constexpr int n = static_cast<int>(TriggerCause::NumCauses);
+    fecLinesByCause.init(n).flags(total | pdf);
+    highCostFecsByCause.init(n).flags(total | pdf);
+    highCostIqEmptyFecsByCause.init(n).flags(total | pdf);
+    decodeStallCyclesByCause.init(n).flags(total | pdf);
+    constexpr int d = static_cast<int>(BtbMissDistanceBucket::NumBuckets);
+    btbMissToFecDistance.init(d).flags(total | pdf);
+    btbMissToHighCostFecDistance.init(d).flags(total | pdf);
+    btbMissToHighCostIqEmptyFecDistance.init(d).flags(total | pdf);
+    constexpr int o = 5;
+    pdipPrefetchFillsByOffset.init(o).flags(total | pdf);
+    btbMissesOnPrefetchedLineOffset.init(o).flags(total | pdf);
+    btbMissTriggeredPdipFillsByOffset.init(o).flags(total | pdf);
+    btbMissesOnBtbMissTriggeredPdipLinesByOffset.init(o).flags(total | pdf);
+    constexpr int b = enums::Num_BranchType;
+    btbMissesOnBtbMissTriggeredPdipLinesByBranchType.init(b).flags(total | pdf);
+    for (int i = 0; i < n; ++i) {
+        fecLinesByCause.subname(i, causeNames[i]);
+        highCostFecsByCause.subname(i, causeNames[i]);
+        highCostIqEmptyFecsByCause.subname(i, causeNames[i]);
+        decodeStallCyclesByCause.subname(i, causeNames[i]);
+    }
+    for (int i = 0; i < d; ++i) {
+        btbMissToFecDistance.subname(i, distanceNames[i]);
+        btbMissToHighCostFecDistance.subname(i, distanceNames[i]);
+        btbMissToHighCostIqEmptyFecDistance.subname(i, distanceNames[i]);
+    }
+    for (int i = 0; i < o; ++i) {
+        pdipPrefetchFillsByOffset.subname(i, targetOffsetNames[i]);
+        btbMissesOnPrefetchedLineOffset.subname(i, targetOffsetNames[i]);
+        btbMissTriggeredPdipFillsByOffset.subname(i, targetOffsetNames[i]);
+        btbMissesOnBtbMissTriggeredPdipLinesByOffset.subname(i,
+                                                              targetOffsetNames[i]);
+    }
+    for (int i = 0; i < b; ++i) {
+        btbMissesOnBtbMissTriggeredPdipLinesByBranchType.subname(
+            i, enums::BranchTypeStrings[i]);
+    }
+}
 
 } // namespace prefetch
 } // namespace gem5
