@@ -81,6 +81,7 @@ cpu = measurement_core.core
 class X86BPU(BranchPredictor):
     btb = SimpleBTB(numEntries=args.btb_entries, associativity=8)
     enableFecBtb = args.fec_btb
+    fecBtbBranchPolicy = args.fec_btb_branch_policy
     fecBtb = SimpleBTB(numEntries=args.fec_btb_entries, associativity=4)
     conditionalBranchPred = TAGE_SC_L_64KB()
     requiresBTBHit = True
@@ -172,6 +173,7 @@ board = X86Board(
         pdip_table_assoc=args.pdip_table_assoc,
         fec_btb=args.fec_btb,
         fec_btb_entries=args.fec_btb_entries,
+        fec_btb_branch_policy=args.fec_btb_branch_policy,
         udp=args.udp,
         uftq=args.uftq,
         d_jolt=args.d_jolt or args.pure_d_jolt,

@@ -83,6 +83,12 @@ def main() -> int:
         "--fec-btb-entries", type=int, default=512,
         help="FEC-BTB entries; must be four times a power of two (default: 512).",
     )
+    parser.add_argument(
+        "--fec-btb-branch-policy",
+        choices=("all-direct", "direct-uncond-call"),
+        default="all-direct",
+        help="FEC-BTB insertion policy (default: all-direct).",
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--max-weight-only", action="store_true")
     parser.add_argument(
@@ -126,6 +132,7 @@ def main() -> int:
         checkpoint_kind=args.checkpoint_kind,
         fec_monitor=args.fec_monitor,
         fec_btb_entries=(args.fec_btb_entries if FEC_BTB_CONFIG in configs else None),
+        fec_btb_branch_policy=args.fec_btb_branch_policy,
         warmup_insts=args.warmup_insts,
         measurement_insts=args.measurement_insts,
         simpoint_selection=simpoint_selection,

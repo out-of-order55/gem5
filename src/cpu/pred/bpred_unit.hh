@@ -43,6 +43,7 @@
 #define __CPU_PRED_BPRED_UNIT_HH__
 
 #include <deque>
+#include <string>
 #include <vector>
 
 #include "base/statistics.hh"
@@ -433,6 +434,7 @@ class BPredUnit : public SimObject
 
     /** Enable the separate FEC-BTB and its FEC-line predecode path. */
     const bool enableFecBtb;
+    const std::string fecBtbBranchPolicy;
     const unsigned fecBtbLineSize;
 
     /** Number of bits to shift instructions by for predictor addresses. */

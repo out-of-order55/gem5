@@ -237,6 +237,10 @@ class BranchPredictor(SimObject):
         False,
         "Enable the separate FEC-BTB for direct branches decoded on FEC lines.",
     )
+    fecBtbBranchPolicy = Param.String(
+        "all-direct",
+        "FEC-BTB branch insertion policy: all-direct or direct-uncond-call.",
+    )
     fecBtbLineSize = Param.Unsigned(
         64,
         "Instruction cache-line size used to identify FEC lines.",

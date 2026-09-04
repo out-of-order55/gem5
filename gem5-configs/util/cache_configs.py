@@ -135,6 +135,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_table_assoc=8,
         fec_btb=False,
         fec_btb_entries=512,
+        fec_btb_branch_policy="all-direct",
         udp=False,
         uftq=False,
         d_jolt=False,
@@ -151,6 +152,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_table_assoc = pdip_table_assoc
         self._fec_btb = fec_btb
         self._fec_btb_entries = fec_btb_entries
+        self._fec_btb_branch_policy = fec_btb_branch_policy
         self._udp = udp
         self._uftq = uftq
         self._d_jolt = d_jolt
@@ -226,6 +228,9 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 if self._pdip:
                     if self._fec_btb:
                         cpu.core.branchPred.enableFecBtb = True
+                        cpu.core.branchPred.fecBtbBranchPolicy = (
+                            self._fec_btb_branch_policy
+                        )
                         cpu.core.branchPred.fecBtb.numEntries = (
                             self._fec_btb_entries
                         )

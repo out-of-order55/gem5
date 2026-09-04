@@ -59,12 +59,18 @@ BPredUnit::BPredUnit(const Params &params)
     : SimObject(params), numThreads(params.numThreads),
       requiresBTBHit(params.requiresBTBHit),
       updateBTBAtSquash(params.updateBTBAtSquash),
-      enableFecBtb(params.enableFecBtb), fecBtbLineSize(params.fecBtbLineSize),
+      enableFecBtb(params.enableFecBtb),
+      fecBtbBranchPolicy(params.fecBtbBranchPolicy),
+      fecBtbLineSize(params.fecBtbLineSize),
       instShiftAmt(params.instShiftAmt), predHist(numThreads), btb(params.btb),
       fecBtb(params.fecBtb),
       ras(params.ras), cPred(params.conditionalBranchPred),
       iPred(params.indirectBranchPred), stats(this)
 {
+    fatal_if(fecBtbBranchPolicy != "all-direct" &&
+                 fecBtbBranchPolicy != "direct-uncond-call",
+             "Unknown FEC-BTB branch policy '%s'",
+             fecBtbBranchPolicy);
     fatal_if(enableFecBtb && (!fecBtb || fecBtbLineSize == 0 ||
                                (fecBtbLineSize & (fecBtbLineSize - 1)) != 0),
              "FEC-BTB requires a BTB and a power-of-two line size");
@@ -99,6 +105,10 @@ BPredUnit::drainSanityCheck() const
 bool
 BPredUnit::fecBtbEligible(BranchType type) const
 {
+    if (fecBtbBranchPolicy == "direct-uncond-call") {
+        return type == BranchType::CallDirect ||
+               type == BranchType::DirectUncond;
+    }
     return type == BranchType::DirectCond || type == BranchType::CallDirect ||
            type == BranchType::DirectUncond;
 }
