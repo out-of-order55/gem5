@@ -152,6 +152,17 @@ parser.add_argument(
     help="PDIP predictor associativity.",
 )
 parser.add_argument(
+    "--fec-btb",
+    action="store_true",
+    help="Enable the separate FEC-BTB for direct branches on confirmed FEC lines.",
+)
+parser.add_argument(
+    "--fec-btb-entries",
+    type=int,
+    default=512,
+    help="Number of entries in the separate FEC-BTB.",
+)
+parser.add_argument(
     "--emissary-protected-ways",
     type=int,
     default=8,
@@ -228,6 +239,15 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 )
                 self.l1icaches[i].prefetcher.prefetchers.append(pf)
             elif args.pdip == "on":
+                if (args.fec_btb_entries < 4 or
+                        args.fec_btb_entries % 4 or
+                        ((args.fec_btb_entries // 4) &
+                         (args.fec_btb_entries // 4 - 1))):
+                    raise ValueError(
+                        "--fec-btb-entries must be four times a power of two"
+                    )
+                cpu.branchPred.enableFecBtb = args.fec_btb
+                cpu.branchPred.fecBtb.numEntries = args.fec_btb_entries
                 fdip = FetchDirectedPrefetcher(
                     use_virtual_addresses=True, cpu=cpu
                 )
@@ -236,6 +256,11 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 pf = PriorityDirectedPrefetcher(
                     use_virtual_addresses=False,
                     cpu=cpu,
+                    fec_btb_owner=cpu.branchPred,
+                    fec_btb_decoder=(
+                        cpu.decoder[0].__class__(isa=cpu.isa[0])
+                        if args.fec_btb else NULL
+                    ),
                     table_sets=args.pdip_table_sets,
                     table_assoc=args.pdip_table_assoc,
                 )

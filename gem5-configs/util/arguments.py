@@ -264,6 +264,19 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--fec-btb",
+    action="store_true",
+    help="Enable the separate FEC-BTB for direct branches on confirmed FEC lines.",
+)
+
+parser.add_argument(
+    "--fec-btb-entries",
+    type=int,
+    default=512,
+    help="FEC-BTB entries; must be four times a power of two.",
+)
+
+parser.add_argument(
     "--l2-rp",
     choices=["lru", "emissary"],
     default="lru",

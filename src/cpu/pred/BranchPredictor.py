@@ -233,6 +233,19 @@ class BranchPredictor(SimObject):
         "is on the false path and will be squashed later.",
     )
 
+    enableFecBtb = Param.Bool(
+        False,
+        "Enable the separate FEC-BTB for direct branches decoded on FEC lines.",
+    )
+    fecBtbLineSize = Param.Unsigned(
+        64,
+        "Instruction cache-line size used to identify FEC lines.",
+    )
+    fecBtb = Param.BranchTargetBuffer(
+        SimpleBTB(numEntries=512, associativity=4),
+        "Dedicated BTB populated only from direct branches on FEC lines.",
+    )
+
     btb = Param.BranchTargetBuffer(SimpleBTB(), "Branch target buffer (BTB)")
     ras = Param.ReturnAddrStack(
         ReturnAddrStack(), "Return address stack, set to NULL to disable RAS."

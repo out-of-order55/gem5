@@ -133,6 +133,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip=False,
         pdip_table_sets=512,
         pdip_table_assoc=8,
+        fec_btb=False,
+        fec_btb_entries=512,
         udp=False,
         uftq=False,
         d_jolt=False,
@@ -147,6 +149,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip = pdip
         self._pdip_table_sets = pdip_table_sets
         self._pdip_table_assoc = pdip_table_assoc
+        self._fec_btb = fec_btb
+        self._fec_btb_entries = fec_btb_entries
         self._udp = udp
         self._uftq = uftq
         self._d_jolt = d_jolt
@@ -220,11 +224,21 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     fdp.registerCache(self.l1icaches[i])
                     self.l1icaches[i].prefetcher.prefetchers.append(fdp)
                 if self._pdip:
+                    if self._fec_btb:
+                        cpu.core.branchPred.enableFecBtb = True
+                        cpu.core.branchPred.fecBtb.numEntries = (
+                            self._fec_btb_entries
+                        )
                     pdip = PriorityDirectedPrefetcher(
                         # PDIP table entries and generated requests use physical
                         # instruction-cache line addresses.
                         use_virtual_addresses=False,
                         cpu=cpu.core,
+                        fec_btb_owner=cpu.core.branchPred,
+                        fec_btb_decoder=(
+                            X86Decoder(isa=cpu.core.isa[0])
+                            if self._fec_btb else NULL
+                        ),
                         table_sets=self._pdip_table_sets,
                         table_assoc=self._pdip_table_assoc,
                         pfq_size=PREFETCH_QUEUE_SIZE,

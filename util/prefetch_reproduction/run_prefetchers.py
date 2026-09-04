@@ -18,6 +18,7 @@ from common import (CHECKPOINT_KINDS, NONPAPER_WORKLOADS, RUNNER_WORKLOADS,
 
 CONFIGS = ("fdip", "pdip", "d-jolt", "eip", "udp")
 EXTRA_CONFIGS = ("pure-d-jolt",)
+FEC_BTB_CONFIG = "pdip-fec-btb"
 
 
 def load_quick_points(path: Path) -> tuple[dict[str, int], list[dict[str, str]]]:
@@ -57,7 +58,7 @@ def main() -> int:
     parser.add_argument("--checkpoint-kind", choices=CHECKPOINT_KINDS,
                         default="simpoint")
     parser.add_argument("--config", action="append",
-                        choices=(*CONFIGS, *EXTRA_CONFIGS, "udp-uftq"),
+                        choices=(*CONFIGS, *EXTRA_CONFIGS, "udp-uftq", FEC_BTB_CONFIG),
                         help="Configuration to run; repeat for a subset.")
     parser.add_argument("--workload", action="append", choices=RUNNER_WORKLOADS)
     parser.add_argument(
@@ -73,6 +74,15 @@ def main() -> int:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--fec-monitor", action="store_true",
                         help="Enable the monitor-only FEC stall counter.")
+    parser.add_argument(
+        "--fec-btb", action="store_true",
+        help=("Run PDIP with the separate FEC-BTB. Results are written under "
+              "pdip-fec-btb/ so baseline PDIP results are preserved."),
+    )
+    parser.add_argument(
+        "--fec-btb-entries", type=int, default=512,
+        help="FEC-BTB entries; must be four times a power of two (default: 512).",
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--max-weight-only", action="store_true")
     parser.add_argument(
@@ -85,7 +95,13 @@ def main() -> int:
     if (args.jobs < 1 or args.timeout < 0 or args.warmup_insts < 1
             or args.measurement_insts < 1):
         parser.error("jobs, warmup, and measurement must be positive; timeout must be non-negative")
+    if (args.fec_btb_entries < 4 or args.fec_btb_entries % 4
+            or ((args.fec_btb_entries // 4)
+                & (args.fec_btb_entries // 4 - 1))):
+        parser.error("--fec-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
+    if args.fec_btb:
+        configs = [FEC_BTB_CONFIG if config == "pdip" else config for config in configs]
     workloads = args.workload
     if args.non_paper:
         if workloads:
@@ -109,6 +125,7 @@ def main() -> int:
         max_weight_only=args.max_weight_only,
         checkpoint_kind=args.checkpoint_kind,
         fec_monitor=args.fec_monitor,
+        fec_btb_entries=(args.fec_btb_entries if FEC_BTB_CONFIG in configs else None),
         warmup_insts=args.warmup_insts,
         measurement_insts=args.measurement_insts,
         simpoint_selection=simpoint_selection,

@@ -3,12 +3,19 @@
 #include "mem/cache/prefetch/pdip.hh"
 
 #include <algorithm>
+#include <cstring>
+#include <vector>
 
+#include "arch/generic/decoder.hh"
+#include "arch/generic/isa.hh"
+#include "arch/x86/insts/macroop.hh"
 #include "base/intmath.hh"
 #include "base/logging.hh"
 #include "base/random.hh"
 #include "cpu/o3/dyn_inst.hh"
+#include "cpu/pred/bpred_unit.hh"
 #include "cpu/pred/branch_type.hh"
+#include "cpu/thread_context.hh"
 #include "debug/HWPrefetch.hh"
 #include "params/PriorityDirectedPrefetcher.hh"
 
@@ -18,7 +25,9 @@ namespace prefetch
 {
 
 PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
-    : Base(p), cpu(p.cpu), cache(nullptr), fecCache(nullptr), enabled(p.enabled),
+    : Base(p), cpu(p.cpu), fecBtbOwner(p.fec_btb_owner),
+      fecBtbDecoder(p.fec_btb_decoder), cache(nullptr),
+      fecCache(nullptr), enabled(p.enabled),
       monitorOnly(p.monitor_only),
       tableSets(p.table_sets), tableAssoc(p.table_assoc), tagBits(p.tag_bits),
       targetAddressBits(p.target_address_bits),
@@ -44,6 +53,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP table_sets must be a power of two");
     fatal_if(fecPromotionDenominator == 0,
              "PDIP fec_promotion_denominator must be non-zero");
+    fatal_if(fecBtbOwner && fecBtbOwner->fecBtbEnabled() && !fecBtbDecoder,
+             "FEC-BTB requires an independent instruction decoder");
     resteerTriggers.fill(MaxAddr);
     resteerWindows.fill(0);
     resteerCauses.fill(TriggerCause::Resteer);
@@ -475,6 +486,8 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
     const Addr paddr = blockAddress(req->getPaddr());
     if (tid != InvalidThreadID && req->hasPC() && req->hasPaddr())
         fetchPcToPaddr[tid][block] = paddr;
+    if (tid != InvalidThreadID && req->hasPC() && req->hasPaddr())
+        fetchPaddrToPc[tid][paddr] = block;
     FTQState *matched_state = nullptr;
     for (auto &entry : ftqs) {
         auto &state = entry.second;
@@ -533,6 +546,9 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
     if (tid != InvalidThreadID)
         fetchPcToPaddr[tid][blockAddress(req->getPC())] =
             blockAddress(req->getPaddr());
+    if (tid != InvalidThreadID)
+        fetchPaddrToPc[tid][blockAddress(req->getPaddr())] =
+            blockAddress(req->getPC());
 }
 
 void
@@ -553,6 +569,161 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
     stats.pdipPrefetchFillsByOffset[offset]++;
     if (info.btbMissTrigger)
         stats.btbMissTriggeredPdipFillsByOffset[offset]++;
+    if (!fecBtbOwner || !fecBtbOwner->fecBtbEnabled())
+        return;
+
+    // Every line issued for a FEC, including mask successors, is a candidate.
+    // Successor lines may contain a later BTB-miss branch.
+    stats.fecBtbPrefetchFills++;
+    stats.fecBtbPrefetchFillsByOffset[offset]++;
+    if (info.tid == InvalidThreadID || info.tid >= o3::MaxThreads) {
+        stats.fecBtbNoVirtualAddress++;
+        stats.fecBtbNoVirtualAddressByOffset[offset]++;
+        return;
+    }
+    const auto mapping = fetchPaddrToPc[info.tid].find(line);
+    if (mapping == fetchPaddrToPc[info.tid].end()) {
+        stats.fecBtbNoVirtualAddress++;
+        stats.fecBtbNoVirtualAddressByOffset[offset]++;
+        return;
+    }
+    if (!arg.pkt->hasData() || arg.pkt->getSize() < blkSize) {
+        stats.fecBtbCrossLineStops++;
+        stats.fecBtbCrossLineStopsByOffset[offset]++;
+        return;
+    }
+    predecodeFilledFecLine(info.tid, mapping->second,
+                            arg.pkt->getConstPtr<uint8_t>(), blkSize, offset);
+}
+
+void
+PriorityDirectedPrefetcher::predecodeFilledFecLine(
+    ThreadID tid, Addr vaddr, const uint8_t *data, size_t size,
+    uint8_t targetOffset)
+{
+    if (!fecBtbDecoder || tid == InvalidThreadID || tid >= cpu->numContexts())
+        return;
+
+    ThreadContext *tc = cpu->getContext(tid);
+    InstDecoder *live_decoder = tc->getDecoderPtr();
+    if (!live_decoder)
+        return;
+
+    // Keep all predecode progress private while copying the current ISA mode.
+    fecBtbDecoder->takeOverFrom(live_decoder);
+    fecBtbDecoder->reset();
+    std::unique_ptr<PCStateBase> pc(tc->getIsaPtr()->newPCState(vaddr));
+    const Addr line_end = vaddr + size;
+    const size_t chunk_size = fecBtbDecoder->moreBytesSize();
+    if (!chunk_size)
+        return;
+
+    stats.fecBtbDecodedLines++;
+    stats.fecBtbDecodedLinesByOffset[targetOffset]++;
+    bool stopped_at_line_end = false;
+    while (pc->instAddr() < line_end) {
+        fecBtbDecoder->reset();
+        Addr fetch_addr = pc->instAddr() & fecBtbDecoder->pcMask();
+        bool decoded = false;
+        while (fetch_addr >= vaddr && fetch_addr + chunk_size <= line_end) {
+            std::memcpy(fecBtbDecoder->moreBytesPtr(),
+                        data + (fetch_addr - vaddr), chunk_size);
+            fecBtbDecoder->moreBytes(*pc, fetch_addr);
+            if (!fecBtbDecoder->instReady()) {
+                fetch_addr += chunk_size;
+                continue;
+            }
+
+            const Addr old_pc = pc->instAddr();
+            StaticInstPtr inst = fecBtbDecoder->decode(*pc);
+            if (inst) {
+                auto predecode_inst = [this, tid, targetOffset](
+                    const StaticInstPtr &decoded_inst,
+                    const PCStateBase &decoded_pc) {
+                    const auto branch_type =
+                        branch_prediction::getBranchType(decoded_inst);
+                    stats.fecBtbDecodedInstructions++;
+                    stats.fecBtbDecodedInstructionsByBranchType[
+                        static_cast<size_t>(branch_type)]++;
+                    if (fecBtbOwner->predecodeFecBtbBranch(
+                            tid, decoded_inst, decoded_pc)) {
+                        stats.fecBtbBranchesInserted++;
+                        stats.fecBtbBranchesInsertedByOffset[targetOffset]++;
+                    }
+                };
+
+                // x86 puts control-flow flags on the constituent micro-op,
+                // normally the final one, rather than on the Macroop returned
+                // by Decoder::decode(). Predecode each constituent micro-op,
+                // but do not execute its micro-PC control flow: macrocode can
+                // contain internal loops which are irrelevant to BTB targets.
+                if (inst->isMacroop()) {
+                    const auto *macroop =
+                        dynamic_cast<const X86ISA::MacroopBase *>(inst.get());
+                    if (!macroop) {
+                        // ROM-backed macro-ops require execution-time state to
+                        // follow their microcode control flow. They cannot be
+                        // safely predecoded from an isolated cache line.
+                        stats.fecBtbUnsupportedMacroops++;
+                        pc->advance();
+                        decoded = true;
+                        break;
+                    }
+                    // The generated x86 macro-op array is finite (currently
+                    // at most 85 entries); retain a hard bound for malformed
+                    // decoder output without following internal micro-PC jumps.
+                    constexpr unsigned max_macro_microops = 256;
+                    bool macro_complete = false;
+                    std::vector<StaticInstPtr> macro_microops;
+                    for (MicroPC micro_pc = 0;
+                         micro_pc < max_macro_microops; ++micro_pc) {
+                        StaticInstPtr microop =
+                            inst->fetchMicroop(micro_pc);
+                        if (!microop)
+                            break;
+                        macro_microops.push_back(microop);
+                        if (microop->isLastMicroop()) {
+                            macro_complete = true;
+                            break;
+                        }
+                    }
+                    if (macro_complete) {
+                        for (const StaticInstPtr &microop : macro_microops)
+                            predecode_inst(microop, *pc);
+                    } else {
+                        // Some x86 macro-ops transfer into microcode whose
+                        // path depends on execution-time state. Do not place
+                        // a speculative entry from an incomplete sequence.
+                        stats.fecBtbUnsupportedMacroops++;
+                    }
+                    // decode() set npc using the architectural instruction
+                    // size. Move over the macro-op once, without executing it.
+                    pc->advance();
+                } else {
+                    predecode_inst(inst, *pc);
+                    inst->advancePC(*pc);
+                }
+            }
+            if (!inst) {
+                break;
+            }
+            if (pc->instAddr() <= old_pc) {
+                stopped_at_line_end = true;
+                decoded = true;
+                break;
+            }
+            decoded = true;
+            break;
+        }
+        if (!decoded) {
+            stopped_at_line_end = true;
+            break;
+        }
+    }
+    if (stopped_at_line_end) {
+        stats.fecBtbCrossLineStops++;
+        stats.fecBtbCrossLineStopsByOffset[targetOffset]++;
+    }
 }
 
 void
@@ -739,11 +910,12 @@ PriorityDirectedPrefetcher::getPacket()
     if (pfq.empty())
         return nullptr;
     PacketPtr packet = pfq.front().pkt;
+    const ThreadID tid = pfq.front().tid;
     const uint8_t target_offset = pfq.front().targetOffset;
     const bool btb_miss_trigger = pfq.front().btbMissTrigger;
     pfq.pop_front();
     pdipIssuedLines[blockAddress(packet->getAddr())] = {
-        target_offset, btb_miss_trigger
+        tid, target_offset, btb_miss_trigger
     };
     stats.issued++;
     prefetchStats.pfIssued++;
@@ -758,9 +930,9 @@ PriorityDirectedPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
 }
 
 PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
-    PriorityDirectedPrefetcher &_owner, Addr _addr, ThreadID tid,
+    PriorityDirectedPrefetcher &_owner, Addr _addr, ThreadID _tid,
     o3::FTSeqNum _ftn, uint8_t _target_offset, bool _btb_miss_trigger)
-    : addr(_addr), ftn(_ftn), targetOffset(_target_offset),
+    : addr(_addr), tid(_tid), ftn(_ftn), targetOffset(_target_offset),
       btbMissTrigger(_btb_miss_trigger)
 {
     req = std::make_shared<Request>(addr, _owner.blkSize, Request::INST_FETCH,
@@ -897,6 +1069,34 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "L1I fills caused by this PDIP instance"),
       ADD_STAT(pdipPrefetchFillsByOffset, statistics::units::Count::get(),
                "PDIP L1I fills by base-FEC or mask-successor offset"),
+      ADD_STAT(fecBtbPrefetchFills, statistics::units::Count::get(),
+               "All PDIP FEC-prefetch fills considered for FEC-BTB predecode"),
+      ADD_STAT(fecBtbPrefetchFillsByOffset, statistics::units::Count::get(),
+               "FEC-BTB predecode candidates by PDIP target offset"),
+      ADD_STAT(fecBtbDecodedLines, statistics::units::Count::get(),
+               "PDIP FEC-prefetched lines decoded into the FEC-BTB"),
+      ADD_STAT(fecBtbDecodedLinesByOffset, statistics::units::Count::get(),
+               "FEC-BTB decoded lines by PDIP target offset"),
+      ADD_STAT(fecBtbNoVirtualAddress, statistics::units::Count::get(),
+               "PDIP FEC-prefetch fills without a virtual-PC mapping"),
+      ADD_STAT(fecBtbNoVirtualAddressByOffset, statistics::units::Count::get(),
+               "FEC-BTB fills without a virtual-PC mapping by target offset"),
+      ADD_STAT(fecBtbCrossLineStops, statistics::units::Count::get(),
+               "FEC-BTB predecode scans stopped at a cache-line boundary"),
+      ADD_STAT(fecBtbCrossLineStopsByOffset, statistics::units::Count::get(),
+               "FEC-BTB line-boundary stops by PDIP target offset"),
+      ADD_STAT(fecBtbDecodedInstructions, statistics::units::Count::get(),
+               "Instructions decoded from PDIP FEC-prefetched lines"),
+      ADD_STAT(fecBtbDecodedInstructionsByBranchType,
+               statistics::units::Count::get(),
+               "Decoded FEC-BTB instruction classifications"),
+      ADD_STAT(fecBtbUnsupportedMacroops, statistics::units::Count::get(),
+               "x86 macro-ops skipped because FEC-BTB cannot statically decode them"),
+      ADD_STAT(fecBtbBranchesInserted, statistics::units::Count::get(),
+               "Direct branch entries inserted while predecoding FEC lines"),
+      ADD_STAT(fecBtbBranchesInsertedByOffset,
+               statistics::units::Count::get(),
+               "FEC-BTB direct branch insertions by PDIP target offset"),
       ADD_STAT(btbMissesOnKnownLines, statistics::units::Count::get(),
                "Taken BTB misses with a known instruction VA-to-PA line"),
       ADD_STAT(btbMissesOnPrefetchedLines, statistics::units::Count::get(),
@@ -944,10 +1144,16 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
     btbMissToHighCostIqEmptyFecDistance.init(d).flags(total | pdf);
     constexpr int o = 5;
     pdipPrefetchFillsByOffset.init(o).flags(total | pdf);
+    fecBtbPrefetchFillsByOffset.init(o).flags(total | pdf);
+    fecBtbDecodedLinesByOffset.init(o).flags(total | pdf);
+    fecBtbNoVirtualAddressByOffset.init(o).flags(total | pdf);
+    fecBtbCrossLineStopsByOffset.init(o).flags(total | pdf);
+    fecBtbBranchesInsertedByOffset.init(o).flags(total | pdf);
     btbMissesOnPrefetchedLineOffset.init(o).flags(total | pdf);
     btbMissTriggeredPdipFillsByOffset.init(o).flags(total | pdf);
     btbMissesOnBtbMissTriggeredPdipLinesByOffset.init(o).flags(total | pdf);
     constexpr int b = enums::Num_BranchType;
+    fecBtbDecodedInstructionsByBranchType.init(b).flags(total | pdf);
     btbMissesOnBtbMissTriggeredPdipLinesByBranchType.init(b).flags(total | pdf);
     for (int i = 0; i < n; ++i) {
         fecLinesByCause.subname(i, causeNames[i]);
@@ -962,12 +1168,19 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
     }
     for (int i = 0; i < o; ++i) {
         pdipPrefetchFillsByOffset.subname(i, targetOffsetNames[i]);
+        fecBtbPrefetchFillsByOffset.subname(i, targetOffsetNames[i]);
+        fecBtbDecodedLinesByOffset.subname(i, targetOffsetNames[i]);
+        fecBtbNoVirtualAddressByOffset.subname(i, targetOffsetNames[i]);
+        fecBtbCrossLineStopsByOffset.subname(i, targetOffsetNames[i]);
+        fecBtbBranchesInsertedByOffset.subname(i, targetOffsetNames[i]);
         btbMissesOnPrefetchedLineOffset.subname(i, targetOffsetNames[i]);
         btbMissTriggeredPdipFillsByOffset.subname(i, targetOffsetNames[i]);
         btbMissesOnBtbMissTriggeredPdipLinesByOffset.subname(i,
                                                               targetOffsetNames[i]);
     }
     for (int i = 0; i < b; ++i) {
+        fecBtbDecodedInstructionsByBranchType.subname(
+            i, enums::BranchTypeStrings[i]);
         btbMissesOnBtbMissTriggeredPdipLinesByBranchType.subname(
             i, enums::BranchTypeStrings[i]);
     }

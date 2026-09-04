@@ -308,6 +308,12 @@ class Decoder : public InstDecoder
         altAddr = dec->altAddr;
         defAddr = dec->defAddr;
         stack = dec->stack;
+        // A detached predecoder may take over the mode state of the live
+        // decoder. It must also inherit its initialized decode cache; without
+        // this, decode() dereferences a null instMap. The cache only contains
+        // immutable StaticInst objects and is otherwise shared by a normal
+        // CPU-takeover path as well.
+        instMap = dec->instMap;
     }
 
     void

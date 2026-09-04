@@ -807,6 +807,14 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         False, "Collect FEC statistics without training or issuing PDIP requests"
     )
     cpu = Param.BaseCPU(Parent.any, "The O3 CPU supplying FTQ probes")
+    fec_btb_owner = Param.BranchPredictor(
+        NULL,
+        "Branch predictor whose FEC-BTB receives confirmed FEC virtual lines.",
+    )
+    fec_btb_decoder = Param.InstDecoder(
+        NULL,
+        "Independent decoder used to predecode PDIP-filled base-FEC lines.",
+    )
     table_sets = Param.Unsigned(512, "Number of predictor sets")
     table_assoc = Param.Unsigned(8, "Ways per predictor set")
     tag_bits = Param.Unsigned(10, "Stored trigger tag bits")

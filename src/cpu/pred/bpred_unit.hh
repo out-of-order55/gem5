@@ -43,6 +43,7 @@
 #define __CPU_PRED_BPRED_UNIT_HH__
 
 #include <deque>
+#include <vector>
 
 #include "base/statistics.hh"
 #include "base/types.hh"
@@ -135,7 +136,7 @@ class BPredUnit : public SimObject
      */
     bool BTBValid(ThreadID tid, Addr pc)
     {
-        return btb->valid(tid, pc);
+        return btb->valid(tid, pc) || fecBtbValid(tid, pc);
     }
 
     /**
@@ -149,7 +150,8 @@ class BPredUnit : public SimObject
     const PCStateBase *
     BTBLookup(ThreadID tid, PCStateBase &pc)
     {
-        return btb->lookup(tid, pc.instAddr());
+        const PCStateBase *target = btb->lookup(tid, pc.instAddr());
+        return target ? target : fecBtbLookup(tid, pc.instAddr());
     }
 
     /**
@@ -165,7 +167,8 @@ class BPredUnit : public SimObject
     const StaticInstPtr
     BTBGetInst(ThreadID tid, Addr pc)
     {
-        return btb->getInst(tid, pc);
+        const StaticInstPtr inst = btb->getInst(tid, pc);
+        return inst ? inst : fecBtbGetInst(tid, pc);
     }
 
     /**
@@ -180,6 +183,12 @@ class BPredUnit : public SimObject
         ++stats.BTBUpdates;
         return btb->update(tid, pc, target);
     }
+
+    /** Insert a directly decoded branch from a PDIP-filled FEC line. */
+    bool predecodeFecBtbBranch(ThreadID tid, const StaticInstPtr &inst,
+                                const PCStateBase &pc);
+
+    bool fecBtbEnabled() const { return enableFecBtb; }
 
     /**
      * Special function for the decoupled front-end. In it there can be
@@ -422,6 +431,10 @@ class BPredUnit : public SimObject
      * false path and will be squashed later. */
     const bool updateBTBAtSquash;
 
+    /** Enable the separate FEC-BTB and its FEC-line predecode path. */
+    const bool enableFecBtb;
+    const unsigned fecBtbLineSize;
+
     /** Number of bits to shift instructions by for predictor addresses. */
     const unsigned instShiftAmt;
 
@@ -434,6 +447,15 @@ class BPredUnit : public SimObject
 
     /** The BTB. */
     BranchTargetBuffer * btb;
+
+    /** Dedicated BTB populated only by eligible branches on FEC lines. */
+    BranchTargetBuffer * fecBtb;
+
+    bool fecBtbEligible(BranchType type) const;
+    bool fecBtbValid(ThreadID tid, Addr pc);
+    const PCStateBase *fecBtbLookup(ThreadID tid, Addr pc,
+                                    BranchType type = BranchType::NoBranch);
+    const StaticInstPtr fecBtbGetInst(ThreadID tid, Addr pc);
 
     /** The return address stack. */
     ReturnAddrStack * ras;
@@ -475,6 +497,12 @@ class BPredUnit : public SimObject
         statistics::Scalar BTBHits;
         statistics::Formula BTBHitRatio;
         statistics::Scalar BTBMispredicted;
+
+        /** Dedicated FEC-BTB stats. */
+        statistics::Scalar fecBtbPredecodeUpdates;
+        statistics::Scalar fecBtbLookups;
+        statistics::Scalar fecBtbHits;
+        statistics::Formula fecBtbHitRatio;
 
         /** Indirect stats */
         statistics::Scalar indirectLookups;

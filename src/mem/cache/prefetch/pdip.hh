@@ -26,6 +26,12 @@ namespace gem5
 {
 
 struct PriorityDirectedPrefetcherParams;
+class InstDecoder;
+
+namespace branch_prediction
+{
+class BPredUnit;
+}
 
 namespace prefetch
 {
@@ -111,9 +117,10 @@ class PriorityDirectedPrefetcher : public Base
     };
     struct PrefetchRequest {
         PrefetchRequest(PriorityDirectedPrefetcher &owner, Addr addr,
-                        ThreadID tid, o3::FTSeqNum ftn, uint8_t targetOffset,
+                        ThreadID requestTid, o3::FTSeqNum ftn, uint8_t targetOffset,
                         bool btbMissTrigger);
         const Addr addr;
+        const ThreadID tid;
         const o3::FTSeqNum ftn;
         const uint8_t targetOffset;
         const bool btbMissTrigger;
@@ -135,6 +142,9 @@ class PriorityDirectedPrefetcher : public Base
     void notifyMispredict(const o3::DynInstPtr &inst);
     void notifyCommit(const o3::DynInstPtr &inst);
     void notifyBackendStall(const RequestPtr &req);
+    void predecodeFilledFecLine(ThreadID tid, Addr vaddr,
+                                 const uint8_t *data, size_t size,
+                                 uint8_t targetOffset);
     void finalizeFEC(FTQState &state, Addr retiredPC);
     TriggerCause classifyMispredict(const o3::DynInstPtr &inst) const;
     void retirePendingMiss(Addr pc);
@@ -156,6 +166,8 @@ class PriorityDirectedPrefetcher : public Base
 
     std::vector<ProbeListenerPtr<>> listeners;
     BaseCPU *cpu;
+    branch_prediction::BPredUnit *fecBtbOwner;
+    InstDecoder *fecBtbDecoder;
     BaseCache *cache;
     BaseCache *fecCache;
     const bool enabled;
@@ -201,12 +213,15 @@ class PriorityDirectedPrefetcher : public Base
     std::array<Addr, o3::MaxThreads> lastTakenBranches;
     std::array<uint64_t, o3::MaxThreads> lastMispredictSeq;
     std::array<bool, o3::MaxThreads> haveMispredictSeq;
-    // Virtual-to-physical instruction-line translation observed at the L1I.
-    // It lets a later branch-mispredict probe identify the physical line that
-    // was prefetched, without adding a translation lookup to the predictor.
+    // Virtual-to-physical instruction-line translations observed at the L1I.
+    // The reverse map provides the virtual PC required to predecode a later
+    // PDIP FEC-prefetch physical-line fill without another translation request.
     std::array<std::unordered_map<Addr, Addr>, o3::MaxThreads>
         fetchPcToPaddr;
+    std::array<std::unordered_map<Addr, Addr>, o3::MaxThreads>
+        fetchPaddrToPc;
     struct PrefetchedLineInfo {
+        ThreadID tid = InvalidThreadID;
         uint8_t targetOffset = 0;
         bool btbMissTrigger = false;
     };
@@ -265,6 +280,19 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Vector btbMissToHighCostIqEmptyFecDistance;
         statistics::Scalar pdipPrefetchFills;
         statistics::Vector pdipPrefetchFillsByOffset;
+        statistics::Scalar fecBtbPrefetchFills;
+        statistics::Vector fecBtbPrefetchFillsByOffset;
+        statistics::Scalar fecBtbDecodedLines;
+        statistics::Vector fecBtbDecodedLinesByOffset;
+        statistics::Scalar fecBtbNoVirtualAddress;
+        statistics::Vector fecBtbNoVirtualAddressByOffset;
+        statistics::Scalar fecBtbCrossLineStops;
+        statistics::Vector fecBtbCrossLineStopsByOffset;
+        statistics::Scalar fecBtbDecodedInstructions;
+        statistics::Vector fecBtbDecodedInstructionsByBranchType;
+        statistics::Scalar fecBtbUnsupportedMacroops;
+        statistics::Scalar fecBtbBranchesInserted;
+        statistics::Vector fecBtbBranchesInsertedByOffset;
         statistics::Scalar btbMissesOnKnownLines;
         statistics::Scalar btbMissesOnPrefetchedLines;
         statistics::Vector btbMissesOnPrefetchedLineOffset;

@@ -59,10 +59,15 @@ BPredUnit::BPredUnit(const Params &params)
     : SimObject(params), numThreads(params.numThreads),
       requiresBTBHit(params.requiresBTBHit),
       updateBTBAtSquash(params.updateBTBAtSquash),
+      enableFecBtb(params.enableFecBtb), fecBtbLineSize(params.fecBtbLineSize),
       instShiftAmt(params.instShiftAmt), predHist(numThreads), btb(params.btb),
+      fecBtb(params.fecBtb),
       ras(params.ras), cPred(params.conditionalBranchPred),
       iPred(params.indirectBranchPred), stats(this)
 {
+    fatal_if(enableFecBtb && (!fecBtb || fecBtbLineSize == 0 ||
+                               (fecBtbLineSize & (fecBtbLineSize - 1)) != 0),
+             "FEC-BTB requires a BTB and a power-of-two line size");
 }
 
 
@@ -89,6 +94,53 @@ BPredUnit::drainSanityCheck() const
     // a drained system.
     for ([[maybe_unused]] const auto& ph : predHist)
         assert(ph.empty());
+}
+
+bool
+BPredUnit::fecBtbEligible(BranchType type) const
+{
+    return type == BranchType::DirectCond || type == BranchType::CallDirect ||
+           type == BranchType::DirectUncond;
+}
+
+bool
+BPredUnit::predecodeFecBtbBranch(ThreadID tid, const StaticInstPtr &inst,
+                                  const PCStateBase &pc)
+{
+    const BranchType type = getBranchType(inst);
+    if (!enableFecBtb || !fecBtbEligible(type))
+        return false;
+    std::unique_ptr<PCStateBase> target = inst->branchTarget(pc);
+    if (!target)
+        return false;
+    fecBtb->update(tid, pc.instAddr(), *target, type, inst);
+    stats.fecBtbPredecodeUpdates++;
+    return true;
+}
+
+bool
+BPredUnit::fecBtbValid(ThreadID tid, Addr pc)
+{
+    return enableFecBtb && fecBtb && fecBtb->valid(tid, pc);
+}
+
+const PCStateBase *
+BPredUnit::fecBtbLookup(ThreadID tid, Addr pc, BranchType type)
+{
+    if (!enableFecBtb || (type != BranchType::NoBranch &&
+                          !fecBtbEligible(type)))
+        return nullptr;
+    stats.fecBtbLookups++;
+    const PCStateBase *target = fecBtb->lookup(tid, pc, type);
+    if (target)
+        stats.fecBtbHits++;
+    return target;
+}
+
+const StaticInstPtr
+BPredUnit::fecBtbGetInst(ThreadID tid, Addr pc)
+{
+    return fecBtbValid(tid, pc) ? fecBtb->getInst(tid, pc) : nullptr;
 }
 
 
@@ -186,6 +238,13 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
         if (hist->predTaken) {
             hist->targetProvider = TargetProvider::BTB;
             set(hist->target, btb_target);
+        }
+    } else if (const PCStateBase *fec_target =
+                   fecBtbLookup(tid, pc.instAddr(), brType)) {
+        hist->btbHit = true;
+        if (hist->predTaken) {
+            hist->targetProvider = TargetProvider::BTB;
+            set(hist->target, fec_target);
         }
     }
 
@@ -695,7 +754,15 @@ BPredUnit::BPredUnitStats::BPredUnitStats(BPredUnit *bp)
       ADD_STAT(BTBHitRatio, statistics::units::Ratio::get(), "BTB Hit Ratio",
                BTBHits / BTBLookups),
       ADD_STAT(BTBMispredicted, statistics::units::Count::get(),
-               "Number BTB mispredictions. No target found or target wrong"),
+              "Number BTB mispredictions. No target found or target wrong"),
+      ADD_STAT(fecBtbPredecodeUpdates, statistics::units::Count::get(),
+              "Direct branch entries decoded from PDIP-filled FEC lines"),
+      ADD_STAT(fecBtbLookups, statistics::units::Count::get(),
+              "FEC-BTB lookups after an eligible primary-BTB miss"),
+      ADD_STAT(fecBtbHits, statistics::units::Count::get(),
+              "FEC-BTB hits after a primary-BTB miss"),
+      ADD_STAT(fecBtbHitRatio, statistics::units::Ratio::get(),
+              "FEC-BTB hit ratio", fecBtbHits / fecBtbLookups),
       ADD_STAT(indirectLookups, statistics::units::Count::get(),
                "Number of indirect predictor lookups."),
       ADD_STAT(indirectHits, statistics::units::Count::get(),
@@ -708,6 +775,7 @@ BPredUnit::BPredUnitStats::BPredUnitStats(BPredUnit *bp)
 {
     using namespace statistics;
     BTBHitRatio.precision(6);
+    fecBtbHitRatio.precision(6);
 
     lookups
         .init(bp->numThreads, enums::Num_BranchType)

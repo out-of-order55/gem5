@@ -187,6 +187,7 @@ def run_configs(
     warmup_insts: int = 10_000_000,
     measurement_insts: int = 100_000_000,
     simpoint_selection: dict[str, int] | None = None,
+    fec_btb_entries: int | None = None,
 ) -> None:
     if checkpoint_kind not in CHECKPOINT_KINDS:
         raise ValueError(f"unknown checkpoint kind: {checkpoint_kind}")
@@ -230,6 +231,7 @@ def run_configs(
                     pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
                     checkpoint_kind, 0, warmup_insts, measurement_insts,
                     simpoint_id=simpoint_id,
+                    fec_btb_entries=fec_btb_entries,
                 )))
         return
 
@@ -249,6 +251,7 @@ def run_configs(
         checkpoint_kind=checkpoint_kind,
         warmup_insts=warmup_insts,
         measurement_insts=measurement_insts,
+        fec_btb_entries=fec_btb_entries,
     )
     if failures:
         raise RuntimeError(f"{failures} paper gem5 jobs failed or were cancelled")
@@ -387,6 +390,8 @@ def config_flags(config: str) -> tuple[str, ...]:
         return ("--fdp",)
     if config == "pdip":
         return ("--pdip",)
+    if config == "pdip-fec-btb":
+        return ("--pdip",)
     if config == "eip":
         # PDIP Figure 12 compares against EIP(46), the 4K-entry
         # storage-limited configuration, not EIP-Analytical/8K.
@@ -418,6 +423,7 @@ def command_for_paper(
     warmup_insts: int = 10_000_000,
     measurement_insts: int = 100_000_000,
     simpoint_id: int = 0,
+    fec_btb_entries: int | None = None,
 ) -> list[str]:
     run_output = output / workload / config / f"simpoint-{simpoint_id}"
     gem5_workload = PAPER_TO_GEM5[workload]
@@ -451,6 +457,10 @@ def command_for_paper(
         ]
     if fec_monitor:
         command.append("--fec-monitor")
+    if config == "pdip-fec-btb":
+        if fec_btb_entries is None:
+            raise ValueError("pdip-fec-btb requires fec_btb_entries")
+        command += ["--fec-btb", "--fec-btb-entries", str(fec_btb_entries)]
     return command
 
 
@@ -461,7 +471,8 @@ def _run_paper_job(output: Path, workload: str, config: str,
                    force: bool, checkpoint_kind: str = "simpoint",
                    test_insts: int = 0, warmup_insts: int = 10_000_000,
                    measurement_insts: int = 100_000_000,
-                   simpoint_id: int = 0) -> bool:
+                   simpoint_id: int = 0,
+                   fec_btb_entries: int | None = None) -> bool:
     if _stop_event.is_set():
         return False
     run_output = output / workload / config / f"simpoint-{simpoint_id}"
@@ -485,6 +496,7 @@ def _run_paper_job(output: Path, workload: str, config: str,
         pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
         checkpoint_kind, test_insts, warmup_insts, measurement_insts,
         simpoint_id=simpoint_id,
+        fec_btb_entries=fec_btb_entries,
     )
     (run_output / "command.sh").write_text(
         " ".join(subprocess.list2cmdline([part]) for part in command) + "\n"
@@ -537,6 +549,7 @@ def run_paper_tasks(
     test_insts: int = 0,
     warmup_insts: int = 10_000_000,
     measurement_insts: int = 100_000_000,
+    fec_btb_entries: int | None = None,
 ) -> int:
     _stop_event.clear()
     signal.signal(signal.SIGINT, _stop_all)
@@ -552,6 +565,7 @@ def run_paper_tasks(
             warmup_insts,
             measurement_insts,
             task[2] if len(task) > 2 else 0,
+            fec_btb_entries=fec_btb_entries,
         ) for task in task_list]
         for future in as_completed(futures):
             try:

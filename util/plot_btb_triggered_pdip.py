@@ -98,6 +98,18 @@ def share(row: dict[str, object], fields: list[str]) -> list[float]:
     return [100.0 * float(row[field]) / total if total else 0.0 for field in fields]
 
 
+def rate_row(workload: str, row: dict[str, object]) -> dict[str, object]:
+    fills = sum(float(row[f"fills__{offset}"]) for offset in OFFSETS)
+    remisses = sum(float(row[f"remiss_offset__{offset}"]) for offset in OFFSETS)
+    return {
+        "workload": workload,
+        "btb_miss_triggered_pdip_fills": fills,
+        "repeated_btb_misses": remisses,
+        "repeated_btb_misses_per_fill_pct": 100.0 * remisses / fills
+        if fills else 0.0,
+    }
+
+
 def geomean_row(rows: list[dict[str, object]]) -> dict[str, object]:
     result: dict[str, object] = {"workload": "geomean"}
     for metric, names in (("fills", OFFSETS), ("remiss_offset", OFFSETS),
@@ -136,6 +148,45 @@ def stacked(axis, rows, geo, metric: str, names: tuple[str, ...], title: str,
     axis.spines["right"].set_visible(False)
 
 
+def rate_plot(rates: list[dict[str, object]], raw_total: dict[str, object],
+              out: Path) -> None:
+    labels = [str(row["workload"]) for row in rates]
+    values = [float(row["repeated_btb_misses_per_fill_pct"]) for row in rates]
+    fig, axis = plt.subplots(figsize=(13, 5.5))
+    bars = axis.bar(range(len(labels)), values, color="#e45756", width=0.72)
+    axis.set_title("Repeated BTB misses on BTB-miss-triggered PDIP lines")
+    axis.set_ylabel("Repeated BTB misses / PDIP fills (%)")
+    axis.set_ylim(0, max(values + [float(raw_total["repeated_btb_misses_per_fill_pct"])]) * 1.30)
+    axis.set_xticks(range(len(labels)), labels, rotation=35, ha="right")
+    axis.grid(axis="y", color="#c8c8c8", linewidth=0.55)
+    axis.set_axisbelow(True)
+    axis.spines["top"].set_visible(False)
+    axis.spines["right"].set_visible(False)
+    for bar, row in zip(bars, rates):
+        count_label = ""
+        if row["repeated_btb_misses"] is not None:
+            count_label = (
+                f"{float(row['repeated_btb_misses']):,.0f} / "
+                f"{float(row['btb_miss_triggered_pdip_fills']):,.0f}"
+            )
+        axis.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + axis.get_ylim()[1] * 0.018,
+            f"{float(row['repeated_btb_misses_per_fill_pct']):.1f}%"
+            + (f"\n{count_label}" if count_label else ""),
+            ha="center", va="bottom", fontsize=7,
+        )
+    fig.suptitle(
+        f"Raw total: {float(raw_total['repeated_btb_misses']):,.0f} / "
+        f"{float(raw_total['btb_miss_triggered_pdip_fills']):,.0f} = "
+        f"{float(raw_total['repeated_btb_misses_per_fill_pct']):.2f}%",
+        y=0.995,
+    )
+    fig.subplots_adjust(left=0.07, right=0.99, bottom=0.28, top=0.82)
+    fig.savefig(out.with_suffix(".png"), dpi=220)
+    fig.savefig(out.with_suffix(".pdf"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
@@ -155,6 +206,39 @@ def main() -> None:
         writer.writerows(rows)
         writer.writerow(geo)
 
+    rate_fields = ["workload", "btb_miss_triggered_pdip_fills",
+                   "repeated_btb_misses", "repeated_btb_misses_per_fill_pct"]
+    rates = [rate_row(str(row["workload"]), row) for row in rows]
+    rate_geomean = {
+        "workload": "geomean",
+        "btb_miss_triggered_pdip_fills": None,
+        "repeated_btb_misses": None,
+        "repeated_btb_misses_per_fill_pct": 100.0 * math.prod(
+            float(row["repeated_btb_misses_per_fill_pct"]) / 100.0
+            for row in rates
+        ) ** (1.0 / len(rates)),
+    }
+    raw_total = {
+        "workload": "raw_total",
+        "btb_miss_triggered_pdip_fills": sum(
+            float(row["btb_miss_triggered_pdip_fills"]) for row in rates),
+        "repeated_btb_misses": sum(
+            float(row["repeated_btb_misses"]) for row in rates),
+    }
+    raw_total["repeated_btb_misses_per_fill_pct"] = (
+        100.0 * float(raw_total["repeated_btb_misses"])
+        / float(raw_total["btb_miss_triggered_pdip_fills"])
+    )
+    rate_out = args.root / "btb-triggered-pdip-rate.csv"
+    with rate_out.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rate_fields)
+        writer.writeheader()
+        writer.writerows(rates)
+        writer.writerow(rate_geomean)
+        writer.writerow(raw_total)
+    rate_plot(rates + [rate_geomean], raw_total,
+              args.root / "btb-triggered-pdip-rate")
+
     fig, axes = plt.subplots(1, 3, figsize=(18, 5), sharey=True)
     stacked(axes[0], rows, geo, "fills", OFFSETS,
             "BTB-miss-triggered PDIP fills", "Share (%)", COLORS)
@@ -168,11 +252,20 @@ def main() -> None:
                    frameon=False, fontsize=8)
     axes[2].legend(loc="upper right", bbox_to_anchor=(1, 1.38), ncol=4,
                    frameon=False, fontsize=8)
-    fig.suptitle("BTB-miss-triggered PDIP prefetch: fills and repeated BTB misses", y=0.99)
+    fig.suptitle(
+        "BTB-miss-triggered PDIP prefetch: fills and repeated BTB misses\n"
+        f"Raw total: {raw_total['repeated_btb_misses']:,.0f} repeated BTB misses / "
+        f"{raw_total['btb_miss_triggered_pdip_fills']:,.0f} PDIP fills = "
+        f"{raw_total['repeated_btb_misses_per_fill_pct']:.2f}% event rate",
+        y=0.99,
+    )
     fig.subplots_adjust(left=0.05, right=0.99, bottom=0.30, top=0.72, wspace=0.18)
     fig.savefig(out.with_suffix(".png"), dpi=220)
     fig.savefig(out.with_suffix(".pdf"))
     print(f"workloads={len(rows)} wrote {out.with_suffix('.csv')}")
+    print(f"wrote {rate_out}")
+    print(f"wrote {args.root / 'btb-triggered-pdip-rate.png'} and "
+          f"{args.root / 'btb-triggered-pdip-rate.pdf'}")
     print(f"wrote {out.with_suffix('.png')} and {out.with_suffix('.pdf')}")
 
 
