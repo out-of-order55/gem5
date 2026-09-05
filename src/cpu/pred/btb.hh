@@ -98,6 +98,22 @@ class BranchTargetBuffer : public ClockedObject
                           BranchType type = BranchType::NoBranch,
                           StaticInstPtr inst = nullptr) = 0;
 
+    /** Initialize FEC-BTB metadata after inserting a new entry. */
+    virtual void setFecBtbMetadata(ThreadID tid, Addr inst_pc,
+                                   uint8_t position, uint8_t counter) = 0;
+
+    /** Return whether an FEC-BTB entry has saturated its 2-bit counter. */
+    virtual bool fecBtbCounterSaturated(ThreadID tid, Addr inst_pc) = 0;
+
+    /**
+     * Update entries later in one cache line after a committed predecessor.
+     * Only the dedicated FEC-BTB uses this interface.
+     */
+    virtual unsigned updateFecBtbCounters(ThreadID tid, Addr line,
+                                           uint8_t predecessor_position,
+                                           uint8_t line_size,
+                                           bool increment) = 0;
+
     /** Update BTB statistics
      */
     virtual void incorrectTarget(Addr inst_pc,

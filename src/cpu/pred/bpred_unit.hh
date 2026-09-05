@@ -43,8 +43,6 @@
 #define __CPU_PRED_BPRED_UNIT_HH__
 
 #include <deque>
-#include <unordered_map>
-#include <unordered_set>
 #include <string>
 #include <vector>
 
@@ -189,10 +187,10 @@ class BPredUnit : public SimObject
 
     /** Insert a directly decoded branch from a PDIP-filled FEC line. */
     bool predecodeFecBtbBranch(ThreadID tid, const StaticInstPtr &inst,
-                                const PCStateBase &pc);
+                                const PCStateBase &pc, bool only_branch);
 
-    /** Activate candidates after their FEC line is demand-touched. */
-    void fecBtbNotifyLineTouch(ThreadID tid, Addr line);
+    /** Update FEC-BTB confidence from a precise committed instruction. */
+    void fecBtbCommitBranch(ThreadID tid, const StaticInstPtr &inst, Addr pc);
 
     bool fecBtbEnabled() const { return enableFecBtb; }
 
@@ -463,12 +461,6 @@ class BPredUnit : public SimObject
     /** Dedicated BTB populated only by eligible branches on FEC lines. */
     BranchTargetBuffer * fecBtb;
 
-    // Optimized mode keeps predecoded entries out of branch discovery until
-    // the corresponding FEC line is observed on the demand path.
-    std::vector<std::unordered_map<Addr, std::unordered_set<Addr>>>
-        fecBtbCandidates;
-    std::vector<std::unordered_set<Addr>> fecBtbActive;
-
     bool fecBtbEligible(BranchType type) const;
     bool fecBtbValid(ThreadID tid, Addr pc);
     const PCStateBase *fecBtbLookup(ThreadID tid, Addr pc,
@@ -518,10 +510,11 @@ class BPredUnit : public SimObject
 
         /** Dedicated FEC-BTB stats. */
         statistics::Scalar fecBtbPredecodeUpdates;
+        statistics::Scalar fecBtbPredecodeHits;
         statistics::Scalar primaryBtbMisses;
         statistics::Scalar primaryBtbMissesCoveredByFec;
-        statistics::Scalar fecBtbCandidateInsertions;
-        statistics::Scalar fecBtbActivations;
+        statistics::Scalar fecBtbCounterIncrements;
+        statistics::Scalar fecBtbCounterDecrements;
         statistics::Scalar fecBtbLookups;
         statistics::Scalar fecBtbHits;
         statistics::Formula fecBtbHitRatio;

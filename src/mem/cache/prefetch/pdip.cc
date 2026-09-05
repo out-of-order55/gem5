@@ -551,15 +551,6 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
     if (tid != InvalidThreadID)
         fetchPaddrToPc[tid][blockAddress(req->getPaddr())] =
             blockAddress(req->getPC());
-    // A demand hit is the earliest precise indication that this virtual
-    // instruction line is on the correct path. Activate FEC-BTB candidates
-    // here so a predecoded branch can help the next BAC lookup without
-    // allowing a speculative prefetch fill to discover the branch early.
-    if (tid != InvalidThreadID && fecBtbOwner &&
-        fecBtbOwner->fecBtbEnabled()) {
-        fecBtbOwner->fecBtbNotifyLineTouch(
-            tid, blockAddress(req->getPC()));
-    }
 }
 
 void
@@ -631,6 +622,13 @@ PriorityDirectedPrefetcher::predecodeFilledFecLine(
 
     stats.fecBtbDecodedLines++;
     stats.fecBtbDecodedLinesByOffset[targetOffset]++;
+    struct DecodedBranch
+    {
+        StaticInstPtr inst;
+        std::unique_ptr<PCStateBase> pc;
+    };
+    std::vector<DecodedBranch> decoded_branches;
+    unsigned line_branch_count = 0;
     bool stopped_at_line_end = false;
     while (pc->instAddr() < line_end) {
         fecBtbDecoder->reset();
@@ -648,7 +646,8 @@ PriorityDirectedPrefetcher::predecodeFilledFecLine(
             const Addr old_pc = pc->instAddr();
             StaticInstPtr inst = fecBtbDecoder->decode(*pc);
             if (inst) {
-                auto predecode_inst = [this, tid, targetOffset](
+                auto predecode_inst = [this, tid, targetOffset,
+                                        &decoded_branches, &line_branch_count](
                     const StaticInstPtr &decoded_inst,
                     const PCStateBase &decoded_pc) {
                     const auto branch_type =
@@ -656,10 +655,11 @@ PriorityDirectedPrefetcher::predecodeFilledFecLine(
                     stats.fecBtbDecodedInstructions++;
                     stats.fecBtbDecodedInstructionsByBranchType[
                         static_cast<size_t>(branch_type)]++;
-                    if (fecBtbOwner->predecodeFecBtbBranch(
-                            tid, decoded_inst, decoded_pc)) {
-                        stats.fecBtbBranchesInserted++;
-                        stats.fecBtbBranchesInsertedByOffset[targetOffset]++;
+                    if (branch_type != branch_prediction::BranchType::NoBranch) {
+                        ++line_branch_count;
+                        decoded_branches.push_back(
+                            {decoded_inst,
+                             std::unique_ptr<PCStateBase>(decoded_pc.clone())});
                     }
                 };
 
@@ -729,6 +729,16 @@ PriorityDirectedPrefetcher::predecodeFilledFecLine(
         if (!decoded) {
             stopped_at_line_end = true;
             break;
+        }
+    }
+    // A single branch is safe to expose immediately. Multi-branch and
+    // partially decoded lines start at zero and must gain commit confidence.
+    const bool only_branch = !stopped_at_line_end && line_branch_count == 1;
+    for (const auto &branch : decoded_branches) {
+        if (fecBtbOwner->predecodeFecBtbBranch(
+                tid, branch.inst, *branch.pc, only_branch)) {
+            stats.fecBtbBranchesInserted++;
+            stats.fecBtbBranchesInsertedByOffset[targetOffset]++;
         }
     }
     if (stopped_at_line_end) {
@@ -877,11 +887,11 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     if (!enabled || !inst)
         return;
     const ThreadID tid = inst->threadNumber;
-    // A committed instruction is a precise correct-path demand touch. This
-    // is the activation point for optimized FEC-BTB candidates.
-    if (fecBtbOwner && fecBtbOwner->fecBtbEnabled()) {
-        fecBtbOwner->fecBtbNotifyLineTouch(
-            tid, blockAddress(inst->pcState().instAddr()));
+    // This callback observes only architecturally committed instructions, so
+    // it is the sole update point for FEC-BTB confidence.
+    if (fecBtbOwner && fecBtbOwner->fecBtbEnabled() && inst->isControl()) {
+        fecBtbOwner->fecBtbCommitBranch(
+            tid, inst->staticInst, inst->pcState().instAddr());
     }
     const bool actual_taken = inst->isControl() &&
         (!inst->isCondCtrl() || inst->pcState().branching());

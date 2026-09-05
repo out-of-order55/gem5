@@ -43,6 +43,8 @@
 #ifndef __CPU_PRED_BTB_ENTRY_HH__
 #define __CPU_PRED_BTB_ENTRY_HH__
 
+#include <algorithm>
+#include <cstdint>
 #include <vector>
 
 #include "arch/generic/pcstate.hh"
@@ -151,7 +153,8 @@ class BTBEntry : public ReplaceableEntry
 
     /** Default constructor */
     BTBEntry(TagExtractor ext)
-        : inst(nullptr), extractTag(ext), valid(false), tag({MaxAddr, -1})
+        : inst(nullptr), extractTag(ext), valid(false), tag({MaxAddr, -1}),
+          fecBtbPosition(0), fecBtbCounter(0)
     {}
 
     /** Update the target and instruction in the BTB entry.
@@ -184,6 +187,8 @@ class BTBEntry : public ReplaceableEntry
     {
         setValid();
         setTag({extractTag(key.address), key.tid});
+        fecBtbPosition = 0;
+        fecBtbCounter = 0;
     }
 
     /** Copy constructor */
@@ -193,6 +198,8 @@ class BTBEntry : public ReplaceableEntry
         tag        = other.tag;
         inst       = other.inst;
         extractTag = other.extractTag;
+        fecBtbPosition = other.fecBtbPosition;
+        fecBtbCounter = other.fecBtbCounter;
         set(target, other.target);
     }
 
@@ -203,6 +210,8 @@ class BTBEntry : public ReplaceableEntry
         tag        = other.tag;
         inst       = other.inst;
         extractTag = other.extractTag;
+        fecBtbPosition = other.fecBtbPosition;
+        fecBtbCounter = other.fecBtbCounter;
         set(target, other.target);
 
         return *this;
@@ -224,6 +233,30 @@ class BTBEntry : public ReplaceableEntry
     {
         valid = false;
         setTag({MaxAddr, -1});
+        fecBtbPosition = 0;
+        fecBtbCounter = 0;
+    }
+
+    /** Initialize FEC-BTB-only metadata for a newly inserted entry. */
+    void
+    setFecBtbMetadata(uint8_t position, uint8_t counter)
+    {
+        assert(counter <= 3);
+        fecBtbPosition = position;
+        fecBtbCounter = counter;
+    }
+
+    uint8_t fecBtbPos() const { return fecBtbPosition; }
+    bool fecBtbCounterSaturated() const { return fecBtbCounter == 3; }
+
+    void
+    updateFecBtbCounter(bool increment)
+    {
+        if (increment) {
+            fecBtbCounter = std::min<uint8_t>(fecBtbCounter + 1, 3);
+        } else {
+            fecBtbCounter = fecBtbCounter ? fecBtbCounter - 1 : 0;
+        }
     }
 
     /** The entry's target. */
@@ -266,6 +299,10 @@ class BTBEntry : public ReplaceableEntry
 
     /** The entry's tag. */
     KeyType tag;
+
+    /** FEC-BTB state: line-relative branch position and 2-bit confidence. */
+    uint8_t fecBtbPosition;
+    uint8_t fecBtbCounter;
 };
 
 } // namespace gem5::branch_prediction

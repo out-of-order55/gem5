@@ -66,6 +66,13 @@ class SimpleBTB : public BranchTargetBuffer
                 BranchType type = BranchType::NoBranch,
                 StaticInstPtr inst = nullptr) override;
     const StaticInstPtr getInst(ThreadID tid, Addr instPC) override;
+    void setFecBtbMetadata(ThreadID tid, Addr instPC, uint8_t position,
+                           uint8_t counter) override;
+    bool fecBtbCounterSaturated(ThreadID tid, Addr instPC) override;
+    unsigned updateFecBtbCounters(ThreadID tid, Addr line,
+                                  uint8_t predecessor_position,
+                                  uint8_t line_size,
+                                  bool increment) override;
 
   private:
 

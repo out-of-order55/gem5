@@ -63,8 +63,7 @@ BPredUnit::BPredUnit(const Params &params)
       fecBtbBranchPolicy(params.fecBtbBranchPolicy),
       fecBtbLineSize(params.fecBtbLineSize),
       instShiftAmt(params.instShiftAmt), predHist(numThreads), btb(params.btb),
-      fecBtb(params.fecBtb), fecBtbCandidates(numThreads),
-      fecBtbActive(numThreads),
+      fecBtb(params.fecBtb),
       ras(params.ras), cPred(params.conditionalBranchPred),
       iPred(params.indirectBranchPred), stats(this)
 {
@@ -75,8 +74,9 @@ BPredUnit::BPredUnit(const Params &params)
              "Unknown FEC-BTB branch policy '%s'",
              fecBtbBranchPolicy);
     fatal_if(enableFecBtb && (!fecBtb || fecBtbLineSize == 0 ||
+                               fecBtbLineSize >= 256 ||
                                (fecBtbLineSize & (fecBtbLineSize - 1)) != 0),
-             "FEC-BTB requires a BTB and a power-of-two line size");
+             "FEC-BTB requires a BTB and a power-of-two line size below 256 B");
 }
 
 
@@ -118,46 +118,49 @@ BPredUnit::fecBtbEligible(BranchType type) const
 
 bool
 BPredUnit::predecodeFecBtbBranch(ThreadID tid, const StaticInstPtr &inst,
-                                  const PCStateBase &pc)
+                                  const PCStateBase &pc, bool only_branch)
 {
     const BranchType type = getBranchType(inst);
     if (!enableFecBtb || !fecBtbEligible(type))
         return false;
+    const Addr branch_pc = pc.instAddr();
+    // Repeated FEC fills must preserve an entry's learned counter and
+    // position. New insertion is the only initialization point.
+    if (fecBtb->valid(tid, branch_pc)) {
+        stats.fecBtbPredecodeHits++;
+        return false;
+    }
     std::unique_ptr<PCStateBase> target = inst->branchTarget(pc);
     if (!target)
         return false;
-    const Addr branch_pc = pc.instAddr();
-    const Addr line = branch_pc & ~(fecBtbLineSize - 1);
-    fecBtbActive[tid].erase(branch_pc);
     fecBtb->update(tid, branch_pc, *target, type, inst);
-    if (fecBtbBranchPolicy == "all-candidate" ||
-        (fecBtbBranchPolicy == "optimized" &&
-         type != BranchType::DirectUncond)) {
-        fecBtbCandidates[tid][line].insert(branch_pc);
-        stats.fecBtbCandidateInsertions++;
-    } else {
-        fecBtbActive[tid].insert(branch_pc);
-    }
+    fecBtb->setFecBtbMetadata(
+        tid, branch_pc,
+        static_cast<uint8_t>(branch_pc & (fecBtbLineSize - 1)),
+        only_branch ? 3 : 0);
     stats.fecBtbPredecodeUpdates++;
     return true;
 }
 
 void
-BPredUnit::fecBtbNotifyLineTouch(ThreadID tid, Addr line)
+BPredUnit::fecBtbCommitBranch(ThreadID tid, const StaticInstPtr &inst,
+                               Addr pc)
 {
-    if (!enableFecBtb || tid >= numThreads)
+    if (!enableFecBtb || !fecBtb || tid >= numThreads || !inst)
         return;
-    line &= ~(fecBtbLineSize - 1);
-    auto candidates = fecBtbCandidates[tid].find(line);
-    if (candidates == fecBtbCandidates[tid].end())
+    const BranchType type = getBranchType(inst);
+    if (type == BranchType::NoBranch)
         return;
-    for (const Addr pc : candidates->second) {
-        if (fecBtb->valid(tid, pc)) {
-            fecBtbActive[tid].insert(pc);
-            stats.fecBtbActivations++;
-        }
-    }
-    fecBtbCandidates[tid].erase(candidates);
+
+    const Addr line = pc & ~(fecBtbLineSize - 1);
+    const auto position = static_cast<uint8_t>(pc & (fecBtbLineSize - 1));
+    const bool increment = inst->isCondCtrl();
+    const unsigned updates = fecBtb->updateFecBtbCounters(
+        tid, line, position, static_cast<uint8_t>(fecBtbLineSize), increment);
+    if (increment)
+        stats.fecBtbCounterIncrements += updates;
+    else
+        stats.fecBtbCounterDecrements += updates;
 }
 
 bool
@@ -165,9 +168,7 @@ BPredUnit::fecBtbValid(ThreadID tid, Addr pc)
 {
     return enableFecBtb && fecBtb && tid < numThreads &&
            fecBtb->valid(tid, pc) &&
-           ((fecBtbBranchPolicy != "optimized" &&
-             fecBtbBranchPolicy != "all-candidate") ||
-            fecBtbActive[tid].count(pc));
+           fecBtb->fecBtbCounterSaturated(tid, pc);
 }
 
 const PCStateBase *
@@ -175,10 +176,7 @@ BPredUnit::fecBtbLookup(ThreadID tid, Addr pc, BranchType type)
 {
     if (!enableFecBtb || (type != BranchType::NoBranch &&
                           !fecBtbEligible(type)) ||
-        tid >= numThreads ||
-        ((fecBtbBranchPolicy == "optimized" ||
-          fecBtbBranchPolicy == "all-candidate") &&
-         !fecBtbActive[tid].count(pc)))
+        tid >= numThreads || !fecBtb->fecBtbCounterSaturated(tid, pc))
         return nullptr;
     stats.fecBtbLookups++;
     const PCStateBase *target = fecBtb->lookup(tid, pc, type);
@@ -813,15 +811,17 @@ BPredUnit::BPredUnitStats::BPredUnitStats(BPredUnit *bp)
       ADD_STAT(BTBMispredicted, statistics::units::Count::get(),
               "Number BTB mispredictions. No target found or target wrong"),
       ADD_STAT(fecBtbPredecodeUpdates, statistics::units::Count::get(),
-              "Direct branch entries decoded from PDIP-filled FEC lines"),
+              "New direct branch entries decoded from PDIP-filled FEC lines"),
+      ADD_STAT(fecBtbPredecodeHits, statistics::units::Count::get(),
+              "Repeated FEC predecodes that preserved an existing entry"),
       ADD_STAT(primaryBtbMisses, statistics::units::Count::get(),
               "Primary BTB misses before FEC-BTB lookup"),
       ADD_STAT(primaryBtbMissesCoveredByFec, statistics::units::Count::get(),
               "Primary BTB misses covered by an FEC-BTB target"),
-      ADD_STAT(fecBtbCandidateInsertions, statistics::units::Count::get(),
-              "FEC-BTB entries held as candidates pending line touch"),
-      ADD_STAT(fecBtbActivations, statistics::units::Count::get(),
-              "FEC-BTB candidates activated after demand line touch"),
+      ADD_STAT(fecBtbCounterIncrements, statistics::units::Count::get(),
+              "FEC-BTB entry counter increments from committed conditionals"),
+      ADD_STAT(fecBtbCounterDecrements, statistics::units::Count::get(),
+              "FEC-BTB entry counter decrements from committed non-conditionals"),
       ADD_STAT(fecBtbLookups, statistics::units::Count::get(),
               "FEC-BTB lookups after an eligible primary-BTB miss"),
       ADD_STAT(fecBtbHits, statistics::units::Count::get(),

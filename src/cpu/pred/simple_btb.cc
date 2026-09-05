@@ -111,6 +111,40 @@ SimpleBTB::getInst(ThreadID tid, Addr instPC)
 }
 
 void
+SimpleBTB::setFecBtbMetadata(ThreadID tid, Addr instPC, uint8_t position,
+                              uint8_t counter)
+{
+    BTBEntry *entry = btb.findEntry({instPC, tid});
+    fatal_if(!entry, "Cannot initialize metadata for a missing FEC-BTB entry");
+    entry->setFecBtbMetadata(position, counter);
+}
+
+bool
+SimpleBTB::fecBtbCounterSaturated(ThreadID tid, Addr instPC)
+{
+    BTBEntry *entry = btb.findEntry({instPC, tid});
+    return entry && entry->fecBtbCounterSaturated();
+}
+
+unsigned
+SimpleBTB::updateFecBtbCounters(ThreadID tid, Addr line,
+                                uint8_t predecessor_position,
+                                uint8_t line_size, bool increment)
+{
+    unsigned updates = 0;
+    for (unsigned position = predecessor_position + 1;
+         position < line_size; ++position) {
+        BTBEntry *entry = btb.findEntry({line + position, tid});
+        // A tag match at another byte position is an alias, not this entry.
+        if (entry && entry->fecBtbPos() == position) {
+            entry->updateFecBtbCounter(increment);
+            ++updates;
+        }
+    }
+    return updates;
+}
+
+void
 SimpleBTB::update(ThreadID tid, Addr instPC,
                   const PCStateBase &target,
                   BranchType type, StaticInstPtr inst)
