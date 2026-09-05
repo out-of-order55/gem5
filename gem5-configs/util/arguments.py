@@ -278,7 +278,7 @@ parser.add_argument(
 
 parser.add_argument(
     "--fec-btb-branch-policy",
-    choices=("all-direct", "direct-uncond-call"),
+    choices=("all-direct", "direct-uncond-call", "optimized", "all-candidate"),
     default="all-direct",
     help="FEC-BTB insertion policy (default: all-direct).",
 )

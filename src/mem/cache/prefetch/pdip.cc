@@ -74,8 +74,10 @@ PriorityDirectedPrefetcher::classifyMispredict(const o3::DynInstPtr &inst) const
         inst->pcState().branching();
     // An actually taken branch with no BTB entry is a BTB-miss resteer even
     // though its effective prediction is fall-through/not-taken.
-    if (actual_taken && inst->readPredBtbHitValid() &&
-            !inst->readPredBtbHit()) {
+    const bool primary_btb_miss = inst->readPredPrimaryBtbHitValid() ?
+        !inst->readPredPrimaryBtbHit() :
+        (inst->readPredBtbHitValid() && !inst->readPredBtbHit());
+    if (actual_taken && primary_btb_miss) {
         return TriggerCause::BtbTargetMiss;
     }
     if (predicted_taken != actual_taken)
@@ -549,6 +551,15 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
     if (tid != InvalidThreadID)
         fetchPaddrToPc[tid][blockAddress(req->getPaddr())] =
             blockAddress(req->getPC());
+    // A demand hit is the earliest precise indication that this virtual
+    // instruction line is on the correct path. Activate FEC-BTB candidates
+    // here so a predecoded branch can help the next BAC lookup without
+    // allowing a speculative prefetch fill to discover the branch early.
+    if (tid != InvalidThreadID && fecBtbOwner &&
+        fecBtbOwner->fecBtbEnabled()) {
+        fecBtbOwner->fecBtbNotifyLineTouch(
+            tid, blockAddress(req->getPC()));
+    }
 }
 
 void
@@ -866,6 +877,12 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     if (!enabled || !inst)
         return;
     const ThreadID tid = inst->threadNumber;
+    // A committed instruction is a precise correct-path demand touch. This
+    // is the activation point for optimized FEC-BTB candidates.
+    if (fecBtbOwner && fecBtbOwner->fecBtbEnabled()) {
+        fecBtbOwner->fecBtbNotifyLineTouch(
+            tid, blockAddress(inst->pcState().instAddr()));
+    }
     const bool actual_taken = inst->isControl() &&
         (!inst->isCondCtrl() || inst->pcState().branching());
     if (actual_taken && !(ignoreReturns && inst->isReturn()))

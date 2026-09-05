@@ -110,6 +110,8 @@ class FetchTarget
 
     /** Whether the branch prediction used a BTB entry. */
     bool btbHit;
+    bool primaryBtbHit = false;
+    bool fecBtbHit = false;
 
   public:
     /** Anchor point to attach a branch predictor history.
@@ -215,6 +217,10 @@ class FetchTarget
 
     void setBtbHit(bool hit) { btbHit = hit; }
     bool predBtbHit() const { return btbHit; }
+    void setPrimaryBtbHit(bool hit) { primaryBtbHit = hit; }
+    bool predPrimaryBtbHit() const { return primaryBtbHit; }
+    void setFecBtbHit(bool hit) { fecBtbHit = hit; }
+    bool predFecBtbHit() const { return fecBtbHit; }
 
     /** Complete a fetch target with the exit instruction */
     void finalize(const PCStateBase &exit_pc, bool _is_branch, bool pred_taken,

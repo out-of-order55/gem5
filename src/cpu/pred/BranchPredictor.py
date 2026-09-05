@@ -64,6 +64,7 @@ class TargetProvider(Enum):
     vals = [
         "NoTarget",
         "BTB",
+        "FecBTB",
         "RAS",
         "Indirect",
     ]
@@ -239,7 +240,7 @@ class BranchPredictor(SimObject):
     )
     fecBtbBranchPolicy = Param.String(
         "all-direct",
-        "FEC-BTB branch insertion policy: all-direct or direct-uncond-call.",
+        "FEC-BTB policy: all-direct, direct-uncond-call, optimized, or all-candidate.",
     )
     fecBtbLineSize = Param.Unsigned(
         64,

@@ -328,6 +328,10 @@ class DynInst : public ExecContext, public RefCounted
     /** Whether the decoupled branch prediction found a BTB entry. */
     bool predBtbHit = false;
     bool predBtbHitValid = false;
+    bool predPrimaryBtbHit = false;
+    bool predPrimaryBtbHitValid = false;
+    bool predFecBtbHit = false;
+    bool predFecBtbHitValid = false;
 
     /** The Macroop if one exists */
     const StaticInstPtr macroop;
@@ -542,6 +546,23 @@ class DynInst : public ExecContext, public RefCounted
     }
     bool readPredBtbHit() const { return predBtbHit; }
     bool readPredBtbHitValid() const { return predBtbHitValid; }
+    void setPredPrimaryBtbHit(bool hit, bool valid = true)
+    {
+        predPrimaryBtbHit = hit;
+        predPrimaryBtbHitValid = valid;
+    }
+    bool readPredPrimaryBtbHit() const { return predPrimaryBtbHit; }
+    bool readPredPrimaryBtbHitValid() const
+    {
+        return predPrimaryBtbHitValid;
+    }
+    void setPredFecBtbHit(bool hit, bool valid = true)
+    {
+        predFecBtbHit = hit;
+        predFecBtbHitValid = valid;
+    }
+    bool readPredFecBtbHit() const { return predFecBtbHit; }
+    bool readPredFecBtbHitValid() const { return predFecBtbHitValid; }
 
     /** Returns whether the instruction mispredicted. */
     bool

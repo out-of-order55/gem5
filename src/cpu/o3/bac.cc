@@ -813,6 +813,8 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
         // Preserve the BTB-hit fact on the dynamic instruction so consumers
         // can distinguish a direction error from a BTB target miss.
         ft->setBtbHit(hist->btbHit);
+        ft->setPrimaryBtbHit(hist->primaryBtbHit);
+        ft->setFecBtbHit(hist->fecBtbHit);
 
         DPRINTF(BAC,
                 "Pop history from FT:%llu => sn:%llu, PC:%#x, taken:%i, "
@@ -942,6 +944,8 @@ BAC::updatePC(const DynInstPtr &inst, PCStateBase &fetch_pc,
             predict_taken = updatePreDecode(tid, inst->seqNum,
                                             inst->staticInst, fetch_pc, ft);
             inst->setPredBtbHit(ft->predBtbHit(), true);
+            inst->setPredPrimaryBtbHit(ft->predPrimaryBtbHit(), true);
+            inst->setPredFecBtbHit(ft->predFecBtbHit(), true);
         } else {
             // With a coupled front-end we need to make the branch prediction
             // here.
