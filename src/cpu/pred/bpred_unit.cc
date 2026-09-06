@@ -144,7 +144,7 @@ BPredUnit::predecodeFecBtbBranch(ThreadID tid, const StaticInstPtr &inst,
 
 void
 BPredUnit::fecBtbCommitBranch(ThreadID tid, const StaticInstPtr &inst,
-                               Addr pc)
+                               Addr pc, bool actual_taken)
 {
     if (!enableFecBtb || !fecBtb || tid >= numThreads || !inst)
         return;
@@ -152,9 +152,21 @@ BPredUnit::fecBtbCommitBranch(ThreadID tid, const StaticInstPtr &inst,
     if (type == BranchType::NoBranch)
         return;
 
+    bool increment;
+    if (type == BranchType::DirectCond) {
+        // Not-taken conditionals increase confidence; taken conditionals
+        // decrease it because they redirect control flow.
+        increment = !actual_taken;
+    } else if (type == BranchType::DirectUncond ||
+               type == BranchType::CallDirect) {
+        increment = false;
+    } else {
+        // Returns and indirect controls do not train this confidence state.
+        return;
+    }
+
     const Addr line = pc & ~(fecBtbLineSize - 1);
     const auto position = static_cast<uint8_t>(pc & (fecBtbLineSize - 1));
-    const bool increment = inst->isCondCtrl();
     const unsigned updates = fecBtb->updateFecBtbCounters(
         tid, line, position, static_cast<uint8_t>(fecBtbLineSize), increment);
     if (increment)
@@ -179,9 +191,12 @@ BPredUnit::fecBtbLookup(ThreadID tid, Addr pc, BranchType type)
         tid >= numThreads || !fecBtb->fecBtbCounterSaturated(tid, pc))
         return nullptr;
     stats.fecBtbLookups++;
+    stats.fecBtbLookupsByType[tid][type]++;
     const PCStateBase *target = fecBtb->lookup(tid, pc, type);
-    if (target)
+    if (target) {
         stats.fecBtbHits++;
+        stats.fecBtbHitsByType[tid][type]++;
+    }
     return target;
 }
 
@@ -292,8 +307,10 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
                    fecBtbLookup(tid, pc.instAddr(), brType)) {
         hist->btbHit = true;
         hist->fecBtbHit = true;
+        stats.primaryBtbMissesCoveredByFecByType[tid][hist->type]++;
         if (hist->predTaken) {
             hist->targetProvider = TargetProvider::FecBTB;
+            stats.fecBtbTargetUsesByType[tid][hist->type]++;
             set(hist->target, fec_target);
         }
     }
@@ -482,6 +499,29 @@ BPredUnit::commitBranch(ThreadID tid, PredictorHistory* &hist)
         }
         ++stats.condIncorrect;
         ppMisses->notify(1);
+
+        if (hist->targetProvider == TargetProvider::FecBTB)
+            stats.fecBtbMispredictionsByType[tid][hist->type]++;
+
+    }
+
+    // A FEC-BTB target that reaches commit with the correct taken outcome
+    // represents a successful BTB-miss cover for this branch type.
+    if (!hist->mispredict && hist->targetProvider == TargetProvider::FecBTB &&
+        hist->actuallyTaken) {
+        stats.fecBtbSuccessesByType[tid][hist->type]++;
+    }
+
+    // A taken direct branch which missed both BTBs will be installed in the
+    // primary BTB below. Remove its stale FEC-BTB copy. A primary miss that
+    // was covered by an FEC-BTB hit is not a BTB miss and is left intact.
+    const bool actual_taken = hist->mispredict ? hist->actuallyTaken :
+                                                hist->predTaken;
+    if (actual_taken && !hist->btbHit && fecBtb &&
+        (hist->type == BranchType::DirectCond ||
+         hist->type == BranchType::DirectUncond ||
+         hist->type == BranchType::CallDirect)) {
+        fecBtb->invalidateFecBtbEntry(tid, hist->pc);
     }
 
 
@@ -828,6 +868,19 @@ BPredUnit::BPredUnitStats::BPredUnitStats(BPredUnit *bp)
               "FEC-BTB hits after a primary-BTB miss"),
       ADD_STAT(fecBtbHitRatio, statistics::units::Ratio::get(),
               "FEC-BTB hit ratio", fecBtbHits / fecBtbLookups),
+      ADD_STAT(fecBtbLookupsByType, statistics::units::Count::get(),
+              "FEC-BTB lookups by branch type"),
+      ADD_STAT(fecBtbHitsByType, statistics::units::Count::get(),
+              "FEC-BTB hits by branch type"),
+      ADD_STAT(primaryBtbMissesCoveredByFecByType,
+              statistics::units::Count::get(),
+              "Primary BTB misses covered by FEC-BTB by branch type"),
+      ADD_STAT(fecBtbTargetUsesByType, statistics::units::Count::get(),
+              "FEC-BTB target uses by branch type"),
+      ADD_STAT(fecBtbSuccessesByType, statistics::units::Count::get(),
+              "Successful FEC-BTB target uses by branch type"),
+      ADD_STAT(fecBtbMispredictionsByType, statistics::units::Count::get(),
+              "FEC-BTB target mispredictions by branch type"),
       ADD_STAT(indirectLookups, statistics::units::Count::get(),
                "Number of indirect predictor lookups."),
       ADD_STAT(indirectHits, statistics::units::Count::get(),
@@ -891,6 +944,37 @@ BPredUnit::BPredUnitStats::BPredUnitStats(BPredUnit *bp)
         .init(bp->numThreads, enums::Num_BranchType)
         .flags(total | pdf);
     targetWrong.ysubnames(enums::BranchTypeStrings);
+
+    fecBtbLookupsByType
+        .init(bp->numThreads, enums::Num_BranchType)
+        .flags(total | pdf);
+    fecBtbLookupsByType.ysubnames(enums::BranchTypeStrings);
+
+    fecBtbHitsByType
+        .init(bp->numThreads, enums::Num_BranchType)
+        .flags(total | pdf);
+    fecBtbHitsByType.ysubnames(enums::BranchTypeStrings);
+
+    primaryBtbMissesCoveredByFecByType
+        .init(bp->numThreads, enums::Num_BranchType)
+        .flags(total | pdf);
+    primaryBtbMissesCoveredByFecByType.ysubnames(
+        enums::BranchTypeStrings);
+
+    fecBtbTargetUsesByType
+        .init(bp->numThreads, enums::Num_BranchType)
+        .flags(total | pdf);
+    fecBtbTargetUsesByType.ysubnames(enums::BranchTypeStrings);
+
+    fecBtbSuccessesByType
+        .init(bp->numThreads, enums::Num_BranchType)
+        .flags(total | pdf);
+    fecBtbSuccessesByType.ysubnames(enums::BranchTypeStrings);
+
+    fecBtbMispredictionsByType
+        .init(bp->numThreads, enums::Num_BranchType)
+        .flags(total | pdf);
+    fecBtbMispredictionsByType.ysubnames(enums::BranchTypeStrings);
 
 }
 

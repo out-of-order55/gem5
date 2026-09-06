@@ -105,6 +105,9 @@ class BranchTargetBuffer : public ClockedObject
     /** Return whether an FEC-BTB entry has saturated its 2-bit counter. */
     virtual bool fecBtbCounterSaturated(ThreadID tid, Addr inst_pc) = 0;
 
+    /** Invalidate an FEC-BTB entry which is being installed in the primary BTB. */
+    virtual void invalidateFecBtbEntry(ThreadID tid, Addr inst_pc) = 0;
+
     /**
      * Update entries later in one cache line after a committed predecessor.
      * Only the dedicated FEC-BTB uses this interface.

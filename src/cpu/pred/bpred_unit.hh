@@ -190,7 +190,8 @@ class BPredUnit : public SimObject
                                 const PCStateBase &pc, bool only_branch);
 
     /** Update FEC-BTB confidence from a precise committed instruction. */
-    void fecBtbCommitBranch(ThreadID tid, const StaticInstPtr &inst, Addr pc);
+    void fecBtbCommitBranch(ThreadID tid, const StaticInstPtr &inst, Addr pc,
+                            bool actual_taken);
 
     bool fecBtbEnabled() const { return enableFecBtb; }
 
@@ -518,6 +519,12 @@ class BPredUnit : public SimObject
         statistics::Scalar fecBtbLookups;
         statistics::Scalar fecBtbHits;
         statistics::Formula fecBtbHitRatio;
+        statistics::Vector2d fecBtbLookupsByType;
+        statistics::Vector2d fecBtbHitsByType;
+        statistics::Vector2d primaryBtbMissesCoveredByFecByType;
+        statistics::Vector2d fecBtbTargetUsesByType;
+        statistics::Vector2d fecBtbSuccessesByType;
+        statistics::Vector2d fecBtbMispredictionsByType;
 
         /** Indirect stats */
         statistics::Scalar indirectLookups;

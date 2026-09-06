@@ -41,6 +41,9 @@
 #ifndef __CPU_PRED_SIMPLE_BTB_HH__
 #define __CPU_PRED_SIMPLE_BTB_HH__
 
+#include <unordered_map>
+#include <vector>
+
 #include "base/cache/associative_cache.hh"
 #include "base/logging.hh"
 #include "base/types.hh"
@@ -69,12 +72,15 @@ class SimpleBTB : public BranchTargetBuffer
     void setFecBtbMetadata(ThreadID tid, Addr instPC, uint8_t position,
                            uint8_t counter) override;
     bool fecBtbCounterSaturated(ThreadID tid, Addr instPC) override;
+    void invalidateFecBtbEntry(ThreadID tid, Addr instPC) override;
     unsigned updateFecBtbCounters(ThreadID tid, Addr line,
                                   uint8_t predecessor_position,
                                   uint8_t line_size,
                                   bool increment) override;
 
   private:
+
+    void removeFecBtbEntry(BTBEntry *entry);
 
     /** Internal call to find an address in the BTB
      * @param instPC The branch's address.
@@ -84,6 +90,11 @@ class SimpleBTB : public BranchTargetBuffer
 
     /** The actual BTB. */
     AssociativeCache<BTBEntry> btb;
+
+    // Index decoded FEC entries by cache line so commit-time counter updates
+    // visit actual entries instead of probing every byte position.
+    std::unordered_map<Addr, std::vector<BTBEntry *>> fecEntriesByLine;
+    std::unordered_map<BTBEntry *, Addr> fecEntryLines;
 };
 
 } // namespace gem5::branch_prediction

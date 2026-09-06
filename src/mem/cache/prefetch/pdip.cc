@@ -890,8 +890,10 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     // This callback observes only architecturally committed instructions, so
     // it is the sole update point for FEC-BTB confidence.
     if (fecBtbOwner && fecBtbOwner->fecBtbEnabled() && inst->isControl()) {
+        const bool actual_taken = !inst->isCondCtrl() ||
+            inst->pcState().branching();
         fecBtbOwner->fecBtbCommitBranch(
-            tid, inst->staticInst, inst->pcState().instAddr());
+            tid, inst->staticInst, inst->pcState().instAddr(), actual_taken);
     }
     const bool actual_taken = inst->isControl() &&
         (!inst->isCondCtrl() || inst->pcState().branching());

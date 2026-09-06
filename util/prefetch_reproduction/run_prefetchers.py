@@ -67,6 +67,10 @@ def main() -> int:
     )
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--timeout", type=int, default=7200)
+    parser.add_argument(
+        "--btb-entries", type=int, default=8 * 1024,
+        help="Primary BTB entries (must produce a power-of-two set count).",
+    )
     parser.add_argument("--warmup-insts", type=int, default=10_000_000,
                         help="Warmup instructions per job (default: 10000000).")
     parser.add_argument("--measurement-insts", type=int, default=100_000_000,
@@ -98,9 +102,10 @@ def main() -> int:
     )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    if (args.jobs < 1 or args.timeout < 0 or args.warmup_insts < 1
+    if (args.jobs < 1 or args.timeout < 0 or args.btb_entries < 1
+            or args.warmup_insts < 1
             or args.measurement_insts < 1):
-        parser.error("jobs, warmup, and measurement must be positive; timeout must be non-negative")
+        parser.error("jobs, BTB entries, warmup, and measurement must be positive; timeout must be non-negative")
     if (args.fec_btb_entries < 4 or args.fec_btb_entries % 4
             or ((args.fec_btb_entries // 4)
                 & (args.fec_btb_entries // 4 - 1))):
@@ -127,6 +132,7 @@ def main() -> int:
         print(f"selected {len(simpoint_selection)} quick SimPoints")
     run_configs(
         output, configs, jobs=args.jobs, timeout=args.timeout,
+        btb_entries=args.btb_entries,
         force=args.force, dry_run=args.dry_run, workloads=workloads,
         max_weight_only=args.max_weight_only,
         checkpoint_kind=args.checkpoint_kind,

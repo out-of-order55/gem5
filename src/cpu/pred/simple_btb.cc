@@ -40,6 +40,8 @@
 
 #include "cpu/pred/simple_btb.hh"
 
+#include <algorithm>
+
 #include "base/intmath.hh"
 #include "base/trace.hh"
 #include "debug/BTB.hh"
@@ -64,6 +66,8 @@ void
 SimpleBTB::memInvalidate()
 {
     btb.clear();
+    fecEntriesByLine.clear();
+    fecEntryLines.clear();
 }
 
 BTBEntry *
@@ -116,7 +120,11 @@ SimpleBTB::setFecBtbMetadata(ThreadID tid, Addr instPC, uint8_t position,
 {
     BTBEntry *entry = btb.findEntry({instPC, tid});
     fatal_if(!entry, "Cannot initialize metadata for a missing FEC-BTB entry");
+    removeFecBtbEntry(entry);
     entry->setFecBtbMetadata(position, counter);
+    const Addr line = instPC - position;
+    fecEntriesByLine[line].push_back(entry);
+    fecEntryLines.emplace(entry, line);
 }
 
 bool
@@ -126,20 +134,51 @@ SimpleBTB::fecBtbCounterSaturated(ThreadID tid, Addr instPC)
     return entry && entry->fecBtbCounterSaturated();
 }
 
+void
+SimpleBTB::invalidateFecBtbEntry(ThreadID tid, Addr instPC)
+{
+    BTBEntry *entry = btb.findEntry({instPC, tid});
+    if (entry) {
+        removeFecBtbEntry(entry);
+        btb.invalidate(entry);
+    }
+}
+
+void
+SimpleBTB::removeFecBtbEntry(BTBEntry *entry)
+{
+    auto line_it = fecEntryLines.find(entry);
+    if (line_it == fecEntryLines.end())
+        return;
+
+    auto entries_it = fecEntriesByLine.find(line_it->second);
+    assert(entries_it != fecEntriesByLine.end());
+    auto &entries = entries_it->second;
+    entries.erase(std::remove(entries.begin(), entries.end(), entry),
+                  entries.end());
+    if (entries.empty())
+        fecEntriesByLine.erase(entries_it);
+    fecEntryLines.erase(line_it);
+}
+
 unsigned
 SimpleBTB::updateFecBtbCounters(ThreadID tid, Addr line,
                                 uint8_t predecessor_position,
                                 uint8_t line_size, bool increment)
 {
     unsigned updates = 0;
-    for (unsigned position = predecessor_position + 1;
-         position < line_size; ++position) {
-        BTBEntry *entry = btb.findEntry({line + position, tid});
-        // A tag match at another byte position is an alias, not this entry.
-        if (entry && entry->fecBtbPos() == position) {
-            entry->updateFecBtbCounter(increment);
-            ++updates;
+    auto entries_it = fecEntriesByLine.find(line);
+    if (entries_it == fecEntriesByLine.end())
+        return updates;
+
+    for (BTBEntry *entry : entries_it->second) {
+        if (entry->getTag().tid != tid ||
+            entry->fecBtbPos() <= predecessor_position ||
+            entry->fecBtbPos() >= line_size) {
+            continue;
         }
+        entry->updateFecBtbCounter(increment);
+        ++updates;
     }
     return updates;
 }
@@ -152,6 +191,7 @@ SimpleBTB::update(ThreadID tid, Addr instPC,
     stats.updates[type]++;
 
     BTBEntry *victim = btb.findVictim({instPC, tid});
+    removeFecBtbEntry(victim);
 
     btb.insertEntry({instPC, tid}, victim);
     victim->update(target, inst);
