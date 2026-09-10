@@ -115,10 +115,13 @@ class IndexingPolicyTemplate : public SimObject
       : SimObject(p), assoc(p.assoc),
         numSets(num_entries / assoc),
         setShift(set_shift), setMask(numSets - 1), sets(numSets),
-        tagShift(setShift + floorLog2(numSets))
+        // Reserve enough address bits for arbitrary (not only power-of-two)
+        // set counts.  Custom policies may map the resulting index with a
+        // modulo operation, but tags must still exclude the complete index
+        // field to avoid aliasing entries from different sets.
+        tagShift(setShift + ceilLog2(numSets))
     {
-        fatal_if(!isPowerOf2(numSets),
-            "# of sets must be non-zero and a power of 2");
+        fatal_if(numSets == 0, "# of sets must be non-zero");
         fatal_if(assoc <= 0, "associativity must be greater than zero");
 
         // Make space for the entries

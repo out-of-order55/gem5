@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Run the Primary-BTB capacity quick-point comparison.
 
-The current SimpleBTB is 8-way and requires a power-of-two number of sets, so
-an exact 8192+512-entry Primary BTB cannot be represented without changing its
-associativity.  This experiment therefore compares the 8192-entry baseline,
-the next legal 16384-entry Primary BTB, and the existing 8192-entry Primary
-BTB plus an independent 512-entry FEC-BTB.
+The SimpleBTB is 8-way and supports arbitrary set counts.  This experiment
+compares the 8192-entry baseline, an exact 8704-entry (1088-set) Primary BTB,
+the next 16384-entry Primary BTB, and the existing victim/FEC alternatives.
 """
 
 from __future__ import annotations
@@ -50,7 +48,10 @@ def main() -> int:
     ]
     experiments = [
         ("primary-btb-8192-quick", ["--btb-entries", "8192"]),
+        ("primary-btb-8704-quick", ["--btb-entries", "8704"]),
         ("primary-btb-16384-quick", ["--btb-entries", "16384"]),
+        ("primary-btb-8192-victim-btb-512-quick",
+         ["--btb-entries", "8192", "--victim-btb-entries", "512"]),
         (
             "primary-btb-8192-fec-btb-512-quick",
             [

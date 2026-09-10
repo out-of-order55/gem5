@@ -53,19 +53,23 @@ SimpleBTB::SimpleBTB(const SimpleBTBParams &p)
     : BranchTargetBuffer(p),
       btb("simpleBTB", p.numEntries, p.associativity,
           p.btbReplPolicy, p.btbIndexingPolicy,
-          BTBEntry(genTagExtractor(p.btbIndexingPolicy)))
+          BTBEntry(genTagExtractor(p.btbIndexingPolicy))),
+      victimBtb(p.victimBtb)
 {
     DPRINTF(BTB, "BTB: Creating BTB object.\n");
 
-    if (!isPowerOf2(p.numEntries / p.associativity)) {
-        fatal("BTB sets is not a power of 2!");
-    }
+    fatal_if(p.numEntries == 0 || p.associativity == 0,
+             "BTB entries and associativity must be non-zero");
+    fatal_if(p.numEntries % p.associativity,
+             "BTB entries must be divisible by associativity");
 }
 
 void
 SimpleBTB::memInvalidate()
 {
     btb.clear();
+    if (victimBtb)
+        victimBtb->memInvalidate();
     fecEntriesByLine.clear();
     fecEntryLines.clear();
 }
@@ -82,6 +86,12 @@ SimpleBTB::valid(ThreadID tid, Addr instPC)
     BTBEntry *entry = btb.findEntry({instPC, tid});
 
     return entry != nullptr;
+}
+
+bool
+SimpleBTB::victimValid(ThreadID tid, Addr instPC)
+{
+    return victimBtb && victimBtb->valid(tid, instPC);
 }
 
 // @todo Create some sort of return struct that has both whether or not the
@@ -114,6 +124,25 @@ SimpleBTB::getInst(ThreadID tid, Addr instPC)
     return nullptr;
 }
 
+const PCStateBase *
+SimpleBTB::victimLookup(ThreadID tid, Addr instPC, BranchType type)
+{
+    return victimBtb ? victimBtb->lookup(tid, instPC, type) : nullptr;
+}
+
+const StaticInstPtr
+SimpleBTB::victimGetInst(ThreadID tid, Addr instPC)
+{
+    return victimBtb ? victimBtb->getInst(tid, instPC) : nullptr;
+}
+
+void
+SimpleBTB::victimInvalidate(ThreadID tid, Addr instPC)
+{
+    if (victimBtb)
+        victimBtb->invalidateEntry(tid, instPC);
+}
+
 void
 SimpleBTB::setFecBtbMetadata(ThreadID tid, Addr instPC, uint8_t position,
                               uint8_t counter)
@@ -137,6 +166,12 @@ SimpleBTB::fecBtbCounterSaturated(ThreadID tid, Addr instPC)
 void
 SimpleBTB::invalidateFecBtbEntry(ThreadID tid, Addr instPC)
 {
+    invalidateEntry(tid, instPC);
+}
+
+void
+SimpleBTB::invalidateEntry(ThreadID tid, Addr instPC)
+{
     BTBEntry *entry = btb.findEntry({instPC, tid});
     if (entry) {
         removeFecBtbEntry(entry);
@@ -159,6 +194,16 @@ SimpleBTB::removeFecBtbEntry(BTBEntry *entry)
     if (entries.empty())
         fecEntriesByLine.erase(entries_it);
     fecEntryLines.erase(line_it);
+}
+
+void
+SimpleBTB::insertVictim(BTBEntry *entry)
+{
+    if (!victimBtb || !entry->isValid())
+        return;
+
+    victimBtb->update(entry->getTag().tid, entry->getPC(), *entry->target,
+                      BranchType::NoBranch, entry->inst);
 }
 
 unsigned
@@ -190,8 +235,14 @@ SimpleBTB::update(ThreadID tid, Addr instPC,
 {
     stats.updates[type]++;
 
-    BTBEntry *victim = btb.findVictim({instPC, tid});
+    BTBEntry *victim = btb.findVictimNoInvalidate({instPC, tid});
+    insertVictim(victim);
     removeFecBtbEntry(victim);
+    btb.invalidate(victim);
+
+    // A committed victim hit is promoted by this primary update. Retaining
+    // the old sidecar copy would consume victim capacity with a duplicate.
+    victimInvalidate(tid, instPC);
 
     btb.insertEntry({instPC, tid}, victim);
     victim->update(target, inst);

@@ -69,8 +69,10 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=7200)
     parser.add_argument(
         "--btb-entries", type=int, default=8 * 1024,
-        help="Primary BTB entries (must produce a power-of-two set count).",
+        help="Primary BTB entries (must be divisible by associativity).",
     )
+    parser.add_argument("--victim-btb-entries", type=int, default=0,
+                        help="Victim BTB entries; 0 disables it.")
     parser.add_argument("--warmup-insts", type=int, default=10_000_000,
                         help="Warmup instructions per job (default: 10000000).")
     parser.add_argument("--measurement-insts", type=int, default=100_000_000,
@@ -103,6 +105,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if (args.jobs < 1 or args.timeout < 0 or args.btb_entries < 1
+            or args.victim_btb_entries < 0
             or args.warmup_insts < 1
             or args.measurement_insts < 1):
         parser.error("jobs, BTB entries, warmup, and measurement must be positive; timeout must be non-negative")
@@ -110,6 +113,11 @@ def main() -> int:
             or ((args.fec_btb_entries // 4)
                 & (args.fec_btb_entries // 4 - 1))):
         parser.error("--fec-btb-entries must be four times a power of two")
+    if args.victim_btb_entries and (args.victim_btb_entries < 4 or
+            args.victim_btb_entries % 4 or
+            ((args.victim_btb_entries // 4) &
+             (args.victim_btb_entries // 4 - 1))):
+        parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
     if args.fec_btb:
         configs = [FEC_BTB_CONFIG if config == "pdip" else config for config in configs]
@@ -142,6 +150,7 @@ def main() -> int:
         warmup_insts=args.warmup_insts,
         measurement_insts=args.measurement_insts,
         simpoint_selection=simpoint_selection,
+        victim_btb_entries=args.victim_btb_entries,
     )
     return 0
 
