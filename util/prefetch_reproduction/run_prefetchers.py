@@ -20,6 +20,19 @@ CONFIGS = ("fdip", "pdip", "d-jolt", "eip", "udp")
 EXTRA_CONFIGS = ("pure-d-jolt",)
 FEC_BTB_CONFIG = "pdip-fec-btb"
 
+PDIP_PROFILES = {
+    "baseline": (512, 8, ("--pdip-training-probability", "25")),
+    "deterministic": (512, 8, ("--pdip-training-probability", "100")),
+    "confirmed": (512, 8, ("--pdip-training-probability", "100",
+                             "--pdip-fec-filter-confirmation",
+                             "--pdip-entry-aging",
+                             "--pdip-utility-replacement")),
+    "compact": (256, 4, ("--pdip-training-probability", "100",
+                          "--pdip-fec-filter-confirmation",
+                          "--pdip-entry-aging",
+                          "--pdip-utility-replacement")),
+}
+
 
 def load_quick_points(path: Path) -> tuple[dict[str, int], list[dict[str, str]]]:
     """Select the highest complete speedup point for each workload."""
@@ -96,6 +109,9 @@ def main() -> int:
         help="FEC-BTB insertion policy (default: all-direct).",
     )
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--pdip-profile", choices=tuple(PDIP_PROFILES),
+                        default="baseline",
+                        help="PDIP table/training ablation profile.")
     parser.add_argument("--max-weight-only", action="store_true")
     parser.add_argument(
         "--quick-points", type=Path,
@@ -119,6 +135,7 @@ def main() -> int:
              (args.victim_btb_entries // 4 - 1))):
         parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
+    pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
     if args.fec_btb:
         configs = [FEC_BTB_CONFIG if config == "pdip" else config for config in configs]
     workloads = args.workload
@@ -141,6 +158,7 @@ def main() -> int:
     run_configs(
         output, configs, jobs=args.jobs, timeout=args.timeout,
         btb_entries=args.btb_entries,
+        pdip_sets=pdip_sets, pdip_assoc=pdip_assoc,
         force=args.force, dry_run=args.dry_run, workloads=workloads,
         max_weight_only=args.max_weight_only,
         checkpoint_kind=args.checkpoint_kind,
@@ -151,6 +169,7 @@ def main() -> int:
         measurement_insts=args.measurement_insts,
         simpoint_selection=simpoint_selection,
         victim_btb_entries=args.victim_btb_entries,
+        pdip_options=pdip_options,
     )
     return 0
 

@@ -89,7 +89,29 @@ class PriorityDirectedPrefetcher : public Base
         // A one-bit NRU replacement marker, matching the paper's one bit of
         // replacement state per way (rather than a software-sized LRU time).
         bool nru = false;
+        // Saturating usefulness score. A confirmed training event refreshes
+        // it; optional epoch aging makes stale FEC correlations evictable.
+        uint8_t utility = 0;
+        uint64_t lastTrainingEpoch = 0;
         std::vector<Target> targets;
+    };
+    struct FecCorrelation {
+        Addr trigger = 0;
+        Addr target = 0;
+
+        bool operator==(const FecCorrelation &other) const
+        {
+            return trigger == other.trigger && target == other.target;
+        }
+    };
+    struct FecCorrelationHash {
+        size_t operator()(const FecCorrelation &correlation) const
+        {
+            const size_t trigger_hash = std::hash<Addr>{}(correlation.trigger);
+            const size_t target_hash = std::hash<Addr>{}(correlation.target);
+            return trigger_hash ^ (target_hash + 0x9e3779b9U +
+                                   (trigger_hash << 6) + (trigger_hash >> 2));
+        }
     };
     struct MissState {
         Addr pc = MaxAddr;
@@ -141,6 +163,7 @@ class PriorityDirectedPrefetcher : public Base
     void notifyDecodeIcacheStall(const RequestPtr &req);
     void notifyMispredict(const o3::DynInstPtr &inst);
     void notifyCommit(const o3::DynInstPtr &inst);
+    void rollFecEpoch();
     void notifyBackendStall(const RequestPtr &req);
     void predecodeFilledFecLine(ThreadID tid, Addr vaddr,
                                  const uint8_t *data, size_t size,
@@ -163,6 +186,8 @@ class PriorityDirectedPrefetcher : public Base
     Addr tag(Addr trigger) const;
     bool sample(unsigned probability);
     bool promoteFEC();
+    bool confirmTraining(Addr trigger, Addr target);
+    void ageTable();
 
     std::vector<ProbeListenerPtr<>> listeners;
     BaseCPU *cpu;
@@ -179,6 +204,10 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned targetsPerEntry;
     const unsigned targetMaskBits;
     const unsigned trainingProbability;
+    const bool fecFilterConfirmation;
+    const unsigned fecFilterEntries;
+    const bool entryAging;
+    const bool utilityReplacement;
     const unsigned minFreeMSHRs;
     const unsigned highCostCycles;
     const unsigned fecPromotionDenominator;
@@ -192,6 +221,13 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned tqSize;
     Random::RandomPtr rng;
     std::vector<std::vector<Entry>> table;
+    // Bounded candidate filter for first-observation FEC correlations. The
+    // table is deliberately separate from the predictor, so a rejected first
+    // observation cannot consume predictor capacity.
+    // The epoch of a first observation is retained solely to characterize
+    // how long an exact FEC correlation takes to recur.
+    std::unordered_map<FecCorrelation, uint64_t, FecCorrelationHash> fecFilter;
+    std::deque<FecCorrelation> fecFilterOrder;
     std::unordered_map<o3::FTSeqNum, FTQState> ftqs;
     // FTQ entries leave the queue before every instruction in the block
     // retires. Keep their metadata until commit makes the FEC decision.
@@ -230,6 +266,13 @@ class PriorityDirectedPrefetcher : public Base
     // from the BtbTargetMiss FEC-resteer path.
     std::unordered_map<Addr, PrefetchedLineInfo> pdipPrefetchedLines;
     std::unordered_map<Addr, PrefetchedLineInfo> pdipIssuedLines;
+    static constexpr uint64_t FecEpochCommits = 10000;
+    uint64_t fecEpochCommits = 0;
+    uint64_t fecEpochIndex = 0;
+    std::unordered_set<Addr> fecEpochSeen;
+    std::unordered_set<Addr> fecEpochLines;
+    std::unordered_set<Addr> prevFecEpochSeen;
+    std::unordered_set<Addr> prevFecEpochLines;
     std::list<PrefetchRequest> pfq;
 
     struct Stats : public statistics::Group {
@@ -241,11 +284,32 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar nipLookups;
         statistics::Scalar tableInsertions;
         statistics::Scalar tableReplacements;
+        statistics::Scalar fecFilterAllocations;
+        statistics::Scalar fecFilterConfirmations;
+        statistics::Scalar fecFilterDrops;
+        statistics::Scalar fecConfirmationEpochs;
+        statistics::Scalar fecConfirmSameEpoch;
+        statistics::Scalar fecConfirmAfter1Epoch;
+        statistics::Scalar fecConfirmAfter2To3Epochs;
+        statistics::Scalar fecConfirmAfter4To7Epochs;
+        statistics::Scalar fecConfirmAfter8To15Epochs;
+        statistics::Scalar fecConfirmAfter16PlusEpochs;
+        statistics::Scalar expiredTableEntries;
+        statistics::Scalar expiredEntryEpochs;
+        statistics::Scalar expiredAfter1Epoch;
+        statistics::Scalar expiredAfter2To3Epochs;
+        statistics::Scalar expiredAfter4To7Epochs;
+        statistics::Scalar expiredAfter8PlusEpochs;
+        statistics::Scalar utilityReplacements;
         statistics::Scalar instCacheMisses;
         statistics::Scalar missesMatchedFTQ;
         statistics::Scalar missesMatchedRecentFTQ;
         statistics::Scalar missesUnmatchedFTQ;
         statistics::Scalar finalizedFECs;
+        statistics::Scalar staticFecLines;
+        statistics::Scalar dynamicFecLines;
+        statistics::Scalar fecToNonFecLines;
+        statistics::Scalar nonFecToFecLines;
         statistics::Scalar retiredMisses;
         statistics::Scalar filteredNoDecodeStall;
         statistics::Scalar filteredLowCost;

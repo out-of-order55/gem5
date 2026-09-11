@@ -133,6 +133,11 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip=False,
         pdip_table_sets=512,
         pdip_table_assoc=8,
+        pdip_training_probability=25,
+        pdip_fec_filter_confirmation=False,
+        pdip_fec_filter_entries=1024,
+        pdip_entry_aging=False,
+        pdip_utility_replacement=False,
         fec_btb=False,
         fec_btb_entries=512,
         fec_btb_branch_policy="all-direct",
@@ -150,6 +155,11 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip = pdip
         self._pdip_table_sets = pdip_table_sets
         self._pdip_table_assoc = pdip_table_assoc
+        self._pdip_training_probability = pdip_training_probability
+        self._pdip_fec_filter_confirmation = pdip_fec_filter_confirmation
+        self._pdip_fec_filter_entries = pdip_fec_filter_entries
+        self._pdip_entry_aging = pdip_entry_aging
+        self._pdip_utility_replacement = pdip_utility_replacement
         self._fec_btb = fec_btb
         self._fec_btb_entries = fec_btb_entries
         self._fec_btb_branch_policy = fec_btb_branch_policy
@@ -246,6 +256,11 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         ),
                         table_sets=self._pdip_table_sets,
                         table_assoc=self._pdip_table_assoc,
+                        training_probability=self._pdip_training_probability,
+                        fec_filter_confirmation=self._pdip_fec_filter_confirmation,
+                        fec_filter_entries=self._pdip_fec_filter_entries,
+                        entry_aging=self._pdip_entry_aging,
+                        utility_replacement=self._pdip_utility_replacement,
                         pfq_size=PREFETCH_QUEUE_SIZE,
                     )
                     pdip.registerCache(self.l1icaches[i])

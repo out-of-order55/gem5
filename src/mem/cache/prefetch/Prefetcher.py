@@ -824,6 +824,18 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     targets_per_entry = Param.Unsigned(2, "Maximum physical targets")
     target_mask_bits = Param.Unsigned(4, "Contiguous lines per target")
     training_probability = Param.Percent(25, "Probability of learning a target")
+    fec_filter_confirmation = Param.Bool(
+        False, "Require a second FEC observation before allocating a predictor entry"
+    )
+    fec_filter_entries = Param.Unsigned(
+        1024, "Bound on pending first-observation FEC correlations"
+    )
+    entry_aging = Param.Bool(
+        False, "Age PDIP entry utility once per FEC classification epoch"
+    )
+    utility_replacement = Param.Bool(
+        False, "Select the minimum-utility entry when a set is full"
+    )
     min_free_mshrs = Param.Unsigned(2, "MSHRs reserved for demand fetches")
     high_cost_cycles = Param.Unsigned(
         10, "Decode-starvation cycles exceeded by a high-cost FEC miss"

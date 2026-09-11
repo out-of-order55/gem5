@@ -189,6 +189,8 @@ def run_configs(
     simpoint_selection: dict[str, int] | None = None,
     fec_btb_entries: int | None = None,
     fec_btb_branch_policy: str = "all-direct",
+    victim_btb_entries: int = 0,
+    pdip_options: tuple[str, ...] = (),
 ) -> None:
     if checkpoint_kind not in CHECKPOINT_KINDS:
         raise ValueError(f"unknown checkpoint kind: {checkpoint_kind}")
@@ -234,6 +236,8 @@ def run_configs(
                     simpoint_id=simpoint_id,
                     fec_btb_entries=fec_btb_entries,
                     fec_btb_branch_policy=fec_btb_branch_policy,
+                    victim_btb_entries=victim_btb_entries,
+                    pdip_options=pdip_options,
                 )))
         return
 
@@ -255,6 +259,8 @@ def run_configs(
         measurement_insts=measurement_insts,
         fec_btb_entries=fec_btb_entries,
         fec_btb_branch_policy=fec_btb_branch_policy,
+        victim_btb_entries=victim_btb_entries,
+        pdip_options=pdip_options,
     )
     if failures:
         raise RuntimeError(f"{failures} paper gem5 jobs failed or were cancelled")
@@ -428,6 +434,8 @@ def command_for_paper(
     simpoint_id: int = 0,
     fec_btb_entries: int | None = None,
     fec_btb_branch_policy: str = "all-direct",
+    victim_btb_entries: int = 0,
+    pdip_options: tuple[str, ...] = (),
 ) -> list[str]:
     run_output = output / workload / config / f"simpoint-{simpoint_id}"
     gem5_workload = PAPER_TO_GEM5[workload]
@@ -449,9 +457,12 @@ def command_for_paper(
         "--checkpoint-dir", str(checkpoint_dir),
         "--simpoint-dir", str(simpoint_dir),
         "--pdip-table-sets", str(pdip_sets), "--pdip-table-assoc", str(pdip_assoc),
+        *pdip_options,
         "--btb-entries", str(btb_entries), "--l2-rp", l2_rp,
         *config_flags(config),
     ]
+    if victim_btb_entries:
+        command += ["--victim-btb-entries", str(victim_btb_entries)]
     if test_insts:
         command += ["--test-insts", str(test_insts)]
     else:
@@ -478,7 +489,9 @@ def _run_paper_job(output: Path, workload: str, config: str,
                    measurement_insts: int = 100_000_000,
                    simpoint_id: int = 0,
                    fec_btb_entries: int | None = None,
-                   fec_btb_branch_policy: str = "all-direct") -> bool:
+                   fec_btb_branch_policy: str = "all-direct",
+                   victim_btb_entries: int = 0,
+                   pdip_options: tuple[str, ...] = ()) -> bool:
     if _stop_event.is_set():
         return False
     run_output = output / workload / config / f"simpoint-{simpoint_id}"
@@ -504,6 +517,8 @@ def _run_paper_job(output: Path, workload: str, config: str,
         simpoint_id=simpoint_id,
         fec_btb_entries=fec_btb_entries,
         fec_btb_branch_policy=fec_btb_branch_policy,
+        victim_btb_entries=victim_btb_entries,
+        pdip_options=pdip_options,
     )
     (run_output / "command.sh").write_text(
         " ".join(subprocess.list2cmdline([part]) for part in command) + "\n"
@@ -558,6 +573,8 @@ def run_paper_tasks(
     measurement_insts: int = 100_000_000,
     fec_btb_entries: int | None = None,
     fec_btb_branch_policy: str = "all-direct",
+    victim_btb_entries: int = 0,
+    pdip_options: tuple[str, ...] = (),
 ) -> int:
     _stop_event.clear()
     signal.signal(signal.SIGINT, _stop_all)
@@ -575,6 +592,8 @@ def run_paper_tasks(
             task[2] if len(task) > 2 else 0,
             fec_btb_entries=fec_btb_entries,
             fec_btb_branch_policy=fec_btb_branch_policy,
+            victim_btb_entries=victim_btb_entries,
+            pdip_options=pdip_options,
         ) for task in task_list]
         for future in as_completed(futures):
             try:

@@ -257,6 +257,40 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-training-probability",
+    type=int,
+    choices=range(0, 101),
+    default=25,
+    metavar="PERCENT",
+    help="Probability of admitting an eligible PDIP training event.",
+)
+
+parser.add_argument(
+    "--pdip-fec-filter-confirmation",
+    action="store_true",
+    help="Require a second FEC observation before PDIP table allocation.",
+)
+
+parser.add_argument(
+    "--pdip-fec-filter-entries",
+    type=int,
+    default=1024,
+    help="Maximum pending first-observation PDIP FEC correlations.",
+)
+
+parser.add_argument(
+    "--pdip-entry-aging",
+    action="store_true",
+    help="Decay PDIP entry utility once per FEC classification epoch.",
+)
+
+parser.add_argument(
+    "--pdip-utility-replacement",
+    action="store_true",
+    help="Replace the minimum-utility PDIP entry when a set is full.",
+)
+
+parser.add_argument(
     "--btb-entries",
     type=int,
     default=8 * 1024,

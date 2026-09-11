@@ -32,7 +32,10 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       tableSets(p.table_sets), tableAssoc(p.table_assoc), tagBits(p.tag_bits),
       targetAddressBits(p.target_address_bits),
       targetsPerEntry(p.targets_per_entry), targetMaskBits(p.target_mask_bits),
-      trainingProbability(p.training_probability), minFreeMSHRs(p.min_free_mshrs),
+      trainingProbability(p.training_probability),
+      fecFilterConfirmation(p.fec_filter_confirmation),
+      fecFilterEntries(p.fec_filter_entries), entryAging(p.entry_aging),
+      utilityReplacement(p.utility_replacement), minFreeMSHRs(p.min_free_mshrs),
       highCostCycles(p.high_cost_cycles),
       fecPromotionDenominator(p.fec_promotion_denominator),
       requireBackendStall(p.require_backend_stall),
@@ -53,6 +56,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP table_sets must be a power of two");
     fatal_if(fecPromotionDenominator == 0,
              "PDIP fec_promotion_denominator must be non-zero");
+    fatal_if(fecFilterConfirmation && fecFilterEntries == 0,
+             "PDIP fec_filter_entries must be non-zero when confirmation is enabled");
     fatal_if(fecBtbOwner && fecBtbOwner->fecBtbEnabled() && !fecBtbDecoder,
              "FEC-BTB requires an independent instruction decoder");
     resteerTriggers.fill(MaxAddr);
@@ -75,7 +80,9 @@ PriorityDirectedPrefetcher::classifyMispredict(const o3::DynInstPtr &inst) const
     // An actually taken branch with no BTB entry is a BTB-miss resteer even
     // though its effective prediction is fall-through/not-taken.
     const bool primary_btb_miss = inst->readPredPrimaryBtbHitValid() ?
-        !inst->readPredPrimaryBtbHit() :
+        (!inst->readPredPrimaryBtbHit() &&
+         (!inst->readPredVictimBtbHitValid() ||
+          !inst->readPredVictimBtbHit())) :
         (inst->readPredBtbHitValid() && !inst->readPredBtbHit());
     if (actual_taken && primary_btb_miss) {
         return TriggerCause::BtbTargetMiss;
@@ -141,10 +148,81 @@ PriorityDirectedPrefetcher::promoteFEC()
     return rng->random<unsigned>(0, fecPromotionDenominator - 1) == 0;
 }
 
+bool
+PriorityDirectedPrefetcher::confirmTraining(Addr trigger, Addr target)
+{
+    if (!fecFilterConfirmation)
+        return true;
+    const FecCorrelation correlation{trigger, target};
+    const auto [it, inserted] = fecFilter.emplace(correlation, fecEpochIndex);
+    if (inserted) {
+        fecFilterOrder.push_back(correlation);
+        stats.fecFilterAllocations++;
+        stats.fecFilterDrops++;
+        if (fecFilter.size() > fecFilterEntries) {
+            fecFilter.erase(fecFilterOrder.front());
+            fecFilterOrder.pop_front();
+        }
+        return false;
+    }
+    const uint64_t epoch_gap = fecEpochIndex - it->second;
+    stats.fecConfirmationEpochs += epoch_gap;
+    if (epoch_gap == 0)
+        stats.fecConfirmSameEpoch++;
+    else if (epoch_gap == 1)
+        stats.fecConfirmAfter1Epoch++;
+    else if (epoch_gap <= 3)
+        stats.fecConfirmAfter2To3Epochs++;
+    else if (epoch_gap <= 7)
+        stats.fecConfirmAfter4To7Epochs++;
+    else if (epoch_gap <= 15)
+        stats.fecConfirmAfter8To15Epochs++;
+    else
+        stats.fecConfirmAfter16PlusEpochs++;
+    fecFilter.erase(it);
+    const auto order_it = std::find(
+        fecFilterOrder.begin(), fecFilterOrder.end(), correlation);
+    if (order_it != fecFilterOrder.end())
+        fecFilterOrder.erase(order_it);
+    stats.fecFilterConfirmations++;
+    return true;
+}
+
+void
+PriorityDirectedPrefetcher::ageTable()
+{
+    if (!entryAging)
+        return;
+    for (auto &set : table) {
+        for (auto &entry : set) {
+            if (!entry.valid)
+                continue;
+            if (entry.utility)
+                --entry.utility;
+            if (!entry.utility) {
+                const uint64_t epoch_gap = fecEpochIndex - entry.lastTrainingEpoch;
+                stats.expiredEntryEpochs += epoch_gap;
+                if (epoch_gap == 1)
+                    stats.expiredAfter1Epoch++;
+                else if (epoch_gap <= 3)
+                    stats.expiredAfter2To3Epochs++;
+                else if (epoch_gap <= 7)
+                    stats.expiredAfter4To7Epochs++;
+                else
+                    stats.expiredAfter8PlusEpochs++;
+                entry.valid = false;
+                entry.targets.clear();
+                stats.expiredTableEntries++;
+            }
+        }
+    }
+}
+
 void
 PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
 {
-    if (!sample(trainingProbability) || trigger == target)
+    if (!sample(trainingProbability) || trigger == target ||
+        !confirmTraining(trigger, target))
         return;
     Entry *entry = find(trigger);
     if (!entry) {
@@ -152,8 +230,16 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
         auto victim = std::find_if(set.begin(), set.end(),
             [](const Entry &candidate) { return !candidate.valid; });
         if (victim == set.end()) {
-            victim = std::find_if(set.begin(), set.end(),
-                [](const Entry &candidate) { return candidate.nru; });
+            if (utilityReplacement) {
+                victim = std::min_element(set.begin(), set.end(),
+                    [](const Entry &left, const Entry &right) {
+                        return left.utility < right.utility;
+                    });
+                stats.utilityReplacements++;
+            } else {
+                victim = std::find_if(set.begin(), set.end(),
+                    [](const Entry &candidate) { return candidate.nru; });
+            }
             if (victim == set.end()) {
                 for (auto &candidate : set)
                     candidate.nru = true;
@@ -165,10 +251,14 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
         entry->valid = true;
         entry->tag = tag(trigger);
         entry->nru = false;
+        entry->utility = 2;
+        entry->lastTrainingEpoch = fecEpochIndex;
         entry->targets.clear();
         stats.tableInsertions++;
     }
     entry->nru = false;
+    entry->utility = std::min<unsigned>(3, entry->utility + 1);
+    entry->lastTrainingEpoch = fecEpochIndex;
     for (auto &known : entry->targets) {
         if (target == known.address) {
             stats.trainingEvents++;
@@ -887,6 +977,8 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     if (!enabled || !inst)
         return;
     const ThreadID tid = inst->threadNumber;
+    if (++fecEpochCommits > FecEpochCommits)
+        rollFecEpoch();
     // This callback observes only architecturally committed instructions, so
     // it is the sole update point for FEC-BTB confidence.
     if (fecBtbOwner && fecBtbOwner->fecBtbEnabled() && inst->isControl()) {
@@ -900,6 +992,12 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     if (actual_taken && !(ignoreReturns && inst->isReturn()))
         lastTakenBranches[tid] = blockAddress(inst->pcState().instAddr());
     const Addr committed_block = blockAddress(inst->pcState().instAddr());
+    // FEC targets are physical cache lines. Commit PCs are virtual, so use
+    // the L1I translation observed for this line when forming the epoch set.
+    const auto paddr = fetchPcToPaddr[tid].find(committed_block);
+    const Addr committed_fec_line = paddr == fetchPcToPaddr[tid].end() ?
+        committed_block : paddr->second;
+    fecEpochSeen.insert(committed_fec_line);
     if (pendingMissBlocks.find(committed_block) == pendingMissBlocks.end())
         return;
     FTQState *state = nullptr;
@@ -916,8 +1014,43 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
         lastCommitStart = state->start;
         lastCommitEnd = state->end;
         lastCommitTid = tid;
+        const bool fec = std::any_of(state->misses.begin(), state->misses.end(),
+            [committed_block](const MissState &miss) {
+                return miss.pc == committed_block && miss.decodeStallCycles;
+            });
+        if (fec)
+            fecEpochLines.insert(committed_fec_line);
         finalizeFEC(*state, inst->pcState().instAddr());
     }
+}
+
+void
+PriorityDirectedPrefetcher::rollFecEpoch()
+{
+    ++fecEpochIndex;
+    ageTable();
+    if (!prevFecEpochSeen.empty()) {
+        for (const Addr line : prevFecEpochSeen) {
+            const bool old_fec = prevFecEpochLines.count(line);
+            if (!fecEpochSeen.count(line))
+                continue;
+            const bool new_fec = fecEpochLines.count(line);
+            if (old_fec && new_fec)
+                stats.staticFecLines++;
+            else if (old_fec != new_fec) {
+                stats.dynamicFecLines++;
+                if (old_fec)
+                    stats.fecToNonFecLines++;
+                else
+                    stats.nonFecToFecLines++;
+            }
+        }
+    }
+    prevFecEpochSeen.swap(fecEpochSeen);
+    fecEpochSeen.clear();
+    prevFecEpochLines.swap(fecEpochLines);
+    fecEpochLines.clear();
+    fecEpochCommits = 0;
 }
 
 void
@@ -1033,6 +1166,40 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "PDIP lookups keyed by a BTB-miss NIP block"),
       ADD_STAT(tableInsertions, statistics::units::Count::get(), "PDIP table allocations"),
       ADD_STAT(tableReplacements, statistics::units::Count::get(), "PDIP table replacements"),
+      ADD_STAT(fecFilterAllocations, statistics::units::Count::get(),
+               "First-observation FEC correlations stored in the confirmation filter"),
+      ADD_STAT(fecFilterConfirmations, statistics::units::Count::get(),
+               "FEC correlations admitted after a second observation"),
+      ADD_STAT(fecFilterDrops, statistics::units::Count::get(),
+               "First-observation FEC correlations deferred from the predictor"),
+      ADD_STAT(fecConfirmationEpochs, statistics::units::Count::get(),
+               "Total FEC epochs between first and confirming observations"),
+      ADD_STAT(fecConfirmSameEpoch, statistics::units::Count::get(),
+               "FEC correlations confirmed in the first-observation epoch"),
+      ADD_STAT(fecConfirmAfter1Epoch, statistics::units::Count::get(),
+               "FEC correlations confirmed one epoch after first observation"),
+      ADD_STAT(fecConfirmAfter2To3Epochs, statistics::units::Count::get(),
+               "FEC correlations confirmed two to three epochs later"),
+      ADD_STAT(fecConfirmAfter4To7Epochs, statistics::units::Count::get(),
+               "FEC correlations confirmed four to seven epochs later"),
+      ADD_STAT(fecConfirmAfter8To15Epochs, statistics::units::Count::get(),
+               "FEC correlations confirmed eight to fifteen epochs later"),
+      ADD_STAT(fecConfirmAfter16PlusEpochs, statistics::units::Count::get(),
+               "FEC correlations confirmed at least sixteen epochs later"),
+      ADD_STAT(expiredTableEntries, statistics::units::Count::get(),
+               "PDIP entries invalidated after utility aging"),
+      ADD_STAT(expiredEntryEpochs, statistics::units::Count::get(),
+               "Total epochs since last training for aged-out PDIP entries"),
+      ADD_STAT(expiredAfter1Epoch, statistics::units::Count::get(),
+               "PDIP entries aged out one epoch after their last training"),
+      ADD_STAT(expiredAfter2To3Epochs, statistics::units::Count::get(),
+               "PDIP entries aged out two to three epochs after last training"),
+      ADD_STAT(expiredAfter4To7Epochs, statistics::units::Count::get(),
+               "PDIP entries aged out four to seven epochs after last training"),
+      ADD_STAT(expiredAfter8PlusEpochs, statistics::units::Count::get(),
+               "PDIP entries aged out at least eight epochs after last training"),
+      ADD_STAT(utilityReplacements, statistics::units::Count::get(),
+               "PDIP replacements selected by minimum utility"),
       ADD_STAT(instCacheMisses, statistics::units::Count::get(),
                "Observed demand instruction-cache misses"),
       ADD_STAT(missesMatchedFTQ, statistics::units::Count::get(),
@@ -1042,7 +1209,15 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(missesUnmatchedFTQ, statistics::units::Count::get(),
                "Instruction-cache misses not matched to a live FTQ entry"),
       ADD_STAT(finalizedFECs, statistics::units::Count::get(),
-               "Correct-path retired L1I misses that caused decode starvation"),
+             "Correct-path retired L1I misses that caused decode starvation"),
+      ADD_STAT(staticFecLines, statistics::units::Count::get(),
+               "Lines FEC in two consecutive retirement windows"),
+      ADD_STAT(dynamicFecLines, statistics::units::Count::get(),
+               "Lines changing between FEC and non-FEC across windows"),
+      ADD_STAT(fecToNonFecLines, statistics::units::Count::get(),
+               "Lines changing from FEC to non-FEC"),
+      ADD_STAT(nonFecToFecLines, statistics::units::Count::get(),
+               "Lines changing from non-FEC to FEC"),
       ADD_STAT(retiredMisses, statistics::units::Count::get(),
                "Instruction-cache misses whose line retired"),
       ADD_STAT(filteredNoDecodeStall, statistics::units::Count::get(),
