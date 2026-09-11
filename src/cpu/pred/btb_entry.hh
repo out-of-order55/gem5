@@ -92,9 +92,10 @@ class BTBSetAssociative : public BTBIndexingPolicy
     uint32_t
     extractSet(const KeyType &key) const
     {
+        // Use modulo for arbitrary set counts, not just power-of-2
         return ((key.address >> setShift)
                 ^ (key.tid << (tagShift - setShift - log2NumThreads)))
-            & setMask;
+            % numSets;
     }
 
   public:
@@ -126,7 +127,11 @@ class BTBSetAssociative : public BTBIndexingPolicy
     Addr
     extractTag(const Addr addr) const override
     {
-        return (addr >> tagShift) & tagMask;
+        // The set index is modulo numSets for non-power-of-two BTBs.  A
+        // bit-shift tag would alias addresses whose modulo indices differ by
+        // numSets (e.g., sets 0 and 1088 in an 8704-entry BTB), so derive the
+        // tag from the quotient of the same shifted address domain.
+        return ((addr >> setShift) / numSets) & tagMask;
     }
 
     Addr regenerateAddr(const KeyType &key,
@@ -154,7 +159,7 @@ class BTBEntry : public ReplaceableEntry
     /** Default constructor */
     BTBEntry(TagExtractor ext)
         : inst(nullptr), extractTag(ext), valid(false), tag({MaxAddr, -1}),
-          fecBtbPosition(0), fecBtbCounter(0)
+          branchPC(MaxAddr), fecBtbPosition(0), fecBtbCounter(0)
     {}
 
     /** Update the target and instruction in the BTB entry.
@@ -187,6 +192,7 @@ class BTBEntry : public ReplaceableEntry
     {
         setValid();
         setTag({extractTag(key.address), key.tid});
+        branchPC = key.address;
         fecBtbPosition = 0;
         fecBtbCounter = 0;
     }
@@ -200,6 +206,7 @@ class BTBEntry : public ReplaceableEntry
         extractTag = other.extractTag;
         fecBtbPosition = other.fecBtbPosition;
         fecBtbCounter = other.fecBtbCounter;
+        branchPC = other.branchPC;
         set(target, other.target);
     }
 
@@ -212,6 +219,7 @@ class BTBEntry : public ReplaceableEntry
         extractTag = other.extractTag;
         fecBtbPosition = other.fecBtbPosition;
         fecBtbCounter = other.fecBtbCounter;
+        branchPC = other.branchPC;
         set(target, other.target);
 
         return *this;
@@ -233,6 +241,7 @@ class BTBEntry : public ReplaceableEntry
     {
         valid = false;
         setTag({MaxAddr, -1});
+        branchPC = MaxAddr;
         fecBtbPosition = 0;
         fecBtbCounter = 0;
     }
@@ -247,6 +256,7 @@ class BTBEntry : public ReplaceableEntry
     }
 
     uint8_t fecBtbPos() const { return fecBtbPosition; }
+    Addr getPC() const { return branchPC; }
     bool fecBtbCounterSaturated() const { return fecBtbCounter == 3; }
 
     void
@@ -299,6 +309,9 @@ class BTBEntry : public ReplaceableEntry
 
     /** The entry's tag. */
     KeyType tag;
+
+    /** Full branch PC, retained for transfer to a victim BTB. */
+    Addr branchPC;
 
     /** FEC-BTB state: line-relative branch position and 2-bit confidence. */
     uint8_t fecBtbPosition;
