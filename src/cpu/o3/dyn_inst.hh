@@ -330,6 +330,8 @@ class DynInst : public ExecContext, public RefCounted
     bool predBtbHitValid = false;
     bool predPrimaryBtbHit = false;
     bool predPrimaryBtbHitValid = false;
+    bool predVictimBtbHit = false;
+    bool predVictimBtbHitValid = false;
     bool predFecBtbHit = false;
     bool predFecBtbHitValid = false;
 
@@ -555,6 +557,16 @@ class DynInst : public ExecContext, public RefCounted
     bool readPredPrimaryBtbHitValid() const
     {
         return predPrimaryBtbHitValid;
+    }
+    void setPredVictimBtbHit(bool hit, bool valid = true)
+    {
+        predVictimBtbHit = hit;
+        predVictimBtbHitValid = valid;
+    }
+    bool readPredVictimBtbHit() const { return predVictimBtbHit; }
+    bool readPredVictimBtbHitValid() const
+    {
+        return predVictimBtbHitValid;
     }
     void setPredFecBtbHit(bool hit, bool valid = true)
     {

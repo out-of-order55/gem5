@@ -59,7 +59,15 @@ SetAssociative::SetAssociative(const Params &p)
 uint32_t
 SetAssociative::extractSet(const Addr addr) const
 {
-    return (addr >> setShift) & setMask;
+    // For power-of-two numSets, setMask is all-ones and we can use bitwise AND.
+    // For non-power-of-two numSets, setMask is not a proper mask, so we must
+    // use modulo instead.
+    uint32_t index = (addr >> setShift);
+    if (isPowerOf2(numSets)) {
+        return index & setMask;
+    } else {
+        return index % numSets;
+    }
 }
 
 Addr

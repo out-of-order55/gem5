@@ -63,16 +63,22 @@ class SimpleBTB : public BranchTargetBuffer
 
     void memInvalidate() override;
     bool valid(ThreadID tid, Addr instPC) override;
+    bool victimValid(ThreadID tid, Addr instPC) override;
     const PCStateBase *lookup(ThreadID tid, Addr instPC,
                               BranchType type = BranchType::NoBranch) override;
     void update(ThreadID tid, Addr instPC, const PCStateBase &target_pc,
                 BranchType type = BranchType::NoBranch,
                 StaticInstPtr inst = nullptr) override;
     const StaticInstPtr getInst(ThreadID tid, Addr instPC) override;
+    const PCStateBase *victimLookup(ThreadID tid, Addr instPC,
+                                     BranchType type = BranchType::NoBranch) override;
+    const StaticInstPtr victimGetInst(ThreadID tid, Addr instPC) override;
+    void victimInvalidate(ThreadID tid, Addr instPC) override;
     void setFecBtbMetadata(ThreadID tid, Addr instPC, uint8_t position,
                            uint8_t counter) override;
     bool fecBtbCounterSaturated(ThreadID tid, Addr instPC) override;
     void invalidateFecBtbEntry(ThreadID tid, Addr instPC) override;
+    void invalidateEntry(ThreadID tid, Addr instPC) override;
     unsigned updateFecBtbCounters(ThreadID tid, Addr line,
                                   uint8_t predecessor_position,
                                   uint8_t line_size,
@@ -81,6 +87,8 @@ class SimpleBTB : public BranchTargetBuffer
   private:
 
     void removeFecBtbEntry(BTBEntry *entry);
+
+    void insertVictim(BTBEntry *entry);
 
     /** Internal call to find an address in the BTB
      * @param instPC The branch's address.
@@ -95,6 +103,8 @@ class SimpleBTB : public BranchTargetBuffer
     // visit actual entries instead of probing every byte position.
     std::unordered_map<Addr, std::vector<BTBEntry *>> fecEntriesByLine;
     std::unordered_map<BTBEntry *, Addr> fecEntryLines;
+
+    BranchTargetBuffer *victimBtb;
 };
 
 } // namespace gem5::branch_prediction

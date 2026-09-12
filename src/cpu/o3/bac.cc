@@ -814,6 +814,7 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
         // can distinguish a direction error from a BTB target miss.
         ft->setBtbHit(hist->btbHit);
         ft->setPrimaryBtbHit(hist->primaryBtbHit);
+        ft->setVictimBtbHit(hist->victimBtbHit);
         ft->setFecBtbHit(hist->fecBtbHit);
 
         DPRINTF(BAC,
@@ -945,6 +946,7 @@ BAC::updatePC(const DynInstPtr &inst, PCStateBase &fetch_pc,
                                             inst->staticInst, fetch_pc, ft);
             inst->setPredBtbHit(ft->predBtbHit(), true);
             inst->setPredPrimaryBtbHit(ft->predPrimaryBtbHit(), true);
+            inst->setPredVictimBtbHit(ft->predVictimBtbHit(), true);
             inst->setPredFecBtbHit(ft->predFecBtbHit(), true);
         } else {
             // With a coupled front-end we need to make the branch prediction

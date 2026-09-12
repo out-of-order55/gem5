@@ -137,7 +137,8 @@ class BPredUnit : public SimObject
      */
     bool BTBValid(ThreadID tid, Addr pc)
     {
-        return btb->valid(tid, pc) || fecBtbValid(tid, pc);
+        return btb->valid(tid, pc) || btb->victimValid(tid, pc) ||
+               fecBtbValid(tid, pc);
     }
 
     /**
@@ -152,6 +153,8 @@ class BPredUnit : public SimObject
     BTBLookup(ThreadID tid, PCStateBase &pc)
     {
         const PCStateBase *target = btb->lookup(tid, pc.instAddr());
+        if (!target)
+            target = btb->victimLookup(tid, pc.instAddr());
         return target ? target : fecBtbLookup(tid, pc.instAddr());
     }
 
@@ -169,7 +172,8 @@ class BPredUnit : public SimObject
     BTBGetInst(ThreadID tid, Addr pc)
     {
         const StaticInstPtr inst = btb->getInst(tid, pc);
-        return inst ? inst : fecBtbGetInst(tid, pc);
+        const StaticInstPtr victim_inst = inst ? inst : btb->victimGetInst(tid, pc);
+        return victim_inst ? victim_inst : fecBtbGetInst(tid, pc);
     }
 
     /**
@@ -296,7 +300,8 @@ class BPredUnit : public SimObject
               call(inst->isCall()), uncond(!inst->isCondCtrl()),
               predTaken(false), actuallyTaken(false), condPred(false),
               confidence(ConditionalPredictor::PredictionConfidence::High),
-              btbHit(false), primaryBtbHit(false), fecBtbHit(false),
+              btbHit(false), primaryBtbHit(false), victimBtbHit(false),
+              fecBtbHit(false),
               targetProvider(TargetProvider::NoTarget),
               resteered(false), mispredict(false), target(nullptr),
               bpHistory(nullptr),
@@ -357,6 +362,7 @@ class BPredUnit : public SimObject
 
         /** Hit state before and after the FEC-BTB sidecar lookup. */
         bool primaryBtbHit;
+        bool victimBtbHit;
         bool fecBtbHit;
 
         /** Which component provided the target */
@@ -514,6 +520,7 @@ class BPredUnit : public SimObject
         statistics::Scalar fecBtbPredecodeHits;
         statistics::Scalar primaryBtbMisses;
         statistics::Scalar primaryBtbMissesCoveredByFec;
+        statistics::Scalar primaryBtbMissesCoveredByVictim;
         statistics::Scalar fecBtbCounterIncrements;
         statistics::Scalar fecBtbCounterDecrements;
         statistics::Scalar fecBtbLookups;

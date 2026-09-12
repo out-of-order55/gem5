@@ -111,6 +111,7 @@ class FetchTarget
     /** Whether the branch prediction used a BTB entry. */
     bool btbHit;
     bool primaryBtbHit = false;
+    bool victimBtbHit = false;
     bool fecBtbHit = false;
 
   public:
@@ -219,6 +220,8 @@ class FetchTarget
     bool predBtbHit() const { return btbHit; }
     void setPrimaryBtbHit(bool hit) { primaryBtbHit = hit; }
     bool predPrimaryBtbHit() const { return primaryBtbHit; }
+    void setVictimBtbHit(bool hit) { victimBtbHit = hit; }
+    bool predVictimBtbHit() const { return victimBtbHit; }
     void setFecBtbHit(bool hit) { fecBtbHit = hit; }
     bool predFecBtbHit() const { return fecBtbHit; }
 

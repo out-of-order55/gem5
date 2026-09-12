@@ -144,6 +144,9 @@ class SimpleBTB(BranchTargetBuffer):
         ),
         "BTB indexing policy",
     )
+    victimBtb = Param.BranchTargetBuffer(
+        NULL, "Optional victim BTB populated by evicted entries"
+    )
 
 
 class ConditionalPredictor(SimObject):

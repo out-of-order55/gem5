@@ -1144,6 +1144,18 @@ class BaseCache : public ClockedObject
          */
         statistics::Scalar dataContractions;
 
+        /** Transitions of resident cache blocks into the FEC state. */
+        statistics::Scalar fecMarkTransitions;
+
+        /** FEC-mark requests for a line that was already an FEC. */
+        statistics::Scalar fecMarkAlreadySet;
+
+        /** FEC blocks whose metadata was cleared by invalidation. */
+        statistics::Scalar fecInvalidations;
+
+        /** Current number of resident cache blocks carrying the FEC bit. */
+        statistics::Scalar fecResidentBlocks;
+
         /** Per-command statistics */
         std::vector<std::unique_ptr<CacheCmdStats>> cmd;
     } stats;
@@ -1258,6 +1270,12 @@ class BaseCache : public ClockedObject
         CacheBlk *block = tags->findBlock({addr, is_secure});
         if (!block)
             return false;
+        if (block->isFEC()) {
+            stats.fecMarkAlreadySet++;
+        } else {
+            stats.fecMarkTransitions++;
+            stats.fecResidentBlocks++;
+        }
         block->setFEC();
         if (promote)
             block->setPBit();

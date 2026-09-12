@@ -72,6 +72,10 @@ class BranchTargetBuffer : public ClockedObject
      */
     virtual bool valid(ThreadID tid, Addr instPC) = 0;
 
+    /** Check whether the optional victim BTB contains an entry. */
+    virtual bool victimValid(ThreadID tid, Addr instPC)
+    { return false; }
+
     /** Looks up an address in the BTB to get the target of the branch.
      *  @param inst_PC The address of the branch to look up.
      *  @param type Optional type of the branch to look up.
@@ -87,6 +91,18 @@ class BranchTargetBuffer : public ClockedObject
      *  @return Returns the target of the branch.
      */
     virtual const StaticInstPtr getInst(ThreadID tid, Addr instPC) = 0;
+
+    /** Optional victim-BTB lookup owned by this BTB. */
+    virtual const PCStateBase *victimLookup(ThreadID tid, Addr instPC,
+                                             BranchType type = BranchType::NoBranch)
+    { return nullptr; }
+
+    virtual const StaticInstPtr victimGetInst(ThreadID tid, Addr instPC)
+    { return nullptr; }
+
+    /** Remove a duplicate after an entry is promoted into the primary BTB. */
+    virtual void victimInvalidate(ThreadID tid, Addr instPC)
+    {}
 
 
     /** Updates the BTB with the target of a branch.
@@ -107,6 +123,9 @@ class BranchTargetBuffer : public ClockedObject
 
     /** Invalidate an FEC-BTB entry which is being installed in the primary BTB. */
     virtual void invalidateFecBtbEntry(ThreadID tid, Addr inst_pc) = 0;
+
+    /** Remove an ordinary BTB entry without introducing FEC semantics. */
+    virtual void invalidateEntry(ThreadID tid, Addr inst_pc) = 0;
 
     /**
      * Update entries later in one cache line after a committed predecessor.

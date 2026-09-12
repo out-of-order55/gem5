@@ -252,6 +252,17 @@ class AssociativeCache : public Named
     }
 
     /**
+     * Find a replacement candidate without invalidating it. Callers that
+     * need to preserve victim data must explicitly invalidate afterwards.
+     */
+    virtual Entry*
+    findVictimNoInvalidate(const KeyType &key)
+    {
+        auto candidates = indexingPolicy->getPossibleEntries(key);
+        return static_cast<Entry*>(replPolicy->getVictim(candidates));
+    }
+
+    /**
      * Invalidate an entry and its respective replacement data.
      *
      * @param entry Entry to be invalidated.

@@ -1729,6 +1729,13 @@ BaseCache::allocateBlock(const PacketPtr pkt, PacketList &writebacks)
 void
 BaseCache::invalidateBlock(CacheBlk *blk)
 {
+    // FEC is residency metadata, not an address-persistent property. Count
+    // its removal before CacheBlk::invalidate() clears the bit.
+    if (blk->isFEC()) {
+        stats.fecInvalidations++;
+        stats.fecResidentBlocks--;
+    }
+
     // If block is still marked as prefetched, then it hasn't been used
     if (blk->wasPrefetched()) {
         prefetcher->prefetchUnused();
@@ -2339,6 +2346,14 @@ BaseCache::CacheStats::CacheStats(BaseCache &c)
              "number of data expansions"),
     ADD_STAT(dataContractions, statistics::units::Count::get(),
              "number of data contractions"),
+    ADD_STAT(fecMarkTransitions, statistics::units::Count::get(),
+             "resident blocks newly marked as front-end critical"),
+    ADD_STAT(fecMarkAlreadySet, statistics::units::Count::get(),
+             "FEC mark requests for blocks already marked front-end critical"),
+    ADD_STAT(fecInvalidations, statistics::units::Count::get(),
+             "front-end critical blocks invalidated and cleared"),
+    ADD_STAT(fecResidentBlocks, statistics::units::Count::get(),
+             "currently resident blocks marked front-end critical"),
     cmd(MemCmd::NUM_MEM_CMDS)
 {
     for (int idx = 0; idx < MemCmd::NUM_MEM_CMDS; ++idx)

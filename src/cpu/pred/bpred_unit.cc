@@ -303,6 +303,16 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
             hist->targetProvider = TargetProvider::BTB;
             set(hist->target, btb_target);
         }
+    } else if (const PCStateBase *victim_target =
+                   btb->victimLookup(tid, pc.instAddr(), brType)) {
+        stats.BTBHits++;
+        hist->btbHit = true;
+        hist->victimBtbHit = true;
+        ++stats.primaryBtbMissesCoveredByVictim;
+        if (hist->predTaken) {
+            hist->targetProvider = TargetProvider::BTB;
+            set(hist->target, victim_target);
+        }
     } else if (const PCStateBase *fec_target =
                    fecBtbLookup(tid, pc.instAddr(), brType)) {
         hist->btbHit = true;
@@ -858,6 +868,8 @@ BPredUnit::BPredUnitStats::BPredUnitStats(BPredUnit *bp)
               "Primary BTB misses before FEC-BTB lookup"),
       ADD_STAT(primaryBtbMissesCoveredByFec, statistics::units::Count::get(),
               "Primary BTB misses covered by an FEC-BTB target"),
+      ADD_STAT(primaryBtbMissesCoveredByVictim, statistics::units::Count::get(),
+              "Primary BTB misses covered by the victim BTB"),
       ADD_STAT(fecBtbCounterIncrements, statistics::units::Count::get(),
               "FEC-BTB entry counter increments from committed conditionals"),
       ADD_STAT(fecBtbCounterDecrements, statistics::units::Count::get(),
