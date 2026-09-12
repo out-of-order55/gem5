@@ -174,6 +174,7 @@ board = X86Board(
         pdip_training_probability=args.pdip_training_probability,
         pdip_fec_filter_confirmation=args.pdip_fec_filter_confirmation,
         pdip_fec_filter_entries=args.pdip_fec_filter_entries,
+        pdip_fec_bloom_filter=args.pdip_fec_bloom_filter,
         pdip_entry_aging=args.pdip_entry_aging,
         pdip_utility_replacement=args.pdip_utility_replacement,
         fec_btb=args.fec_btb,

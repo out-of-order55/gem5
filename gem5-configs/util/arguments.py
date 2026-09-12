@@ -277,6 +277,11 @@ parser.add_argument(
     default=1024,
     help="Maximum pending first-observation PDIP FEC correlations.",
 )
+parser.add_argument(
+    "--pdip-fec-bloom-filter",
+    action="store_true",
+    help="Use a counting Bloom filter for PDIP FEC confirmation.",
+)
 
 parser.add_argument(
     "--pdip-entry-aging",

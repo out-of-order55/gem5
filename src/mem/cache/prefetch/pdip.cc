@@ -34,7 +34,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       targetsPerEntry(p.targets_per_entry), targetMaskBits(p.target_mask_bits),
       trainingProbability(p.training_probability),
       fecFilterConfirmation(p.fec_filter_confirmation),
-      fecFilterEntries(p.fec_filter_entries), entryAging(p.entry_aging),
+      fecFilterEntries(p.fec_filter_entries), fecBloomFilter(p.fec_bloom_filter),
+      entryAging(p.entry_aging),
       utilityReplacement(p.utility_replacement), minFreeMSHRs(p.min_free_mshrs),
       highCostCycles(p.high_cost_cycles),
       fecPromotionDenominator(p.fec_promotion_denominator),
@@ -45,6 +46,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
       stats(this)
 {
+    if (fecBloomFilter)
+        fecBloomCounters.assign(std::max(1024U, fecFilterEntries * 16), 0);
     fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0,
              "PDIP table dimensions must be non-zero");
     fatal_if(tagBits == 0 || tagBits > 63, "PDIP tag_bits must be in [1, 63]");
@@ -153,6 +156,26 @@ PriorityDirectedPrefetcher::confirmTraining(Addr trigger, Addr target)
 {
     if (!fecFilterConfirmation)
         return true;
+    if (fecBloomFilter) {
+        const uint64_t key = trigger ^ (target + 0x9e3779b97f4a7c15ULL +
+            (trigger << 6) + (trigger >> 2));
+        const size_t n = fecBloomCounters.size();
+        const size_t h[4] = {
+            key % n, (key * 0xbf58476d1ce4e5b9ULL) % n,
+            (key * 0x94d049bb133111ebULL) % n,
+            (key ^ (key >> 29)) % n};
+        bool present = true;
+        for (size_t i : h) present &= fecBloomCounters[i] != 0;
+        if (!present) {
+            for (size_t i : h) if (fecBloomCounters[i] != 15) ++fecBloomCounters[i];
+            stats.fecFilterAllocations++;
+            stats.fecFilterDrops++;
+            return false;
+        }
+        for (size_t i : h) if (fecBloomCounters[i]) --fecBloomCounters[i];
+        stats.fecFilterConfirmations++;
+        return true;
+    }
     const FecCorrelation correlation{trigger, target};
     const auto [it, inserted] = fecFilter.emplace(correlation, fecEpochIndex);
     if (inserted) {

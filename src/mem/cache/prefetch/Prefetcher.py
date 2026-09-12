@@ -830,6 +830,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     fec_filter_entries = Param.Unsigned(
         1024, "Bound on pending first-observation FEC correlations"
     )
+    fec_bloom_filter = Param.Bool(
+        False, "Use a counting Bloom filter for FEC confirmation"
+    )
     entry_aging = Param.Bool(
         False, "Age PDIP entry utility once per FEC classification epoch"
     )

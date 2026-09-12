@@ -206,6 +206,7 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned trainingProbability;
     const bool fecFilterConfirmation;
     const unsigned fecFilterEntries;
+    const bool fecBloomFilter;
     const bool entryAging;
     const bool utilityReplacement;
     const unsigned minFreeMSHRs;
@@ -228,6 +229,7 @@ class PriorityDirectedPrefetcher : public Base
     // how long an exact FEC correlation takes to recur.
     std::unordered_map<FecCorrelation, uint64_t, FecCorrelationHash> fecFilter;
     std::deque<FecCorrelation> fecFilterOrder;
+    std::vector<uint8_t> fecBloomCounters;
     std::unordered_map<o3::FTSeqNum, FTQState> ftqs;
     // FTQ entries leave the queue before every instruction in the block
     // retires. Keep their metadata until commit makes the FEC decision.
