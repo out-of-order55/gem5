@@ -163,6 +163,12 @@ parser.add_argument(
     help="Number of entries in the separate FEC-BTB.",
 )
 parser.add_argument(
+    "--victim-btb-entries",
+    type=int,
+    default=0,
+    help="Victim BTB entries populated only by Primary BTB evictions (0 disables it).",
+)
+parser.add_argument(
     "--emissary-protected-ways",
     type=int,
     default=8,
@@ -239,6 +245,14 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 )
                 self.l1icaches[i].prefetcher.prefetchers.append(pf)
             elif args.pdip == "on":
+                if (args.victim_btb_entries and
+                        (args.victim_btb_entries < 4 or
+                         args.victim_btb_entries % 4 or
+                         ((args.victim_btb_entries // 4) &
+                          (args.victim_btb_entries // 4 - 1)))):
+                    raise ValueError(
+                        "--victim-btb-entries must be four times a power of two"
+                    )
                 if (args.fec_btb_entries < 4 or
                         args.fec_btb_entries % 4 or
                         ((args.fec_btb_entries // 4) &
@@ -248,6 +262,9 @@ class CacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     )
                 cpu.branchPred.enableFecBtb = args.fec_btb
                 cpu.branchPred.fecBtb.numEntries = args.fec_btb_entries
+                if args.victim_btb_entries:
+                    cpu.branchPred.btb.victimBtb = SimpleBTB(
+                        numEntries=args.victim_btb_entries, associativity=4)
                 fdip = FetchDirectedPrefetcher(
                     use_virtual_addresses=True, cpu=cpu
                 )
