@@ -31,6 +31,10 @@ PDIP_PROFILES = {
                           "--pdip-fec-filter-confirmation",
                           "--pdip-entry-aging",
                           "--pdip-utility-replacement")),
+    "compact-no-aging": (256, 4, ("--pdip-training-probability", "100",
+                                   "--pdip-fec-filter-confirmation",
+                                   "--pdip-utility-replacement")),
+    "compact-capacity-only": (256, 4, ("--pdip-training-probability", "25")),
 }
 
 

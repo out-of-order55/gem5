@@ -24,9 +24,13 @@ def main() -> int:
 
     overall = {row["profile"]: row for row in read(args.summary / "count-weighted.csv")}
     grouped = read(args.summary / "grouped-count-weighted.csv")
-    profiles = ["baseline", "deterministic", "confirmed", "compact"]
-    labels = ["baseline", "deterministic", "confirmed", "compact"]
-    colors = ["#4c78a8", "#f58518", "#54a24b", "#e45756"]
+    capacity_profile = ("compact-capacity-only-25pct"
+                        if "compact-capacity-only-25pct" in overall
+                        else "compact-capacity-only")
+    profiles = ["baseline", "deterministic", "confirmed", "compact",
+                "compact-no-aging", capacity_profile]
+    labels = profiles
+    colors = ["#4c78a8", "#f58518", "#54a24b", "#e45756", "#72b7b2", "#b279a2"]
 
     fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.3), constrained_layout=True)
     x = np.arange(len(profiles))
@@ -62,7 +66,8 @@ def main() -> int:
     axes[2].set_ylim(0, 115)
     axes[2].text(3, storage[3] + 5, "25% remaining\n75% reduction", ha="center", fontsize=8)
 
-    fig.suptitle("PDIP dynamic-FEC quick-checkpoint evaluation (11 workloads)", fontsize=11)
+    workload_count = len({row["workload"] for row in read(args.summary / "per-workload.csv")})
+    fig.suptitle(f"PDIP dynamic-FEC quick-checkpoint evaluation ({workload_count} workloads)", fontsize=11)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=180, bbox_inches="tight")
     print(args.out)

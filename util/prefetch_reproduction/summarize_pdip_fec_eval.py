@@ -211,7 +211,8 @@ def main() -> int:
         cycle_changes = [float(row["cycles_vs_baseline"]) for row in selected]
         aggregate["ipc_geomean_vs_baseline"] = math.exp(sum(math.log(v) for v in ipc_changes) / len(ipc_changes))
         aggregate["cycles_geomean_vs_baseline"] = math.exp(sum(math.log(v) for v in cycle_changes) / len(cycle_changes))
-        aggregate["estimated_storage_bits"] = (512 * 8 if profile != "compact" else 256 * 4) * 90
+        table_sets, table_ways = ((256, 4) if profile.startswith("compact") else (512, 8))
+        aggregate["estimated_storage_bits"] = table_sets * table_ways * 90
         aggregate["storage_reduction_vs_baseline"] = 1 - float(aggregate["estimated_storage_bits"]) / (512 * 8 * 90)
         aggregates.append(aggregate)
 
@@ -244,7 +245,8 @@ def main() -> int:
             cycle_changes = [float(row["cycles_vs_baseline"]) for row in selected]
             aggregate["ipc_geomean_vs_baseline"] = math.exp(sum(math.log(v) for v in ipc_changes) / len(ipc_changes))
             aggregate["cycles_geomean_vs_baseline"] = math.exp(sum(math.log(v) for v in cycle_changes) / len(cycle_changes))
-            aggregate["estimated_storage_bits"] = (512 * 8 if profile != "compact" else 256 * 4) * 90
+            table_sets, table_ways = ((256, 4) if profile.startswith("compact") else (512, 8))
+            aggregate["estimated_storage_bits"] = table_sets * table_ways * 90
             aggregate["storage_reduction_vs_baseline"] = 1 - float(aggregate["estimated_storage_bits"]) / (512 * 8 * 90)
             grouped_aggregates.append(aggregate)
 
