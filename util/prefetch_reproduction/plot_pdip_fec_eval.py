@@ -16,6 +16,14 @@ def read(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(stream))
 
 
+def display_name(profile: str) -> str:
+    return {
+        "compact-capacity-only-25pct": "capacity-only",
+        "compact-capacity-only": "capacity-only",
+        "compact-bloom": "Bloom-confirm",
+    }.get(profile, profile)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--summary", type=Path, required=True)
@@ -24,13 +32,11 @@ def main() -> int:
 
     overall = {row["profile"]: row for row in read(args.summary / "count-weighted.csv")}
     grouped = read(args.summary / "grouped-count-weighted.csv")
-    capacity_profile = ("compact-capacity-only-25pct"
-                        if "compact-capacity-only-25pct" in overall
-                        else "compact-capacity-only")
-    profiles = ["baseline", "deterministic", "confirmed", "compact",
-                "compact-no-aging", capacity_profile]
-    labels = profiles
-    colors = ["#4c78a8", "#f58518", "#54a24b", "#e45756", "#72b7b2", "#b279a2"]
+    # Preserve summary order so focused experiments do not depend on every
+    # historical profile being supplied.
+    profiles = list(overall)
+    labels = [display_name(profile) for profile in profiles]
+    colors = plt.get_cmap("tab10").colors
 
     fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.3), constrained_layout=True)
     x = np.arange(len(profiles))
@@ -48,10 +54,11 @@ def main() -> int:
 
     groups = ["dynamic-fec", "static-fec"]
     gx = np.arange(len(groups))
-    for i, (profile, color) in enumerate(zip(profiles, colors)):
+    for i, profile in enumerate(profiles):
         rows = {r["fec_group"]: r for r in grouped if r["profile"] == profile}
         vals = [float(rows[g]["ipc_geomean_vs_baseline"]) if g in rows else np.nan for g in groups]
-        axes[1].plot(gx, vals, marker="o", label=profile, color=color)
+        axes[1].plot(gx, vals, marker="o", label=display_name(profile),
+                     color=colors[i % len(colors)])
     axes[1].axhline(1.0, color="black", linewidth=0.7)
     axes[1].set_xticks(gx, ["dynamic-FEC", "static-FEC"])
     axes[1].set_ylabel("IPC geomean / baseline")
@@ -64,7 +71,8 @@ def main() -> int:
     axes[2].set_ylabel("remaining table storage (%)")
     axes[2].set_title("PDIP table capacity")
     axes[2].set_ylim(0, 115)
-    axes[2].text(3, storage[3] + 5, "25% remaining\n75% reduction", ha="center", fontsize=8)
+    for index, value in enumerate(storage):
+        axes[2].text(index, value + 4, f"{value:.0f}%", ha="center", fontsize=8)
 
     workload_count = len({row["workload"] for row in read(args.summary / "per-workload.csv")})
     fig.suptitle(f"PDIP dynamic-FEC quick-checkpoint evaluation ({workload_count} workloads)", fontsize=11)

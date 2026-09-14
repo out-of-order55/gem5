@@ -46,8 +46,10 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
       stats(this)
 {
-    if (fecBloomFilter)
-        fecBloomCounters.assign(std::max(1024U, fecFilterEntries * 16), 0);
+    if (fecBloomFilter) {
+        for (size_t bank = 0; bank < FecBloomBankCount; ++bank)
+            fecBloomBanks[bank].assign(FecBloomBankBits[bank], 0);
+    }
     fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0,
              "PDIP table dimensions must be non-zero");
     fatal_if(tagBits == 0 || tagBits > 63, "PDIP tag_bits must be in [1, 63]");
@@ -157,24 +159,64 @@ PriorityDirectedPrefetcher::confirmTraining(Addr trigger, Addr target)
     if (!fecFilterConfirmation)
         return true;
     if (fecBloomFilter) {
-        const uint64_t key = trigger ^ (target + 0x9e3779b97f4a7c15ULL +
-            (trigger << 6) + (trigger >> 2));
-        const size_t n = fecBloomCounters.size();
-        const size_t h[4] = {
-            key % n, (key * 0xbf58476d1ce4e5b9ULL) % n,
-            (key * 0x94d049bb133111ebULL) % n,
-            (key ^ (key >> 29)) % n};
-        bool present = true;
-        for (size_t i : h) present &= fecBloomCounters[i] != 0;
-        if (!present) {
-            for (size_t i : h) if (fecBloomCounters[i] != 15) ++fecBloomCounters[i];
+        const FecCorrelation correlation{trigger, target};
+        const auto l0_it = fecBloomL0.find(correlation);
+        if (l0_it != fecBloomL0.end()) {
+            fecBloomL0.erase(l0_it);
+            const auto order_it = std::find(fecBloomL0Order.begin(),
+                                            fecBloomL0Order.end(), correlation);
+            if (order_it != fecBloomL0Order.end())
+                fecBloomL0Order.erase(order_it);
+            stats.fecFilterConfirmations++;
+            stats.bloomL0Confirmations++;
+            return true;
+        }
+
+        auto mix = [](uint64_t value) {
+            value += 0x9e3779b97f4a7c15ULL;
+            value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
+            return value ^ (value >> 31);
+        };
+        const uint64_t key = trigger ^ mix(target + 0x9e3779b97f4a7c15ULL);
+        auto bankHit = [&](const std::vector<uint8_t> &bank) {
+            for (unsigned seed = 0; seed < FecBloomHashes; ++seed) {
+                const auto index = mix(key ^
+                    (0xd6e8feb86659fd93ULL * (seed + 1))) & (bank.size() - 1);
+                if (bank[index] == 0)
+                    return false;
+            }
+            return true;
+        };
+        stats.bloomVictimQueries++;
+        for (const auto &bank : fecBloomBanks) {
+            if (bankHit(bank)) {
+                stats.fecFilterConfirmations++;
+                stats.bloomVictimConfirmations++;
+                return true;
+            }
+        }
+
+        if (fecBloomL0.size() == FecBloomL0Entries) {
+            const FecCorrelation victim = fecBloomL0Order.front();
+            fecBloomL0Order.pop_front();
+            fecBloomL0.erase(victim);
+            const uint64_t victim_key = victim.trigger ^
+                mix(victim.target + 0x9e3779b97f4a7c15ULL);
+            auto &bank = fecBloomBanks[0];
+            for (unsigned seed = 0; seed < FecBloomHashes; ++seed) {
+                const auto index = mix(victim_key ^
+                    (0xd6e8feb86659fd93ULL * (seed + 1))) & (bank.size() - 1);
+                bank[index] = std::min<uint8_t>(3, bank[index] + 1);
+            }
+            stats.bloomVictimPromotions++;
+        }
+        if (fecBloomL0.insert(correlation).second) {
+            fecBloomL0Order.push_back(correlation);
             stats.fecFilterAllocations++;
             stats.fecFilterDrops++;
-            return false;
         }
-        for (size_t i : h) if (fecBloomCounters[i]) --fecBloomCounters[i];
-        stats.fecFilterConfirmations++;
-        return true;
+        return false;
     }
     const FecCorrelation correlation{trigger, target};
     const auto [it, inserted] = fecFilter.emplace(correlation, fecEpochIndex);
@@ -466,6 +508,11 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
             continue;
         }
         stats.finalizedFECs++;
+        // Count every confirmed FEC event over the whole simulation. This is
+        // intentionally separate from fecEpochs: multiple FECs may occur in
+        // one epoch and must not be called one-shot.
+        auto &fec_history = fecLineHistory[blockAddress(miss.address)];
+        fec_history.fecEvents++;
         const auto cause = static_cast<size_t>(state.cause);
         stats.fecLinesByCause[cause]++;
         stats.decodeStallCyclesByCause[cause] += miss.decodeStallCycles;
@@ -1051,6 +1098,26 @@ void
 PriorityDirectedPrefetcher::rollFecEpoch()
 {
     ++fecEpochIndex;
+    if (fecBloomFilter) {
+        // Promote counters to the next, slower bank before clearing the
+        // expired bank. This is a bank-level victim operation: individual
+        // correlations remain implicit in the Bloom hash positions.
+        for (size_t bank = 0; bank < FecBloomBankCount; ++bank) {
+            if (fecEpochIndex % FecBloomBankEpochs[bank] != 0)
+                continue;
+            if (bank + 1 < FecBloomBankCount) {
+                auto &src = fecBloomBanks[bank];
+                auto &dst = fecBloomBanks[bank + 1];
+                for (size_t i = 0; i < src.size(); ++i) {
+                    if (!src[i])
+                        continue;
+                    const size_t dst_index = i & (dst.size() - 1);
+                    dst[dst_index] = std::max(dst[dst_index], src[i]);
+                }
+            }
+            std::fill(fecBloomBanks[bank].begin(), fecBloomBanks[bank].end(), 0);
+        }
+    }
     ageTable();
     if (!prevFecEpochSeen.empty()) {
         for (const Addr line : prevFecEpochSeen) {
@@ -1067,6 +1134,34 @@ PriorityDirectedPrefetcher::rollFecEpoch()
                 else
                     stats.nonFecToFecLines++;
             }
+        }
+    }
+    for (const Addr line : fecEpochSeen) {
+        auto &history = fecLineHistory[line];
+        const bool is_fec = fecEpochLines.count(line);
+        if (history.seenEpochs && history.lastFec != is_fec)
+            history.transitions++;
+        history.seenEpochs++;
+        history.fecEpochs += is_fec;
+        history.lastFec = is_fec;
+        history.inactiveEpochs = 0;
+        if (history.category == 1) stats.staticHistoryFecLines--;
+        else if (history.category == 2) stats.oneShotFecLines--;
+        else if (history.category == 3) stats.fecBiasedDynamicLines--;
+        else if (history.category == 4) stats.balancedDynamicFecLines--;
+        else if (history.category == 5) stats.nonFecBiasedDynamicLines--;
+        history.category = 0;
+        if (history.fecEvents == 1) {
+            history.category = 2; stats.oneShotFecLines++;
+        } else if (history.fecEvents >= 2 && history.fecEpochs >= 2 &&
+                   history.transitions == 0 && history.fecEpochs == history.seenEpochs) {
+            history.category = 1; stats.staticHistoryFecLines++;
+        } else if (history.transitions && history.fecEpochs * 4 >= history.seenEpochs * 3) {
+            history.category = 3; stats.fecBiasedDynamicLines++;
+        } else if (history.transitions && history.fecEpochs * 4 <= history.seenEpochs) {
+            history.category = 5; stats.nonFecBiasedDynamicLines++;
+        } else if (history.transitions) {
+            history.category = 4; stats.balancedDynamicFecLines++;
         }
     }
     prevFecEpochSeen.swap(fecEpochSeen);
@@ -1195,6 +1290,14 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "FEC correlations admitted after a second observation"),
       ADD_STAT(fecFilterDrops, statistics::units::Count::get(),
                "First-observation FEC correlations deferred from the predictor"),
+      ADD_STAT(bloomL0Confirmations, statistics::units::Count::get(),
+               "Exact L0 confirmations in Bloom confirmation mode"),
+      ADD_STAT(bloomVictimPromotions, statistics::units::Count::get(),
+               "L0 candidates promoted into the victim Bloom filter"),
+      ADD_STAT(bloomVictimConfirmations, statistics::units::Count::get(),
+               "Victim Bloom confirmations"),
+      ADD_STAT(bloomVictimQueries, statistics::units::Count::get(),
+               "Victim Bloom lookups after an L0 miss"),
       ADD_STAT(fecConfirmationEpochs, statistics::units::Count::get(),
                "Total FEC epochs between first and confirming observations"),
       ADD_STAT(fecConfirmSameEpoch, statistics::units::Count::get(),
@@ -1241,6 +1344,16 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Lines changing from FEC to non-FEC"),
       ADD_STAT(nonFecToFecLines, statistics::units::Count::get(),
                "Lines changing from non-FEC to FEC"),
+      ADD_STAT(oneShotFecLines, statistics::units::Count::get(),
+               "FEC observations on lines seen for the first time"),
+      ADD_STAT(fecBiasedDynamicLines, statistics::units::Count::get(),
+               "Dynamic FEC observations with at least 75 percent FEC history"),
+      ADD_STAT(nonFecBiasedDynamicLines, statistics::units::Count::get(),
+               "Dynamic FEC observations with at most 25 percent FEC history"),
+      ADD_STAT(balancedDynamicFecLines, statistics::units::Count::get(),
+               "Dynamic FEC observations with balanced FEC history"),
+      ADD_STAT(staticHistoryFecLines, statistics::units::Count::get(),
+               "Lines classified as static FEC after history finalization"),
       ADD_STAT(retiredMisses, statistics::units::Count::get(),
                "Instruction-cache misses whose line retired"),
       ADD_STAT(filteredNoDecodeStall, statistics::units::Count::get(),

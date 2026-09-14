@@ -35,7 +35,7 @@ PDIP_PROFILES = {
                                    "--pdip-fec-filter-confirmation",
                                    "--pdip-utility-replacement")),
     "compact-capacity-only": (256, 4, ("--pdip-training-probability", "25")),
-    "compact-bloom": (256, 4, ("--pdip-training-probability", "25",
+    "compact-bloom": (256, 4, ("--pdip-training-probability", "100",
                                 "--pdip-fec-filter-confirmation",
                                 "--pdip-fec-bloom-filter")),
 }

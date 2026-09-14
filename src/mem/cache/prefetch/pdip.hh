@@ -229,7 +229,24 @@ class PriorityDirectedPrefetcher : public Base
     // how long an exact FEC correlation takes to recur.
     std::unordered_map<FecCorrelation, uint64_t, FecCorrelationHash> fecFilter;
     std::deque<FecCorrelation> fecFilterOrder;
-    std::vector<uint8_t> fecBloomCounters;
+    // Bloom confirmation mode uses an exact short-term candidate queue plus
+    // three counting-Bloom victim banks. Banks are promoted and cleared on
+    // independent epoch boundaries, providing TAGE-like aging without tags.
+    static constexpr size_t FecBloomL0Entries = 128;
+    // More independent positions reduce false confirmations without adding
+    // counters or storage bits; the existing bank capacity is unchanged.
+    static constexpr unsigned FecBloomHashes = 8;
+    static constexpr size_t FecBloomBankCount = 3;
+    // Equal bank dimensions preserve the hash positions during a victim
+    // promotion. A pure Bloom bank has no key from which to rehash into a
+    // different-sized destination.
+    static constexpr std::array<size_t, FecBloomBankCount> FecBloomBankBits =
+        {16384, 16384, 16384};
+    static constexpr std::array<uint64_t, FecBloomBankCount> FecBloomBankEpochs =
+        {16, 64, 256};
+    std::unordered_set<FecCorrelation, FecCorrelationHash> fecBloomL0;
+    std::deque<FecCorrelation> fecBloomL0Order;
+    std::array<std::vector<uint8_t>, FecBloomBankCount> fecBloomBanks;
     std::unordered_map<o3::FTSeqNum, FTQState> ftqs;
     // FTQ entries leave the queue before every instruction in the block
     // retires. Keep their metadata until commit makes the FEC decision.
@@ -275,6 +292,17 @@ class PriorityDirectedPrefetcher : public Base
     std::unordered_set<Addr> fecEpochLines;
     std::unordered_set<Addr> prevFecEpochSeen;
     std::unordered_set<Addr> prevFecEpochLines;
+    struct FecLineHistory {
+        uint64_t fecEvents = 0;
+        uint32_t seenEpochs = 0;
+        uint32_t fecEpochs = 0;
+        uint32_t transitions = 0;
+        uint32_t inactiveEpochs = 0;
+        bool classified = false;
+        uint8_t category = 0;
+        bool lastFec = false;
+    };
+    std::unordered_map<Addr, FecLineHistory> fecLineHistory;
     std::list<PrefetchRequest> pfq;
 
     struct Stats : public statistics::Group {
@@ -289,6 +317,10 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar fecFilterAllocations;
         statistics::Scalar fecFilterConfirmations;
         statistics::Scalar fecFilterDrops;
+        statistics::Scalar bloomL0Confirmations;
+        statistics::Scalar bloomVictimPromotions;
+        statistics::Scalar bloomVictimConfirmations;
+        statistics::Scalar bloomVictimQueries;
         statistics::Scalar fecConfirmationEpochs;
         statistics::Scalar fecConfirmSameEpoch;
         statistics::Scalar fecConfirmAfter1Epoch;
@@ -312,6 +344,11 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar dynamicFecLines;
         statistics::Scalar fecToNonFecLines;
         statistics::Scalar nonFecToFecLines;
+        statistics::Scalar oneShotFecLines;
+        statistics::Scalar fecBiasedDynamicLines;
+        statistics::Scalar nonFecBiasedDynamicLines;
+        statistics::Scalar balancedDynamicFecLines;
+        statistics::Scalar staticHistoryFecLines;
         statistics::Scalar retiredMisses;
         statistics::Scalar filteredNoDecodeStall;
         statistics::Scalar filteredLowCost;

@@ -20,13 +20,11 @@ def main() -> int:
         rows = list(csv.DictReader(stream))
     with (args.summary / "count-weighted.csv").open(newline="", encoding="utf-8") as stream:
         aggregates = {row["profile"]: row for row in csv.DictReader(stream)}
-    available = set(aggregates)
-    capacity_profile = ("compact-capacity-only-25pct"
-                        if "compact-capacity-only-25pct" in available
-                        else "compact-capacity-only")
-    profiles = ["deterministic", "confirmed", "compact", "compact-no-aging",
-                capacity_profile]
-    colors = ["#f58518", "#54a24b", "#e45756", "#72b7b2", "#b279a2"]
+    # Preserve the order supplied to the summarizer.  This lets a focused
+    # comparison (for example, capacity-only versus Bloom confirmation) plot
+    # without requiring unrelated historical profiles to be present.
+    profiles = list(aggregates)
+    colors = plt.get_cmap("tab10").colors
     workloads = sorted({row["workload"] for row in rows})
     values = {
         profile: [
@@ -38,11 +36,12 @@ def main() -> int:
     }
     labels = [*workloads, "geomean"]
     x = np.arange(len(labels))
-    width = 0.15
+    width = min(0.72 / len(profiles), 0.2)
     fig, ax = plt.subplots(figsize=(13, 5), constrained_layout=True)
-    for i, (profile, color) in enumerate(zip(profiles, colors)):
-        bars = ax.bar(x + (i - 2) * width, values[profile], width,
-                      label=profile, color=color)
+    for i, profile in enumerate(profiles):
+        bars = ax.bar(x + (i - (len(profiles) - 1) / 2) * width,
+                      values[profile], width,
+                      label=profile, color=colors[i % len(colors)])
         ax.bar_label(bars, labels=[f"{value:.3f}" for value in values[profile]],
                      padding=2, fontsize=5, rotation=90)
     ax.axhline(1.0, color="black", linewidth=0.8)
@@ -52,7 +51,7 @@ def main() -> int:
     ax.set_ylabel("IPC relative to baseline")
     ax.set_ylim(0.85, 1.06)
     ax.set_title(f"PDIP per-benchmark IPC ({len(workloads)} quick checkpoints)")
-    ax.legend(frameon=False, ncol=5)
+    ax.legend(frameon=False, ncol=min(len(profiles), 5))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=180, bbox_inches="tight")
     print(args.out)

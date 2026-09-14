@@ -44,6 +44,7 @@
 #define __MEM_CACHE_PREFETCH_FDP_HH__
 
 #include <list>
+#include <unordered_map>
 
 #include "arch/generic/mmu.hh"
 #include "cpu/base.hh"
@@ -196,6 +197,7 @@ class FetchDirectedPrefetcher : public Base
     /** The prefetch queue */
     std::list<PrefetchRequest> pfq;
     std::list<PrefetchRequest> translationq;
+    std::unordered_map<Addr, uint32_t> candidateHistory;
 
     /** Notifies the prefetcher that a fetch target was
      * removed from the FTQ */
@@ -218,6 +220,9 @@ class FetchDirectedPrefetcher : public Base
         statistics::Scalar pfInCachePrefetched;
         statistics::Scalar pfPacketsCreated;
         statistics::Scalar pfCandidatesAdded;
+        statistics::Scalar oneShotCandidates;
+        statistics::Scalar balancedCandidates;
+        statistics::Scalar biasedCandidates;
 
         statistics::Scalar translationFail;
         statistics::Scalar translationSuccess;

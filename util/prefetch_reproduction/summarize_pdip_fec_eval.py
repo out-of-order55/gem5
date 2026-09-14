@@ -15,7 +15,8 @@ COUNTERS = (
     "staticFecLines", "dynamicFecLines", "fecToNonFecLines",
     "nonFecToFecLines", "tableInsertions", "tableReplacements",
     "tableLookups", "fecFilterAllocations", "fecFilterConfirmations",
-    "fecFilterDrops", "expiredTableEntries", "utilityReplacements",
+    "fecFilterDrops", "bloomL0Confirmations", "bloomVictimPromotions",
+    "bloomVictimConfirmations", "bloomVictimQueries", "expiredTableEntries", "utilityReplacements",
     "decodeStallEvents", "issued", "candidates",
 )
 
@@ -25,6 +26,26 @@ COUNTERS = (
 PREFETCH_QUALITY_COUNTERS = (
     "pfUseful", "pfLate", "pfUnused",
 )
+
+
+# Storage estimates describe the logical hardware representation rather than
+# the C++ container implementation.  A Bloom-mode L0 record holds the two
+# 64-bit addresses that form an FEC correlation; FIFO bookkeeping is omitted.
+BASELINE_TABLE_BITS = 512 * 8 * 90
+COMPACT_TABLE_BITS = 256 * 4 * 90
+BLOOM_BANK_BITS = 3 * 16384 * 2
+BLOOM_L0_BITS = 128 * 2 * 64
+
+
+def storage_bits(profile: str) -> tuple[int, int, int]:
+    """Return main-table, confirmation-filter, and total storage bits."""
+    # Evaluation labels may carry an ablation suffix (for example
+    # ``tiered-bloom-100pct``).  Keep their physical structure tied to the
+    # Bloom profile rather than to the arbitrary label used for a result root.
+    is_tiered_bloom = profile.startswith("tiered-bloom")
+    table_bits = COMPACT_TABLE_BITS if profile.startswith("compact") or is_tiered_bloom else BASELINE_TABLE_BITS
+    filter_bits = BLOOM_BANK_BITS + BLOOM_L0_BITS if is_tiered_bloom else 0
+    return table_bits, filter_bits, table_bits + filter_bits
 
 
 def active_pdip_index(config: Path) -> int | None:
@@ -211,9 +232,11 @@ def main() -> int:
         cycle_changes = [float(row["cycles_vs_baseline"]) for row in selected]
         aggregate["ipc_geomean_vs_baseline"] = math.exp(sum(math.log(v) for v in ipc_changes) / len(ipc_changes))
         aggregate["cycles_geomean_vs_baseline"] = math.exp(sum(math.log(v) for v in cycle_changes) / len(cycle_changes))
-        table_sets, table_ways = ((256, 4) if profile.startswith("compact") else (512, 8))
-        aggregate["estimated_storage_bits"] = table_sets * table_ways * 90
-        aggregate["storage_reduction_vs_baseline"] = 1 - float(aggregate["estimated_storage_bits"]) / (512 * 8 * 90)
+        table_bits, filter_bits, total_bits = storage_bits(profile)
+        aggregate["main_table_storage_bits"] = table_bits
+        aggregate["confirmation_storage_bits"] = filter_bits
+        aggregate["estimated_storage_bits"] = total_bits
+        aggregate["storage_reduction_vs_baseline"] = 1 - float(total_bits) / BASELINE_TABLE_BITS
         aggregates.append(aggregate)
 
     grouped_aggregates: list[dict[str, object]] = []
@@ -245,9 +268,11 @@ def main() -> int:
             cycle_changes = [float(row["cycles_vs_baseline"]) for row in selected]
             aggregate["ipc_geomean_vs_baseline"] = math.exp(sum(math.log(v) for v in ipc_changes) / len(ipc_changes))
             aggregate["cycles_geomean_vs_baseline"] = math.exp(sum(math.log(v) for v in cycle_changes) / len(cycle_changes))
-            table_sets, table_ways = ((256, 4) if profile.startswith("compact") else (512, 8))
-            aggregate["estimated_storage_bits"] = table_sets * table_ways * 90
-            aggregate["storage_reduction_vs_baseline"] = 1 - float(aggregate["estimated_storage_bits"]) / (512 * 8 * 90)
+            table_bits, filter_bits, total_bits = storage_bits(profile)
+            aggregate["main_table_storage_bits"] = table_bits
+            aggregate["confirmation_storage_bits"] = filter_bits
+            aggregate["estimated_storage_bits"] = total_bits
+            aggregate["storage_reduction_vs_baseline"] = 1 - float(total_bits) / BASELINE_TABLE_BITS
             grouped_aggregates.append(aggregate)
 
     args.out.mkdir(parents=True, exist_ok=True)

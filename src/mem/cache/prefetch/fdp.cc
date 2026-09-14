@@ -84,6 +84,14 @@ FetchDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     const uint64_t num_blocks = (end_blk_addr - start_blk_addr) / blkSize + 1;
     for (uint64_t block = 0; block < num_blocks; ++block) {
         const Addr blk_addr = start_blk_addr + block * blkSize;
+        auto &seen = candidateHistory[blk_addr];
+        if (seen == 0)
+            stats.oneShotCandidates++;
+        else if (seen == 1)
+            stats.balancedCandidates++;
+        else
+            stats.biasedCandidates++;
+        ++seen;
 
         // Check if the address is already in the prefetch queue
         auto it = std::find(pfq.begin(), pfq.end(), blk_addr);
@@ -328,6 +336,12 @@ FetchDirectedPrefetcher::Stats::Stats(statistics::Group *parent, int pfq_size,
                "Number of prefetch packets created"),
       ADD_STAT(pfCandidatesAdded, statistics::units::Count::get(),
                "Number of prefetch candidates added to the prefetch queue"),
+      ADD_STAT(oneShotCandidates, statistics::units::Count::get(),
+               "FTQ candidate lines observed for the first time"),
+      ADD_STAT(balancedCandidates, statistics::units::Count::get(),
+               "FTQ candidate lines observed for the second time"),
+      ADD_STAT(biasedCandidates, statistics::units::Count::get(),
+               "FTQ candidate lines observed at least three times"),
       ADD_STAT(translationFail, statistics::units::Count::get(),
                "Number of prefetches that failed translation"),
       ADD_STAT(translationSuccess, statistics::units::Count::get(),
