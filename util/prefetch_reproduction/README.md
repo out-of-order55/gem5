@@ -195,7 +195,7 @@ python3 util/prefetch_reproduction/run_fig16.py \
 
 The same option is available in `check_workloads.py`; use it with
 `--instructions 1000` for a short restore check before a full run.
-`plot_all.py --checkpoint-kind functional` regenerates plots from the
+`plots/03_diagnostics/plot_all.py --checkpoint-kind functional` regenerates plots from the
 functional result directories without starting gem5.
 
 The supported non-paper functional set excludes `nodeapp` and
@@ -326,7 +326,7 @@ To only generate the four graphs from existing simulation results, without
 starting gem5, run:
 
 ```bash
-./util/prefetch_reproduction/plot_all.sh
+./util/prefetch_reproduction/plots/03_diagnostics/plot_all.sh
 ```
 
 Use `--figure fig12` (or `fig13`, `fig14`, `fig16`) for one graph. Add
@@ -337,7 +337,7 @@ To compare weighted L1 instruction-cache MPKI across the complete workload
 matrix, run:
 
 ```bash
-./util/prefetch_reproduction/plot_icache_mpki.py
+./util/prefetch_reproduction/plots/03_diagnostics/plot_icache_mpki.py
 ```
 
 The default input is the completed 100M-warmup/100M-measurement matrix below

@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[2]
 FIGURES = {
     "fig12": ROOT / "run_fig12.py",
     "fig13": ROOT / "run_fig13.py",

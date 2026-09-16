@@ -7,7 +7,7 @@
 所有 quick-checkpoint 实验使用同一文件：
 
 ```text
-results/prefetch_reproduction/fec-btb-demand-touch-quick/quick-points.csv
+results/prefetch_reproduction/04_btb_fec_btb/fec-btb-demand-touch-quick/quick-points.csv
 ```
 
 默认 warmup/measurement 为 `10M/100M` instructions，并使用 `--jobs 16 --timeout 12000`。性能统计使用 core1：
@@ -212,10 +212,10 @@ promotion 时重新计算目标 hash。promotion 采用逐 counter 的饱和计�
 
 ```text
 results/prefetch_reproduction/eval-pdip-compact-bloom-tiered
-results/prefetch_reproduction/eval-pdip-summary-tiered-bloom/per-workload.csv
-results/prefetch_reproduction/eval-pdip-summary-tiered-bloom/count-weighted.csv
-results/prefetch_reproduction/eval-pdip-summary-tiered-bloom/per-workload-ipc.png
-results/prefetch_reproduction/eval-pdip-summary-tiered-bloom/pdip-fec-eval.png
+results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-tiered-bloom/per-workload.csv
+results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-tiered-bloom/count-weighted.csv
+results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-tiered-bloom/per-workload-ipc.png
+results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-tiered-bloom/pdip-fec-eval.png
 ```
 
 相对 512 x 8 / 25% baseline 的普通逐 workload IPC 几何平均：

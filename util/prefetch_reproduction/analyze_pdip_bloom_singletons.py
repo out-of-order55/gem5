@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 
-ROOT = Path("results/prefetch_reproduction/pdip-tiered-bloom-singleton-2048-v2")
+ROOT = Path("results/prefetch_reproduction/02_final_pdip_bloom/pdip-tiered-bloom-singleton-2048-v2")
 PREFIX = "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1."
 FIELDS = (
     "bloomCorrelationOneEvent",

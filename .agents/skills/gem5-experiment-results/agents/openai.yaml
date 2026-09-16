@@ -1,0 +1,3 @@
+interface:
+  display_name: "Gem5 Experiment Results"
+  short_description: "Classify and report gem5 experiments"

@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 import math
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from common import (BENCH_ROOT, PAPER_LABELS, WORKLOADS, measurement,
                     paper_rc, weights, write_csv)
 

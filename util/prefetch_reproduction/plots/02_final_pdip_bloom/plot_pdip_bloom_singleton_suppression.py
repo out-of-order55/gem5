@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-ROOT = Path("results/prefetch_reproduction/pdip-tiered-bloom-singleton-2048-v2")
+ROOT = Path("results/prefetch_reproduction/02_final_pdip_bloom/pdip-tiered-bloom-singleton-2048-v2")
 INPUT = ROOT / "bloom-singleton-suppression.csv"
 OUTPUT = ROOT / "bloom-singleton-suppression"
 
