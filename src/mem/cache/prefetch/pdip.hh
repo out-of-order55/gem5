@@ -85,6 +85,7 @@ class PriorityDirectedPrefetcher : public Base
     };
     struct Entry {
         bool valid = false;
+        Addr trigger = 0;
         Addr tag = 0;
         // A one-bit NRU replacement marker, matching the paper's one bit of
         // replacement state per way (rather than a software-sized LRU time).
@@ -92,8 +93,16 @@ class PriorityDirectedPrefetcher : public Base
         // Saturating usefulness score. A confirmed training event refreshes
         // it; optional epoch aging makes stale FEC correlations evictable.
         uint8_t utility = 0;
+        unsigned eventCount = 0;
         uint64_t lastTrainingEpoch = 0;
         std::vector<Target> targets;
+    };
+    struct ReplacementVictim {
+        uint64_t epoch = 0;
+        unsigned eventCount = 0;
+        unsigned targetCount = 0;
+        bool reused = false;
+        bool reinserted = false;
     };
     struct FecCorrelation {
         Addr trigger = 0;
@@ -112,6 +121,13 @@ class PriorityDirectedPrefetcher : public Base
             return trigger_hash ^ (target_hash + 0x9e3779b9U +
                                    (trigger_hash << 6) + (trigger_hash >> 2));
         }
+    };
+    struct FecBloomCorrelationHistory {
+        uint64_t events = 0;
+        // A first observation which was not admitted is a candidate singleton
+        // until an exact repeat proves otherwise.
+        bool firstRejected = false;
+        bool firstAdmitted = false;
     };
     struct MissState {
         Addr pc = MaxAddr;
@@ -222,6 +238,8 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned tqSize;
     Random::RandomPtr rng;
     std::vector<std::vector<Entry>> table;
+    std::unordered_map<Addr, ReplacementVictim> replacementShadow;
+    std::unordered_map<Addr, uint64_t> insertionShadow;
     // Bounded candidate filter for first-observation FEC correlations. The
     // table is deliberately separate from the predictor, so a rejected first
     // observation cannot consume predictor capacity.
@@ -229,6 +247,15 @@ class PriorityDirectedPrefetcher : public Base
     // how long an exact FEC correlation takes to recur.
     std::unordered_map<FecCorrelation, uint64_t, FecCorrelationHash> fecFilter;
     std::deque<FecCorrelation> fecFilterOrder;
+    // Observation-only lifetime oracle for the Bloom decision key. This is
+    // deliberately independent of the bounded L0 and Bloom banks so final
+    // singleton accounting cannot be affected by their evictions or aliases.
+    std::unordered_map<FecCorrelation, FecBloomCorrelationHistory,
+                       FecCorrelationHash> fecBloomCorrelationHistory;
+    // gem5 resets statistics between warmup and measurement but not private
+    // predictor state. Track a resettable scalar to keep the oracle aligned
+    // with the reported statistics interval.
+    uint64_t bloomStatsFinalizedFecs = 0;
     // Bloom confirmation mode uses an exact short-term candidate queue plus
     // three counting-Bloom victim banks. Banks are promoted and cleared on
     // independent epoch boundaries, providing TAGE-like aging without tags.
@@ -236,6 +263,7 @@ class PriorityDirectedPrefetcher : public Base
     // More independent positions reduce false confirmations without adding
     // counters or storage bits; the existing bank capacity is unchanged.
     static constexpr unsigned FecBloomHashes = 8;
+    static constexpr size_t FecBloomShadowEntries = 65536;
     static constexpr size_t FecBloomBankCount = 3;
     // Equal bank dimensions preserve the hash positions during a victim
     // promotion. A pure Bloom bank has no key from which to rehash into a
@@ -244,9 +272,33 @@ class PriorityDirectedPrefetcher : public Base
         {16384, 16384, 16384};
     static constexpr std::array<uint64_t, FecBloomBankCount> FecBloomBankEpochs =
         {16, 64, 256};
+    struct FecBloomHashVector {
+        std::array<uint16_t, FecBloomHashes> index{};
+
+        bool operator==(const FecBloomHashVector &other) const
+        {
+            return index == other.index;
+        }
+    };
+    struct FecBloomHashVectorHash {
+        size_t operator()(const FecBloomHashVector &vector) const
+        {
+            size_t result = 0;
+            for (const auto index : vector.index)
+                result ^= std::hash<uint16_t>{}(index) + 0x9e3779b9U +
+                    (result << 6) + (result >> 2);
+            return result;
+        }
+    };
     std::unordered_set<FecCorrelation, FecCorrelationHash> fecBloomL0;
     std::deque<FecCorrelation> fecBloomL0Order;
     std::array<std::vector<uint8_t>, FecBloomBankCount> fecBloomBanks;
+    // Bounded exact shadow state used only to measure Bloom collisions and
+    // false confirmations; it does not affect the hardware decision path.
+    std::unordered_set<FecCorrelation, FecCorrelationHash> fecBloomShadowSeen;
+    std::deque<FecCorrelation> fecBloomShadowOrder;
+    std::unordered_map<FecBloomHashVector, uint64_t,
+                       FecBloomHashVectorHash> fecBloomShadowVectors;
     std::unordered_map<o3::FTSeqNum, FTQState> ftqs;
     // FTQ entries leave the queue before every instruction in the block
     // retires. Keep their metadata until commit makes the FEC decision.
@@ -303,6 +355,14 @@ class PriorityDirectedPrefetcher : public Base
         bool lastFec = false;
     };
     std::unordered_map<Addr, FecLineHistory> fecLineHistory;
+    struct FecLineGapHistory {
+        uint64_t lastFecEpoch = 0;
+        bool seen = false;
+    };
+    // Baseline FEC recurrence oracle. This is keyed only by the physical
+    // instruction-cache line, independent of a PDIP trigger or training.
+    std::unordered_map<Addr, FecLineGapHistory> fecLineGapHistory;
+    uint64_t fecLineGapStatsFinalizedFecs = 0;
     std::list<PrefetchRequest> pfq;
 
     struct Stats : public statistics::Group {
@@ -321,6 +381,13 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar bloomVictimPromotions;
         statistics::Scalar bloomVictimConfirmations;
         statistics::Scalar bloomVictimQueries;
+        statistics::Scalar bloomShadowTruePositives;
+        statistics::Scalar bloomShadowFalsePositives;
+        statistics::Scalar bloomHashPositionCollisions;
+        statistics::Scalar bloomHashVectorCollisions;
+        statistics::Scalar bloomCorrelationOneEvent;
+        statistics::Scalar bloomSuppressedSingletons;
+        statistics::Scalar bloomAdmittedSingletons;
         statistics::Scalar fecConfirmationEpochs;
         statistics::Scalar fecConfirmSameEpoch;
         statistics::Scalar fecConfirmAfter1Epoch;
@@ -335,6 +402,16 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar expiredAfter4To7Epochs;
         statistics::Scalar expiredAfter8PlusEpochs;
         statistics::Scalar utilityReplacements;
+        statistics::Scalar replacementVictimsTotal;
+        statistics::Scalar replacementVictimsOneToFourEvents;
+        statistics::Scalar replacementVictimsFiveToSixteenEvents;
+        statistics::Scalar replacementVictimsSeventeenPlusEvents;
+        statistics::Scalar replacementVictimsReused;
+        statistics::Scalar replacementVictimsReusedWithin1Epoch;
+        statistics::Scalar replacementVictimsReusedWithin4Epochs;
+        statistics::Scalar replacementVictimsReinserted;
+        statistics::Scalar replacementDeadInsertions;
+        statistics::Scalar replacementUsefulInsertions;
         statistics::Scalar instCacheMisses;
         statistics::Scalar missesMatchedFTQ;
         statistics::Scalar missesMatchedRecentFTQ;
@@ -349,6 +426,19 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar nonFecBiasedDynamicLines;
         statistics::Scalar balancedDynamicFecLines;
         statistics::Scalar staticHistoryFecLines;
+        statistics::Scalar fecLinesOneEvent;
+        statistics::Scalar fecLinesTwoEvents;
+        statistics::Scalar fecLinesThreeToFourEvents;
+        statistics::Scalar fecLinesFiveToSixteenEvents;
+        statistics::Scalar fecLinesSeventeenPlusEvents;
+        statistics::Scalar fecLineRepeatPairs;
+        statistics::Scalar fecLineRepeatEpochs;
+        statistics::Scalar fecLineRepeatSameEpoch;
+        statistics::Scalar fecLineRepeatAfter1Epoch;
+        statistics::Scalar fecLineRepeatAfter2To3Epochs;
+        statistics::Scalar fecLineRepeatAfter4To7Epochs;
+        statistics::Scalar fecLineRepeatAfter8To15Epochs;
+        statistics::Scalar fecLineRepeatAfter16PlusEpochs;
         statistics::Scalar retiredMisses;
         statistics::Scalar filteredNoDecodeStall;
         statistics::Scalar filteredLowCost;

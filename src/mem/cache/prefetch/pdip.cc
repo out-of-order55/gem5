@@ -160,6 +160,17 @@ PriorityDirectedPrefetcher::confirmTraining(Addr trigger, Addr target)
         return true;
     if (fecBloomFilter) {
         const FecCorrelation correlation{trigger, target};
+        auto &correlation_history = fecBloomCorrelationHistory[correlation];
+        if (correlation_history.events == 1) {
+            stats.bloomCorrelationOneEvent--;
+            if (correlation_history.firstRejected)
+                stats.bloomSuppressedSingletons--;
+            if (correlation_history.firstAdmitted)
+                stats.bloomAdmittedSingletons--;
+        }
+        correlation_history.events++;
+        if (correlation_history.events == 1)
+            stats.bloomCorrelationOneEvent++;
         const auto l0_it = fecBloomL0.find(correlation);
         if (l0_it != fecBloomL0.end()) {
             fecBloomL0.erase(l0_it);
@@ -179,6 +190,34 @@ PriorityDirectedPrefetcher::confirmTraining(Addr trigger, Addr target)
             return value ^ (value >> 31);
         };
         const uint64_t key = trigger ^ mix(target + 0x9e3779b97f4a7c15ULL);
+        const FecBloomHashVector vector = [&]() {
+            FecBloomHashVector result;
+            for (unsigned seed = 0; seed < FecBloomHashes; ++seed)
+                result.index[seed] = mix(key ^
+                    (0xd6e8feb86659fd93ULL * (seed + 1))) &
+                    (FecBloomBankBits[0] - 1);
+            return result;
+        }();
+        const bool shadow_seen = fecBloomShadowSeen.count(correlation) != 0;
+        if (!shadow_seen) {
+            if (fecBloomShadowSeen.size() == FecBloomShadowEntries) {
+                fecBloomShadowSeen.erase(fecBloomShadowOrder.front());
+                fecBloomShadowOrder.pop_front();
+            }
+            fecBloomShadowSeen.insert(correlation);
+            fecBloomShadowOrder.push_back(correlation);
+        }
+        const auto [vector_it, vector_inserted] =
+            fecBloomShadowVectors.emplace(vector, 0);
+        if (!vector_inserted && !shadow_seen)
+            stats.bloomHashVectorCollisions++;
+        vector_it->second++;
+        for (unsigned seed = 0; seed < FecBloomHashes; ++seed) {
+            for (unsigned previous = 0; previous < seed; ++previous) {
+                if (vector.index[seed] == vector.index[previous])
+                    stats.bloomHashPositionCollisions++;
+            }
+        }
         auto bankHit = [&](const std::vector<uint8_t> &bank) {
             for (unsigned seed = 0; seed < FecBloomHashes; ++seed) {
                 const auto index = mix(key ^
@@ -193,6 +232,14 @@ PriorityDirectedPrefetcher::confirmTraining(Addr trigger, Addr target)
             if (bankHit(bank)) {
                 stats.fecFilterConfirmations++;
                 stats.bloomVictimConfirmations++;
+                if (shadow_seen)
+                    stats.bloomShadowTruePositives++;
+                else
+                    stats.bloomShadowFalsePositives++;
+                if (correlation_history.events == 1) {
+                    stats.bloomAdmittedSingletons++;
+                    correlation_history.firstAdmitted = true;
+                }
                 return true;
             }
         }
@@ -215,6 +262,10 @@ PriorityDirectedPrefetcher::confirmTraining(Addr trigger, Addr target)
             fecBloomL0Order.push_back(correlation);
             stats.fecFilterAllocations++;
             stats.fecFilterDrops++;
+            if (correlation_history.events == 1) {
+                correlation_history.firstRejected = true;
+                stats.bloomSuppressedSingletons++;
+            }
         }
         return false;
     }
@@ -290,6 +341,11 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
         !confirmTraining(trigger, target))
         return;
     Entry *entry = find(trigger);
+    if (auto it = replacementShadow.find(trigger);
+        it != replacementShadow.end() && !it->second.reinserted) {
+        it->second.reinserted = true;
+        stats.replacementVictimsReinserted++;
+    }
     if (!entry) {
         auto &set = table[setIndex(trigger)];
         auto victim = std::find_if(set.begin(), set.end(),
@@ -311,21 +367,41 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
                 victim = set.begin();
             }
             stats.tableReplacements++;
+            if (victim->valid) {
+                ReplacementVictim record;
+                record.epoch = fecEpochIndex;
+                record.eventCount = victim->eventCount;
+                record.targetCount = victim->targets.size();
+                replacementShadow[victim->trigger] = record;
+                stats.replacementVictimsTotal++;
+                if (record.eventCount <= 4)
+                    stats.replacementVictimsOneToFourEvents++;
+                else if (record.eventCount <= 16)
+                    stats.replacementVictimsFiveToSixteenEvents++;
+                else
+                    stats.replacementVictimsSeventeenPlusEvents++;
+            }
+            if (insertionShadow.erase(victim->trigger))
+                stats.replacementDeadInsertions++;
         }
         entry = &*victim;
         entry->valid = true;
+        entry->trigger = trigger;
         entry->tag = tag(trigger);
         entry->nru = false;
         entry->utility = 2;
+        entry->eventCount = 0;
         entry->lastTrainingEpoch = fecEpochIndex;
         entry->targets.clear();
         stats.tableInsertions++;
+        insertionShadow[trigger] = fecEpochIndex;
     }
     entry->nru = false;
     entry->utility = std::min<unsigned>(3, entry->utility + 1);
     entry->lastTrainingEpoch = fecEpochIndex;
     for (auto &known : entry->targets) {
         if (target == known.address) {
+            entry->eventCount++;
             stats.trainingEvents++;
             return;
         }
@@ -334,6 +410,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             target <= known.address + targetMaskBits * blkSize) {
             const unsigned offset = (target - known.address) / blkSize;
             known.mask |= Addr(1) << (offset - 1);
+            entry->eventCount++;
             stats.trainingEvents++;
             return;
         }
@@ -347,6 +424,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             known.mask = (known.mask << shift) &
                 ((Addr(1) << targetMaskBits) - 1);
             known.address = target;
+            entry->eventCount++;
             stats.trainingEvents++;
             return;
         }
@@ -354,6 +432,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
     if (entry->targets.size() == targetsPerEntry)
         entry->targets.erase(entry->targets.begin());
     entry->targets.push_back({target, 0});
+    entry->eventCount++;
     stats.trainingEvents++;
 }
 
@@ -401,6 +480,18 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         stats.predictorMisses++;
         return;
     }
+    if (auto it = replacementShadow.find(trigger);
+        it != replacementShadow.end() && !it->second.reused) {
+        it->second.reused = true;
+        const uint64_t gap = fecEpochIndex - it->second.epoch;
+        stats.replacementVictimsReused++;
+        if (gap <= 1)
+            stats.replacementVictimsReusedWithin1Epoch++;
+        if (gap <= 4)
+            stats.replacementVictimsReusedWithin4Epochs++;
+    }
+    if (entry && insertionShadow.erase(trigger))
+        stats.replacementUsefulInsertions++;
     stats.predictorHits++;
     if (cache && cache->numFreeMSHRs() <= int(minFreeMSHRs)) {
         stats.droppedMSHR++;
@@ -507,12 +598,57 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
             stats.filteredNoDecodeStall++;
             continue;
         }
+        // Statistics reset at the warmup/measurement boundary while the
+        // prefetcher object persists. Clear observation-only history at the
+        // first post-reset FEC so its final buckets match stats.txt.
+        if (fecBloomFilter && bloomStatsFinalizedFecs > stats.finalizedFECs.value())
+            fecBloomCorrelationHistory.clear();
+        if (fecLineGapStatsFinalizedFecs > stats.finalizedFECs.value())
+            fecLineGapHistory.clear();
         stats.finalizedFECs++;
+        if (fecBloomFilter)
+            bloomStatsFinalizedFecs = stats.finalizedFECs.value();
+        fecLineGapStatsFinalizedFecs = stats.finalizedFECs.value();
         // Count every confirmed FEC event over the whole simulation. This is
         // intentionally separate from fecEpochs: multiple FECs may occur in
         // one epoch and must not be called one-shot.
         auto &fec_history = fecLineHistory[blockAddress(miss.address)];
+        const auto old_events = fec_history.fecEvents;
+        if (old_events == 1) stats.fecLinesOneEvent--;
+        else if (old_events == 2) stats.fecLinesTwoEvents--;
+        else if (old_events >= 3 && old_events <= 4) stats.fecLinesThreeToFourEvents--;
+        else if (old_events >= 5 && old_events <= 16) stats.fecLinesFiveToSixteenEvents--;
+        else if (old_events >= 17) stats.fecLinesSeventeenPlusEvents--;
         fec_history.fecEvents++;
+        const auto new_events = fec_history.fecEvents;
+        if (new_events == 1) stats.fecLinesOneEvent++;
+        else if (new_events == 2) stats.fecLinesTwoEvents++;
+        else if (new_events <= 4) stats.fecLinesThreeToFourEvents++;
+        else if (new_events <= 16) stats.fecLinesFiveToSixteenEvents++;
+        else stats.fecLinesSeventeenPlusEvents++;
+        // Count every adjacent pair of FEC occurrences for the physical line.
+        // This remains valid in monitor-only FDIP mode because it is before
+        // all PDIP training and predictor-state gates.
+        auto &gap_history = fecLineGapHistory[blockAddress(miss.address)];
+        if (gap_history.seen) {
+            const uint64_t gap = fecEpochIndex - gap_history.lastFecEpoch;
+            stats.fecLineRepeatPairs++;
+            stats.fecLineRepeatEpochs += gap;
+            if (gap == 0)
+                stats.fecLineRepeatSameEpoch++;
+            else if (gap == 1)
+                stats.fecLineRepeatAfter1Epoch++;
+            else if (gap <= 3)
+                stats.fecLineRepeatAfter2To3Epochs++;
+            else if (gap <= 7)
+                stats.fecLineRepeatAfter4To7Epochs++;
+            else if (gap <= 15)
+                stats.fecLineRepeatAfter8To15Epochs++;
+            else
+                stats.fecLineRepeatAfter16PlusEpochs++;
+        }
+        gap_history.lastFecEpoch = fecEpochIndex;
+        gap_history.seen = true;
         const auto cause = static_cast<size_t>(state.cause);
         stats.fecLinesByCause[cause]++;
         stats.decodeStallCyclesByCause[cause] += miss.decodeStallCycles;
@@ -1298,6 +1434,20 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Victim Bloom confirmations"),
       ADD_STAT(bloomVictimQueries, statistics::units::Count::get(),
                "Victim Bloom lookups after an L0 miss"),
+      ADD_STAT(bloomShadowTruePositives, statistics::units::Count::get(),
+               "Victim Bloom hits also present in bounded exact shadow"),
+      ADD_STAT(bloomShadowFalsePositives, statistics::units::Count::get(),
+               "Victim Bloom hits absent from bounded exact shadow"),
+      ADD_STAT(bloomHashPositionCollisions, statistics::units::Count::get(),
+               "Repeated hash positions within an eight-hash vector"),
+      ADD_STAT(bloomHashVectorCollisions, statistics::units::Count::get(),
+               "Repeated eight-hash vectors across correlations"),
+      ADD_STAT(bloomCorrelationOneEvent, statistics::units::Count::get(),
+               "Bloom-key FEC correlations seen exactly once over the simulation"),
+      ADD_STAT(bloomSuppressedSingletons, statistics::units::Count::get(),
+               "Bloom-key singleton FEC correlations rejected on their only observation"),
+      ADD_STAT(bloomAdmittedSingletons, statistics::units::Count::get(),
+               "Bloom-key singleton FEC correlations admitted by a Bloom victim hit"),
       ADD_STAT(fecConfirmationEpochs, statistics::units::Count::get(),
                "Total FEC epochs between first and confirming observations"),
       ADD_STAT(fecConfirmSameEpoch, statistics::units::Count::get(),
@@ -1326,6 +1476,26 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "PDIP entries aged out at least eight epochs after last training"),
       ADD_STAT(utilityReplacements, statistics::units::Count::get(),
                "PDIP replacements selected by minimum utility"),
+      ADD_STAT(replacementVictimsTotal, statistics::units::Count::get(),
+               "Replacement victims recorded by shadow analysis"),
+      ADD_STAT(replacementVictimsOneToFourEvents, statistics::units::Count::get(),
+               "Replacement victims with one to four training events"),
+      ADD_STAT(replacementVictimsFiveToSixteenEvents, statistics::units::Count::get(),
+               "Replacement victims with five to sixteen training events"),
+      ADD_STAT(replacementVictimsSeventeenPlusEvents, statistics::units::Count::get(),
+               "Replacement victims with at least seventeen training events"),
+      ADD_STAT(replacementVictimsReused, statistics::units::Count::get(),
+               "Replacement victims reused after eviction"),
+      ADD_STAT(replacementVictimsReusedWithin1Epoch, statistics::units::Count::get(),
+               "Replacement victims reused within one FEC epoch"),
+      ADD_STAT(replacementVictimsReusedWithin4Epochs, statistics::units::Count::get(),
+               "Replacement victims reused within four FEC epochs"),
+      ADD_STAT(replacementVictimsReinserted, statistics::units::Count::get(),
+               "Replacement victims later reinserted"),
+      ADD_STAT(replacementDeadInsertions, statistics::units::Count::get(),
+               "Inserted entries evicted before a lookup"),
+      ADD_STAT(replacementUsefulInsertions, statistics::units::Count::get(),
+               "Inserted entries later used by a table lookup"),
       ADD_STAT(instCacheMisses, statistics::units::Count::get(),
                "Observed demand instruction-cache misses"),
       ADD_STAT(missesMatchedFTQ, statistics::units::Count::get(),
@@ -1354,6 +1524,32 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Dynamic FEC observations with balanced FEC history"),
       ADD_STAT(staticHistoryFecLines, statistics::units::Count::get(),
                "Lines classified as static FEC after history finalization"),
+      ADD_STAT(fecLinesOneEvent, statistics::units::Count::get(),
+               "Lines with exactly one FEC event over the simulation"),
+      ADD_STAT(fecLinesTwoEvents, statistics::units::Count::get(),
+               "Lines with exactly two FEC events over the simulation"),
+      ADD_STAT(fecLinesThreeToFourEvents, statistics::units::Count::get(),
+               "Lines with three to four FEC events over the simulation"),
+      ADD_STAT(fecLinesFiveToSixteenEvents, statistics::units::Count::get(),
+               "Lines with five to sixteen FEC events over the simulation"),
+      ADD_STAT(fecLinesSeventeenPlusEvents, statistics::units::Count::get(),
+               "Lines with at least seventeen FEC events over the simulation"),
+      ADD_STAT(fecLineRepeatPairs, statistics::units::Count::get(),
+               "Adjacent repeated FEC pairs for the same physical line"),
+      ADD_STAT(fecLineRepeatEpochs, statistics::units::Count::get(),
+               "Total FEC epochs between adjacent repeated FEC line events"),
+      ADD_STAT(fecLineRepeatSameEpoch, statistics::units::Count::get(),
+               "Repeated FEC lines recurring in the same FEC epoch"),
+      ADD_STAT(fecLineRepeatAfter1Epoch, statistics::units::Count::get(),
+               "Repeated FEC lines recurring one FEC epoch later"),
+      ADD_STAT(fecLineRepeatAfter2To3Epochs, statistics::units::Count::get(),
+               "Repeated FEC lines recurring two to three FEC epochs later"),
+      ADD_STAT(fecLineRepeatAfter4To7Epochs, statistics::units::Count::get(),
+               "Repeated FEC lines recurring four to seven FEC epochs later"),
+      ADD_STAT(fecLineRepeatAfter8To15Epochs, statistics::units::Count::get(),
+               "Repeated FEC lines recurring eight to fifteen FEC epochs later"),
+      ADD_STAT(fecLineRepeatAfter16PlusEpochs, statistics::units::Count::get(),
+               "Repeated FEC lines recurring at least sixteen FEC epochs later"),
       ADD_STAT(retiredMisses, statistics::units::Count::get(),
                "Instruction-cache misses whose line retired"),
       ADD_STAT(filteredNoDecodeStall, statistics::units::Count::get(),
