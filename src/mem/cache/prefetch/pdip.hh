@@ -10,6 +10,8 @@
 #include <deque>
 #include <limits>
 #include <list>
+#include <memory>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -21,6 +23,9 @@
 #include "cpu/o3/ftq.hh"
 #include "mem/cache/base.hh"
 #include "mem/cache/prefetch/base.hh"
+#include "mem/cache/prefetch/pdip_v1.hh"
+
+struct sqlite3;
 
 namespace gem5
 {
@@ -46,9 +51,11 @@ class PriorityDirectedPrefetcher : public Base
   public:
     typedef PriorityDirectedPrefetcherParams Params;
     PriorityDirectedPrefetcher(const Params &p);
-    ~PriorityDirectedPrefetcher() = default;
+    ~PriorityDirectedPrefetcher();
 
     void regProbeListeners() override;
+    void resetStats() override;
+    void preDumpStats() override;
     void setCache(BaseCache *_cache) { cache = _cache; }
     /** Register the lower cache that retains FEC lines for EMISSARY. */
     void setFECCache(BaseCache *_cache) { fecCache = _cache; }
@@ -79,6 +86,8 @@ class PriorityDirectedPrefetcher : public Base
 
     struct Target {
         Addr address = 0;
+        PDIPV1TargetDictionary::TargetID dictionaryId =
+            PDIPV1TargetDictionary::InvalidTargetID;
         // The base line is always prefetched. Bit n denotes the (n + 1)th
         // following line, as in the four-bit mask in the PDIP paper.
         uint64_t mask = 0;
@@ -87,6 +96,7 @@ class PriorityDirectedPrefetcher : public Base
         bool valid = false;
         Addr trigger = 0;
         Addr tag = 0;
+        uint8_t triggerPosition = 0;
         // A one-bit NRU replacement marker, matching the paper's one bit of
         // replacement state per way (rather than a software-sized LRU time).
         bool nru = false;
@@ -155,9 +165,11 @@ class PriorityDirectedPrefetcher : public Base
     };
     struct PrefetchRequest {
         PrefetchRequest(PriorityDirectedPrefetcher &owner, Addr addr,
-                        ThreadID requestTid, o3::FTSeqNum ftn, uint8_t targetOffset,
+                        Addr trigger, Addr originTarget, ThreadID requestTid,
+                        o3::FTSeqNum ftn, uint8_t targetOffset,
                         bool btbMissTrigger);
         const Addr addr;
+        const FecCorrelation correlation;
         const ThreadID tid;
         const o3::FTSeqNum ftn;
         const uint8_t targetOffset;
@@ -178,6 +190,9 @@ class PriorityDirectedPrefetcher : public Base
     void notifyPrefetchDropped(const PacketPtr &pkt) override;
     void notifyDecodeIcacheStall(const RequestPtr &req);
     void notifyMispredict(const o3::DynInstPtr &inst);
+    void notifyFetchRedirect(
+        const std::pair<o3::DynInstPtr, Addr> &redirect);
+    void notifyFetch(const o3::DynInstPtr &inst);
     void notifyCommit(const o3::DynInstPtr &inst);
     void rollFecEpoch();
     void notifyBackendStall(const RequestPtr &req);
@@ -192,18 +207,37 @@ class PriorityDirectedPrefetcher : public Base
     FTQState *findFTQByNum(o3::FTSeqNum ftn, ThreadID tid);
     void retireOldFTQs();
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
-    void enqueue(Addr address, ThreadID tid, o3::FTSeqNum ftn,
-                 uint8_t targetOffset = 0);
+    void enqueue(Addr address, Addr trigger, Addr originTarget, ThreadID tid,
+                 o3::FTSeqNum ftn, uint8_t targetOffset = 0);
     void train(Addr trigger, Addr target);
+    void recordFecLineObservation(Addr target);
+    void recordCorrelationObservation(Addr trigger, Addr target);
+    void recordCorrelationOutcome(const FecCorrelation &correlation,
+                                  unsigned outcome);
+    size_t liveTargetReferenceCount(Addr target,
+                                    const Entry *excluded = nullptr) const;
+    Addr targetAddress(const Target &target) const;
+    void releaseTarget(Target &target, Addr trigger = 0);
+    void clearTargets(Entry &entry);
     MissState *findDecodeStallMiss(const RequestPtr &req);
     Entry *find(Addr trigger);
     const Entry *find(Addr trigger) const;
     size_t setIndex(Addr trigger) const;
     Addr tag(Addr trigger) const;
+    uint8_t triggerPosition(Addr trigger) const;
     bool sample(unsigned probability);
     bool promoteFEC();
     bool confirmTraining(Addr trigger, Addr target);
     void ageTable();
+    void initDebugDb();
+    void closeDebugDb();
+    void debugDictionaryEvent(const char *event, Addr address,
+                              unsigned set, int hit, int allocated,
+                              uint32_t target_id =
+                                  PDIPV1TargetDictionary::InvalidTargetID);
+    void debugRefEvent(const char *action, Addr trigger, Addr target,
+                       unsigned old_refs, unsigned new_refs);
+    void debugTriggerEvent(const char *action, Addr trigger);
 
     std::vector<ProbeListenerPtr<>> listeners;
     BaseCPU *cpu;
@@ -216,9 +250,15 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned tableSets;
     const unsigned tableAssoc;
     const unsigned tagBits;
+    const bool useTriggerPosition;
     const unsigned targetAddressBits;
     const unsigned targetsPerEntry;
     const unsigned targetMaskBits;
+    const bool targetDictionaryEnabled;
+    const unsigned targetDictionaryEntries;
+    const unsigned targetDictionaryAssoc;
+    const bool targetDictionaryXorIndex;
+    const std::string pdipDebugDb;
     const unsigned trainingProbability;
     const bool fecFilterConfirmation;
     const unsigned fecFilterEntries;
@@ -238,8 +278,31 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned tqSize;
     Random::RandomPtr rng;
     std::vector<std::vector<Entry>> table;
+    std::unique_ptr<PDIPV1TargetDictionary> targetDictionary;
+    sqlite3 *debugDb = nullptr;
+    uint64_t debugDbEventId = 0;
+    size_t targetDictionaryPeakOccupancy = 0;
     std::unordered_map<Addr, ReplacementVictim> replacementShadow;
     std::unordered_map<Addr, uint64_t> insertionShadow;
+    // The following exact maps are observation-only admission oracles. They
+    // never affect predictor lookup, training, replacement, or issuance.
+    static constexpr size_t AdmissionCountBuckets = 6;
+    static constexpr size_t AdmissionGapBuckets = 8;
+    static constexpr size_t LifetimeGapBuckets = 6;
+    static constexpr size_t AdmissionOutcomeBuckets = 3;
+    struct AdmissionHistory {
+        uint64_t events = 0;
+        uint64_t lastEpoch = 0;
+        bool seen = false;
+        std::array<uint64_t, AdmissionGapBuckets> gaps{};
+        std::array<uint64_t, AdmissionOutcomeBuckets> outcomes{};
+    };
+    std::unordered_map<Addr, AdmissionHistory> admissionLineHistory;
+    std::unordered_map<FecCorrelation, AdmissionHistory,
+                       FecCorrelationHash> admissionCorrelationHistory;
+    std::unordered_map<Addr, std::unordered_set<Addr>> admissionTargetTriggers;
+    // Entries remain here only until their first predictor lookup or eviction.
+    std::unordered_map<Addr, uint64_t> admissionPendingFirstLookup;
     // Bounded candidate filter for first-observation FEC correlations. The
     // table is deliberately separate from the predictor, so a rejected first
     // observation cannot consume predictor capacity.
@@ -331,12 +394,40 @@ class PriorityDirectedPrefetcher : public Base
         ThreadID tid = InvalidThreadID;
         uint8_t targetOffset = 0;
         bool btbMissTrigger = false;
+        bool btbMissSeen = false;
+        bool usefulSeen = false;
+        bool lateSeen = false;
+        bool countOutcomes = true;
+        FecCorrelation correlation;
     };
     // Resident L1I lines filled by this PDIP instance. Entries are removed
     // on eviction. The trigger bit preserves whether the request was issued
     // from the BtbTargetMiss FEC-resteer path.
     std::unordered_map<Addr, PrefetchedLineInfo> pdipPrefetchedLines;
     std::unordered_map<Addr, PrefetchedLineInfo> pdipIssuedLines;
+    // Resident lines that PDIP selected but did not enqueue because the line
+    // was already in L1I. The bool records the first BTB miss per residency.
+    std::unordered_map<Addr, bool> pdipIcacheHitLines;
+    enum class BtbRecoveryCohort : uint8_t {
+        Other,
+        PdipIcacheHit,
+        PdipPrefetchFill
+    };
+    struct PendingBtbRecovery {
+        Tick start = 0;
+        BtbRecoveryCohort cohort = BtbRecoveryCohort::Other;
+    };
+    std::array<std::vector<PendingBtbRecovery>, o3::MaxThreads>
+        pendingBtbRecoveries;
+    struct PendingBtbTargetFetch {
+        Tick start = 0;
+        Addr target = MaxAddr;
+        InstSeqNum branchSeq = 0;
+        BtbRecoveryCohort cohort = BtbRecoveryCohort::Other;
+        bool redirected = false;
+    };
+    std::array<std::vector<PendingBtbTargetFetch>, o3::MaxThreads>
+        pendingBtbTargetFetches;
     static constexpr uint64_t FecEpochCommits = 10000;
     uint64_t fecEpochCommits = 0;
     uint64_t fecEpochIndex = 0;
@@ -374,6 +465,15 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar nipLookups;
         statistics::Scalar tableInsertions;
         statistics::Scalar tableReplacements;
+        statistics::Scalar targetDictionaryLookups;
+        statistics::Scalar targetDictionaryHits;
+        statistics::Scalar targetDictionaryMisses;
+        statistics::Scalar targetDictionaryAllocations;
+        statistics::Scalar targetDictionarySetFull;
+        statistics::Scalar targetDictionaryRebases;
+        statistics::Scalar targetDictionaryLiveEntries;
+        statistics::Scalar targetDictionaryValidEntries;
+        statistics::Scalar targetDictionaryPeakEntries;
         statistics::Scalar fecFilterAllocations;
         statistics::Scalar fecFilterConfirmations;
         statistics::Scalar fecFilterDrops;
@@ -412,6 +512,35 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar replacementVictimsReinserted;
         statistics::Scalar replacementDeadInsertions;
         statistics::Scalar replacementUsefulInsertions;
+        statistics::Scalar admissionUniqueTargets;
+        statistics::Scalar admissionUniqueCorrelations;
+        statistics::Scalar admissionCorrelationsOnMultiTriggerTargets;
+        statistics::Vector admissionTargetTriggerFanout;
+        statistics::SparseHistogram fecTargetsPerTrigger;
+        statistics::SparseHistogram fecTargetFrequency;
+        statistics::Vector fecMaskBitEvents;
+        statistics::Vector fecMaskPatterns;
+        statistics::Scalar admissionUniqueLiveTargets;
+        statistics::Scalar admissionLiveTargetsWithMultipleTriggers;
+        statistics::Scalar admissionLiveDuplicateTargetReferences;
+        statistics::Scalar admissionMaxTriggersPerLiveTarget;
+        statistics::Scalar admissionTargetInsertionsAlreadyReferenced;
+        statistics::Vector admissionFecLineCountGap;
+        statistics::Vector admissionCorrelationCountGap;
+        statistics::Scalar admissionConfirmedNewTriggerAllocations;
+        statistics::Scalar admissionConfirmedExistingTriggerUpdates;
+        statistics::Scalar admissionAllocatedIntoInvalidWay;
+        statistics::Scalar admissionAllocationsCausingReplacement;
+        statistics::Scalar admissionEvictedBeforeFirstLookup;
+        statistics::Vector admissionConfirmationToFirstLookupGap;
+        statistics::Vector admissionInsertionToEvictionGap;
+        statistics::Vector admissionVictimReuseGap;
+        statistics::Vector admissionVictimReinsertGap;
+        statistics::Scalar admissionTimelyUsefulPrefetches;
+        statistics::Scalar admissionLatePrefetches;
+        statistics::Scalar admissionUnusedPrefetches;
+        statistics::Scalar admissionOutcomesWithoutMeasuredCorrelation;
+        statistics::Vector admissionOutcomesByCorrelationCount;
         statistics::Scalar instCacheMisses;
         statistics::Scalar missesMatchedFTQ;
         statistics::Scalar missesMatchedRecentFTQ;
@@ -451,12 +580,15 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar trainingEvents;
         statistics::Scalar predictorHits;
         statistics::Scalar predictorMisses;
+        statistics::Scalar positionUnavailableLookups;
         statistics::Scalar candidates;
         statistics::Scalar issued;
         statistics::Scalar issuedResteerTargets;
         statistics::Scalar issuedLastTakenTargets;
         statistics::Scalar squashed;
         statistics::Scalar droppedCacheSnoop;
+        statistics::Scalar pdipIcacheHitCandidates;
+        statistics::Scalar pdipIcacheHitLines;
         statistics::Scalar droppedMSHR;
         statistics::Scalar droppedQueue;
         // FEC cause breakdown.  The first dimension is the cause category;
@@ -472,6 +604,7 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Vector btbMissToHighCostFecDistance;
         statistics::Vector btbMissToHighCostIqEmptyFecDistance;
         statistics::Scalar pdipPrefetchFills;
+        statistics::Scalar pdipPrefetchFilledLines;
         statistics::Vector pdipPrefetchFillsByOffset;
         statistics::Scalar fecBtbPrefetchFills;
         statistics::Vector fecBtbPrefetchFillsByOffset;
@@ -488,6 +621,33 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Vector fecBtbBranchesInsertedByOffset;
         statistics::Scalar btbMissesOnKnownLines;
         statistics::Scalar btbMissesOnPrefetchedLines;
+        statistics::Scalar pdipPrefetchFilledLinesWithBtbMiss;
+        statistics::Scalar btbMissesOnPdipIcacheHitLines;
+        statistics::Scalar pdipIcacheHitLinesWithBtbMiss;
+        statistics::Scalar btbRecoverySamplesOther;
+        statistics::Scalar btbRecoveryCyclesOther;
+        statistics::Scalar btbRecoverySamplesPdipIcacheHit;
+        statistics::Scalar btbRecoveryCyclesPdipIcacheHit;
+        statistics::Scalar btbRecoverySamplesPdipPrefetchFill;
+        statistics::Scalar btbRecoveryCyclesPdipPrefetchFill;
+        statistics::Scalar btbRecoveryMaxPending;
+        statistics::Scalar btbTargetFetchDetectedOther;
+        statistics::Scalar btbTargetFetchStartsOther;
+        statistics::Scalar btbTargetFetchSamplesOther;
+        statistics::Scalar btbTargetFetchCyclesOther;
+        statistics::Scalar btbTargetFetchDetectedPdipIcacheHit;
+        statistics::Scalar btbTargetFetchStartsPdipIcacheHit;
+        statistics::Scalar btbTargetFetchSamplesPdipIcacheHit;
+        statistics::Scalar btbTargetFetchCyclesPdipIcacheHit;
+        statistics::Scalar btbTargetFetchDetectedPdipPrefetchFill;
+        statistics::Scalar btbTargetFetchStartsPdipPrefetchFill;
+        statistics::Scalar btbTargetFetchSamplesPdipPrefetchFill;
+        statistics::Scalar btbTargetFetchCyclesPdipPrefetchFill;
+        statistics::Scalar btbTargetFetchDetectedNotApplied;
+        statistics::Scalar btbTargetFetchSuperseded;
+        statistics::Scalar btbTargetFetchPendingDetectedAtDump;
+        statistics::Scalar btbTargetFetchPendingRedirectedAtDump;
+        statistics::Scalar btbTargetFetchMaxPending;
         statistics::Vector btbMissesOnPrefetchedLineOffset;
         statistics::Vector btbMissTriggeredPdipFillsByOffset;
         statistics::Scalar btbMissesOnBtbMissTriggeredPdipLines;

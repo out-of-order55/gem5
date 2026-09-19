@@ -6,6 +6,8 @@
 #include <cstring>
 #include <vector>
 
+#include <sqlite3.h>
+
 #include "arch/generic/decoder.hh"
 #include "arch/generic/isa.hh"
 #include "arch/x86/insts/macroop.hh"
@@ -24,14 +26,91 @@ namespace gem5
 namespace prefetch
 {
 
+namespace
+{
+
+size_t
+admissionCountBucket(uint64_t events)
+{
+    if (events <= 1)
+        return 0;
+    if (events == 2)
+        return 1;
+    if (events == 3)
+        return 2;
+    if (events == 4)
+        return 3;
+    if (events <= 16)
+        return 4;
+    return 5;
+}
+
+size_t
+admissionGapBucket(uint64_t gap)
+{
+    if (gap == 0)
+        return 0;
+    if (gap == 1)
+        return 1;
+    if (gap <= 3)
+        return 2;
+    if (gap <= 7)
+        return 3;
+    if (gap <= 15)
+        return 4;
+    if (gap <= 31)
+        return 5;
+    if (gap <= 63)
+        return 6;
+    return 7;
+}
+
+size_t
+lifetimeGapBucket(uint64_t gap)
+{
+    if (gap == 0)
+        return 0;
+    if (gap == 1)
+        return 1;
+    if (gap <= 3)
+        return 2;
+    if (gap <= 7)
+        return 3;
+    if (gap <= 15)
+        return 4;
+    return 5;
+}
+
+size_t
+targetFanoutBucket(size_t fanout)
+{
+    if (fanout <= 1)
+        return 0;
+    if (fanout == 2)
+        return 1;
+    if (fanout <= 4)
+        return 2;
+    if (fanout <= 8)
+        return 3;
+    return 4;
+}
+
+} // anonymous namespace
+
 PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     : Base(p), cpu(p.cpu), fecBtbOwner(p.fec_btb_owner),
       fecBtbDecoder(p.fec_btb_decoder), cache(nullptr),
       fecCache(nullptr), enabled(p.enabled),
       monitorOnly(p.monitor_only),
       tableSets(p.table_sets), tableAssoc(p.table_assoc), tagBits(p.tag_bits),
+      useTriggerPosition(p.use_trigger_position),
       targetAddressBits(p.target_address_bits),
       targetsPerEntry(p.targets_per_entry), targetMaskBits(p.target_mask_bits),
+      targetDictionaryEnabled(p.target_dictionary),
+      targetDictionaryEntries(p.target_dictionary_entries),
+      targetDictionaryAssoc(p.target_dictionary_assoc),
+      targetDictionaryXorIndex(p.target_dictionary_xor_index),
+      pdipDebugDb(p.pdip_debug_db),
       trainingProbability(p.training_probability),
       fecFilterConfirmation(p.fec_filter_confirmation),
       fecFilterEntries(p.fec_filter_entries), fecBloomFilter(p.fec_bloom_filter),
@@ -53,10 +132,15 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0,
              "PDIP table dimensions must be non-zero");
     fatal_if(tagBits == 0 || tagBits > 63, "PDIP tag_bits must be in [1, 63]");
+    fatal_if(useTriggerPosition && blkSize != 64,
+             "PDIP explicit trigger position requires 64-byte cache lines");
     fatal_if(targetAddressBits == 0 || targetAddressBits > 63,
              "PDIP target_address_bits must be in [1, 63]");
     fatal_if(targetMaskBits == 0 || targetMaskBits > 63,
              "PDIP target_mask_bits must be in [1, 63]");
+    fatal_if(targetDictionaryEnabled &&
+             (targetDictionaryEntries == 0 || targetDictionaryAssoc == 0),
+             "PDIP V1 target dictionary dimensions must be non-zero");
     fatal_if((tableSets & (tableSets - 1)) != 0,
              "PDIP table_sets must be a power of two");
     fatal_if(fecPromotionDenominator == 0,
@@ -65,6 +149,13 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP fec_filter_entries must be non-zero when confirmation is enabled");
     fatal_if(fecBtbOwner && fecBtbOwner->fecBtbEnabled() && !fecBtbDecoder,
              "FEC-BTB requires an independent instruction decoder");
+    if (targetDictionaryEnabled) {
+        targetDictionary = std::make_unique<PDIPV1TargetDictionary>(
+            targetDictionaryEntries, targetDictionaryAssoc, blkSize,
+            targetDictionaryXorIndex);
+        targetDictionaryPeakOccupancy = targetDictionary->occupancy();
+    }
+    initDebugDb();
     resteerTriggers.fill(MaxAddr);
     resteerWindows.fill(0);
     resteerCauses.fill(TriggerCause::Resteer);
@@ -72,6 +163,289 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     lastTakenBranches.fill(MaxAddr);
     lastMispredictSeq.fill(0);
     haveMispredictSeq.fill(false);
+}
+
+PriorityDirectedPrefetcher::~PriorityDirectedPrefetcher()
+{
+    closeDebugDb();
+}
+
+void
+PriorityDirectedPrefetcher::initDebugDb()
+{
+    if (pdipDebugDb.empty())
+        return;
+    const int rc = sqlite3_open_v2(pdipDebugDb.c_str(), &debugDb,
+        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+    fatal_if(rc != SQLITE_OK, "Cannot open PDIP debug database %s: %s",
+             pdipDebugDb.c_str(), debugDb ? sqlite3_errmsg(debugDb) : "unknown");
+    const char *schema =
+        "PRAGMA journal_mode=WAL;"
+        "PRAGMA synchronous=OFF;"
+        "CREATE TABLE IF NOT EXISTS dictionary_events("
+        "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, address INTEGER,"
+        "set_idx INTEGER, event TEXT, hit INTEGER, allocated INTEGER, target_id INTEGER);"
+        "CREATE TABLE IF NOT EXISTS dictionary_way_state("
+        "event_id INTEGER, set_idx INTEGER, way INTEGER, valid INTEGER,"
+        "target_line INTEGER, ref_count INTEGER, nru INTEGER);"
+        "CREATE TABLE IF NOT EXISTS target_ref_events("
+        "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, trigger_addr INTEGER,"
+        "target_line INTEGER, action TEXT, old_ref_count INTEGER, new_ref_count INTEGER);"
+        "CREATE TABLE IF NOT EXISTS trigger_events("
+        "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, trigger_addr INTEGER, action TEXT);";
+    char *error = nullptr;
+    fatal_if(sqlite3_exec(debugDb, schema, nullptr, nullptr, &error) != SQLITE_OK,
+             "Cannot create PDIP debug schema: %s", error ? error : "unknown");
+    sqlite3_free(error);
+}
+
+void
+PriorityDirectedPrefetcher::closeDebugDb()
+{
+    if (debugDb) {
+        sqlite3_exec(debugDb, "PRAGMA wal_checkpoint(TRUNCATE);", nullptr,
+                     nullptr, nullptr);
+        sqlite3_close(debugDb);
+        debugDb = nullptr;
+    }
+}
+
+void
+PriorityDirectedPrefetcher::debugDictionaryEvent(
+    const char *event, Addr address, unsigned set, int hit, int allocated,
+    uint32_t target_id)
+{
+    if (!debugDb || !targetDictionary)
+        return;
+    sqlite3_exec(debugDb, "BEGIN;", nullptr, nullptr, nullptr);
+    char *sql = sqlite3_mprintf(
+        "INSERT INTO dictionary_events VALUES(NULL,%llu,%llu,%llu,%u,'%q',%d,%d,%u);",
+        (unsigned long long)fecEpochIndex, (unsigned long long)curTick(),
+        (unsigned long long)address, set, event, hit, allocated, target_id);
+    sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
+    sqlite3_free(sql);
+    debugDbEventId = sqlite3_last_insert_rowid(debugDb);
+    for (unsigned way = 0; way < targetDictionary->associativity(); ++way) {
+        const auto state = targetDictionary->debugEntry(set, way);
+        sql = sqlite3_mprintf(
+            "INSERT INTO dictionary_way_state VALUES(%llu,%u,%u,%d,%llu,%u,%d);",
+            (unsigned long long)debugDbEventId, set, way, state.valid,
+            (unsigned long long)state.targetLine, state.refCount, state.nru);
+        sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
+        sqlite3_free(sql);
+    }
+    sqlite3_exec(debugDb, "COMMIT;", nullptr, nullptr, nullptr);
+}
+
+void
+PriorityDirectedPrefetcher::debugRefEvent(const char *action, Addr trigger,
+                                           Addr target, unsigned old_refs,
+                                           unsigned new_refs)
+{
+    if (!debugDb)
+        return;
+    char *sql = sqlite3_mprintf(
+        "INSERT INTO target_ref_events VALUES(NULL,%llu,%llu,%llu,%llu,'%q',%u,%u);",
+        (unsigned long long)fecEpochIndex, (unsigned long long)curTick(),
+        (unsigned long long)trigger, (unsigned long long)target, action,
+        old_refs, new_refs);
+    sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
+    sqlite3_free(sql);
+}
+
+void
+PriorityDirectedPrefetcher::debugTriggerEvent(const char *action, Addr trigger)
+{
+    if (!debugDb)
+        return;
+    char *sql = sqlite3_mprintf(
+        "INSERT INTO trigger_events VALUES(NULL,%llu,%llu,%llu,'%q');",
+        (unsigned long long)fecEpochIndex, (unsigned long long)curTick(),
+        (unsigned long long)trigger, action);
+    sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
+    sqlite3_free(sql);
+}
+
+void
+PriorityDirectedPrefetcher::resetStats()
+{
+    Base::resetStats();
+
+    // Predictor state intentionally survives the warmup/measurement boundary,
+    // but every structure below is an observation-only oracle. Clear it so the
+    // final event-count and gap buckets describe only the reported interval.
+    replacementShadow.clear();
+    insertionShadow.clear();
+    admissionLineHistory.clear();
+    admissionCorrelationHistory.clear();
+    admissionTargetTriggers.clear();
+    admissionPendingFirstLookup.clear();
+    fecBloomCorrelationHistory.clear();
+    fecBloomShadowSeen.clear();
+    fecBloomShadowOrder.clear();
+    fecBloomShadowVectors.clear();
+    bloomStatsFinalizedFecs = 0;
+    fecLineHistory.clear();
+    fecLineGapHistory.clear();
+    fecLineGapStatsFinalizedFecs = 0;
+    targetDictionaryPeakOccupancy = targetDictionary ?
+        targetDictionary->occupancy() : 0;
+    fecEpochSeen.clear();
+    fecEpochLines.clear();
+    prevFecEpochSeen.clear();
+    prevFecEpochLines.clear();
+    for (auto &recoveries : pendingBtbRecoveries)
+        recoveries.clear();
+    for (auto &fetches : pendingBtbTargetFetches)
+        fetches.clear();
+
+    // Do not discard live/in-flight PDIP provenance because notifyFill and the
+    // FEC-BTB behavior rely on it. Exclude pre-reset requests from outcome
+    // attribution instead.
+    for (auto &[line, info] : pdipIssuedLines)
+        info.countOutcomes = false;
+    for (auto &[line, info] : pdipPrefetchedLines)
+        info.countOutcomes = false;
+}
+
+void
+PriorityDirectedPrefetcher::preDumpStats()
+{
+    Base::preDumpStats();
+
+    stats.btbTargetFetchPendingDetectedAtDump = 0;
+    stats.btbTargetFetchPendingRedirectedAtDump = 0;
+    for (const auto &fetches : pendingBtbTargetFetches) {
+        for (const auto &fetch : fetches) {
+            if (fetch.redirected)
+                stats.btbTargetFetchPendingRedirectedAtDump++;
+            else
+                stats.btbTargetFetchPendingDetectedAtDump++;
+        }
+    }
+
+    stats.admissionUniqueTargets = admissionTargetTriggers.size();
+    stats.admissionUniqueCorrelations = admissionCorrelationHistory.size();
+    stats.admissionCorrelationsOnMultiTriggerTargets = 0;
+    for (size_t i = 0; i < 5; ++i)
+        stats.admissionTargetTriggerFanout[i] = 0;
+    for (const auto &[target, triggers] : admissionTargetTriggers) {
+        stats.admissionTargetTriggerFanout[
+            targetFanoutBucket(triggers.size())]++;
+    }
+    for (const auto &[correlation, history] : admissionCorrelationHistory) {
+        const auto target = admissionTargetTriggers.find(correlation.target);
+        if (target != admissionTargetTriggers.end() &&
+            target->second.size() > 1) {
+            stats.admissionCorrelationsOnMultiTriggerTargets++;
+        }
+    }
+
+    // Reconstruct the four-bit PDIP target encoding from the complete
+    // PDIP-eligible FEC stream. This remains independent of table capacity,
+    // confirmation filtering, and training sampling, so an FDIP monitor run
+    // characterizes the correlations PDIP would consume.
+    std::unordered_map<Addr, std::vector<std::pair<Addr, uint64_t>>>
+        trigger_targets;
+    for (const auto &[correlation, history] : admissionCorrelationHistory) {
+        trigger_targets[correlation.trigger].emplace_back(
+            correlation.target, history.events);
+    }
+    stats.fecTargetsPerTrigger.reset();
+    stats.fecTargetFrequency.reset();
+    for (size_t bit = 0; bit < 4; ++bit)
+        stats.fecMaskBitEvents[bit] = 0;
+    for (size_t pattern = 0; pattern < 16; ++pattern)
+        stats.fecMaskPatterns[pattern] = 0;
+    for (auto &trigger_entry : trigger_targets) {
+        auto &targets = trigger_entry.second;
+        std::sort(targets.begin(), targets.end());
+        size_t compact_targets = 0;
+        for (size_t base_idx = 0; base_idx < targets.size();) {
+            const Addr base = targets[base_idx].first;
+            stats.fecTargetFrequency.sample(targets[base_idx].second);
+            unsigned mask = 0;
+            size_t next_idx = base_idx + 1;
+            while (next_idx < targets.size()) {
+                const Addr delta = targets[next_idx].first - base;
+                if (delta > 4 * blkSize)
+                    break;
+                if (delta != 0 && delta % blkSize == 0) {
+                    const unsigned offset = delta / blkSize;
+                    if (offset >= 1 && offset <= 4) {
+                        mask |= 1U << (offset - 1);
+                        stats.fecMaskBitEvents[offset - 1] +=
+                            targets[next_idx].second;
+                    }
+                }
+                ++next_idx;
+            }
+            stats.fecMaskPatterns[mask]++;
+            compact_targets++;
+            base_idx = next_idx;
+        }
+        stats.fecTargetsPerTrigger.sample(compact_targets);
+    }
+
+    for (size_t i = 0;
+         i < AdmissionCountBuckets * AdmissionGapBuckets; ++i) {
+        stats.admissionFecLineCountGap[i] = 0;
+        stats.admissionCorrelationCountGap[i] = 0;
+    }
+    for (size_t i = 0;
+         i < AdmissionCountBuckets * AdmissionOutcomeBuckets; ++i) {
+        stats.admissionOutcomesByCorrelationCount[i] = 0;
+    }
+    for (const auto &[target, history] : admissionLineHistory) {
+        const size_t count = admissionCountBucket(history.events);
+        for (size_t gap = 0; gap < AdmissionGapBuckets; ++gap) {
+            stats.admissionFecLineCountGap[
+                count * AdmissionGapBuckets + gap] += history.gaps[gap];
+        }
+    }
+    for (const auto &[correlation, history] :
+         admissionCorrelationHistory) {
+        const size_t count = admissionCountBucket(history.events);
+        for (size_t gap = 0; gap < AdmissionGapBuckets; ++gap) {
+            stats.admissionCorrelationCountGap[
+                count * AdmissionGapBuckets + gap] += history.gaps[gap];
+        }
+        for (size_t outcome = 0;
+             outcome < AdmissionOutcomeBuckets; ++outcome) {
+            stats.admissionOutcomesByCorrelationCount[
+                count * AdmissionOutcomeBuckets + outcome] +=
+                    history.outcomes[outcome];
+        }
+    }
+
+    std::unordered_map<Addr, std::unordered_set<Addr>> live_target_triggers;
+    for (const auto &set : table) {
+        for (const auto &entry : set) {
+            if (!entry.valid)
+                continue;
+            for (const auto &target : entry.targets)
+                live_target_triggers[targetAddress(target)].insert(entry.trigger);
+        }
+    }
+    uint64_t multi_trigger_targets = 0;
+    uint64_t duplicate_references = 0;
+    uint64_t max_triggers = 0;
+    for (const auto &[target, triggers] : live_target_triggers) {
+        max_triggers = std::max<uint64_t>(max_triggers, triggers.size());
+        if (triggers.size() > 1) {
+            multi_trigger_targets++;
+            duplicate_references += triggers.size() - 1;
+        }
+    }
+    stats.admissionUniqueLiveTargets = live_target_triggers.size();
+    stats.admissionLiveTargetsWithMultipleTriggers = multi_trigger_targets;
+    stats.admissionLiveDuplicateTargetReferences = duplicate_references;
+    stats.admissionMaxTriggersPerLiveTarget = max_triggers;
+    stats.targetDictionaryLiveEntries = targetDictionary ?
+        targetDictionary->occupancy() : 0;
+    stats.targetDictionaryValidEntries = targetDictionary ?
+        targetDictionary->validEntries() : 0;
+    stats.targetDictionaryPeakEntries = targetDictionaryPeakOccupancy;
 }
 
 PriorityDirectedPrefetcher::TriggerCause
@@ -118,11 +492,18 @@ PriorityDirectedPrefetcher::tag(Addr trigger) const
     return raw & ((Addr(1) << tagBits) - 1);
 }
 
+uint8_t
+PriorityDirectedPrefetcher::triggerPosition(Addr trigger) const
+{
+    return useTriggerPosition ? static_cast<uint8_t>(trigger & 0x3f) : 0;
+}
+
 PriorityDirectedPrefetcher::Entry *
 PriorityDirectedPrefetcher::find(Addr trigger)
 {
     for (auto &entry : table[setIndex(trigger)]) {
-        if (entry.valid && entry.tag == tag(trigger)) {
+        if (entry.valid && entry.tag == tag(trigger) &&
+            entry.triggerPosition == triggerPosition(trigger)) {
             entry.nru = false;
             return &entry;
         }
@@ -134,7 +515,8 @@ const PriorityDirectedPrefetcher::Entry *
 PriorityDirectedPrefetcher::find(Addr trigger) const
 {
     for (const auto &entry : table[setIndex(trigger)]) {
-        if (entry.valid && entry.tag == tag(trigger))
+        if (entry.valid && entry.tag == tag(trigger) &&
+            entry.triggerPosition == triggerPosition(trigger))
             return &entry;
     }
     return nullptr;
@@ -326,8 +708,17 @@ PriorityDirectedPrefetcher::ageTable()
                     stats.expiredAfter4To7Epochs++;
                 else
                     stats.expiredAfter8PlusEpochs++;
+                if (auto pending = admissionPendingFirstLookup.find(
+                        entry.trigger);
+                    pending != admissionPendingFirstLookup.end()) {
+                    const uint64_t gap = fecEpochIndex - pending->second;
+                    stats.admissionEvictedBeforeFirstLookup++;
+                    stats.admissionInsertionToEvictionGap[
+                        lifetimeGapBucket(gap)]++;
+                    admissionPendingFirstLookup.erase(pending);
+                }
                 entry.valid = false;
-                entry.targets.clear();
+                clearTargets(entry);
                 stats.expiredTableEntries++;
             }
         }
@@ -335,22 +726,125 @@ PriorityDirectedPrefetcher::ageTable()
 }
 
 void
+PriorityDirectedPrefetcher::recordFecLineObservation(Addr target)
+{
+    auto &history = admissionLineHistory[target];
+    if (history.seen) {
+        const uint64_t gap = fecEpochIndex - history.lastEpoch;
+        history.gaps[admissionGapBucket(gap)]++;
+    }
+    history.events++;
+    history.lastEpoch = fecEpochIndex;
+    history.seen = true;
+}
+
+void
+PriorityDirectedPrefetcher::recordCorrelationObservation(
+    Addr trigger, Addr target)
+{
+    const FecCorrelation correlation{trigger, target};
+    auto &history = admissionCorrelationHistory[correlation];
+    if (history.seen) {
+        const uint64_t gap = fecEpochIndex - history.lastEpoch;
+        history.gaps[admissionGapBucket(gap)]++;
+    }
+    history.events++;
+    history.lastEpoch = fecEpochIndex;
+    history.seen = true;
+    admissionTargetTriggers[target].insert(trigger);
+}
+
+void
+PriorityDirectedPrefetcher::recordCorrelationOutcome(
+    const FecCorrelation &correlation, unsigned outcome)
+{
+    assert(outcome < AdmissionOutcomeBuckets);
+    auto history = admissionCorrelationHistory.find(correlation);
+    if (history == admissionCorrelationHistory.end()) {
+        stats.admissionOutcomesWithoutMeasuredCorrelation++;
+        return;
+    }
+    history->second.outcomes[outcome]++;
+}
+
+size_t
+PriorityDirectedPrefetcher::liveTargetReferenceCount(
+    Addr target, const Entry *excluded) const
+{
+    size_t references = 0;
+    for (const auto &set : table) {
+        for (const auto &entry : set) {
+            if (!entry.valid || &entry == excluded)
+                continue;
+            references += std::count_if(entry.targets.begin(),
+                entry.targets.end(), [this, target](const Target &known) {
+                    return targetAddress(known) == target;
+                });
+        }
+    }
+    return references;
+}
+
+Addr
+PriorityDirectedPrefetcher::targetAddress(const Target &target) const
+{
+    if (!targetDictionaryEnabled)
+        return target.address;
+    return targetDictionary->address(target.dictionaryId);
+}
+
+void
+PriorityDirectedPrefetcher::releaseTarget(Target &target, Addr trigger)
+{
+    if (targetDictionaryEnabled &&
+        target.dictionaryId != PDIPV1TargetDictionary::InvalidTargetID) {
+        const Addr address = targetDictionary->address(target.dictionaryId);
+        const unsigned old_refs = targetDictionary->references(target.dictionaryId);
+        targetDictionary->release(target.dictionaryId);
+        debugRefEvent("release", trigger, address, old_refs, old_refs - 1);
+        target.dictionaryId = PDIPV1TargetDictionary::InvalidTargetID;
+    }
+}
+
+void
+PriorityDirectedPrefetcher::clearTargets(Entry &entry)
+{
+    for (auto &target : entry.targets)
+        releaseTarget(target, entry.trigger);
+    entry.targets.clear();
+}
+
+void
 PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
 {
-    if (!sample(trainingProbability) || trigger == target ||
-        !confirmTraining(trigger, target))
+    // Preserve the original RNG consumption order while observing every
+    // training-eligible correlation before probabilistic sampling.
+    const bool selected = sample(trainingProbability);
+    if (blockAddress(trigger) == target)
+        return;
+    recordCorrelationObservation(trigger, target);
+    if (!selected || !confirmTraining(trigger, target))
         return;
     Entry *entry = find(trigger);
     if (auto it = replacementShadow.find(trigger);
         it != replacementShadow.end() && !it->second.reinserted) {
         it->second.reinserted = true;
+        const uint64_t gap = fecEpochIndex - it->second.epoch;
         stats.replacementVictimsReinserted++;
+        stats.admissionVictimReinsertGap[lifetimeGapBucket(gap)]++;
     }
+    if (entry)
+        stats.admissionConfirmedExistingTriggerUpdates++;
     if (!entry) {
+        stats.admissionConfirmedNewTriggerAllocations++;
         auto &set = table[setIndex(trigger)];
         auto victim = std::find_if(set.begin(), set.end(),
             [](const Entry &candidate) { return !candidate.valid; });
+        const bool allocate_invalid = victim != set.end();
+        if (allocate_invalid)
+            stats.admissionAllocatedIntoInvalidWay++;
         if (victim == set.end()) {
+            stats.admissionAllocationsCausingReplacement++;
             if (utilityReplacement) {
                 victim = std::min_element(set.begin(), set.end(),
                     [](const Entry &left, const Entry &right) {
@@ -368,6 +862,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             }
             stats.tableReplacements++;
             if (victim->valid) {
+                debugTriggerEvent("trigger_replace", victim->trigger);
                 ReplacementVictim record;
                 record.epoch = fecEpochIndex;
                 record.eventCount = victim->eventCount;
@@ -381,6 +876,15 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
                 else
                     stats.replacementVictimsSeventeenPlusEvents++;
             }
+            if (auto pending = admissionPendingFirstLookup.find(
+                    victim->trigger);
+                pending != admissionPendingFirstLookup.end()) {
+                const uint64_t gap = fecEpochIndex - pending->second;
+                stats.admissionEvictedBeforeFirstLookup++;
+                stats.admissionInsertionToEvictionGap[
+                    lifetimeGapBucket(gap)]++;
+                admissionPendingFirstLookup.erase(pending);
+            }
             if (insertionShadow.erase(victim->trigger))
                 stats.replacementDeadInsertions++;
         }
@@ -388,27 +892,65 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
         entry->valid = true;
         entry->trigger = trigger;
         entry->tag = tag(trigger);
+        entry->triggerPosition = triggerPosition(trigger);
         entry->nru = false;
         entry->utility = 2;
         entry->eventCount = 0;
         entry->lastTrainingEpoch = fecEpochIndex;
-        entry->targets.clear();
+        clearTargets(*entry);
         stats.tableInsertions++;
         insertionShadow[trigger] = fecEpochIndex;
+        admissionPendingFirstLookup[trigger] = fecEpochIndex;
     }
     entry->nru = false;
     entry->utility = std::min<unsigned>(3, entry->utility + 1);
     entry->lastTrainingEpoch = fecEpochIndex;
+
+    auto dictionary_lookup = [this](Addr address) {
+        stats.targetDictionaryLookups++;
+        auto result = targetDictionary->findOrAllocate(address);
+        if (result.hit) {
+            stats.targetDictionaryHits++;
+        } else {
+            stats.targetDictionaryMisses++;
+            if (result.allocated)
+                stats.targetDictionaryAllocations++;
+            else
+                stats.targetDictionarySetFull++;
+        }
+        targetDictionaryPeakOccupancy = std::max(
+            targetDictionaryPeakOccupancy, targetDictionary->occupancy());
+        debugDictionaryEvent(result.hit ? "hit" :
+                             (result.allocated ? "allocate" : "set_full"),
+                             address, result ? targetDictionary->setIndexFor(result.id) :
+                             targetDictionary->setIndexForAddress(address),
+                             result.hit, result.allocated, result.id);
+        return result;
+    };
+
+    // Check all exact V1 references before range merging. Otherwise a target
+    // matching the second edge could be absorbed into the first edge's mask.
+    if (targetDictionaryEnabled) {
+        for (auto &known : entry->targets) {
+            if (target == targetAddress(known)) {
+                entry->eventCount++;
+                stats.trainingEvents++;
+                return;
+            }
+        }
+    }
+
     for (auto &known : entry->targets) {
-        if (target == known.address) {
+        const Addr known_address = targetAddress(known);
+        if (target == known_address) {
             entry->eventCount++;
             stats.trainingEvents++;
             return;
         }
 
-        if (target > known.address &&
-            target <= known.address + targetMaskBits * blkSize) {
-            const unsigned offset = (target - known.address) / blkSize;
+        if (target > known_address &&
+            target <= known_address + targetMaskBits * blkSize) {
+            const unsigned offset = (target - known_address) / blkSize;
             known.mask |= Addr(1) << (offset - 1);
             entry->eventCount++;
             stats.trainingEvents++;
@@ -418,27 +960,79 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
         // Keep the target address as the lowest line in the compact range.
         // This also lets a later-observed earlier line merge into a target
         // already stored in the table.
-        if (target < known.address &&
-            known.address - target <= targetMaskBits * blkSize) {
-            const unsigned shift = (known.address - target) / blkSize;
-            known.mask = (known.mask << shift) &
-                ((Addr(1) << targetMaskBits) - 1);
-            known.address = target;
+        if (target < known_address &&
+            known_address - target <= targetMaskBits * blkSize) {
+            const unsigned shift = (known_address - target) / blkSize;
+            const Addr mask_limit = (Addr(1) << targetMaskBits) - 1;
+            if (targetDictionaryEnabled) {
+                auto result = dictionary_lookup(target);
+                if (!result)
+                    return;
+                const auto old_id = known.dictionaryId;
+                const Addr old_address = targetDictionary->address(old_id);
+                const unsigned old_refs = targetDictionary->references(old_id);
+                targetDictionary->release(old_id);
+                targetDictionary->retain(result.id);
+                debugRefEvent("rebase_release", trigger, old_address,
+                              old_refs, old_refs - 1);
+                debugRefEvent("rebase_retain", trigger, target,
+                              targetDictionary->references(result.id) - 1,
+                              targetDictionary->references(result.id));
+                known.dictionaryId = result.id;
+                known.address = 0;
+                known.mask = ((known.mask << shift) |
+                              (Addr(1) << (shift - 1))) & mask_limit;
+                targetDictionaryPeakOccupancy = std::max(
+                    targetDictionaryPeakOccupancy,
+                    targetDictionary->occupancy());
+                stats.targetDictionaryRebases++;
+            } else {
+                known.mask = (known.mask << shift) & mask_limit;
+                known.address = target;
+            }
             entry->eventCount++;
             stats.trainingEvents++;
             return;
         }
     }
-    if (entry->targets.size() == targetsPerEntry)
+    PDIPV1TargetDictionary::LookupResult dictionary_result;
+    if (targetDictionaryEnabled) {
+        dictionary_result = dictionary_lookup(target);
+        if (!dictionary_result)
+            return;
+    }
+    if (entry->targets.size() == targetsPerEntry) {
+        releaseTarget(entry->targets.front(), entry->trigger);
         entry->targets.erase(entry->targets.begin());
-    entry->targets.push_back({target, 0});
+    }
+    // V1 already has an exact reverse-reference count in the dictionary.
+    // Keep the legacy table scan only for the address-in-entry layout.
+    const bool target_already_referenced = targetDictionaryEnabled ?
+        targetDictionary->references(dictionary_result.id) != 0 :
+        liveTargetReferenceCount(target, entry) != 0;
+    if (target_already_referenced)
+        stats.admissionTargetInsertionsAlreadyReferenced++;
+    Target new_target;
+    if (targetDictionaryEnabled) {
+        const unsigned old_refs = targetDictionary->references(dictionary_result.id);
+        new_target.dictionaryId = dictionary_result.id;
+        targetDictionary->retain(dictionary_result.id);
+        debugRefEvent(target_already_referenced ? "retain_shared" : "retain",
+                      trigger, target, old_refs, old_refs + 1);
+        targetDictionaryPeakOccupancy = std::max(
+            targetDictionaryPeakOccupancy, targetDictionary->occupancy());
+    } else {
+        new_target.address = target;
+    }
+    entry->targets.push_back(new_target);
     entry->eventCount++;
     stats.trainingEvents++;
 }
 
 void
-PriorityDirectedPrefetcher::enqueue(Addr address, ThreadID tid,
-                                    o3::FTSeqNum ftn, uint8_t target_offset)
+PriorityDirectedPrefetcher::enqueue(
+    Addr address, Addr trigger, Addr origin_target, ThreadID tid,
+    o3::FTSeqNum ftn, uint8_t target_offset)
 {
     if (pfq.size() >= pfqSize) {
         stats.droppedQueue++;
@@ -448,15 +1042,29 @@ PriorityDirectedPrefetcher::enqueue(Addr address, ThreadID tid,
             return r.addr == address;
         }))
         return;
-    if (cacheSnoop && cache &&
-        (cache->inCache(address, false) || cache->inMissQueue(address, false))) {
+    if (cacheSnoop && cache && cache->inCache(address, false)) {
+        stats.droppedCacheSnoop++;
+        stats.pdipIcacheHitCandidates++;
+        const Addr line = blockAddress(address);
+        // A later lookup of a line that PDIP itself filled remains in the
+        // prefetch-fill cohort; do not also classify it as pre-existing.
+        if (pdipPrefetchedLines.find(line) == pdipPrefetchedLines.end()) {
+            const bool inserted =
+                pdipIcacheHitLines.emplace(line, false).second;
+            if (inserted)
+                stats.pdipIcacheHitLines++;
+        }
+        return;
+    }
+    if (cacheSnoop && cache && cache->inMissQueue(address, false)) {
         stats.droppedCacheSnoop++;
         return;
     }
     auto *state = findFTQByNum(ftn, tid);
     const bool btb_miss_trigger = state &&
         state->cause == TriggerCause::BtbTargetMiss;
-    pfq.emplace_back(*this, address, tid, ftn, target_offset,
+    pfq.emplace_back(*this, address, trigger, origin_target, tid, ftn,
+                     target_offset,
                      btb_miss_trigger);
     pfq.back().createPkt();
     pfq.back().readyTime = curTick() + latency;
@@ -475,20 +1083,28 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
     if (monitorOnly)
         return;
     stats.tableLookups++;
-    Entry *entry = find(trigger);
-    if (!entry) {
-        stats.predictorMisses++;
-        return;
-    }
     if (auto it = replacementShadow.find(trigger);
         it != replacementShadow.end() && !it->second.reused) {
         it->second.reused = true;
         const uint64_t gap = fecEpochIndex - it->second.epoch;
         stats.replacementVictimsReused++;
+        stats.admissionVictimReuseGap[lifetimeGapBucket(gap)]++;
         if (gap <= 1)
             stats.replacementVictimsReusedWithin1Epoch++;
         if (gap <= 4)
             stats.replacementVictimsReusedWithin4Epochs++;
+    }
+    Entry *entry = find(trigger);
+    if (!entry) {
+        stats.predictorMisses++;
+        return;
+    }
+    if (auto pending = admissionPendingFirstLookup.find(trigger);
+        pending != admissionPendingFirstLookup.end()) {
+        const uint64_t gap = fecEpochIndex - pending->second;
+        stats.admissionConfirmationToFirstLookupGap[
+            lifetimeGapBucket(gap)]++;
+        admissionPendingFirstLookup.erase(pending);
     }
     if (entry && insertionShadow.erase(trigger))
         stats.replacementUsefulInsertions++;
@@ -498,12 +1114,14 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         return;
     }
     for (const auto &target : entry->targets) {
+        const Addr address = targetAddress(target);
         stats.candidates++;
-        enqueue(target.address, tid, ftn);
+        enqueue(address, trigger, address, tid, ftn);
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
             if (target.mask & (Addr(1) << bit)) {
                 stats.candidates++;
-                enqueue(target.address + (bit + 1) * blkSize, tid, ftn,
+                enqueue(address + (bit + 1) * blkSize,
+                        trigger, address, tid, ftn,
                         static_cast<uint8_t>(bit + 1));
             }
         }
@@ -518,6 +1136,25 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     const Addr start = blockAddress(ft->startAddress());
     const Addr end = blockAddress(ft->endAddress());
     const ThreadID tid = ft->getTid();
+    auto &recoveries = pendingBtbRecoveries[tid];
+    for (const auto &recovery : recoveries) {
+        const uint64_t cycles = (curTick() - recovery.start) / clockPeriod();
+        switch (recovery.cohort) {
+          case BtbRecoveryCohort::PdipIcacheHit:
+            stats.btbRecoverySamplesPdipIcacheHit++;
+            stats.btbRecoveryCyclesPdipIcacheHit += cycles;
+            break;
+          case BtbRecoveryCohort::PdipPrefetchFill:
+            stats.btbRecoverySamplesPdipPrefetchFill++;
+            stats.btbRecoveryCyclesPdipPrefetchFill += cycles;
+            break;
+          case BtbRecoveryCohort::Other:
+            stats.btbRecoverySamplesOther++;
+            stats.btbRecoveryCyclesOther += cycles;
+            break;
+        }
+    }
+    recoveries.clear();
     Addr trigger = MaxAddr;
     bool resteer_path = false;
     TriggerCause cause = TriggerCause::NoControlFlow;
@@ -555,8 +1192,12 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     // The PDIP controller receives the BTB-hit branch block. When no BTB
     // branch ends this fetch target, its NIP is the target's start block.
     const bool branch_lookup = ft->isExitBranch(ft->endAddress());
-    const Addr lookup = blockAddress(branch_lookup ? ft->endAddress() :
-                                     ft->startAddress());
+    if (useTriggerPosition && !branch_lookup) {
+        stats.positionUnavailableLookups++;
+        return;
+    }
+    const Addr lookup = useTriggerPosition ? ft->endAddress() :
+        blockAddress(branch_lookup ? ft->endAddress() : ft->startAddress());
     if (branch_lookup)
         stats.branchBlockLookups++;
     else
@@ -609,6 +1250,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
         if (fecBloomFilter)
             bloomStatsFinalizedFecs = stats.finalizedFECs.value();
         fecLineGapStatsFinalizedFecs = stats.finalizedFECs.value();
+        recordFecLineObservation(blockAddress(miss.address));
         // Count every confirmed FEC event over the whole simulation. This is
         // intentionally separate from fecEpochs: multiple FECs may occur in
         // one epoch and must not be called one-shot.
@@ -709,8 +1351,18 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
         }
         if (state.trigger == MaxAddr)
             continue;
-        if (monitorOnly)
+        if (monitorOnly) {
+            // Preserve FDIP behavior while exposing the PDIP-eligible
+            // (trigger, target) stream to observation-only diagnostics.  Do
+            // not call train(): a passive monitor must never allocate table
+            // state, confirm a Bloom entry, or issue a PDIP prefetch.
+            if (miss.address >= (Addr(1) << targetAddressBits)) {
+                stats.targetAddressOverflows++;
+                continue;
+            }
+            recordCorrelationObservation(state.trigger, miss.address);
             continue;
+        }
         stats.criticalBlocks++;
         if (state.resteerPath)
             stats.resteerTriggers++;
@@ -770,7 +1422,8 @@ PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
 void
 PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
 {
-    if (!enabled || !arg.pkt->req->isInstFetch() || arg.pkt->req->isPrefetch())
+    if (!enabled || !arg.pkt || !arg.pkt->req ||
+        !arg.pkt->req->isInstFetch() || arg.pkt->req->isPrefetch())
         return;
 
     stats.instCacheMisses++;
@@ -778,13 +1431,25 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
     // been translated to physical by the time the L1I emits its miss probe,
     // so use the request PC to compare addresses in the same domain.
     const auto &req = arg.pkt->req;
+    if (!req->hasPC())
+        return;
     const ThreadID tid = req->hasContextId() ?
         cpu->contextToThread(req->contextId()) : InvalidThreadID;
     const Addr block = blockAddress(req->getPC());
-    const Addr paddr = blockAddress(req->getPaddr());
-    if (tid != InvalidThreadID && req->hasPC() && req->hasPaddr())
+    const Addr paddr = req->hasPaddr() ?
+        blockAddress(req->getPaddr()) : MaxAddr;
+    if (req->hasPaddr()) {
+        if (auto issued = pdipIssuedLines.find(paddr);
+            issued != pdipIssuedLines.end() &&
+            issued->second.countOutcomes && !issued->second.lateSeen) {
+            issued->second.lateSeen = true;
+            stats.admissionLatePrefetches++;
+            recordCorrelationOutcome(issued->second.correlation, 1);
+        }
+    }
+    if (tid != InvalidThreadID && req->hasPaddr())
         fetchPcToPaddr[tid][block] = paddr;
-    if (tid != InvalidThreadID && req->hasPC() && req->hasPaddr())
+    if (tid != InvalidThreadID && req->hasPaddr())
         fetchPaddrToPc[tid][paddr] = block;
     FTQState *matched_state = nullptr;
     for (auto &entry : ftqs) {
@@ -841,6 +1506,16 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
         return;
     const ThreadID tid = req->hasContextId() ?
         cpu->contextToThread(req->contextId()) : InvalidThreadID;
+    const Addr line = blockAddress(req->getPaddr());
+    if (auto prefetched = pdipPrefetchedLines.find(line);
+        prefetched != pdipPrefetchedLines.end() &&
+        prefetched->second.countOutcomes && !prefetched->second.usefulSeen &&
+        arg.cache.hasBeenPrefetched(req->getPaddr(), arg.pkt->isSecure(),
+                                    requestorId)) {
+        prefetched->second.usefulSeen = true;
+        stats.admissionTimelyUsefulPrefetches++;
+        recordCorrelationOutcome(prefetched->second.correlation, 0);
+    }
     if (tid != InvalidThreadID)
         fetchPcToPaddr[tid][blockAddress(req->getPC())] =
             blockAddress(req->getPaddr());
@@ -861,8 +1536,10 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
         return;
     const PrefetchedLineInfo info = issued->second;
     pdipIssuedLines.erase(issued);
+    pdipIcacheHitLines.erase(line);
     pdipPrefetchedLines[line] = info;
     stats.pdipPrefetchFills++;
+    stats.pdipPrefetchFilledLines++;
     const auto offset = std::min<uint8_t>(info.targetOffset, 4);
     stats.pdipPrefetchFillsByOffset[offset]++;
     if (info.btbMissTrigger)
@@ -1046,7 +1723,17 @@ PriorityDirectedPrefetcher::predecodeFilledFecLine(
 void
 PriorityDirectedPrefetcher::notifyEvict(const CacheDataUpdateProbeArg &arg)
 {
-    pdipPrefetchedLines.erase(blockAddress(arg.addr));
+    const Addr line = blockAddress(arg.addr);
+    if (auto prefetched = pdipPrefetchedLines.find(line);
+        prefetched != pdipPrefetchedLines.end()) {
+        if (prefetched->second.countOutcomes &&
+            !prefetched->second.usefulSeen) {
+            stats.admissionUnusedPrefetches++;
+            recordCorrelationOutcome(prefetched->second.correlation, 2);
+        }
+        pdipPrefetchedLines.erase(prefetched);
+    }
+    pdipIcacheHitLines.erase(line);
 }
 
 PriorityDirectedPrefetcher::MissState *
@@ -1134,15 +1821,21 @@ PriorityDirectedPrefetcher::retireOldFTQs()
 void
 PriorityDirectedPrefetcher::notifyMispredict(const o3::DynInstPtr &inst)
 {
-    if (!enabled || !inst || (ignoreReturns && inst->isReturn()))
+    if (!enabled || !inst)
         return;
     const ThreadID tid = inst->threadNumber;
     if (haveMispredictSeq[tid] && lastMispredictSeq[tid] == inst->seqNum)
         return;
     haveMispredictSeq[tid] = true;
     lastMispredictSeq[tid] = inst->seqNum;
+
+    auto &target_fetches = pendingBtbTargetFetches[tid];
+    if (ignoreReturns && inst->isReturn())
+        return;
+
     const auto cause = classifyMispredict(inst);
     if (cause == TriggerCause::BtbTargetMiss) {
+        BtbRecoveryCohort recovery_cohort = BtbRecoveryCohort::Other;
         const Addr pcLine = blockAddress(inst->pcState().instAddr());
         auto mapping = fetchPcToPaddr[tid].find(pcLine);
         if (mapping == fetchPcToPaddr[tid].end()) {
@@ -1151,7 +1844,12 @@ PriorityDirectedPrefetcher::notifyMispredict(const o3::DynInstPtr &inst)
             stats.btbMissesOnKnownLines++;
             auto prefetched = pdipPrefetchedLines.find(mapping->second);
             if (prefetched != pdipPrefetchedLines.end()) {
+                recovery_cohort = BtbRecoveryCohort::PdipPrefetchFill;
                 stats.btbMissesOnPrefetchedLines++;
+                if (!prefetched->second.btbMissSeen) {
+                    prefetched->second.btbMissSeen = true;
+                    stats.pdipPrefetchFilledLinesWithBtbMiss++;
+                }
                 stats.btbMissesOnPrefetchedLineOffset[
                     std::min<uint8_t>(prefetched->second.targetOffset, 4)]++;
                 if (prefetched->second.btbMissTrigger) {
@@ -1164,17 +1862,122 @@ PriorityDirectedPrefetcher::notifyMispredict(const o3::DynInstPtr &inst)
                     stats.btbMissesOnBtbMissTriggeredPdipLinesByBranchType[
                         static_cast<size_t>(branch_type)]++;
                 }
+            } else if (auto cache_hit =
+                           pdipIcacheHitLines.find(mapping->second);
+                       cache_hit != pdipIcacheHitLines.end()) {
+                recovery_cohort = BtbRecoveryCohort::PdipIcacheHit;
+                stats.btbMissesOnNonPrefetchedLines++;
+                stats.btbMissesOnPdipIcacheHitLines++;
+                if (!cache_hit->second) {
+                    cache_hit->second = true;
+                    stats.pdipIcacheHitLinesWithBtbMiss++;
+                }
             } else {
                 stats.btbMissesOnNonPrefetchedLines++;
             }
         }
+        auto &recoveries = pendingBtbRecoveries[tid];
+        recoveries.push_back({curTick(), recovery_cohort});
+        stats.btbRecoveryMaxPending = std::max<uint64_t>(
+            stats.btbRecoveryMaxPending.value(), recoveries.size());
+
+        switch (recovery_cohort) {
+          case BtbRecoveryCohort::PdipIcacheHit:
+            stats.btbTargetFetchDetectedPdipIcacheHit++;
+            break;
+          case BtbRecoveryCohort::PdipPrefetchFill:
+            stats.btbTargetFetchDetectedPdipPrefetchFill++;
+            break;
+          case BtbRecoveryCohort::Other:
+            stats.btbTargetFetchDetectedOther++;
+            break;
+        }
+        target_fetches.push_back(
+            {curTick(), MaxAddr, inst->seqNum, recovery_cohort, false});
+        stats.btbTargetFetchMaxPending = std::max<uint64_t>(
+            stats.btbTargetFetchMaxPending.value(), target_fetches.size());
     }
-    resteerTriggers[tid] = blockAddress(inst->pcState().instAddr());
+    resteerTriggers[tid] = useTriggerPosition ?
+        inst->pcState().instAddr() : blockAddress(inst->pcState().instAddr());
     resteerCauses[tid] = cause;
     resteerFtqDistances[tid] = 0;
     // The default O3 FDIP configuration has a 24-entry FTQ. Keep the trigger
     // only over this refill window; later misses use the last-taken fallback.
     resteerWindows[tid] = 24;
+}
+
+void
+PriorityDirectedPrefetcher::notifyFetchRedirect(
+    const std::pair<o3::DynInstPtr, Addr> &redirect)
+{
+    const auto &inst = redirect.first;
+    if (!enabled || !inst)
+        return;
+    auto &fetches = pendingBtbTargetFetches[inst->threadNumber];
+    auto match = std::find_if(fetches.begin(), fetches.end(),
+        [&inst](const auto &pending) {
+            return pending.branchSeq == inst->seqNum;
+        });
+    for (auto it = fetches.begin(); it != fetches.end(); ++it) {
+        if (it == match)
+            continue;
+        if (it->redirected)
+            stats.btbTargetFetchSuperseded++;
+        else
+            stats.btbTargetFetchDetectedNotApplied++;
+    }
+    if (match == fetches.end()) {
+        fetches.clear();
+        return;
+    }
+
+    PendingBtbTargetFetch selected = *match;
+    fetches.clear();
+    selected.target = redirect.second;
+    selected.redirected = true;
+    switch (selected.cohort) {
+      case BtbRecoveryCohort::PdipIcacheHit:
+        stats.btbTargetFetchStartsPdipIcacheHit++;
+        break;
+      case BtbRecoveryCohort::PdipPrefetchFill:
+        stats.btbTargetFetchStartsPdipPrefetchFill++;
+        break;
+      case BtbRecoveryCohort::Other:
+        stats.btbTargetFetchStartsOther++;
+        break;
+    }
+    fetches.push_back(selected);
+}
+
+void
+PriorityDirectedPrefetcher::notifyFetch(const o3::DynInstPtr &inst)
+{
+    if (!enabled || !inst)
+        return;
+    auto &fetches = pendingBtbTargetFetches[inst->threadNumber];
+    for (auto it = fetches.begin(); it != fetches.end();) {
+        if (!it->redirected || inst->seqNum <= it->branchSeq ||
+            inst->pcState().instAddr() != it->target) {
+            ++it;
+            continue;
+        }
+        const uint64_t cycles = (curTick() - it->start) / clockPeriod();
+        switch (it->cohort) {
+          case BtbRecoveryCohort::PdipIcacheHit:
+            stats.btbTargetFetchSamplesPdipIcacheHit++;
+            stats.btbTargetFetchCyclesPdipIcacheHit += cycles;
+            break;
+          case BtbRecoveryCohort::PdipPrefetchFill:
+            stats.btbTargetFetchSamplesPdipPrefetchFill++;
+            stats.btbTargetFetchCyclesPdipPrefetchFill += cycles;
+            break;
+          case BtbRecoveryCohort::Other:
+            stats.btbTargetFetchSamplesOther++;
+            stats.btbTargetFetchCyclesOther += cycles;
+            break;
+        }
+        it = fetches.erase(it);
+    }
 }
 
 void
@@ -1196,7 +1999,8 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     const bool actual_taken = inst->isControl() &&
         (!inst->isCondCtrl() || inst->pcState().branching());
     if (actual_taken && !(ignoreReturns && inst->isReturn()))
-        lastTakenBranches[tid] = blockAddress(inst->pcState().instAddr());
+        lastTakenBranches[tid] = useTriggerPosition ?
+            inst->pcState().instAddr() : blockAddress(inst->pcState().instAddr());
     const Addr committed_block = blockAddress(inst->pcState().instAddr());
     // FEC targets are physical cache lines. Commit PCs are virtual, so use
     // the L1I translation observed for this line when forming the epoch set.
@@ -1329,10 +2133,14 @@ PriorityDirectedPrefetcher::getPacket()
     const ThreadID tid = pfq.front().tid;
     const uint8_t target_offset = pfq.front().targetOffset;
     const bool btb_miss_trigger = pfq.front().btbMissTrigger;
+    const FecCorrelation correlation = pfq.front().correlation;
     pfq.pop_front();
-    pdipIssuedLines[blockAddress(packet->getAddr())] = {
-        tid, target_offset, btb_miss_trigger
-    };
+    PrefetchedLineInfo info;
+    info.tid = tid;
+    info.targetOffset = target_offset;
+    info.btbMissTrigger = btb_miss_trigger;
+    info.correlation = correlation;
+    pdipIssuedLines[blockAddress(packet->getAddr())] = info;
     stats.issued++;
     prefetchStats.pfIssued++;
     return packet;
@@ -1346,9 +2154,11 @@ PriorityDirectedPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
 }
 
 PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
-    PriorityDirectedPrefetcher &_owner, Addr _addr, ThreadID _tid,
-    o3::FTSeqNum _ftn, uint8_t _target_offset, bool _btb_miss_trigger)
-    : addr(_addr), tid(_tid), ftn(_ftn), targetOffset(_target_offset),
+    PriorityDirectedPrefetcher &_owner, Addr _addr, Addr _trigger,
+    Addr _origin_target, ThreadID _tid, o3::FTSeqNum _ftn,
+    uint8_t _target_offset, bool _btb_miss_trigger)
+    : addr(_addr), correlation{_trigger, _origin_target}, tid(_tid), ftn(_ftn),
+      targetOffset(_target_offset),
       btbMissTrigger(_btb_miss_trigger)
 {
     req = std::make_shared<Request>(addr, _owner.blkSize, Request::INST_FETCH,
@@ -1389,6 +2199,14 @@ PriorityDirectedPrefetcher::regProbeListeners()
         }));
     listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Commit",
         [this](const auto &inst) { notifyCommit(inst); }));
+    listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Fetch",
+        [this](const auto &inst) { notifyFetch(inst); }));
+    using Redirect = std::pair<o3::DynInstPtr, Addr>;
+    using RedirectListener = ProbeListenerArgFunc<Redirect>;
+    listeners.push_back(cpu->getProbeManager()->connect<RedirectListener>(
+        "FetchRedirect", [this](const auto &redirect) {
+            notifyFetchRedirect(redirect);
+        }));
     using CacheListener = ProbeListenerArgFunc<CacheAccessProbeArg>;
     if (cache) {
         listeners.push_back(cache->getProbeManager()->connect<CacheListener>(
@@ -1420,6 +2238,24 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "PDIP lookups keyed by a BTB-miss NIP block"),
       ADD_STAT(tableInsertions, statistics::units::Count::get(), "PDIP table allocations"),
       ADD_STAT(tableReplacements, statistics::units::Count::get(), "PDIP table replacements"),
+      ADD_STAT(targetDictionaryLookups, statistics::units::Count::get(),
+               "PDIP V1 target dictionary associative lookups"),
+      ADD_STAT(targetDictionaryHits, statistics::units::Count::get(),
+               "PDIP V1 target dictionary lookup hits"),
+      ADD_STAT(targetDictionaryMisses, statistics::units::Count::get(),
+               "PDIP V1 target dictionary lookup misses"),
+      ADD_STAT(targetDictionaryAllocations, statistics::units::Count::get(),
+               "PDIP V1 target dictionary allocations"),
+      ADD_STAT(targetDictionarySetFull, statistics::units::Count::get(),
+               "PDIP V1 allocations rejected because all set ways are referenced"),
+      ADD_STAT(targetDictionaryRebases, statistics::units::Count::get(),
+               "PDIP V1 edges moved to a lower base target"),
+      ADD_STAT(targetDictionaryLiveEntries, statistics::units::Count::get(),
+               "PDIP V1 entries with at least one live Trigger reference"),
+      ADD_STAT(targetDictionaryValidEntries, statistics::units::Count::get(),
+               "PDIP V1 valid entries, including unreferenced replacement candidates"),
+      ADD_STAT(targetDictionaryPeakEntries, statistics::units::Count::get(),
+               "Peak PDIP V1 target dictionary occupancy in this stats period"),
       ADD_STAT(fecFilterAllocations, statistics::units::Count::get(),
                "First-observation FEC correlations stored in the confirmation filter"),
       ADD_STAT(fecFilterConfirmations, statistics::units::Count::get(),
@@ -1496,6 +2332,79 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Inserted entries evicted before a lookup"),
       ADD_STAT(replacementUsefulInsertions, statistics::units::Count::get(),
                "Inserted entries later used by a table lookup"),
+      ADD_STAT(admissionUniqueTargets, statistics::units::Count::get(),
+               "Unique physical FEC targets in the measured admission oracle"),
+      ADD_STAT(admissionUniqueCorrelations, statistics::units::Count::get(),
+               "Unique trigger-target correlations in the measured admission oracle"),
+      ADD_STAT(admissionCorrelationsOnMultiTriggerTargets,
+               statistics::units::Count::get(),
+               "Correlations whose physical target has multiple unique triggers"),
+      ADD_STAT(admissionTargetTriggerFanout, statistics::units::Count::get(),
+               "Unique physical targets by number of unique triggers"),
+      ADD_STAT(fecTargetsPerTrigger, statistics::units::Count::get(),
+               "Distribution of compact four-bit-mask targets per FEC trigger"),
+      ADD_STAT(fecTargetFrequency, statistics::units::Count::get(),
+               "Distribution of base-line event frequency per compact FEC target"),
+      ADD_STAT(fecMaskBitEvents, statistics::units::Count::get(),
+               "Dynamic FEC events represented by each target mask bit"),
+      ADD_STAT(fecMaskPatterns, statistics::units::Count::get(),
+               "Compact FEC targets by four-bit mask pattern"),
+      ADD_STAT(admissionUniqueLiveTargets, statistics::units::Count::get(),
+               "Unique physical targets resident in the PDIP table at dump time"),
+      ADD_STAT(admissionLiveTargetsWithMultipleTriggers,
+               statistics::units::Count::get(),
+               "Resident physical targets referenced by multiple trigger entries"),
+      ADD_STAT(admissionLiveDuplicateTargetReferences,
+               statistics::units::Count::get(),
+               "Resident target references beyond one per unique physical target"),
+      ADD_STAT(admissionMaxTriggersPerLiveTarget,
+               statistics::units::Count::get(),
+               "Maximum resident trigger fanout of one physical target"),
+      ADD_STAT(admissionTargetInsertionsAlreadyReferenced,
+               statistics::units::Count::get(),
+               "Target insertions whose physical target was already resident elsewhere"),
+      ADD_STAT(admissionFecLineCountGap, statistics::units::Count::get(),
+               "Adjacent epoch gaps grouped by final physical FEC-line count"),
+      ADD_STAT(admissionCorrelationCountGap, statistics::units::Count::get(),
+               "Adjacent epoch gaps grouped by final trigger-target count"),
+      ADD_STAT(admissionConfirmedNewTriggerAllocations,
+               statistics::units::Count::get(),
+               "Confirmed correlations that allocate a new trigger entry"),
+      ADD_STAT(admissionConfirmedExistingTriggerUpdates,
+               statistics::units::Count::get(),
+               "Confirmed correlations that update an existing trigger entry"),
+      ADD_STAT(admissionAllocatedIntoInvalidWay,
+               statistics::units::Count::get(),
+               "New trigger entries allocated into an invalid way"),
+      ADD_STAT(admissionAllocationsCausingReplacement,
+               statistics::units::Count::get(),
+               "New trigger entries requiring a table replacement"),
+      ADD_STAT(admissionEvictedBeforeFirstLookup,
+               statistics::units::Count::get(),
+               "Confirmed new trigger entries evicted before their first lookup"),
+      ADD_STAT(admissionConfirmationToFirstLookupGap,
+               statistics::units::Count::get(),
+               "Epochs from confirmed allocation to the first trigger lookup"),
+      ADD_STAT(admissionInsertionToEvictionGap,
+               statistics::units::Count::get(),
+               "Epochs from confirmed allocation to eviction before first lookup"),
+      ADD_STAT(admissionVictimReuseGap, statistics::units::Count::get(),
+               "Epochs from victim eviction to its first subsequent trigger lookup"),
+      ADD_STAT(admissionVictimReinsertGap, statistics::units::Count::get(),
+               "Epochs from victim eviction to its first subsequent reinsertion"),
+      ADD_STAT(admissionTimelyUsefulPrefetches,
+               statistics::units::Count::get(),
+               "PDIP-filled lines subsequently hit by demand before eviction"),
+      ADD_STAT(admissionLatePrefetches, statistics::units::Count::get(),
+               "Demand misses matching an in-flight PDIP request"),
+      ADD_STAT(admissionUnusedPrefetches, statistics::units::Count::get(),
+               "PDIP-filled lines evicted without a demand hit"),
+      ADD_STAT(admissionOutcomesWithoutMeasuredCorrelation,
+               statistics::units::Count::get(),
+               "Outcomes originating before the measured correlation window"),
+      ADD_STAT(admissionOutcomesByCorrelationCount,
+               statistics::units::Count::get(),
+               "Prefetch outcomes grouped by final trigger-target count"),
       ADD_STAT(instCacheMisses, statistics::units::Count::get(),
                "Observed demand instruction-cache misses"),
       ADD_STAT(missesMatchedFTQ, statistics::units::Count::get(),
@@ -1570,6 +2479,8 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(trainingEvents, statistics::units::Count::get(), "Predictor updates"),
       ADD_STAT(predictorHits, statistics::units::Count::get(), "Predictor hits"),
       ADD_STAT(predictorMisses, statistics::units::Count::get(), "Predictor misses"),
+      ADD_STAT(positionUnavailableLookups, statistics::units::Count::get(),
+               "PDIP lookups skipped because no exit-branch position was available"),
       ADD_STAT(candidates, statistics::units::Count::get(), "Candidate lines"),
       ADD_STAT(issued, statistics::units::Count::get(), "Issued PDIP prefetches"),
       ADD_STAT(issuedResteerTargets, statistics::units::Count::get(),
@@ -1579,6 +2490,10 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(squashed, statistics::units::Count::get(), "Canceled PDIP requests"),
       ADD_STAT(droppedCacheSnoop, statistics::units::Count::get(),
                "Candidates already present in the cache or an MSHR"),
+      ADD_STAT(pdipIcacheHitCandidates, statistics::units::Count::get(),
+               "PDIP candidate events suppressed because the line was in L1I"),
+      ADD_STAT(pdipIcacheHitLines, statistics::units::Count::get(),
+               "Resident non-PDIP-filled lines first selected by PDIP"),
       ADD_STAT(droppedMSHR, statistics::units::Count::get(), "Candidates held for MSHRs"),
       ADD_STAT(droppedQueue, statistics::units::Count::get(), "Queue drops"),
       ADD_STAT(fecLinesByCause, statistics::units::Count::get(),
@@ -1603,6 +2518,8 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "High-cost IQ-empty FEC FTQ distance from a BTB-miss resteer"),
       ADD_STAT(pdipPrefetchFills, statistics::units::Count::get(),
                "L1I fills caused by this PDIP instance"),
+      ADD_STAT(pdipPrefetchFilledLines, statistics::units::Count::get(),
+               "PDIP-prefetched line residency fills"),
       ADD_STAT(pdipPrefetchFillsByOffset, statistics::units::Count::get(),
                "PDIP L1I fills by base-FEC or mask-successor offset"),
       ADD_STAT(fecBtbPrefetchFills, statistics::units::Count::get(),
@@ -1637,6 +2554,78 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Taken BTB misses with a known instruction VA-to-PA line"),
       ADD_STAT(btbMissesOnPrefetchedLines, statistics::units::Count::get(),
                "Taken BTB misses on resident PDIP-prefetched instruction lines"),
+      ADD_STAT(pdipPrefetchFilledLinesWithBtbMiss,
+               statistics::units::Count::get(),
+               "PDIP-filled line residencies with at least one taken BTB miss"),
+      ADD_STAT(btbMissesOnPdipIcacheHitLines,
+               statistics::units::Count::get(),
+               "Taken BTB misses on resident lines selected by PDIP after an L1I hit"),
+      ADD_STAT(pdipIcacheHitLinesWithBtbMiss,
+               statistics::units::Count::get(),
+               "PDIP L1I-hit line residencies with at least one taken BTB miss"),
+      ADD_STAT(btbRecoverySamplesOther, statistics::units::Count::get(),
+               "Other taken BTB misses with a subsequent FTQ insertion"),
+      ADD_STAT(btbRecoveryCyclesOther, statistics::units::Cycle::get(),
+               "Cycles from other taken BTB misses to the next FTQ insertion"),
+      ADD_STAT(btbRecoverySamplesPdipIcacheHit,
+               statistics::units::Count::get(),
+               "PDIP L1I-hit BTB misses with a subsequent FTQ insertion"),
+      ADD_STAT(btbRecoveryCyclesPdipIcacheHit,
+               statistics::units::Cycle::get(),
+               "Cycles from PDIP L1I-hit BTB misses to the next FTQ insertion"),
+      ADD_STAT(btbRecoverySamplesPdipPrefetchFill,
+               statistics::units::Count::get(),
+               "PDIP-filled-line BTB misses with a subsequent FTQ insertion"),
+      ADD_STAT(btbRecoveryCyclesPdipPrefetchFill,
+               statistics::units::Cycle::get(),
+               "Cycles from PDIP-filled-line BTB misses to the next FTQ insertion"),
+      ADD_STAT(btbRecoveryMaxPending, statistics::units::Count::get(),
+               "Maximum unresolved BTB recovery samples before an FTQ insertion"),
+      ADD_STAT(btbTargetFetchDetectedOther, statistics::units::Count::get(),
+               "Other taken BTB misses detected as redirect candidates"),
+      ADD_STAT(btbTargetFetchStartsOther, statistics::units::Count::get(),
+               "Other taken BTB misses applied as fetch redirects"),
+      ADD_STAT(btbTargetFetchSamplesOther, statistics::units::Count::get(),
+               "Other taken BTB misses whose redirect target was fetched"),
+      ADD_STAT(btbTargetFetchCyclesOther, statistics::units::Cycle::get(),
+               "Cycles from other taken BTB misses to fetching the redirect target"),
+      ADD_STAT(btbTargetFetchDetectedPdipIcacheHit,
+               statistics::units::Count::get(),
+               "PDIP L1I-hit BTB misses detected as redirect candidates"),
+      ADD_STAT(btbTargetFetchStartsPdipIcacheHit,
+               statistics::units::Count::get(),
+               "PDIP L1I-hit BTB misses applied as fetch redirects"),
+      ADD_STAT(btbTargetFetchSamplesPdipIcacheHit,
+               statistics::units::Count::get(),
+               "PDIP L1I-hit BTB misses whose redirect target was fetched"),
+      ADD_STAT(btbTargetFetchCyclesPdipIcacheHit,
+               statistics::units::Cycle::get(),
+               "Cycles from PDIP L1I-hit BTB misses to fetching the redirect target"),
+      ADD_STAT(btbTargetFetchDetectedPdipPrefetchFill,
+               statistics::units::Count::get(),
+               "PDIP-filled-line BTB misses detected as redirect candidates"),
+      ADD_STAT(btbTargetFetchStartsPdipPrefetchFill,
+               statistics::units::Count::get(),
+               "PDIP-filled-line BTB misses applied as fetch redirects"),
+      ADD_STAT(btbTargetFetchSamplesPdipPrefetchFill,
+               statistics::units::Count::get(),
+               "PDIP-filled-line BTB misses whose redirect target was fetched"),
+      ADD_STAT(btbTargetFetchCyclesPdipPrefetchFill,
+               statistics::units::Cycle::get(),
+               "Cycles from PDIP-filled-line BTB misses to fetching the redirect target"),
+      ADD_STAT(btbTargetFetchDetectedNotApplied,
+               statistics::units::Count::get(),
+               "Detected BTB misses not selected as the fetch redirect"),
+      ADD_STAT(btbTargetFetchSuperseded, statistics::units::Count::get(),
+               "Applied BTB redirects superseded before target fetch"),
+      ADD_STAT(btbTargetFetchPendingDetectedAtDump,
+               statistics::units::Count::get(),
+               "Detected BTB misses awaiting redirect selection at stats dump"),
+      ADD_STAT(btbTargetFetchPendingRedirectedAtDump,
+               statistics::units::Count::get(),
+               "Applied BTB redirects awaiting target fetch at stats dump"),
+      ADD_STAT(btbTargetFetchMaxPending, statistics::units::Count::get(),
+               "Maximum unresolved BTB target fetches for one thread"),
       ADD_STAT(btbMissesOnPrefetchedLineOffset,
                statistics::units::Count::get(),
                "Taken BTB misses by resident PDIP base-FEC or mask-successor offset"),
@@ -1669,6 +2658,80 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
         "BaseFec", "Successor1", "Successor2", "Successor3",
         "Successor4Plus"
     };
+    static const char *countNames[] = {
+        "Count1", "Count2", "Count3", "Count4", "Count5To16",
+        "Count17Plus"
+    };
+    static const char *admissionGapNames[] = {
+        "Gap0", "Gap1", "Gap2To3", "Gap4To7", "Gap8To15",
+        "Gap16To31", "Gap32To63", "Gap64Plus"
+    };
+    static const char *lifetimeGapNames[] = {
+        "Gap0", "Gap1", "Gap2To3", "Gap4To7", "Gap8To15", "Gap16Plus"
+    };
+    static const char *fanoutNames[] = {
+        "Trigger1", "Trigger2", "Trigger3To4", "Trigger5To8",
+        "Trigger9Plus"
+    };
+    static const char *outcomeNames[] = {
+        "TimelyUseful", "Late", "Unused"
+    };
+    static const char *maskBitNames[] = {
+        "Bit0_Successor1", "Bit1_Successor2", "Bit2_Successor3",
+        "Bit3_Successor4"
+    };
+    static const char *maskPatternNames[] = {
+        "Mask0000", "Mask0001", "Mask0010", "Mask0011",
+        "Mask0100", "Mask0101", "Mask0110", "Mask0111",
+        "Mask1000", "Mask1001", "Mask1010", "Mask1011",
+        "Mask1100", "Mask1101", "Mask1110", "Mask1111"
+    };
+    fecTargetsPerTrigger.init(1);
+    fecTargetFrequency.init(1);
+    fecMaskBitEvents.init(4).flags(total | pdf);
+    fecMaskPatterns.init(16).flags(total | pdf);
+    for (size_t bit = 0; bit < 4; ++bit)
+        fecMaskBitEvents.subname(bit, maskBitNames[bit]);
+    for (size_t pattern = 0; pattern < 16; ++pattern)
+        fecMaskPatterns.subname(pattern, maskPatternNames[pattern]);
+    admissionTargetTriggerFanout.init(5).flags(total | pdf);
+    admissionFecLineCountGap.init(
+        AdmissionCountBuckets * AdmissionGapBuckets).flags(total | pdf);
+    admissionCorrelationCountGap.init(
+        AdmissionCountBuckets * AdmissionGapBuckets).flags(total | pdf);
+    admissionConfirmationToFirstLookupGap.init(LifetimeGapBuckets)
+        .flags(total | pdf);
+    admissionInsertionToEvictionGap.init(LifetimeGapBuckets)
+        .flags(total | pdf);
+    admissionVictimReuseGap.init(LifetimeGapBuckets).flags(total | pdf);
+    admissionVictimReinsertGap.init(LifetimeGapBuckets).flags(total | pdf);
+    admissionOutcomesByCorrelationCount.init(
+        AdmissionCountBuckets * AdmissionOutcomeBuckets).flags(total | pdf);
+    for (size_t i = 0; i < 5; ++i)
+        admissionTargetTriggerFanout.subname(i, fanoutNames[i]);
+    for (size_t count = 0; count < AdmissionCountBuckets; ++count) {
+        for (size_t gap = 0; gap < AdmissionGapBuckets; ++gap) {
+            const std::string label = std::string(countNames[count]) + "_" +
+                admissionGapNames[gap];
+            admissionFecLineCountGap.subname(
+                count * AdmissionGapBuckets + gap, label);
+            admissionCorrelationCountGap.subname(
+                count * AdmissionGapBuckets + gap, label);
+        }
+        for (size_t outcome = 0; outcome < AdmissionOutcomeBuckets;
+             ++outcome) {
+            admissionOutcomesByCorrelationCount.subname(
+                count * AdmissionOutcomeBuckets + outcome,
+                std::string(countNames[count]) + "_" + outcomeNames[outcome]);
+        }
+    }
+    for (size_t gap = 0; gap < LifetimeGapBuckets; ++gap) {
+        admissionConfirmationToFirstLookupGap.subname(
+            gap, lifetimeGapNames[gap]);
+        admissionInsertionToEvictionGap.subname(gap, lifetimeGapNames[gap]);
+        admissionVictimReuseGap.subname(gap, lifetimeGapNames[gap]);
+        admissionVictimReinsertGap.subname(gap, lifetimeGapNames[gap]);
+    }
     constexpr int n = static_cast<int>(TriggerCause::NumCauses);
     fecLinesByCause.init(n).flags(total | pdf);
     highCostFecsByCause.init(n).flags(total | pdf);

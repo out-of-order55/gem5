@@ -203,6 +203,8 @@ class Fetch
 
     /** Probe points. */
     ProbePointArg<DynInstPtr> *ppFetch;
+    /** Notify when a squash redirect is applied to the fetch PC. */
+    ProbePointArg<std::pair<DynInstPtr, Addr>> *ppFetchRedirect;
     /** To probe when a fetch request is successfully sent. */
     ProbePointArg<RequestPtr> *ppFetchRequestSent;
 

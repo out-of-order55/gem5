@@ -1,8 +1,246 @@
 # 当前实验结果整理
 
-更新时间：2026-09-16
+更新时间：2026-09-17
 
 本文仅整理 `results/prefetch_reproduction/` 中目前保留的结果。结论按证据状态分类：**已完成**表示全部 11 个 workload/SimPoint 的 `gem5.log` 均含 `end of SimPoint interval`；**进行中**不使用运行中生成的 `stats.txt` 下结论；**历史诊断**仅可用于定位问题，不能升级为最终性能或 FEC-line 结论。
+
+## 已完成：PDIP V1 Target Dictionary XOR索引与8-way典型负载消融
+
+- 状态：原4-way、XOR-4way、8-way三组均使用相同quick-point（smallbank sid=1、tpcc2 sid=2）、10M warmup + 100M measurement、FEC monitor和SQLite记录；新两组4/4个 `gem5.log` 均含 `end of SimPoint interval`。这是两个典型workload的机制实验，不代表11-workload总体性能。
+- smallbank：原4-way set-full率76.25%；XOR为71.02%（相对下降6.86%），8-way为58.76%（相对下降22.94%）。IPC归一化分别为1.0000、1.0070、1.0064。
+- tpcc2：原4-way set-full率74.67%；XOR为73.05%（相对下降2.17%），8-way为71.68%（相对下降4.00%）。IPC归一化分别为1.0000、0.9775、0.9799。
+- 两workload IPC GeoMean：XOR-4way为0.9921，8-way为0.9930。观察上两种方案都降低set-full率，但没有转化为这两个workload的整体IPC收益；8-way对smallbank的局部冲突缓解最明显。不能据此断言11-workload性能，正式结论仍需完整套件。
+- 产物：[`dictionary-indexing-comparison.csv`](06_running/pdip-target-dictionary-indexing-comparison/dictionary-indexing-comparison.csv)、[`dictionary-indexing-comparison.md`](06_running/pdip-target-dictionary-indexing-comparison/dictionary-indexing-comparison.md)、[`dictionary-indexing-comparison.png`](06_running/pdip-target-dictionary-indexing-comparison/dictionary-indexing-comparison.png)及PDF。
+
+## 已完成：PDIP V1 Target Dictionary SQLite 生命周期诊断
+
+- 状态：2/2 个典型 workload 完成；两个 `gem5.log` 均含 `end of SimPoint interval`，SQLite `PRAGMA integrity_check` 为 `ok`。这是 replacement/引用生命周期诊断，不是性能实验。
+- 目的：定位 V1 新 Target 训练不进去和频繁 `set-full` 的原因。DB 记录 dictionary allocate/hit/set-full、每次事件的 4-way 状态、Trigger replacement，以及 Target retain/release/shared/rebase 生命周期。
+- 结果：measurement 段 smallbank 为 30,886 次 lookup、711 allocate、6,623 hit、23,552 set-full，set-full rate 76.25%；tpcc2 为 13,885、1,811、1,706、10,368，rate 74.67%。两个 workload 的 top set 中，set-full 时四个 way 全部 `refCount > 0` 的比例均为 1.000；因此当前失败不是 NRU 选择错误，而是没有可替换的未引用 entry。该观察解释了训练无法插入，但不单独证明 IPC 影响。
+- 逐 workload 汇总：[`pdip-debug-summary.csv`](06_running/pdip-target-dictionary-v1-debug-sqlite-full/analysis/pdip-debug-summary.csv)、[`pdip-debug-top-sets.csv`](06_running/pdip-target-dictionary-v1-debug-sqlite-full/analysis/pdip-debug-top-sets.csv)、[`pdip-debug-top-targets.csv`](06_running/pdip-target-dictionary-v1-debug-sqlite-full/analysis/pdip-debug-top-targets.csv)、[`pdip-debug-target-lifecycles.csv`](06_running/pdip-target-dictionary-v1-debug-sqlite-full/analysis/pdip-debug-target-lifecycles.csv)、[`pdip-debug-report.md`](06_running/pdip-target-dictionary-v1-debug-sqlite-full/analysis/pdip-debug-report.md)、[`pdip-debug-set-full.png`](06_running/pdip-target-dictionary-v1-debug-sqlite-full/analysis/pdip-debug-set-full.png)。该诊断不计算 GeoMean，因为指标是生命周期计数/比例而非归一化性能指标。
+
+分析命令：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_debug_sqlite.py \
+  --root results/prefetch_reproduction/06_running/pdip-target-dictionary-v1-debug-sqlite-full \
+  --out results/prefetch_reproduction/06_running/pdip-target-dictionary-v1-debug-sqlite-full/analysis
+```
+
+## 已完成：FDIP FEC Trigger/Target 与四位 mask 分布
+
+- 状态：11/11 完成；所有 `gem5.log` 均包含 `end of SimPoint interval`，没有发现 fatal/panic/assert/timeout/error。结果保留于 [`fdip-fec-target-mask-quick-v1/`](06_running/fdip-fec-target-mask-quick-v1/)。
+- 目的：在 FDIP passive PDIP/FEC monitor 上统计每个 Trigger 对应的四位-mask压缩 Target 数量、每个 base Target 的动态频次、bit0..bit3 successor 动态事件数，以及 `0000` 到 `1111` 的 mask pattern 分布。
+- 配置：基线 quick-point CSV 中的 11 个 workload/SimPoint，10M warmup + 100M measurement，8192-entry primary BTB，`fdip --fec-monitor`，16 并发，单任务 timeout 12000 秒；运行二进制为包含新计数器的 `build/X86/gem5.fast`。
+- 数据源：FDIP monitor `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.{fecTargetsPerTrigger,fecTargetFrequency,fecMaskBitEvents,fecMaskPatterns}`。计数来自 measurement 区间内完整 PDIP-eligible FEC observation stream，不受 PDIP 25% training sampling 或主表容量影响。
+- Overall 观测：32,620 个 Trigger、61,705 个压缩 Target，平均 1.8916 个 Target/Trigger；base Target 动态事件 2,963,265 次，mask successor 动态事件 646,938 次。
+- mask bit 动态事件：bit0（+1 line）303,506，bit1（+2 lines）168,124，bit2（+3 lines）108,914，bit3（+4 lines）66,394。四个位合计 646,938，与 `fecMaskBitEvents::total` 一致。
+- mask pattern：`Mask0000` 48,563、`Mask0001` 6,253、`Mask0010` 1,676、`Mask0011` 1,042，其余 pattern 详见 CSV；16 种 pattern 合计 61,705，与压缩 Target 总数一致。
+- 结果文件：[`fec-target-mask-summary.csv`](06_running/fdip-fec-target-mask-quick-v1/fec-target-mask-summary.csv)、[`fec-target-mask-distributions.csv`](06_running/fdip-fec-target-mask-quick-v1/fec-target-mask-distributions.csv)、[`fec-target-distributions.png`](06_running/fdip-fec-target-mask-quick-v1/fec-target-distributions.png)、[`fec-mask-breakdown.png`](06_running/fdip-fec-target-mask-quick-v1/fec-mask-breakdown.png)，以及对应 PDF。
+- 限制：这些是每个 workload measurement 区间的 FDIP monitor 统计；`fecTargetsPerTrigger` 和 `fecTargetFrequency` 是分布统计，不输出原始地址键到 `stats.txt`。若需要逐个 Trigger/Target PC 的地址表，需要额外的 bounded trace/file instrumentation。
+
+启动、完成检查与分析命令：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config fdip --fec-monitor --jobs 16 --timeout 12000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/fdip-fec-target-mask-quick-v1
+
+find results/prefetch_reproduction/06_running/fdip-fec-target-mask-quick-v1 \
+  -name gem5.log -print0 | xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
+
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fdip_fec_target_masks.py \
+  results/prefetch_reproduction/06_running/fdip-fec-target-mask-quick-v1 \
+  --expected-workloads 11
+```
+
+## 已完成：FDIP 原始特征与论文 PDIP-4096 对照
+
+- 状态：A、B 两组均 11/11 完成，每个 `gem5.log` 均含 `end of SimPoint interval`，且无 fatal/panic/timeout。A 归档于 [`fdip-passive-admission-characterization-v1/`](01_baseline/fdip-passive-admission-characterization-v1/)，B 复用并保留于 [`pdip-btb-target-fetch-quick/`](04_btb_fec_btb/pdip-btb-target-fetch-quick/)。A 首次以 8 并发误启动后按用户要求停止（0/11 完成、无残留进程），随后以 16 并发完整重跑；runner 和本地 experiment skill 的默认并发已改为 16。
+- 目的：只保留两组。（A）`FDIP + passive PDIP/FEC monitor` 用于 target-trigger fanout、physical FEC-line count-gap、correlation count-gap 三张原始特征图；（B）论文 `PDIP-4096`（512 sets x 8 ways、25% training、无 confirmation/Bloom）用于 admission lifetime 与 prefetch outcome，同时作为论文架构基准。
+- 被动性边界：FDIP monitor 在通过 PDIP high-cost/backend-stall/valid-trigger/address-range 条件后，只更新 observation shadow；不调用 `train()`，不分配 PDIP table，不执行 Bloom confirmation，不发 PDIP prefetch。physical FEC-line 仍按 correct-path retired L1I miss 且产生 decode stall 的原始 FEC 定义统计。
+- smoke：`05_smoke_setup/fdip-passive-correlation-smoke-v1/`，100K warmup + 500K measurement，`gem5.log` 含完成标志；active-core measurement 最终 dump 得到 1281 unique targets、1571 unique correlations、590 个 correlation adjacent pairs，同时 `tableInsertions=0`、`trainingEvents=0`。三组 characterization CSV/PNG/PDF 已生成于其 `analysis/`，证明观察路径非零且保持被动。
+- 共同配置：与现有诊断相同的 11 个 quick SimPoint、10M warmup + 100M measurement、8192-entry primary BTB。A 为 FDIP 加 passive monitor；B 为论文 PDIP-4096（512 sets x 8 ways、25% training、Bloom/confirmation off）。
+- A 组原始特征：共有 39,103 个 physical target 和 77,748 个 `(trigger,target)` correlation；14,867 个 target（38.02%，逐 workload geomean 33.69%）对应多个 trigger。最终出现 2/3/4 次的 physical FEC-line adjacent pair 中，64+ epoch 比例为 77.93%/78.40%/78.63%；对应 correlation 为 86.18%/84.64%/83.80%。这些是 FDIP 行为下的原始观测，不受 PDIP 主表或 Bloom 准入反馈影响。
+- B 组生命周期：12,808 次 new-trigger allocation 中，12,470 次到达首次 lookup，87 次（0.68%）在首次 lookup 前淘汰，251 次在 dump 时仍等待。首次 lookup、early eviction、victim reuse、victim reinsert 的 16+ epoch Overall 分别为 21.98%、100.00%、81.26%、97.22%。注意 100% early-eviction 表示 87 个早淘汰事件全部间隔 16+ epoch，不表示全部新 entry 都被淘汰。
+- B 组 outcome：timely useful 17,129,834、late 828,185、unused 11,842,674；在互斥的 useful/unused fill 中，useful 为 59.12%、unused 为 40.88%，late/(useful+unused) 为 2.86%。late 仍可与后续 useful/unused 重叠。
+- A 组产物：[`target-trigger-fanout-by-workload.png`](01_baseline/fdip-passive-admission-characterization-v1/analysis/target-trigger-fanout-by-workload.png)、[`fec-line-count-gap-by-workload.png`](01_baseline/fdip-passive-admission-characterization-v1/analysis/fec-line-count-gap-by-workload.png)、[`correlation-count-gap-by-workload.png`](01_baseline/fdip-passive-admission-characterization-v1/analysis/correlation-count-gap-by-workload.png)，以及对应 aggregate PNG/PDF/CSV。
+- B 组产物：[`admission-lifetime-by-workload.png`](04_btb_fec_btb/pdip-btb-target-fetch-quick/analysis/admission-lifetime-by-workload.png)、[`prefetch-outcome-by-workload.png`](04_btb_fec_btb/pdip-btb-target-fetch-quick/analysis/prefetch-outcome-by-workload.png)，以及对应 aggregate PNG/PDF/CSV。若某类事件分母为零则显示 N/A，不解释为 0%。
+
+计划正式命令：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config fdip --pdip-profile baseline --fec-monitor --jobs 16 --timeout 12000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/fdip-passive-admission-characterization-v1
+
+# B组已用下列等价命令完成，原运行目录现已归档：
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile baseline --fec-monitor --jobs 8 --timeout 12000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-btb-target-fetch-quick
+
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_admission_shadow.py \
+  --root results/prefetch_reproduction/01_baseline/fdip-passive-admission-characterization-v1 \
+  --config-name fdip --plot-group characterization --expected-workloads 11
+
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_admission_shadow.py \
+  --root results/prefetch_reproduction/04_btb_fec_btb/pdip-btb-target-fetch-quick \
+  --config-name pdip --plot-group admission --expected-workloads 11
+```
+
+## 已完成：PDIP admission shadow 验证
+
+- 状态：11/11 个 quick SimPoint 完成，每个 `gem5.log` 均含 `end of SimPoint interval`，且无 fatal/timeout；完成结果已归档到 [`pdip-admission-shadow-2048-v1/`](03_diagnostics/pdip-admission-shadow-2048-v1/)。这是 observation-only 诊断，不改变 tiered-Bloom PDIP 的训练、预测、确认或替换决策。
+- 目的：在不改变当前 tiered-Bloom PDIP 行为的前提下，验证（1）同一 physical target 是否对应多个 trigger；（2）最终只出现 2/3/4 次的 physical line 和 `(trigger,target)` 的相邻间隔；（3）confirmation 后新分配的 entry 是否在首次 lookup 前被替换；（4）victim 后续 reuse/reinsert 间隔；（5）各准入来源的 useful/late/unused 结果。
+- 配置：11 个 quick SimPoint，10M warmup + 100M measurement，`tiered-bloom-2048`（256 sets x 8 ways）、100% training、当前 confirmation/replacement 行为不变，8192-entry primary BTB。
+- 关键统计：target fanout buckets、live duplicate target references、final event-count x adjacent-gap 二维直方图、`evictedBeforeFirstLookup`、confirmation-to-first-lookup/insertion-to-eviction/victim-reuse/victim-reinsert gap，以及 issue-to-outcome attribution。
+- 完成标准：11/11 `gem5.log` 含 `end of SimPoint interval`；在此之前不使用部分结果决定准入阈值。
+- smoke：`05_smoke_setup/smoke-pdip-admission-shadow/benchbase-noop/pdip/simpoint-0/`，100K warmup + 500K measurement，`gem5.log` 含完成标志。active core 最终 dump 得到 1364 unique targets、1668 unique correlations、435 次 new-trigger allocation，证明计数路径非零；该短运行只验证 plumbing，不作为架构结论。五组 smoke 图表位于其 `analysis/`。
+- 后续消融：`current-tiered-bloom`、`bloom-fill-empty`、`gap-aware-admission`、`gap-aware-victim`、`gap-aware-target-score`；所有组保持相同主表容量和 workload/SimPoint。
+
+主要观察（下列 unique 数均为各 workload measurement 区间内 unique 数之和，不跨 workload 合并地址）：
+
+- 共有 40,721 个 physical target、74,930 个 `(trigger,target)` correlation；14,685 个 target（36.06%）对应多个 trigger，48,894 个 correlation（65.25%）落在 multi-trigger target 上。
+- dump 时共有 12,890 个 unique live target，其中 1,712 个（13.28%）被多个 trigger entry 引用；2,511 是超过“每个 target 一份”的重复引用，占全部 15,401 个 live target reference 的 16.30%。这证明主表存在可观的 target 冗余，但不能直接等价为可无损节省的容量。
+- 16,483 次 confirmed new-trigger allocation 中，12,203 次（74.03%）需要 replacement；643 次（3.90%）在首次 lookup 前被淘汰，15,726 次（95.41%）到达首次 lookup，dump 时仍有 114 次（0.69%）待首次 lookup。643 次早淘汰中 548 次（85.23%）发生在分配后 16+ FEC epoch，而不是立即被挤出。
+- victim 被淘汰后共有 11,147 次首次 reuse，其中 5,609 次（50.32%）间隔 16+ epoch；10,186 次 reinsert 中 8,889 次（87.27%）间隔 16+ epoch。因此 victim 的再次需求经常很远，简单扩大短期保护窗口未必覆盖主要部分。
+- 最终出现 2/3/4 次的 physical FEC-line adjacent pair 中，gap 为 64+ epoch 的比例分别为 72.59%/75.67%/77.11%；对应 correlation 为 75.42%/87.26%/87.19%。这直接支持“小于 5 次不代表短期密集重复”，也是仅用短期 Bloom/最近性可能漏掉它们的证据。
+- outcome event 为 timely useful 15,149,160、late 728,474、unused 9,873,508。仅在互斥的 useful/unused fill residency 中，useful 为 60.54%、unused 为 39.46%；late 是需求到达时预取仍在途的独立事件，可与后来 useful/unused 重叠，不能与二者相加后当作 unique prefetch 数。
+- 8,820,652 个 outcome（全部 outcome event 的 34.25%）对应的 correlation 没在 measurement 区间再次被观察；这通常来自 warmup 已建立、measurement 仍可预测的 entry。因此 outcome-by-final-count 不能直接解释为“Bloom 在 measurement 放行了 singleton”。
+
+逐 workload 图同时给出 `Overall` 与 `GeoMean`：`Overall` 是先合并事件再计算的 event-weighted 比例；`GeoMean` 是先计算每个 workload 的比例再做几何平均。原始 unique/event count 不做 geomean。若某 workload 对某指标没有事件、分母为 0，则显示 N/A，该项 geomean 只使用分母非零的 workload，CSV 中记录有效 workload 数。
+
+| 逐 workload 指标 | Overall | GeoMean |
+|---|---:|---:|
+| multi-trigger physical target | 36.06% | 31.88%（11） |
+| physical line count=2 的 64+ gap | 72.59% | 80.11%（11） |
+| physical line count=3 的 64+ gap | 75.67% | 83.90%（11） |
+| physical line count=4 的 64+ gap | 77.11% | 82.81%（11） |
+| correlation count=2 的 64+ gap | 75.42% | 79.06%（11） |
+| correlation count=3 的 64+ gap | 87.26% | 90.14%（11） |
+| correlation count=4 的 64+ gap | 87.19% | 86.44%（11） |
+| confirmation-to-first-lookup 的 16+ gap | 22.04% | 18.67%（11） |
+| early-eviction 的 16+ gap | 85.23% | 90.36%（5） |
+| victim-reuse 的 16+ gap | 50.32% | 36.11%（5） |
+| victim-reinsert 的 16+ gap | 87.27% | 88.20%（5） |
+| useful / (useful + unused) | 60.54% | 63.64%（11） |
+| unused / (useful + unused) | 39.46% | 31.41%（11） |
+| late / (useful + unused) | 2.91% | 2.05%（11） |
+
+括号内为参与 geomean 的有效 workload 数。useful 与 unused 的 `Overall` 互补；分别计算的 geomean 不要求相加为 100%。late 是可与后续 useful/unused 重叠的独立事件率。
+
+逐 workload 核心计数：
+
+| workload | unique target | unique correlation | replacement allocation | 首次 lookup 前淘汰 | useful | late | unused |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| noop | 3,668 | 7,651 | 6,903 | 393 | 1,487,392 | 132,024 | 1,369,314 |
+| sibench | 1,496 | 2,924 | 207 | 12 | 3,159,456 | 131,267 | 1,921,600 |
+| smallbank | 3,411 | 8,688 | 2,931 | 183 | 3,231,733 | 208,687 | 2,913,451 |
+| tatp | 3,683 | 8,652 | 476 | 18 | 3,288,614 | 164,994 | 2,426,333 |
+| tpcc2 | 12,854 | 24,756 | 1,686 | 37 | 156,041 | 3,579 | 222,490 |
+| twitter | 722 | 1,084 | 0 | 0 | 925,271 | 31,268 | 176,773 |
+| voter | 3,789 | 5,569 | 0 | 0 | 1,154,994 | 6,299 | 142,793 |
+| ycsb | 758 | 1,014 | 0 | 0 | 809,541 | 21,576 | 222,030 |
+| kafka | 3,554 | 5,668 | 0 | 0 | 347,855 | 10,467 | 212,145 |
+| tomcat | 2,720 | 4,275 | 0 | 0 | 275,750 | 8,657 | 152,731 |
+| verilator | 4,066 | 4,649 | 0 | 0 | 312,513 | 9,656 | 113,848 |
+
+产物：[`admission-summary.csv`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/admission-summary.csv)、[`target-trigger-fanout.csv`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/target-trigger-fanout.csv)、[`fec-line-count-gap.png`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/fec-line-count-gap.png)、[`correlation-count-gap.png`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/correlation-count-gap.png)、[`admission-lifetime.png`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/admission-lifetime.png)、[`prefetch-outcome-by-admission.png`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/prefetch-outcome-by-admission.png)，以及对应 CSV/PDF。逐 workload 产物为 [`target-trigger-fanout-by-workload.png`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/target-trigger-fanout-by-workload.png)、[`fec-line-count-gap-by-workload.png`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/fec-line-count-gap-by-workload.png)、[`correlation-count-gap-by-workload.png`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/correlation-count-gap-by-workload.png)、[`admission-lifetime-by-workload.png`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/admission-lifetime-by-workload.png)、[`prefetch-outcome-by-workload.png`](03_diagnostics/pdip-admission-shadow-2048-v1/analysis/prefetch-outcome-by-workload.png)，并均提供 CSV/PDF。
+
+正式实验启动命令：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile tiered-bloom-2048 --fec-monitor \
+  --jobs 16 --timeout 12000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-admission-shadow-2048-v1
+
+find results/prefetch_reproduction/06_running/pdip-admission-shadow-2048-v1 \
+  -name gem5.log -print0 | xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
+
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_admission_shadow.py \
+  --root results/prefetch_reproduction/03_diagnostics/pdip-admission-shadow-2048-v1 \
+  --expected-workloads 11 \
+  --out-dir results/prefetch_reproduction/03_diagnostics/pdip-admission-shadow-2048-v1/analysis
+```
+
+## 已完成：PDIP BTB miss 重定向目标取指延迟 quick 实验
+
+- 目的：替代“下一次 FTQInsert”代理指标；从 strict taken BTB-target-miss 被 decode/execute 确认并触发重定向开始，到同线程、更新后动态序号且 PC 等于该分支实际跳转目标的第一条指令在 `Fetch` 探针出现为止，统计端到端前端恢复周期。
+- 分组：互斥统计 PDIP 发现目标 line 已在 ICache、PDIP 实际预取并 fill 的 line，以及其他 line；分组仍依据发生 BTB miss 的分支所在物理 cache line residency。
+- 审计：`btbTargetFetchDetected*` 记录 decode/execute 探针检测，`Starts*` 只记录 Fetch 阶段实际应用的 branch redirect，`Samples*`/`Cycles*` 记录成功目标匹配；检测但未应用计入 `DetectedNotApplied`，已应用但在取到目标前被后续 redirect 覆盖计入 `Superseded`，结束时未完成按检测/已重定向分别计入 pending。要求 `starts + detected-not-applied + pending-detected = detected` 且 `completed + superseded + pending-redirected = starts`，并单独报告 completed/starts。
+- 完成状态：11/11 个 10M warmup + 100M measurement quick SimPoint 的 `gem5.log` 均含 `end of SimPoint interval`，无 fatal/assertion；最终目录为 [`pdip-btb-target-fetch-quick/`](04_btb_fec_btb/pdip-btb-target-fetch-quick/)。两级 accounting 均为 100%，最大同时 pending 深度为 4。
+- 结果：event-weighted 平均延迟为其他 BTB miss `13.8161 cycles`、PDIP ICache-hit `10.4475 cycles`、PDIP-fill `12.8293 cycles`。两个 PDIP cohort 合并为 `(8,572,039 + 37,457,316) / (820,487 + 2,919,679) = 12.3068 cycles/完成重定向`。PDIP 检测事件 4,543,976 次，其中 4,182,467 次成为 Fetch 实际应用的 redirect，3,740,166 次在后续 redirect 覆盖前成功取到精确目标指令；即 applied-redirect completion 为 89.4249%，按全部检测事件计为 82.3104%。
+- 限制：平均周期只针对实际应用且最终取到目标的 redirect；被更老/更新 redirect 覆盖的 speculative 事件不会伪造目标匹配。检测但未应用和已应用后被覆盖的数量在 CSV 中单独保留，因此该均值表示完成恢复路径的条件延迟，不应直接乘 miss 数解释为可回收 IPC 周期。
+- 产物：[`pdip-btb-target-fetch.csv`](04_btb_fec_btb/pdip-btb-target-fetch-quick/pdip-btb-target-fetch.csv)、[`pdip-btb-target-fetch.png`](04_btb_fec_btb/pdip-btb-target-fetch-quick/pdip-btb-target-fetch.png) 及对应 PDF。
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile baseline --fec-monitor --jobs 8 --timeout 12000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-btb-target-fetch-quick
+
+find results/prefetch_reproduction/04_btb_fec_btb/pdip-btb-target-fetch-quick \
+  -name gem5.log -print0 | xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
+
+python3 util/prefetch_reproduction/plots/04_btb_fec_btb/analyze_pdip_btb_target_fetch.py \
+  results/prefetch_reproduction/04_btb_fec_btb/pdip-btb-target-fetch-quick \
+  --out results/prefetch_reproduction/04_btb_fec_btb/pdip-btb-target-fetch-quick/pdip-btb-target-fetch.csv
+```
+
+## 已完成：PDIP BTB miss 前端恢复周期 quick 实验
+
+- 目的：统计 strict taken BTB-target-miss 从 decode/execute mispredict probe 确认，到同线程下一次正确重定向路径 `FTQInsert` 的周期数；分别归因于 PDIP ICache-hit、PDIP-fill 和其他 line。
+- 完成状态：11/11；每个 `gem5.log` 均含 `end of SimPoint interval`，无 fatal/assertion。首版 `06_running/pdip-btb-recovery-quick/` 因单 pending timestamp 出现覆盖而主动停止，未进入结果；修正版结果位于 [`pdip-btb-recovery-quick/`](04_btb_fec_btb/pdip-btb-recovery-quick/)。配置为同一组 11 个 quick SimPoint、PDIP baseline、8192-entry BTB、10M warmup + 100M measurement。
+- 指标：三类 `btbRecoverySamples*` 与 `btbRecoveryCycles*`，平均恢复周期为 cycles/samples；每线程 pending 队列保留同一 FTQ 恢复前的所有 miss，`btbRecoveryMaxPending` 记录最大未结算深度。
+- 限制：这是 miss 被确认之后到重定向 FTQ 建立的前端恢复时间，不包括分支从首次取指到 decode/execute 发现错误前的时间，也不直接等同于 IPC 损失。
+- 结果：raw event-weighted 平均恢复时间为其他 BTB miss `1.5184 cycles`、PDIP ICache-hit cohort `1.6373 cycles`、PDIP-fill cohort `1.6133 cycles`；两个 PDIP cohort 合并为 `(1,694,100 + 5,661,512) / (1,034,690 + 3,509,286) = 1.6188 cycles/miss`。PDIP 两组累计 `7,355,612` recovery cycles，占全部同口径 `25,728,860` recovery cycles 的 `28.5890%`；各 workload 的 PDIP cohort 平均约 1.33–2.16 cycles。三类 recovery samples 合计 16,644,138，与 strict BTB-target-miss 总数完全一致（100% coverage）；最大 pending 深度为 4。
+- 产物：[`pdip-btb-recovery.csv`](04_btb_fec_btb/pdip-btb-recovery-quick/pdip-btb-recovery.csv)、[`pdip-btb-recovery.png`](04_btb_fec_btb/pdip-btb-recovery-quick/pdip-btb-recovery.png) 及对应 PDF。
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile baseline --fec-monitor --jobs 8 --timeout 12000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-btb-recovery-quick-v2
+
+find results/prefetch_reproduction/04_btb_fec_btb/pdip-btb-recovery-quick \
+  -name gem5.log -print0 | xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
+
+python3 util/prefetch_reproduction/plots/04_btb_fec_btb/analyze_pdip_btb_recovery.py \
+  results/prefetch_reproduction/04_btb_fec_btb/pdip-btb-recovery-quick \
+  --out results/prefetch_reproduction/04_btb_fec_btb/pdip-btb-recovery-quick/pdip-btb-recovery.csv
+```
+
+## 已完成：PDIP BTB cohort 分组 quick 实验
+
+- 目的：分别统计 PDIP 发现目标已在 ICache（不进入 PQ）与 PDIP 实际发出并 fill 的 cache line，后续发生 BTB miss 的 unique line 比例及事件数。
+- 完成状态：11/11；每个 `gem5.log` 均含 `end of SimPoint interval`。最终结果在 [`pdip-btb-cohort-quick/`](04_btb_fec_btb/pdip-btb-cohort-quick/)；首次 `gem5.opt` 运行因 `fetch.cc:1208` assertion 失败（0/11），失败证据保留于 `06_running/pdip-btb-cohort-quick/`，未进入汇总。
+- 配置：11 个 quick SimPoint，`pdip` baseline（512 x 8，25% training），8192-entry BTB，`--fec-monitor`；成功运行使用当前源码重建的 `build/X86/gem5.fast`。
+- 统计：`pdipIcacheHitLines` / `pdipIcacheHitLinesWithBtbMiss` / `btbMissesOnPdipIcacheHitLines`；`pdipPrefetchFilledLines` / `pdipPrefetchFilledLinesWithBtbMiss` / `btbMissesOnPrefetchedLines`。
+- 汇总：ICache-hit cohort 为 `704,995 / 7,149,027 = 9.8614%`；PDIP-fill cohort 为 `2,389,037 / 28,973,022 = 8.2457%`；两组互斥合并为 `3,094,032 / 36,122,049 = 8.5655%`。跨 workload 比例 geomean 分别为 5.9276%、4.7899%、5.0178%。对应 BTB miss event/发生过 miss 的 line 为 1.4677、1.4689。
+- 总 BTB miss 占比：使用相同 PDIP mispredict probe 定义的全部 strict taken BTB-target-miss 作为分母，即 `btbMissesOnKnownLines + btbMissesOnUnknownLines = 16,644,138`。ICache-hit cohort 为 `1,034,690 / 16,644,138 = 6.2165%`，PDIP-fill cohort 为 `3,509,286 / 16,644,138 = 21.0842%`，互斥合计为 `4,543,976 / 16,644,138 = 27.3008%`。不能用 `branchPred.btb.misses::total` 作此分母，因为它统计预测 lookup miss，与执行/解码重定向的 taken BTB-target-miss 不是同一事件流。
+- 结果文件：[`pdip-btb-cohorts.csv`](04_btb_fec_btb/pdip-btb-cohort-quick/pdip-btb-cohorts.csv)、[`pdip-btb-cohorts.png`](04_btb_fec_btb/pdip-btb-cohort-quick/pdip-btb-cohorts.png)、[`pdip-btb-cohorts-event-coverage.png`](04_btb_fec_btb/pdip-btb-cohort-quick/pdip-btb-cohorts-event-coverage.png) 及对应 PDF。观察仅说明这些 PDIP-selected resident-line generations 后续暴露过 BTB miss，不等价于增加 BTB/FEC-BTB 后一定获得 IPC 提升。
+
+启动命令：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile baseline --fec-monitor --jobs 8 --timeout 12000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-btb-cohort-quick-fast
+
+find results/prefetch_reproduction/06_running/pdip-btb-cohort-quick-fast \
+  -name gem5.log -print0 | xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
+
+python3 util/prefetch_reproduction/plots/04_btb_fec_btb/analyze_pdip_btb_cohorts.py \
+  results/prefetch_reproduction/04_btb_fec_btb/pdip-btb-cohort-quick \
+  --out results/prefetch_reproduction/04_btb_fec_btb/pdip-btb-cohort-quick/pdip-btb-cohorts.csv
+```
 
 ## 统一实验口径
 
@@ -148,7 +386,26 @@ find results/prefetch_reproduction/fdip-fec-line-gap-v1 -name gem5.log -print0 \
   | xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
 ```
 
-本次检查时为 **7/11 完成**，仍不可对剩余 workload 缺失的部分形成全量比例或最终图。完成后将读取 core1 monitor 的 `fecLineRepeatPairs`、`fecLineRepeatEpochs`、`fecLineRepeatSameEpoch`、`fecLineRepeatAfter1Epoch`、`fecLineRepeatAfter2To3Epochs`、`fecLineRepeatAfter4To7Epochs`、`fecLineRepeatAfter8To15Epochs`、`fecLineRepeatAfter16PlusEpochs`，并按相邻两次同一物理 I-cache line 的 finalized FEC 事件 epoch 差值绘图。
+本次检查时为 **10/11 完成**。`benchbase-smallbank` 在默认 7,200 秒 timeout 处被 runner 终止：日志只有 `end of warmup, starting to simulate SimPoint`，没有完成标记；其余 10 项均已完成。补跑仅针对该 workload，使用 `--timeout 0` 禁用 timeout，不重跑已有的 10 项：
+
+```bash
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config fdip --fec-monitor --jobs 1 --timeout 0 --workload benchbase-smallbank \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/fdip-fec-line-gap-v1
+```
+
+补跑完成并达到 11/11 后，读取 core1 monitor 的 `fecLineRepeatPairs`、`fecLineRepeatEpochs`、`fecLineRepeatSameEpoch`、`fecLineRepeatAfter1Epoch`、`fecLineRepeatAfter2To3Epochs`、`fecLineRepeatAfter4To7Epochs`、`fecLineRepeatAfter8To15Epochs`、`fecLineRepeatAfter16PlusEpochs`，并按相邻两次同一物理 I-cache line 的 finalized FEC 事件 epoch 差值绘图。
+
+完成后的汇总与绘图命令：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fdip_fec_line_gaps.py \
+  --root results/prefetch_reproduction/fdip-fec-line-gap-v1 \
+  --expected-workloads 11
+```
+
+该命令生成 `fec-line-epoch-gap.csv`、`.png`、`.pdf`；在 11/11 前会失败，不会把部分结果写成最终图。
 
 这里刻意采用 FDIP `--fec-monitor`：统计点位于 PDIP training gate 之前，因而测的是原始 FEC line recurrence。`03_diagnostics/eval-pdip-compact-gap/` 的旧图是 PDIP exact-filter `(trigger,target)` confirmation gap，不能替代本项，也不能称为 FEC line recurrence。
 
@@ -175,3 +432,257 @@ find results/prefetch_reproduction/fdip-fec-line-gap-v1 -name gem5.log -print0 \
 2. 对外报告性能时，使用容量实验的 IPC geomean 表，并明确 4K PDIP baseline、11 workload、及 Bloom 与容量同时变化的限制。
 3. 对 FEC line 两次出现间隔的结论，等待 `fdip-fec-line-gap-v1/` 全部完成并产出专用 CSV/PNG/PDF 后再写入；不要复用 PDIP compact-gap 图。
 4. 对 replacement，只报告目前的 shadow 观察；在加入预取 outcome attribution 并完成 policy ablation 前，不主张新的 replacement policy。
+## 已完成：显式 branch position + 单 target PDIP
+
+实验名：`pdip-position-explicit-1target-v1`。11/11 个 workload 均完成，每个 `gem5.log` 含 `end of SimPoint interval`，service 返回 0，未发现 fatal/panic/timeout；结果已归档至 [`03_diagnostics/pdip-position-explicit-1target-v1/`](03_diagnostics/pdip-position-explicit-1target-v1/)。目的：测试以 `{trigger 64B block, branchPC[5:0]}` 作为 predictor key，并将每个 entry 限制为 `1 target + 4-bit line mask`，是否能消除同一 cache line 内多个 branch 共用 block trigger 所造成的 target 混合。该配置保留 512 sets x 8 ways 与 25% training，因此是 **iso-entry 联合功能消融**；新增 6-bit position 且 target 数由 2 降为 1，不是等 bit 数量比较，也不能直接解释为面积收益。
+
+实现采用显式 position 比较而非 `position XOR tag`：set/tag 仍由 trigger block 产生，entry 另存 `branchPC[5:0]`。resteer/last-taken 训练可提供完整 branch PC；FTQ 预测只有存在 exit branch 时使用完整 `endAddress()`。缺少 branch position 的 NIP 查询不回退到 block-only 匹配，而计入 `positionUnavailableLookups`，用于测量 pure explicit-position 方案的上限和覆盖损失。
+
+运行目录：smoke 为 [`05_smoke_setup/smoke-pdip-position-explicit-1target/`](05_smoke_setup/smoke-pdip-position-explicit-1target/)，正式范围为 quick-points 定义的 11 个 workload，每项选择一个 SimPoint，10M warmup + 100M measurement。11 个 active core1 PDIP 均已核实为 512 x 8、25% training、`use_trigger_position=true`、`targets_per_entry=1`。
+
+smoke 使用 `benchbase-noop/simpoint-0`、100K warmup + 500K measurement，`gem5.log` 含完成标志且无 fatal/panic。目标 core1 的 active PDIP 配置为 `use_trigger_position=true`、`targets_per_entry=1`、512 x 8；最终 measurement dump 为 `trainingEvents=525`、`tableLookups=498436`、`predictorHits=20999`、`pfIssued=994`、`positionUnavailableLookups=337246`。按 `tableLookups + positionUnavailableLookups` 作为 position lookup attempt，约 40.4% 进入表查询、59.6% 因没有 exit-branch position 被跳过；这是该 pure explicit-position 方案必须由正式实验量化的覆盖代价。
+
+与 [`01_baseline/eval-pdip-baseline/`](01_baseline/eval-pdip-baseline/) 的相同 workload/SimPoint 比较结果如下。IPC 使用 `board.processor.cores1.core.ipc`；FEC stall 使用 active PDIP 的 `decodeStallEvents`；所有值均取最后一个完整 statistics block。
+
+| 指标 | 结果 |
+|---|---:|
+| IPC geomean（candidate / baseline） | 0.976043 |
+| IPC geomean 变化 | **-2.3957%** |
+| FEC stall ratio geomean | 1.222164 |
+| FEC stall 总量 | 136,095,129 -> 177,558,801（+30.47%） |
+| position 可用率（event-weighted） | 69.2600% |
+| position 不可用 lookup | 419,198,106 |
+| table hit rate（event-weighted） | 29.6015% -> 18.8332% |
+| PDIP issued 总量 | 33,857,125 -> 16,662,432（0.49214x） |
+
+逐 workload 中 10/11 IPC 下降；仅 tomcat 为 +1.17%，noop/sibench/smallbank/kafka 分别为 -7.51%/-5.01%/-4.53%/-4.47%。11/11 的 FEC stall 均增加，范围为 +4.20% 到 +40.32%。因此当前配置没有改善 PDIP：缺少 position 的 lookup 被直接丢弃，同时更细的 key 和单 target 使 hit rate、issue coverage 均下降，最终增加 FEC stall 并降低 IPC。
+
+该实验不能把退化单独归因于 position 或单 target，因为两者同时改变；也不能证明“显式 position 本身无效”。下一步最小必要消融是保持其他参数一致，分别运行 `position-explicit-2target` 和 `block-1target`，再决定是否需要 position-missing fallback。普通 MultiPrefetcher 子项 `pfUnused` 会共享 eviction 通知，且旧 baseline 没有新的 admission outcome 精确计数，因此本项不使用 `pfUnused` 或候选独有的 outcome counter 做跨版本有用性结论。
+
+产物：[`position-explicit-1target-per-workload.csv`](03_diagnostics/pdip-position-explicit-1target-v1/position-explicit-1target-per-workload.csv)、[`position-explicit-1target-summary.csv`](03_diagnostics/pdip-position-explicit-1target-v1/position-explicit-1target-summary.csv)、[`position-explicit-1target.png`](03_diagnostics/pdip-position-explicit-1target-v1/position-explicit-1target.png)、[`position-explicit-1target.pdf`](03_diagnostics/pdip-position-explicit-1target-v1/position-explicit-1target.pdf)。分析脚本为 [`analyze_pdip_position_explicit.py`](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_position_explicit.py)。
+
+执行命令（在 `/data1/GB/gem5`）：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast \
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile position-explicit-1target \
+  --jobs 1 --workload benchbase-noop \
+  --warmup-insts 100000 --measurement-insts 500000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/05_smoke_setup/smoke-pdip-position-explicit-1target
+
+PDIP_GEM5_BIN=build/X86/gem5.fast \
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile position-explicit-1target \
+  --fec-monitor --jobs 16 --timeout 12000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-position-explicit-1target-v1
+
+find results/prefetch_reproduction/06_running/pdip-position-explicit-1target-v1 \
+  -name gem5.log -print0 | xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
+
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_position_explicit.py \
+  --baseline-root results/prefetch_reproduction/01_baseline/eval-pdip-baseline \
+  --candidate-root results/prefetch_reproduction/03_diagnostics/pdip-position-explicit-1target-v1 \
+  --expected-workloads 11 \
+  --output-prefix results/prefetch_reproduction/03_diagnostics/pdip-position-explicit-1target-v1/position-explicit-1target
+```
+
+## 已完成：PDIP V1 Target dictionary smoke
+
+实验名：`pdip-target-dictionary-v1-smoke`。目的：验证独立
+`pdip_v1.hh/.cc` 实现的 2048-entry、4-way共享 Target dictionary 能够在
+PDIP 训练路径中分配/复用 TargetID，在预测路径中通过 TargetID 恢复 Base
+Target，并在 Trigger/edge 淘汰时维护引用计数。该 smoke 只验证功能路径，不用于
+IPC 或 FEC stall 性能结论。
+
+最终验证目录：
+[`05_smoke_setup/pdip-target-dictionary-v1-smoke-500k-v2/`](05_smoke_setup/pdip-target-dictionary-v1-smoke-500k-v2/)。
+范围为 `verilator/simpoint-0`，1 条 warmup 指令加 500K measurement。进程返回
+0，`gem5.log` 包含 `end of SimPoint interval`，没有 fatal/panic/assert/timeout。
+`config.ini` 确认 active core1 PDIP 为 512 x 8、每 Trigger 两个 TargetRef，且
+`target_dictionary=true`、2048 entries、4-way。
+
+启动命令（在 `/data1/GB/gem5`）：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast \
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile target-dictionary-v1 \
+  --jobs 16 --timeout 1200 --workload verilator --max-weight-only \
+  --warmup-insts 1 --measurement-insts 500000 \
+  --out results/prefetch_reproduction/06_running/pdip-target-dictionary-v1-smoke-500k-v2
+```
+
+完成检查：
+
+```bash
+rg -l 'end of SimPoint interval' \
+  results/prefetch_reproduction/05_smoke_setup/pdip-target-dictionary-v1-smoke-500k-v2/**/gem5.log
+```
+
+完成并停止所有子进程后归档：
+
+```bash
+mv results/prefetch_reproduction/06_running/pdip-target-dictionary-v1-smoke-500k-v2 \
+  results/prefetch_reproduction/05_smoke_setup/pdip-target-dictionary-v1-smoke-500k-v2
+```
+
+分析、CSV 和绘图命令：
+
+```bash
+python3 util/prefetch_reproduction/plots/05_smoke_setup/analyze_pdip_target_dictionary_smoke.py \
+  --root results/prefetch_reproduction/05_smoke_setup/pdip-target-dictionary-v1-smoke-500k-v2
+```
+
+第一次 100K smoke 已完成并保留在
+`05_smoke_setup/pdip-target-dictionary-v1-smoke/`；它覆盖 33 次 dictionary
+allocation，但没有观察到 dictionary hit。为覆盖共享/复用路径，追加 500K
+extended smoke。第一版 extended 输出保留在
+`05_smoke_setup/pdip-target-dictionary-v1-smoke-500k/`：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast \
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile target-dictionary-v1 \
+  --jobs 16 --timeout 1200 --workload verilator --max-weight-only \
+  --warmup-insts 1 --measurement-insts 500000 \
+  --out results/prefetch_reproduction/06_running/pdip-target-dictionary-v1-smoke-500k
+```
+
+该次 extended smoke 覆盖了 1 次 dictionary hit 和 1 次低地址重基，但发现
+`targetDictionaryPeakEntries` 在 `retain()` 之前采样，出现 current live 72、peak
+71 的不一致。修正采样顺序后的验证输出使用
+`05_smoke_setup/pdip-target-dictionary-v1-smoke-500k-v2/`，其余参数相同。
+
+修正后 active core1 的最终 measurement 结果：
+
+| 指标 | 计数 |
+|---|---:|
+| `targetDictionaryLookups` | 85 |
+| `targetDictionaryHits` | 1 |
+| `targetDictionaryMisses` / `Allocations` | 84 / 84 |
+| `targetDictionaryRebases` | 1 |
+| `targetDictionarySetFull` | 0 |
+| live / valid / peak entries | 72 / 84 / 72 |
+| training events | 93 |
+| predictor hits | 8,133 |
+| candidates / issued | 11,426 / 273 |
+
+产物为
+[`pdip-target-dictionary-smoke.csv`](05_smoke_setup/pdip-target-dictionary-v1-smoke-500k-v2/pdip-target-dictionary-smoke.csv)、
+[`pdip-target-dictionary-smoke.png`](05_smoke_setup/pdip-target-dictionary-v1-smoke-500k-v2/pdip-target-dictionary-smoke.png)
+和
+[`pdip-target-dictionary-smoke.pdf`](05_smoke_setup/pdip-target-dictionary-v1-smoke-500k-v2/pdip-target-dictionary-smoke.pdf)。
+这些结果证明 V1 allocation、TargetID 读取、共享 hit 和重基路径在短程运行中被
+执行；单 workload smoke 不能用于判断容量充分性、IPC 收益或 FEC stall 改善。
+
+### 已完成：V1 O(1) reference check 回归
+
+V1 新 Target 插入时，`admissionTargetInsertionsAlreadyReferenced` 已改为直接读取
+dictionary entry 的 `refCount`，不再为观察统计遍历整个 Trigger table。旧版
+非 V1 地址直存模式仍保留原扫描。回归使用与上面 v2 相同的
+`verilator/simpoint-0`、1 条 warmup 指令和 500K measurement；预期功能计数与
+v2 一致。最终目录为
+[`05_smoke_setup/pdip-target-dictionary-v1-o1-refcount-smoke/`](05_smoke_setup/pdip-target-dictionary-v1-o1-refcount-smoke/)。
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast \
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile target-dictionary-v1 \
+  --jobs 16 --timeout 1200 --workload verilator --max-weight-only \
+  --warmup-insts 1 --measurement-insts 500000 \
+  --out results/prefetch_reproduction/06_running/pdip-target-dictionary-v1-o1-refcount-smoke
+```
+
+完成检查和分析：
+
+```bash
+rg -l 'end of SimPoint interval' \
+  results/prefetch_reproduction/05_smoke_setup/pdip-target-dictionary-v1-o1-refcount-smoke/**/gem5.log
+
+python3 util/prefetch_reproduction/plots/05_smoke_setup/analyze_pdip_target_dictionary_smoke.py \
+  --root results/prefetch_reproduction/05_smoke_setup/pdip-target-dictionary-v1-o1-refcount-smoke
+```
+
+该回归 1/1 完成，`gem5.log` 含 `end of SimPoint interval`，进程返回 0，未发现
+fatal/panic/assert/timeout。回归 CSV 与修改前 v2 CSV 执行 `diff -u` 无差异：
+lookup/hit/miss/allocation 为 `85/1/84/84`，live/valid/peak 为 `72/84/72`，
+training events 为 93，predictor hits 为 8,133，candidates/issued 为
+`11,426/273`。因此已验证功能计数保持一致；本项没有测量宿主模拟速度，不能据此
+量化 O(1) 修改带来的运行时间收益。
+
+产物：
+[`pdip-target-dictionary-smoke.csv`](05_smoke_setup/pdip-target-dictionary-v1-o1-refcount-smoke/pdip-target-dictionary-smoke.csv)、
+[`pdip-target-dictionary-smoke.png`](05_smoke_setup/pdip-target-dictionary-v1-o1-refcount-smoke/pdip-target-dictionary-smoke.png)、
+[`pdip-target-dictionary-smoke.pdf`](05_smoke_setup/pdip-target-dictionary-v1-o1-refcount-smoke/pdip-target-dictionary-smoke.pdf)。
+
+## 已完成：PDIP V1 Target dictionary quick 实验
+
+实验名：`pdip-target-dictionary-v1-quick-v1`。目的：在与 4K PDIP baseline
+相同的 11 个 quick SimPoint 上，评估 2048-entry、4-way Target dictionary 的
+容量行为和性能影响。Trigger table 保持 512 sets x 8 ways、每 Trigger 两个
+TargetRef、25% training；仅启用 `--pdip-v1` 及 Target dictionary。输出目录为
+[`03_diagnostics/pdip-target-dictionary-v1-quick-v1/`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/)。
+
+每个 workload 使用 10M warmup + 100M measurement，最多 16 并发。IPC 读取
+`board.processor.cores1.core.ipc`；FEC stall 读取 active core1 PDIP
+`board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.decodeStallEvents`；
+dictionary 指标读取同一实例的 `targetDictionary*`。baseline 为
+`01_baseline/eval-pdip-baseline/`。完成判据为 11/11 个 `gem5.log` 均包含
+`end of SimPoint interval`，且无 fatal/panic/assert/timeout。
+
+启动命令（在 `/data1/GB/gem5`）：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast \
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile target-dictionary-v1 --fec-monitor \
+  --jobs 16 --timeout 12000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-target-dictionary-v1-quick-v1
+```
+
+完成检查：
+
+```bash
+find results/prefetch_reproduction/03_diagnostics/pdip-target-dictionary-v1-quick-v1 \
+  -name gem5.log -print0 | xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
+```
+
+完成后的汇总与绘图命令：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_target_dictionary.py \
+  --baseline-root results/prefetch_reproduction/01_baseline/eval-pdip-baseline \
+  --candidate-root results/prefetch_reproduction/03_diagnostics/pdip-target-dictionary-v1-quick-v1 \
+  --expected-workloads 11
+```
+
+本轮 11/11 个 `gem5.log` 均包含 `end of SimPoint interval`，且未发现
+fatal/panic/assert/timeout。相对同一 SimPoint 的 4K PDIP baseline，IPC 几何平均为
+`0.994170`（`-0.583%`），FEC decode-stall 几何平均比为 `1.019490`
+（增加 `1.949%`）；按所有 workload 的 stall 总数计算，比值为 `1.035114`
+（`136,095,129` 增至 `140,873,965`）。因此本轮 V1 尚未表现出性能收益，且不能
+将 dictionary hit 单独解释为性能提升。
+
+Dictionary 总 lookup/hit/miss 为 `115,643/31,817/83,826`，hit rate `27.513%`；
+allocation 为 `9,855`，set-full 拒绝 `73,971`，set-full rate `63.965%`；所有
+workload 中最高峰值占用为 `1,934/2,048`（`94.434%`）。最终统计 dump 中跨
+Trigger 的重复引用总数为 `4,580`，单个 resident target 最多被 `24` 个 Trigger
+引用，说明共享确实发生，但当前容量/替换压力很高。
+
+set-full 数值还暴露了当前实现的限制：dictionary set-full 时新 Trigger 可能已
+覆盖旧 victim，随后插入失败会留下没有有效 Target 的 Trigger entry。因此本轮结果
+是当前代码的诊断性 quick 实验，不能作为最终硬件方案的性能结论。逻辑存储估算为
+至少 `30.5 KiB`，若加入可选元数据约 `33.5 KiB`，不是 C++ 对象 `sizeof`。
+
+产物：
+[`pdip-target-dictionary-summary.csv`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/pdip-target-dictionary-summary.csv)、
+[`pdip-target-dictionary-per-workload.csv`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/pdip-target-dictionary-per-workload.csv)、
+[`pdip-target-dictionary-per-workload.md`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/pdip-target-dictionary-per-workload.md)、
+[`pdip-target-dictionary-performance.png`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/pdip-target-dictionary-performance.png)、
+[`pdip-target-dictionary-per-workload.png`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/pdip-target-dictionary-per-workload.png)、
+[`pdip-target-dictionary-behavior.png`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/pdip-target-dictionary-behavior.png)。

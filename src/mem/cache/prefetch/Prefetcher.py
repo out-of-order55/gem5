@@ -818,11 +818,30 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     table_sets = Param.Unsigned(512, "Number of predictor sets")
     table_assoc = Param.Unsigned(8, "Ways per predictor set")
     tag_bits = Param.Unsigned(10, "Stored trigger tag bits")
+    use_trigger_position = Param.Bool(
+        False,
+        "Distinguish branches by their byte position within a 64-byte line",
+    )
     target_address_bits = Param.Unsigned(
         34, "Physical-address bits stored for each PDIP target"
     )
     targets_per_entry = Param.Unsigned(2, "Maximum physical targets")
     target_mask_bits = Param.Unsigned(4, "Contiguous lines per target")
+    target_dictionary = Param.Bool(
+        False, "Store shared target addresses in the PDIP V1 dictionary"
+    )
+    target_dictionary_entries = Param.Unsigned(
+        2048, "Number of entries in the PDIP V1 target dictionary"
+    )
+    target_dictionary_assoc = Param.Unsigned(
+        4, "Associativity of the PDIP V1 target dictionary"
+    )
+    target_dictionary_xor_index = Param.Bool(
+        False, "Mix higher target-line bits into the PDIP V1 set index"
+    )
+    pdip_debug_db = Param.String(
+        "", "SQLite database for full PDIP target-dictionary debug tracing"
+    )
     training_probability = Param.Percent(25, "Probability of learning a target")
     fec_filter_confirmation = Param.Bool(
         False, "Require a second FEC observation before allocating a predictor entry"

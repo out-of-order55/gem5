@@ -177,7 +177,7 @@ def run_configs(
     btb_entries: int = 8 * 1024,
     l2_rp: str = "lru",
     fec_monitor: bool = False,
-    jobs: int = 8,
+    jobs: int = 16,
     timeout: int = 7200,
     force: bool = False,
     dry_run: bool = False,
@@ -457,7 +457,8 @@ def command_for_paper(
         "--checkpoint-dir", str(checkpoint_dir),
         "--simpoint-dir", str(simpoint_dir),
         "--pdip-table-sets", str(pdip_sets), "--pdip-table-assoc", str(pdip_assoc),
-        *pdip_options,
+        *[option.replace("@RUN_OUTPUT@", str(run_output / "pdip-debug.sqlite"))
+          for option in pdip_options],
         "--btb-entries", str(btb_entries), "--l2-rp", l2_rp,
         *config_flags(config),
     ]

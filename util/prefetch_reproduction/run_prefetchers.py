@@ -22,6 +22,38 @@ FEC_BTB_CONFIG = "pdip-fec-btb"
 
 PDIP_PROFILES = {
     "baseline": (512, 8, ("--pdip-training-probability", "25")),
+    "target-dictionary-v1": (
+        512,
+        8,
+        ("--pdip-training-probability", "25",
+         "--pdip-v1",
+         "--pdip-target-dictionary-entries", "2048",
+         "--pdip-target-dictionary-assoc", "4"),
+    ),
+    "target-dictionary-xor-index": (
+        512,
+        8,
+        ("--pdip-training-probability", "25",
+         "--pdip-v1",
+         "--pdip-target-dictionary-entries", "2048",
+         "--pdip-target-dictionary-assoc", "4",
+         "--pdip-target-dictionary-xor-index"),
+    ),
+    "target-dictionary-8way": (
+        512,
+        8,
+        ("--pdip-training-probability", "25",
+         "--pdip-v1",
+         "--pdip-target-dictionary-entries", "2048",
+         "--pdip-target-dictionary-assoc", "8"),
+    ),
+    "position-explicit-1target": (
+        512,
+        8,
+        ("--pdip-training-probability", "25",
+         "--pdip-trigger-position",
+         "--pdip-targets-per-entry", "1"),
+    ),
     "deterministic": (512, 8, ("--pdip-training-probability", "100")),
     "confirmed": (512, 8, ("--pdip-training-probability", "100",
                              "--pdip-fec-filter-confirmation",
@@ -38,6 +70,28 @@ PDIP_PROFILES = {
     "compact-bloom": (256, 4, ("--pdip-training-probability", "100",
                                 "--pdip-fec-filter-confirmation",
                                 "--pdip-fec-bloom-filter")),
+    "capacity-512": (64, 8, ("--pdip-training-probability", "25")),
+    "capacity-1024": (128, 8, ("--pdip-training-probability", "25")),
+    "capacity-1536": (192, 8, ("--pdip-training-probability", "25")),
+    "capacity-2048": (256, 8, ("--pdip-training-probability", "25")),
+    "capacity-bloom-512": (64, 8, ("--pdip-training-probability", "100",
+                                    "--pdip-fec-filter-confirmation",
+                                    "--pdip-fec-bloom-filter")),
+    "capacity-bloom-1024": (128, 8, ("--pdip-training-probability", "100",
+                                      "--pdip-fec-filter-confirmation",
+                                      "--pdip-fec-bloom-filter")),
+    "capacity-bloom-1536": (192, 8, ("--pdip-training-probability", "100",
+                                      "--pdip-fec-filter-confirmation",
+                                      "--pdip-fec-bloom-filter")),
+    "capacity-bloom-2048": (256, 8, ("--pdip-training-probability", "100",
+                                      "--pdip-fec-filter-confirmation",
+                                      "--pdip-fec-bloom-filter")),
+    "tiered-bloom-2048": (256, 8, ("--pdip-training-probability", "100",
+                                    "--pdip-fec-filter-confirmation",
+                                    "--pdip-fec-bloom-filter")),
+    "tiered-bloom-4096": (512, 8, ("--pdip-training-probability", "100",
+                                     "--pdip-fec-filter-confirmation",
+                                     "--pdip-fec-bloom-filter")),
 }
 
 
@@ -85,7 +139,7 @@ def main() -> int:
         "--non-paper", action="store_true",
         help="Run the supported non-paper functional workloads by default.",
     )
-    parser.add_argument("--jobs", type=int, default=8)
+    parser.add_argument("--jobs", type=int, default=16)
     parser.add_argument("--timeout", type=int, default=7200)
     parser.add_argument(
         "--btb-entries", type=int, default=8 * 1024,
@@ -119,6 +173,10 @@ def main() -> int:
     parser.add_argument("--pdip-profile", choices=tuple(PDIP_PROFILES),
                         default="baseline",
                         help="PDIP table/training ablation profile.")
+    parser.add_argument(
+        "--pdip-debug-db", action="store_true",
+        help="Write full PDIP target-dictionary SQLite trace per SimPoint.",
+    )
     parser.add_argument("--max-weight-only", action="store_true")
     parser.add_argument(
         "--quick-points", type=Path,
@@ -143,6 +201,8 @@ def main() -> int:
         parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
     pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
+    if args.pdip_debug_db:
+        pdip_options = (*pdip_options, "--pdip-debug-db=@RUN_OUTPUT@")
     if args.fec_btb:
         configs = [FEC_BTB_CONFIG if config == "pdip" else config for config in configs]
     workloads = args.workload

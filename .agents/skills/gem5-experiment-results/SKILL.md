@@ -24,7 +24,7 @@ Preserve existing data. Do not delete, overwrite, or reclassify unrelated experi
 
 ## Parallelism and completion
 
-- A single experiment may run at most 16 workload jobs concurrently. Pass `--jobs N` with `N <= 16`; apply the same cap to custom launchers.
+- A single experiment defaults to 16 concurrent workload jobs and may run at most 16. Pass `--jobs 16` unless the user explicitly requests a smaller value or a measured resource constraint requires one; apply the same default and cap to custom launchers.
 - Record the actual command, configuration, workload/SimPoint input, and output directory when launching.
 - Treat an experiment as complete only after every requested workload's `gem5.log` contains `end of SimPoint interval`. A populated `stats.txt`, a running process exit, or a partial workload set is insufficient.
 - If a run is incomplete or failed, leave it in `06_running/`, report the completed/total count and failure evidence, and do not present partial aggregate results as final.
@@ -43,14 +43,15 @@ After a completed run, update that same entry with:
 
 - completed/total workload count and the `gem5.log` evidence rule;
 - aggregate and per-workload numerical results, including baseline and normalization where relevant;
+- a per-workload table or figure for every reported metric family; the table/figure must include all workloads, and normalized performance metrics must include a `GeoMean` row/bar;
 - a concise Chinese interpretation plus limitations; distinguish observation from performance, causality, or prefetch-usefulness claims;
 - links to raw results, derived CSV, and at least one generated figure.
 
-Generate a simple, legible plot for every completed experiment. Place the plot and derived CSV in that experiment's result directory. Use a metric-appropriate bar chart, distribution, or completion/status chart; write PNG and PDF when the plotting tool supports both. If the requested metric cannot be aggregated, still generate a workload completion/status figure and state why a metric plot is unavailable.
+Generate a simple, legible plot for every completed experiment. Place the plot and derived CSV in that experiment's result directory. The plot must show each workload individually and add a `GeoMean` bar/point for normalized performance metrics. Use a metric-appropriate bar chart, distribution, or completion/status chart; write PNG and PDF when the plotting tool supports both. If the requested metric cannot be aggregated, still generate a workload completion/status figure and state why a metric plot is unavailable. A per-workload CSV or Markdown table is required even when a plot is also provided.
 
 Put each new experiment's plotting and analysis scripts under `util/prefetch_reproduction/plots/<result-category>/`, alongside scripts for the same result class. Do not add a new `plot_*.py` at `util/prefetch_reproduction/` root. The script must accept explicit input/output paths when practical; otherwise it must use the classified result directory as its only fixed default.
 
-Each experiment entry must include copyable commands, run from `/data1/GB/gem5`, for all applicable stages: launch, completion check, analysis/CSV generation, and figure generation. Commands must use the categorized output directory and set `--jobs` to at most 16. When a command is not applicable, state why rather than omitting the stage silently.
+Each experiment entry must include copyable commands, run from `/data1/GB/gem5`, for all applicable stages: launch, completion check, analysis/CSV generation, and figure generation. Commands must use the categorized output directory and set `--jobs 16` by default, never above 16. When a command is not applicable, state why rather than omitting the stage silently.
 
 Keep Markdown links relative to `EXPERIMENT_RESULTS.md` valid after the experiment moves from `06_running/` to its final category. Update `RESULTS_LAYOUT.md` only when the directory taxonomy changes.
 

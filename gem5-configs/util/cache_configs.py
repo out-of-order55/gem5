@@ -133,6 +133,13 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip=False,
         pdip_table_sets=512,
         pdip_table_assoc=8,
+        pdip_trigger_position=False,
+        pdip_targets_per_entry=2,
+        pdip_v1=False,
+        pdip_target_dictionary_entries=2048,
+        pdip_target_dictionary_assoc=4,
+        pdip_target_dictionary_xor_index=False,
+        pdip_debug_db="",
         pdip_training_probability=25,
         pdip_fec_filter_confirmation=False,
         pdip_fec_filter_entries=1024,
@@ -156,6 +163,13 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip = pdip
         self._pdip_table_sets = pdip_table_sets
         self._pdip_table_assoc = pdip_table_assoc
+        self._pdip_trigger_position = pdip_trigger_position
+        self._pdip_targets_per_entry = pdip_targets_per_entry
+        self._pdip_v1 = pdip_v1
+        self._pdip_target_dictionary_entries = pdip_target_dictionary_entries
+        self._pdip_target_dictionary_assoc = pdip_target_dictionary_assoc
+        self._pdip_target_dictionary_xor_index = pdip_target_dictionary_xor_index
+        self._pdip_debug_db = pdip_debug_db
         self._pdip_training_probability = pdip_training_probability
         self._pdip_fec_filter_confirmation = pdip_fec_filter_confirmation
         self._pdip_fec_filter_entries = pdip_fec_filter_entries
@@ -258,6 +272,22 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         ),
                         table_sets=self._pdip_table_sets,
                         table_assoc=self._pdip_table_assoc,
+                        use_trigger_position=self._pdip_trigger_position,
+                        targets_per_entry=self._pdip_targets_per_entry,
+                        target_dictionary=self._pdip_v1,
+                        target_dictionary_entries=(
+                            self._pdip_target_dictionary_entries
+                        ),
+                        target_dictionary_assoc=(
+                            self._pdip_target_dictionary_assoc
+                        ),
+                        target_dictionary_xor_index=(
+                            self._pdip_target_dictionary_xor_index
+                        ),
+                        pdip_debug_db=(
+                            f"{self._pdip_debug_db}.core{i}"
+                            if self._pdip_debug_db else ""
+                        ),
                         training_probability=self._pdip_training_probability,
                         fec_filter_confirmation=self._pdip_fec_filter_confirmation,
                         fec_filter_entries=self._pdip_fec_filter_entries,

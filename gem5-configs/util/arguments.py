@@ -257,6 +257,52 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-trigger-position",
+    action="store_true",
+    help="Include the branch byte position within its 64-byte line in the PDIP key.",
+)
+
+parser.add_argument(
+    "--pdip-targets-per-entry",
+    type=int,
+    default=2,
+    help="Maximum number of base FEC targets stored per PDIP entry.",
+)
+
+parser.add_argument(
+    "--pdip-v1",
+    action="store_true",
+    help="Use the shared-target dictionary implemented in pdip_v1.cc.",
+)
+
+parser.add_argument(
+    "--pdip-target-dictionary-entries",
+    type=int,
+    default=2048,
+    help="Number of entries in the PDIP V1 target dictionary.",
+)
+
+parser.add_argument(
+    "--pdip-target-dictionary-assoc",
+    type=int,
+    default=4,
+    help="Associativity of the PDIP V1 target dictionary.",
+)
+
+parser.add_argument(
+    "--pdip-target-dictionary-xor-index",
+    action="store_true",
+    help="Mix higher target-line bits into the PDIP V1 dictionary set index.",
+)
+
+parser.add_argument(
+    "--pdip-debug-db",
+    type=str,
+    default="",
+    help="SQLite database for full PDIP target-dictionary debug tracing.",
+)
+
+parser.add_argument(
     "--pdip-training-probability",
     type=int,
     choices=range(0, 101),
