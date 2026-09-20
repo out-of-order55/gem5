@@ -31,9 +31,14 @@
 
 ```text
 results/prefetch_reproduction/PDIP_CONTEXT.md
+results/prefetch_reproduction/PDIP_QUERY_RELATIVE_XOR_DESIGN.md
 results/prefetch_reproduction/PDIP_TARGET_DICTIONARY_DESIGN.md
 results/prefetch_reproduction/PDIP_BLOOM_HANDOFF.md
 ```
+
+`PDIP_QUERY_RELATIVE_XOR_DESIGN.md` 是当前已实现的单 Trigger 多 Target 编码方案；
+它不解决多 Trigger 单 Target。`PDIP_TARGET_DICTIONARY_DESIGN.md` 则描述共享 Target
+dictionary V1，两者是替代性的 target layout，面积和实验结论不可混用。
 
 ## 2. 当前可用功能
 
