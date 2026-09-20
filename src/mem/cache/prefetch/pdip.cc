@@ -105,11 +105,17 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       tableSets(p.table_sets), tableAssoc(p.table_assoc), tagBits(p.tag_bits),
       useTriggerPosition(p.use_trigger_position),
       targetAddressBits(p.target_address_bits),
-      targetsPerEntry(p.targets_per_entry), targetMaskBits(p.target_mask_bits),
+      targetsPerEntry(p.targets_per_entry),
+      timelyTrigger(p.timely_trigger),
+      timelyTriggerHistoryEntries(p.timely_trigger_history_entries),
+      targetMaskBits(p.target_mask_bits),
       targetDictionaryEnabled(p.target_dictionary),
       targetDictionaryEntries(p.target_dictionary_entries),
       targetDictionaryAssoc(p.target_dictionary_assoc),
       targetDictionaryXorIndex(p.target_dictionary_xor_index),
+      sourceRelativeTargetEncoding(p.source_relative_target_encoding),
+      targetEncodingPayloadBits(p.target_encoding_payload_bits),
+      targetEncodingConfidenceBits(p.target_encoding_confidence_bits),
       pdipDebugDb(p.pdip_debug_db),
       trainingProbability(p.training_probability),
       fecFilterConfirmation(p.fec_filter_confirmation),
@@ -129,7 +135,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
         for (size_t bank = 0; bank < FecBloomBankCount; ++bank)
             fecBloomBanks[bank].assign(FecBloomBankBits[bank], 0);
     }
-    fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0,
+    fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0 ||
+             timelyTriggerHistoryEntries == 0,
              "PDIP table dimensions must be non-zero");
     fatal_if(tagBits == 0 || tagBits > 63, "PDIP tag_bits must be in [1, 63]");
     fatal_if(useTriggerPosition && blkSize != 64,
@@ -141,6 +148,16 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     fatal_if(targetDictionaryEnabled &&
              (targetDictionaryEntries == 0 || targetDictionaryAssoc == 0),
              "PDIP V1 target dictionary dimensions must be non-zero");
+    fatal_if(sourceRelativeTargetEncoding && targetDictionaryEnabled,
+             "PDIP source-relative target encoding and V1 dictionary are "
+             "alternative target layouts");
+    fatal_if(targetEncodingPayloadBits == 0 || targetEncodingPayloadBits > 64,
+             "PDIP target_encoding_payload_bits must be in [1, 64]");
+    fatal_if(targetEncodingConfidenceBits == 0 ||
+             targetEncodingConfidenceBits > 7,
+             "PDIP target_encoding_confidence_bits must be in [1, 7]");
+    fatal_if(sourceRelativeTargetEncoding && targetAddressBits <= lBlkSize,
+             "PDIP target_address_bits must exceed the cache-line offset");
     fatal_if((tableSets & (tableSets - 1)) != 0,
              "PDIP table_sets must be a power of two");
     fatal_if(fecPromotionDenominator == 0,
@@ -157,10 +174,12 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     }
     initDebugDb();
     resteerTriggers.fill(MaxAddr);
+    resteerTriggerPaddrs.fill(MaxAddr);
     resteerWindows.fill(0);
     resteerCauses.fill(TriggerCause::Resteer);
     resteerFtqDistances.fill(0);
     lastTakenBranches.fill(MaxAddr);
+    lastTakenBranchPaddrs.fill(MaxAddr);
     lastMispredictSeq.fill(0);
     haveMispredictSeq.fill(false);
 }
@@ -424,7 +443,8 @@ PriorityDirectedPrefetcher::preDumpStats()
             if (!entry.valid)
                 continue;
             for (const auto &target : entry.targets)
-                live_target_triggers[targetAddress(target)].insert(entry.trigger);
+                live_target_triggers[targetAddress(entry, target,
+                                                    entry.trigger)].insert(entry.trigger);
         }
     }
     uint64_t multi_trigger_targets = 0;
@@ -446,6 +466,18 @@ PriorityDirectedPrefetcher::preDumpStats()
     stats.targetDictionaryValidEntries = targetDictionary ?
         targetDictionary->validEntries() : 0;
     stats.targetDictionaryPeakEntries = targetDictionaryPeakOccupancy;
+    for (size_t mode = 0; mode < 4; ++mode)
+        stats.targetEncodingModeEntries[mode] = 0;
+    if (sourceRelativeTargetEncoding) {
+        for (const auto &set : table) {
+            for (const auto &entry : set) {
+                if (!entry.valid || entry.targets.empty())
+                    continue;
+                const unsigned capacity = targetCapacity(entry.targetEncodingBits);
+                stats.targetEncodingModeEntries[capacity - 1]++;
+            }
+        }
+    }
 }
 
 PriorityDirectedPrefetcher::TriggerCause
@@ -777,8 +809,8 @@ PriorityDirectedPrefetcher::liveTargetReferenceCount(
             if (!entry.valid || &entry == excluded)
                 continue;
             references += std::count_if(entry.targets.begin(),
-                entry.targets.end(), [this, target](const Target &known) {
-                    return targetAddress(known) == target;
+                entry.targets.end(), [this, &entry, target](const Target &known) {
+                    return targetAddress(entry, known, entry.trigger) == target;
                 });
         }
     }
@@ -786,11 +818,98 @@ PriorityDirectedPrefetcher::liveTargetReferenceCount(
 }
 
 Addr
-PriorityDirectedPrefetcher::targetAddress(const Target &target) const
+PriorityDirectedPrefetcher::targetAddress(const Entry &entry,
+                                          const Target &target,
+                                          Addr trigger) const
 {
-    if (!targetDictionaryEnabled)
+    if (targetDictionaryEnabled)
+        return targetDictionary->address(target.dictionaryId);
+    if (!sourceRelativeTargetEncoding)
         return target.address;
-    return targetDictionary->address(target.dictionaryId);
+    const Addr trigger_line = blockAddress(trigger) >> lBlkSize;
+    // target.address is the zero-extended XOR delta between this lookup's
+    // trigger line and the target line.
+    return (trigger_line ^ target.address) << lBlkSize;
+}
+
+unsigned
+PriorityDirectedPrefetcher::targetEncodingWidth(Addr source, Addr target) const
+{
+    const Addr difference = (blockAddress(source) >> lBlkSize) ^
+                            (blockAddress(target) >> lBlkSize);
+    return difference == 0 ? 0 : floorLog2(difference) + 1;
+}
+
+unsigned
+PriorityDirectedPrefetcher::targetCapacity(unsigned code_bits) const
+{
+    const unsigned bits_per_target = code_bits + targetMaskBits +
+        targetEncodingConfidenceBits;
+    return std::clamp(targetEncodingPayloadBits / bits_per_target, 1U, 4U);
+}
+
+uint8_t
+PriorityDirectedPrefetcher::maxTargetConfidence() const
+{
+    return (uint8_t(1) << targetEncodingConfidenceBits) - 1;
+}
+
+void
+PriorityDirectedPrefetcher::updateTargetConfidence(
+    const FecCorrelation &correlation, int delta)
+{
+    if (!sourceRelativeTargetEncoding)
+        return;
+    Entry *entry = find(correlation.trigger);
+    if (!entry)
+        return;
+    const auto target = std::find_if(entry->targets.begin(), entry->targets.end(),
+        [this, entry, &correlation](const Target &candidate) {
+            return targetAddress(*entry, candidate, correlation.trigger) ==
+                correlation.target;
+        });
+    if (target == entry->targets.end())
+        return;
+    if (delta > 0) {
+        target->confidence = std::min<unsigned>(maxTargetConfidence(),
+                                                 target->confidence + delta);
+        stats.targetEncodingConfidenceIncrements++;
+    } else if (delta < 0) {
+        const unsigned decrement = static_cast<unsigned>(-delta);
+        target->confidence = target->confidence > decrement ?
+            target->confidence - decrement : 0;
+        stats.targetEncodingConfidenceDecrements++;
+        if (target->confidence == 0) {
+            entry->targets.erase(target);
+            recomputeTargetEncodingWidth(*entry);
+            stats.targetEncodingConfidenceInvalidations++;
+        }
+    }
+}
+
+void
+PriorityDirectedPrefetcher::setTargetEncodingWidth(Entry &entry,
+                                                    unsigned code_bits)
+{
+    if (!sourceRelativeTargetEncoding || entry.targetEncodingBits == code_bits)
+        return;
+    // Stored XOR deltas are zero-extended when the common width grows, so
+    // no saved source VA is needed to preserve their values.
+    entry.targetEncodingBits = code_bits;
+}
+
+void
+PriorityDirectedPrefetcher::recomputeTargetEncodingWidth(Entry &entry)
+{
+    if (!sourceRelativeTargetEncoding)
+        return;
+    unsigned code_bits = 0;
+    for (const auto &target : entry.targets) {
+        if (!targetDictionaryEnabled && target.address != 0)
+            code_bits = std::max<unsigned>(code_bits,
+                static_cast<unsigned>(floorLog2(target.address) + 1));
+    }
+    setTargetEncodingWidth(entry, code_bits);
 }
 
 void
@@ -812,6 +931,7 @@ PriorityDirectedPrefetcher::clearTargets(Entry &entry)
     for (auto &target : entry.targets)
         releaseTarget(target, entry.trigger);
     entry.targets.clear();
+    entry.targetEncodingBits = 0;
 }
 
 void
@@ -928,30 +1048,27 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
         return result;
     };
 
-    // Check all exact V1 references before range merging. Otherwise a target
-    // matching the second edge could be absorbed into the first edge's mask.
-    if (targetDictionaryEnabled) {
-        for (auto &known : entry->targets) {
-            if (target == targetAddress(known)) {
-                entry->eventCount++;
-                stats.trainingEvents++;
-                return;
-            }
-        }
-    }
-
+    // Check every exact reference before range merging. Otherwise a target
+    // matching a later edge could be absorbed into an earlier edge's mask.
     for (auto &known : entry->targets) {
-        const Addr known_address = targetAddress(known);
-        if (target == known_address) {
+        if (target == targetAddress(*entry, known, trigger)) {
+            known.confidence = std::min<unsigned>(maxTargetConfidence(),
+                                                   known.confidence + 1);
             entry->eventCount++;
             stats.trainingEvents++;
             return;
         }
+    }
+
+    for (auto &known : entry->targets) {
+        const Addr known_address = targetAddress(*entry, known, trigger);
 
         if (target > known_address &&
             target <= known_address + targetMaskBits * blkSize) {
             const unsigned offset = (target - known_address) / blkSize;
             known.mask |= Addr(1) << (offset - 1);
+            known.confidence = std::min<unsigned>(maxTargetConfidence(),
+                                                   known.confidence + 1);
             entry->eventCount++;
             stats.trainingEvents++;
             return;
@@ -988,8 +1105,20 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
                 stats.targetDictionaryRebases++;
             } else {
                 known.mask = (known.mask << shift) & mask_limit;
-                known.address = target;
+                if (sourceRelativeTargetEncoding) {
+                    const unsigned code_bits = std::max<unsigned>(
+                        entry->targetEncodingBits,
+                        targetEncodingWidth(trigger, target));
+                    setTargetEncodingWidth(*entry, code_bits);
+                    known.address = ((blockAddress(trigger) >> lBlkSize) ^
+                        (target >> lBlkSize)) &
+                        ((Addr(1) << code_bits) - 1);
+                } else {
+                    known.address = target;
+                }
             }
+            known.confidence = std::min<unsigned>(maxTargetConfidence(),
+                                                   known.confidence + 1);
             entry->eventCount++;
             stats.trainingEvents++;
             return;
@@ -1001,7 +1130,27 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
         if (!dictionary_result)
             return;
     }
-    if (entry->targets.size() == targetsPerEntry) {
+    if (sourceRelativeTargetEncoding) {
+        const unsigned code_bits = std::max<unsigned>(
+            entry->targetEncodingBits,
+            targetEncodingWidth(trigger, target));
+        setTargetEncodingWidth(*entry, code_bits);
+        const unsigned capacity = targetCapacity(code_bits);
+        while (entry->targets.size() >= capacity) {
+            const auto victim = std::min_element(entry->targets.begin(),
+                entry->targets.end(), [](const Target &left, const Target &right) {
+                    return left.confidence < right.confidence;
+                });
+            entry->targets.erase(victim);
+            stats.targetEncodingVictimEvictions++;
+        }
+        // EIP recomputes the common mode when a destination is evicted. It
+        // can reopen slots if the removed destination needed the widest code.
+        recomputeTargetEncodingWidth(*entry);
+        setTargetEncodingWidth(*entry, std::max<unsigned>(
+            entry->targetEncodingBits,
+            targetEncodingWidth(trigger, target)));
+    } else if (entry->targets.size() == targetsPerEntry) {
         releaseTarget(entry->targets.front(), entry->trigger);
         entry->targets.erase(entry->targets.begin());
     }
@@ -1022,8 +1171,11 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
         targetDictionaryPeakOccupancy = std::max(
             targetDictionaryPeakOccupancy, targetDictionary->occupancy());
     } else {
-        new_target.address = target;
+        new_target.address = sourceRelativeTargetEncoding ?
+            ((blockAddress(trigger) >> lBlkSize) ^ (target >> lBlkSize)) &
+                ((Addr(1) << entry->targetEncodingBits) - 1) : target;
     }
+    new_target.confidence = 1;
     entry->targets.push_back(new_target);
     entry->eventCount++;
     stats.trainingEvents++;
@@ -1034,6 +1186,25 @@ PriorityDirectedPrefetcher::enqueue(
     Addr address, Addr trigger, Addr origin_target, ThreadID tid,
     o3::FTSeqNum ftn, uint8_t target_offset)
 {
+    if (sourceRelativeTargetEncoding) {
+        if (std::any_of(translationq.begin(), translationq.end(),
+                [address, tid](const auto &request) {
+                    return request.addr == address && request.tid == tid;
+                }))
+            return;
+        if (translationq.size() >= tqSize) {
+            stats.targetTranslationQueueFull++;
+            return;
+        }
+        auto *state = findFTQByNum(ftn, tid);
+        const bool btb_miss_trigger = state &&
+            state->cause == TriggerCause::BtbTargetMiss;
+        translationq.emplace_back(*this, address, trigger, origin_target,
+                                  tid, ftn, target_offset, btb_miss_trigger);
+        stats.targetTranslationRequests++;
+        translationq.back().startTranslation();
+        return;
+    }
     if (pfq.size() >= pfqSize) {
         stats.droppedQueue++;
         return;
@@ -1113,12 +1284,26 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         stats.droppedMSHR++;
         return;
     }
-    for (const auto &target : entry->targets) {
-        const Addr address = targetAddress(target);
+    std::vector<const Target *> selected_targets;
+    selected_targets.reserve(entry->targets.size());
+    for (const auto &target : entry->targets)
+        selected_targets.push_back(&target);
+    if (sourceRelativeTargetEncoding) {
+        std::stable_sort(selected_targets.begin(), selected_targets.end(),
+            [](const Target *left, const Target *right) {
+                return left->confidence > right->confidence;
+            });
+        // Legacy PDIP has two target slots, each with a four-line mask.
+        // Retain that maximum issue width even when compression keeps more
+        // alternatives in a row for future training.
+        selected_targets.resize(std::min<size_t>(2, selected_targets.size()));
+    }
+    for (const auto *target : selected_targets) {
+        const Addr address = targetAddress(*entry, *target, trigger);
         stats.candidates++;
         enqueue(address, trigger, address, tid, ftn);
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
-            if (target.mask & (Addr(1) << bit)) {
+            if (target->mask & (Addr(1) << bit)) {
                 stats.candidates++;
                 enqueue(address + (bit + 1) * blkSize,
                         trigger, address, tid, ftn,
@@ -1156,15 +1341,18 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     }
     recoveries.clear();
     Addr trigger = MaxAddr;
+    Addr trigger_paddr = MaxAddr;
     bool resteer_path = false;
     TriggerCause cause = TriggerCause::NoControlFlow;
     if (resteerWindows[tid] != 0) {
         trigger = resteerTriggers[tid];
+        trigger_paddr = resteerTriggerPaddrs[tid];
         --resteerWindows[tid];
         resteer_path = true;
         cause = resteerCauses[tid];
     } else {
         trigger = lastTakenBranches[tid];
+        trigger_paddr = lastTakenBranchPaddrs[tid];
         cause = trigger == MaxAddr ? TriggerCause::NoControlFlow :
                                      TriggerCause::LastTaken;
     }
@@ -1173,6 +1361,7 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     state.start = start;
     state.end = end;
     state.trigger = trigger;
+    state.triggerPaddr = trigger_paddr;
     state.tid = tid;
     state.resteerPath = resteer_path;
     state.cause = cause;
@@ -1198,11 +1387,48 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     }
     const Addr lookup = useTriggerPosition ? ft->endAddress() :
         blockAddress(branch_lookup ? ft->endAddress() : ft->startAddress());
+    if (timelyTrigger) {
+        timelyTriggerHistory.push_back({
+            ft->ftNum(), tid, lookup, curTick()
+        });
+        while (timelyTriggerHistory.size() > timelyTriggerHistoryEntries)
+            timelyTriggerHistory.pop_front();
+    }
     if (branch_lookup)
         stats.branchBlockLookups++;
     else
         stats.nipLookups++;
     issueTargets(lookup, tid, ft->ftNum());
+}
+
+bool
+PriorityDirectedPrefetcher::selectTimelyTrigger(
+    const FTQState &state, const MissState &miss, Addr &trigger)
+{
+    if (miss.refillTick == MaxTick || miss.refillTick < miss.missTick) {
+        stats.timelyTriggerNoRefill++;
+        return false;
+    }
+
+    // A target prefetch sees approximately the same lower-level latency as
+    // this demand miss. Select the latest lookup which precedes the demand by
+    // at least that measured refill interval; later lookups cannot hide it.
+    const Tick required_lead = miss.refillTick - miss.missTick;
+    const Tick deadline = miss.missTick >= required_lead ?
+        miss.missTick - required_lead : 0;
+    for (auto it = timelyTriggerHistory.rbegin();
+         it != timelyTriggerHistory.rend(); ++it) {
+        if (it->tid != state.tid || it->squashed ||
+            it->lookup == MaxAddr || it->insertTick > deadline)
+            continue;
+        trigger = it->lookup;
+        stats.timelyTriggerFecs++;
+        stats.timelyTriggerLeadCycles.sample(
+            (miss.missTick - it->insertTick) / clockPeriod());
+        return true;
+    }
+    stats.timelyTriggerNoEligibleHistory++;
+    return false;
 }
 
 void
@@ -1349,30 +1575,40 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
             stats.filteredNoBackendStall++;
             continue;
         }
-        if (state.trigger == MaxAddr)
+        Addr training_trigger = state.trigger;
+        const bool timely_trigger = timelyTrigger &&
+            selectTimelyTrigger(state, miss, training_trigger);
+        if (training_trigger == MaxAddr)
             continue;
         if (monitorOnly) {
             // Preserve FDIP behavior while exposing the PDIP-eligible
             // (trigger, target) stream to observation-only diagnostics.  Do
             // not call train(): a passive monitor must never allocate table
             // state, confirm a Bloom entry, or issue a PDIP prefetch.
-            if (miss.address >= (Addr(1) << targetAddressBits)) {
+            if (!sourceRelativeTargetEncoding &&
+                miss.address >= (Addr(1) << targetAddressBits)) {
                 stats.targetAddressOverflows++;
                 continue;
             }
-            recordCorrelationObservation(state.trigger, miss.address);
+            recordCorrelationObservation(training_trigger, miss.address);
             continue;
         }
         stats.criticalBlocks++;
-        if (state.resteerPath)
-            stats.resteerTriggers++;
-        else
-            stats.lastTakenTriggers++;
-        if (miss.address >= (Addr(1) << targetAddressBits)) {
+        if (!timely_trigger) {
+            if (state.resteerPath)
+                stats.resteerTriggers++;
+            else
+                stats.lastTakenTriggers++;
+        }
+        if (!sourceRelativeTargetEncoding &&
+            miss.address >= (Addr(1) << targetAddressBits)) {
             stats.targetAddressOverflows++;
             continue;
         }
-        train(state.trigger, miss.address);
+        // Relative coding is entirely virtual: both `trigger` and `miss.pc`
+        // come from the FTQ/request-PC domain. The resulting VA is translated
+        // only when it is issued to the physical L1I.
+        train(training_trigger, miss.pc);
     }
 }
 
@@ -1398,6 +1634,12 @@ PriorityDirectedPrefetcher::discardPendingMisses(const FTQState &state)
 void
 PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
 {
+    if (timelyTrigger) {
+        for (auto &entry : timelyTriggerHistory) {
+            if (entry.ftn == ft->ftNum())
+                entry.squashed = true;
+        }
+    }
     auto state = ftqs.find(ft->ftNum());
     if (state != ftqs.end()) {
         discardPendingMisses(state->second);
@@ -1415,6 +1657,14 @@ PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
             stats.squashed++;
         } else {
             ++it;
+        }
+    }
+    // A translation callback owns its queue entry. Retain a squashed request
+    // until that callback completes, then drop it before packet creation.
+    for (auto &request : translationq) {
+        if (request.ftn == ft->ftNum()) {
+            request.canceled = true;
+            stats.squashed++;
         }
     }
 }
@@ -1445,6 +1695,7 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
             issued->second.lateSeen = true;
             stats.admissionLatePrefetches++;
             recordCorrelationOutcome(issued->second.correlation, 1);
+            updateTargetConfidence(issued->second.correlation, -1);
         }
     }
     if (tid != InvalidThreadID && req->hasPaddr())
@@ -1515,6 +1766,7 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
         prefetched->second.usefulSeen = true;
         stats.admissionTimelyUsefulPrefetches++;
         recordCorrelationOutcome(prefetched->second.correlation, 0);
+        updateTargetConfidence(prefetched->second.correlation, 1);
     }
     if (tid != InvalidThreadID)
         fetchPcToPaddr[tid][blockAddress(req->getPC())] =
@@ -1529,6 +1781,15 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
 {
     if (!enabled || !arg.pkt)
         return;
+
+    // The fill packet retains the original demand request. Record its actual
+    // miss-to-refill interval before handling PDIP's own prefetch provenance.
+    if (arg.pkt->req && arg.pkt->req->isInstFetch() &&
+        !arg.pkt->req->isPrefetch() && arg.pkt->req->hasPC() &&
+        arg.pkt->req->hasPaddr()) {
+        if (auto *miss = findDecodeStallMiss(arg.pkt->req))
+            miss->refillTick = curTick();
+    }
 
     const Addr line = blockAddress(arg.pkt->getAddr());
     auto issued = pdipIssuedLines.find(line);
@@ -1730,6 +1991,7 @@ PriorityDirectedPrefetcher::notifyEvict(const CacheDataUpdateProbeArg &arg)
             !prefetched->second.usefulSeen) {
             stats.admissionUnusedPrefetches++;
             recordCorrelationOutcome(prefetched->second.correlation, 2);
+            updateTargetConfidence(prefetched->second.correlation, -1);
         }
         pdipPrefetchedLines.erase(prefetched);
     }
@@ -1899,6 +2161,10 @@ PriorityDirectedPrefetcher::notifyMispredict(const o3::DynInstPtr &inst)
     }
     resteerTriggers[tid] = useTriggerPosition ?
         inst->pcState().instAddr() : blockAddress(inst->pcState().instAddr());
+    const Addr resteer_block = blockAddress(inst->pcState().instAddr());
+    const auto resteer_paddr = fetchPcToPaddr[tid].find(resteer_block);
+    resteerTriggerPaddrs[tid] = resteer_paddr == fetchPcToPaddr[tid].end() ?
+        MaxAddr : resteer_paddr->second;
     resteerCauses[tid] = cause;
     resteerFtqDistances[tid] = 0;
     // The default O3 FDIP configuration has a 24-entry FTQ. Keep the trigger
@@ -1998,9 +2264,14 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     }
     const bool actual_taken = inst->isControl() &&
         (!inst->isCondCtrl() || inst->pcState().branching());
-    if (actual_taken && !(ignoreReturns && inst->isReturn()))
+    if (actual_taken && !(ignoreReturns && inst->isReturn())) {
         lastTakenBranches[tid] = useTriggerPosition ?
             inst->pcState().instAddr() : blockAddress(inst->pcState().instAddr());
+        const Addr branch_block = blockAddress(inst->pcState().instAddr());
+        const auto branch_paddr = fetchPcToPaddr[tid].find(branch_block);
+        lastTakenBranchPaddrs[tid] = branch_paddr == fetchPcToPaddr[tid].end() ?
+            MaxAddr : branch_paddr->second;
+    }
     const Addr committed_block = blockAddress(inst->pcState().instAddr());
     // FEC targets are physical cache lines. Commit PCs are virtual, so use
     // the L1I translation observed for this line when forming the epoch set.
@@ -2157,12 +2428,13 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     PriorityDirectedPrefetcher &_owner, Addr _addr, Addr _trigger,
     Addr _origin_target, ThreadID _tid, o3::FTSeqNum _ftn,
     uint8_t _target_offset, bool _btb_miss_trigger)
-    : addr(_addr), correlation{_trigger, _origin_target}, tid(_tid), ftn(_ftn),
+    : owner(_owner), addr(_addr), correlation{_trigger, _origin_target},
+      tid(_tid), ftn(_ftn),
       targetOffset(_target_offset),
       btbMissTrigger(_btb_miss_trigger)
 {
     req = std::make_shared<Request>(addr, _owner.blkSize, Request::INST_FETCH,
-        _owner.requestorId);
+        _owner.requestorId, addr, _owner.cpu->getContext(tid)->contextId());
     if (_owner.markReqAsPrefetch)
         req->setFlags(Request::PREFETCH);
 }
@@ -2173,6 +2445,60 @@ PriorityDirectedPrefetcher::PrefetchRequest::createPkt()
     req->taskId(context_switch_task_id::Prefetcher);
     pkt = new Packet(req, MemCmd::HardPFReq);
     pkt->allocate();
+}
+
+void
+PriorityDirectedPrefetcher::PrefetchRequest::startTranslation()
+{
+    assert(owner.mmu != nullptr);
+    auto tc = owner.system->threads[req->contextId()];
+    owner.mmu->translateTiming(req, tc, this, BaseMMU::Execute);
+}
+
+void
+PriorityDirectedPrefetcher::PrefetchRequest::finish(
+    const Fault &fault, const RequestPtr &req, ThreadContext *tc,
+    BaseMMU::Mode mode)
+{
+    owner.translationComplete(this, fault != NoFault);
+}
+
+void
+PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
+                                                bool failed)
+{
+    auto it = std::find_if(translationq.begin(), translationq.end(),
+        [request](const auto &candidate) { return &candidate == request; });
+    assert(it != translationq.end());
+
+    if (failed) {
+        stats.targetTranslationFailures++;
+    } else {
+        stats.targetTranslationSuccess++;
+        const Addr paddr = blockAddress(it->req->getPaddr());
+        if (!it->canceled && !it->req->isUncacheable() &&
+            (!cacheSnoop || !cache ||
+             (!cache->inCache(paddr, it->req->isSecure()) &&
+              !cache->inMissQueue(paddr, it->req->isSecure())))) {
+            if (pfq.size() < pfqSize) {
+                it->createPkt();
+                it->readyTime = curTick() + latency;
+                auto *state = findFTQByNum(it->ftn, it->tid);
+                if (state) {
+                    if (state->resteerPath)
+                        stats.issuedResteerTargets++;
+                    else
+                        stats.issuedLastTakenTargets++;
+                }
+                pfq.push_back(*it);
+            } else {
+                stats.droppedQueue++;
+            }
+        } else if (!it->canceled && cacheSnoop && cache) {
+            stats.droppedCacheSnoop++;
+        }
+    }
+    translationq.erase(it);
 }
 
 void
@@ -2256,6 +2582,27 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "PDIP V1 valid entries, including unreferenced replacement candidates"),
       ADD_STAT(targetDictionaryPeakEntries, statistics::units::Count::get(),
                "Peak PDIP V1 target dictionary occupancy in this stats period"),
+      ADD_STAT(targetEncodingMissingTriggerPaddr, statistics::units::Count::get(),
+               "Source-relative target encoding operations without a physical trigger"),
+      ADD_STAT(targetEncodingVictimEvictions, statistics::units::Count::get(),
+               "Compressed destination slots evicted on a full encoded row"),
+      ADD_STAT(targetEncodingConfidenceIncrements, statistics::units::Count::get(),
+               "Encoded target confidence increments after timely prefetch use"),
+      ADD_STAT(targetEncodingConfidenceDecrements, statistics::units::Count::get(),
+               "Encoded target confidence decrements after late or unused prefetches"),
+      ADD_STAT(targetEncodingConfidenceInvalidations,
+               statistics::units::Count::get(),
+               "Encoded targets invalidated after confidence reaches zero"),
+      ADD_STAT(targetEncodingModeEntries, statistics::units::Count::get(),
+               "Live source-relative rows by 1/2/3/4-target encoding mode"),
+      ADD_STAT(targetTranslationRequests, statistics::units::Count::get(),
+               "Virtual encoded targets submitted to the instruction TLB"),
+      ADD_STAT(targetTranslationSuccess, statistics::units::Count::get(),
+               "Virtual encoded targets successfully translated before issue"),
+      ADD_STAT(targetTranslationFailures, statistics::units::Count::get(),
+               "Virtual encoded targets dropped after translation failure"),
+      ADD_STAT(targetTranslationQueueFull, statistics::units::Count::get(),
+               "Virtual encoded targets dropped because the translation queue is full"),
       ADD_STAT(fecFilterAllocations, statistics::units::Count::get(),
                "First-observation FEC correlations stored in the confirmation filter"),
       ADD_STAT(fecFilterConfirmations, statistics::units::Count::get(),
@@ -2469,6 +2816,14 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Decode starvation cycles attributed to demand I-cache misses"),
       ADD_STAT(filteredNoBackendStall, statistics::units::Count::get(),
                "High-cost misses without a backend-stall observation"),
+      ADD_STAT(timelyTriggerFecs, statistics::units::Count::get(),
+               "FECs trained from a history lookup meeting their refill lead"),
+      ADD_STAT(timelyTriggerNoRefill, statistics::units::Count::get(),
+               "Timely-trigger FECs lacking a demand refill timestamp"),
+      ADD_STAT(timelyTriggerNoEligibleHistory, statistics::units::Count::get(),
+               "Timely-trigger FECs without an FTQ lookup early enough"),
+      ADD_STAT(timelyTriggerLeadCycles, statistics::units::Cycle::get(),
+               "Actual miss lead of selected timely FTQ lookup keys"),
       ADD_STAT(resteerTriggers, statistics::units::Count::get(),
                "FEC blocks trained from a mispredict trigger"),
       ADD_STAT(lastTakenTriggers, statistics::units::Count::get(),
@@ -2686,8 +3041,15 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
         "Mask1000", "Mask1001", "Mask1010", "Mask1011",
         "Mask1100", "Mask1101", "Mask1110", "Mask1111"
     };
+    static const char *targetEncodingModeNames[] = {
+        "Mode1Target", "Mode2Targets", "Mode3Targets", "Mode4Targets"
+    };
+    targetEncodingModeEntries.init(4);
+    for (int i = 0; i < 4; ++i)
+        targetEncodingModeEntries.subname(i, targetEncodingModeNames[i]);
     fecTargetsPerTrigger.init(1);
     fecTargetFrequency.init(1);
+    timelyTriggerLeadCycles.init(1);
     fecMaskBitEvents.init(4).flags(total | pdf);
     fecMaskPatterns.init(16).flags(total | pdf);
     for (size_t bit = 0; bit < 4; ++bit)

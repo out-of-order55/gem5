@@ -173,10 +173,23 @@ board = X86Board(
         pdip_table_assoc=args.pdip_table_assoc,
         pdip_trigger_position=args.pdip_trigger_position,
         pdip_targets_per_entry=args.pdip_targets_per_entry,
+        pdip_timely_trigger=args.pdip_timely_trigger,
+        pdip_timely_trigger_history_entries=(
+            args.pdip_timely_trigger_history_entries
+        ),
         pdip_v1=args.pdip_v1,
         pdip_target_dictionary_entries=args.pdip_target_dictionary_entries,
         pdip_target_dictionary_assoc=args.pdip_target_dictionary_assoc,
         pdip_target_dictionary_xor_index=args.pdip_target_dictionary_xor_index,
+        pdip_source_relative_target_encoding=(
+            args.pdip_source_relative_target_encoding
+        ),
+        pdip_target_encoding_payload_bits=(
+            args.pdip_target_encoding_payload_bits
+        ),
+        pdip_target_encoding_confidence_bits=(
+            args.pdip_target_encoding_confidence_bits
+        ),
         pdip_debug_db=args.pdip_debug_db,
         pdip_training_probability=args.pdip_training_probability,
         pdip_fec_filter_confirmation=args.pdip_fec_filter_confirmation,

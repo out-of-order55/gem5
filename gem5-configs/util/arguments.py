@@ -270,6 +270,20 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-timely-trigger",
+    action="store_true",
+    help=("Train bare PDIP using the latest FTQ lookup whose lead covers the "
+          "measured FEC demand miss-to-refill latency."),
+)
+
+parser.add_argument(
+    "--pdip-timely-trigger-history-entries",
+    type=int,
+    default=64,
+    help="Same-thread FTQ lookup history entries retained for timely PDIP.",
+)
+
+parser.add_argument(
     "--pdip-v1",
     action="store_true",
     help="Use the shared-target dictionary implemented in pdip_v1.cc.",
@@ -293,6 +307,26 @@ parser.add_argument(
     "--pdip-target-dictionary-xor-index",
     action="store_true",
     help="Mix higher target-line bits into the PDIP V1 dictionary set index.",
+)
+
+parser.add_argument(
+    "--pdip-source-relative-target-encoding",
+    action="store_true",
+    help="Use EIP-style source-relative virtual target compression in PDIP; translate targets before issue.",
+)
+
+parser.add_argument(
+    "--pdip-target-encoding-payload-bits",
+    type=int,
+    default=60,
+    help="Fixed destination payload bits for source-relative PDIP targets.",
+)
+
+parser.add_argument(
+    "--pdip-target-encoding-confidence-bits",
+    type=int,
+    default=2,
+    help="Per-target usefulness confidence bits in source-relative PDIP.",
 )
 
 parser.add_argument(

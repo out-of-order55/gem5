@@ -22,6 +22,19 @@ FEC_BTB_CONFIG = "pdip-fec-btb"
 
 PDIP_PROFILES = {
     "baseline": (512, 8, ("--pdip-training-probability", "25")),
+    "timely-trigger": (
+        512,
+        8,
+        ("--pdip-training-probability", "25", "--pdip-timely-trigger"),
+    ),
+    "source-relative-targets": (
+        512,
+        8,
+        ("--pdip-training-probability", "25",
+         "--pdip-source-relative-target-encoding",
+         "--pdip-target-encoding-payload-bits", "60",
+         "--pdip-target-encoding-confidence-bits", "2"),
+    ),
     "target-dictionary-v1": (
         512,
         8,

@@ -85,9 +85,16 @@ class PriorityDirectedPrefetcher : public Base
     };
 
     struct Target {
+        // In the direct layout this is the physical base-line address. In
+        // source-relative mode it is the low targetEncodingBits bits of the
+        // XOR delta between trigger and target virtual lines. The lookup
+        // trigger supplies the source line during decode.
         Addr address = 0;
         PDIPV1TargetDictionary::TargetID dictionaryId =
             PDIPV1TargetDictionary::InvalidTargetID;
+        // Two bits are reserved in the EIP-style destination payload.  PDIP
+        // uses this to retain the two most reliable bases at issue time.
+        uint8_t confidence = 0;
         // The base line is always prefetched. Bit n denotes the (n + 1)th
         // following line, as in the four-bit mask in the PDIP paper.
         uint64_t mask = 0;
@@ -105,6 +112,9 @@ class PriorityDirectedPrefetcher : public Base
         uint8_t utility = 0;
         unsigned eventCount = 0;
         uint64_t lastTrainingEpoch = 0;
+        // Common source-relative code width for every destination in this
+        // entry. Zero denotes the legacy direct-address layout.
+        uint8_t targetEncodingBits = 0;
         std::vector<Target> targets;
     };
     struct ReplacementVictim {
@@ -143,6 +153,7 @@ class PriorityDirectedPrefetcher : public Base
         Addr pc = MaxAddr;
         Addr address = MaxAddr;
         Tick missTick = MaxTick;
+        Tick refillTick = MaxTick;
         // Decode starvation is charged only while this demand miss is the
         // request blocking the O3 fetch stage.
         bool backendStalled = false;
@@ -155,6 +166,7 @@ class PriorityDirectedPrefetcher : public Base
         Addr start = 0;
         Addr end = 0;
         Addr trigger = MaxAddr;
+        Addr triggerPaddr = MaxAddr;
         ThreadID tid = InvalidThreadID;
         bool resteerPath = false;
         TriggerCause cause = TriggerCause::NoControlFlow;
@@ -163,11 +175,19 @@ class PriorityDirectedPrefetcher : public Base
         unsigned btbMissDistance = NoBtbMissDistance;
         std::vector<MissState> misses;
     };
-    struct PrefetchRequest {
+    struct TimelyTriggerHistory {
+        o3::FTSeqNum ftn = 0;
+        ThreadID tid = InvalidThreadID;
+        Addr lookup = MaxAddr;
+        Tick insertTick = MaxTick;
+        bool squashed = false;
+    };
+    struct PrefetchRequest : public BaseMMU::Translation {
         PrefetchRequest(PriorityDirectedPrefetcher &owner, Addr addr,
                         Addr trigger, Addr originTarget, ThreadID requestTid,
                         o3::FTSeqNum ftn, uint8_t targetOffset,
                         bool btbMissTrigger);
+        PriorityDirectedPrefetcher &owner;
         const Addr addr;
         const FecCorrelation correlation;
         const ThreadID tid;
@@ -177,7 +197,12 @@ class PriorityDirectedPrefetcher : public Base
         RequestPtr req;
         PacketPtr pkt = nullptr;
         Tick readyTime = MaxTick;
+        bool canceled = false;
         void createPkt();
+        void startTranslation();
+        void finish(const Fault &fault, const RequestPtr &req,
+                    ThreadContext *tc, BaseMMU::Mode mode) override;
+        void markDelayed() override {}
     };
 
     void notifyFTQInsert(const o3::FetchTargetPtr &ft);
@@ -206,17 +231,27 @@ class PriorityDirectedPrefetcher : public Base
     FTQState *findFTQ(Addr pc, ThreadID tid);
     FTQState *findFTQByNum(o3::FTSeqNum ftn, ThreadID tid);
     void retireOldFTQs();
+    bool selectTimelyTrigger(const FTQState &state, const MissState &miss,
+                             Addr &trigger);
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
     void enqueue(Addr address, Addr trigger, Addr originTarget, ThreadID tid,
                  o3::FTSeqNum ftn, uint8_t targetOffset = 0);
     void train(Addr trigger, Addr target);
+    void translationComplete(PrefetchRequest *request, bool failed);
     void recordFecLineObservation(Addr target);
     void recordCorrelationObservation(Addr trigger, Addr target);
     void recordCorrelationOutcome(const FecCorrelation &correlation,
                                   unsigned outcome);
     size_t liveTargetReferenceCount(Addr target,
                                     const Entry *excluded = nullptr) const;
-    Addr targetAddress(const Target &target) const;
+    Addr targetAddress(const Entry &entry, const Target &target,
+                       Addr trigger) const;
+    unsigned targetEncodingWidth(Addr source, Addr target) const;
+    unsigned targetCapacity(unsigned code_bits) const;
+    uint8_t maxTargetConfidence() const;
+    void updateTargetConfidence(const FecCorrelation &correlation, int delta);
+    void setTargetEncodingWidth(Entry &entry, unsigned code_bits);
+    void recomputeTargetEncodingWidth(Entry &entry);
     void releaseTarget(Target &target, Addr trigger = 0);
     void clearTargets(Entry &entry);
     MissState *findDecodeStallMiss(const RequestPtr &req);
@@ -253,11 +288,16 @@ class PriorityDirectedPrefetcher : public Base
     const bool useTriggerPosition;
     const unsigned targetAddressBits;
     const unsigned targetsPerEntry;
+    const bool timelyTrigger;
+    const unsigned timelyTriggerHistoryEntries;
     const unsigned targetMaskBits;
     const bool targetDictionaryEnabled;
     const unsigned targetDictionaryEntries;
     const unsigned targetDictionaryAssoc;
     const bool targetDictionaryXorIndex;
+    const bool sourceRelativeTargetEncoding;
+    const unsigned targetEncodingPayloadBits;
+    const unsigned targetEncodingConfidenceBits;
     const std::string pdipDebugDb;
     const unsigned trainingProbability;
     const bool fecFilterConfirmation;
@@ -368,6 +408,7 @@ class PriorityDirectedPrefetcher : public Base
     std::deque<FTQState> recentFtqs;
     std::unordered_map<o3::FTSeqNum, FTQState *> recentFtqIndex;
     static constexpr size_t RecentFTQWindow = 128;
+    std::deque<TimelyTriggerHistory> timelyTriggerHistory;
     // Only instructions on these lines can finalize an FEC.  This keeps the
     // commit probe from scanning every live and recently consumed FTQ entry.
     std::unordered_map<Addr, unsigned> pendingMissBlocks;
@@ -377,10 +418,12 @@ class PriorityDirectedPrefetcher : public Base
     Addr lastCommitEnd = 0;
     ThreadID lastCommitTid = InvalidThreadID;
     std::array<Addr, o3::MaxThreads> resteerTriggers;
+    std::array<Addr, o3::MaxThreads> resteerTriggerPaddrs;
     std::array<unsigned, o3::MaxThreads> resteerWindows;
     std::array<TriggerCause, o3::MaxThreads> resteerCauses;
     std::array<unsigned, o3::MaxThreads> resteerFtqDistances;
     std::array<Addr, o3::MaxThreads> lastTakenBranches;
+    std::array<Addr, o3::MaxThreads> lastTakenBranchPaddrs;
     std::array<uint64_t, o3::MaxThreads> lastMispredictSeq;
     std::array<bool, o3::MaxThreads> haveMispredictSeq;
     // Virtual-to-physical instruction-line translations observed at the L1I.
@@ -455,6 +498,7 @@ class PriorityDirectedPrefetcher : public Base
     std::unordered_map<Addr, FecLineGapHistory> fecLineGapHistory;
     uint64_t fecLineGapStatsFinalizedFecs = 0;
     std::list<PrefetchRequest> pfq;
+    std::list<PrefetchRequest> translationq;
 
     struct Stats : public statistics::Group {
         Stats(statistics::Group *parent);
@@ -474,6 +518,16 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar targetDictionaryLiveEntries;
         statistics::Scalar targetDictionaryValidEntries;
         statistics::Scalar targetDictionaryPeakEntries;
+        statistics::Scalar targetEncodingMissingTriggerPaddr;
+        statistics::Scalar targetEncodingVictimEvictions;
+        statistics::Scalar targetEncodingConfidenceIncrements;
+        statistics::Scalar targetEncodingConfidenceDecrements;
+        statistics::Scalar targetEncodingConfidenceInvalidations;
+        statistics::Vector targetEncodingModeEntries;
+        statistics::Scalar targetTranslationRequests;
+        statistics::Scalar targetTranslationSuccess;
+        statistics::Scalar targetTranslationFailures;
+        statistics::Scalar targetTranslationQueueFull;
         statistics::Scalar fecFilterAllocations;
         statistics::Scalar fecFilterConfirmations;
         statistics::Scalar fecFilterDrops;
@@ -573,6 +627,10 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar filteredLowCost;
         statistics::Scalar decodeStallEvents;
         statistics::Scalar filteredNoBackendStall;
+        statistics::Scalar timelyTriggerFecs;
+        statistics::Scalar timelyTriggerNoRefill;
+        statistics::Scalar timelyTriggerNoEligibleHistory;
+        statistics::SparseHistogram timelyTriggerLeadCycles;
         statistics::Scalar resteerTriggers;
         statistics::Scalar lastTakenTriggers;
         statistics::Scalar targetAddressOverflows;

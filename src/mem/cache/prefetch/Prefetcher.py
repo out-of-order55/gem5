@@ -826,6 +826,13 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         34, "Physical-address bits stored for each PDIP target"
     )
     targets_per_entry = Param.Unsigned(2, "Maximum physical targets")
+    timely_trigger = Param.Bool(
+        False,
+        "Train PDIP from the latest FTQ lookup that can cover the FEC refill latency",
+    )
+    timely_trigger_history_entries = Param.Unsigned(
+        64, "Same-thread FTQ lookup history retained for timely PDIP training"
+    )
     target_mask_bits = Param.Unsigned(4, "Contiguous lines per target")
     target_dictionary = Param.Bool(
         False, "Store shared target addresses in the PDIP V1 dictionary"
@@ -838,6 +845,16 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     )
     target_dictionary_xor_index = Param.Bool(
         False, "Mix higher target-line bits into the PDIP V1 set index"
+    )
+    source_relative_target_encoding = Param.Bool(
+        False,
+        "Use query-relative XOR virtual target codes and translate before issue",
+    )
+    target_encoding_payload_bits = Param.Unsigned(
+        60, "Fixed destination payload bits for source-relative virtual PDIP targets"
+    )
+    target_encoding_confidence_bits = Param.Unsigned(
+        2, "Per-target usefulness confidence bits in the encoded payload"
     )
     pdip_debug_db = Param.String(
         "", "SQLite database for full PDIP target-dictionary debug tracing"

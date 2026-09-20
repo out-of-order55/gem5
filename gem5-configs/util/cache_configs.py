@@ -135,10 +135,15 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_table_assoc=8,
         pdip_trigger_position=False,
         pdip_targets_per_entry=2,
+        pdip_timely_trigger=False,
+        pdip_timely_trigger_history_entries=64,
         pdip_v1=False,
         pdip_target_dictionary_entries=2048,
         pdip_target_dictionary_assoc=4,
         pdip_target_dictionary_xor_index=False,
+        pdip_source_relative_target_encoding=False,
+        pdip_target_encoding_payload_bits=60,
+        pdip_target_encoding_confidence_bits=2,
         pdip_debug_db="",
         pdip_training_probability=25,
         pdip_fec_filter_confirmation=False,
@@ -165,10 +170,21 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_table_assoc = pdip_table_assoc
         self._pdip_trigger_position = pdip_trigger_position
         self._pdip_targets_per_entry = pdip_targets_per_entry
+        self._pdip_timely_trigger = pdip_timely_trigger
+        self._pdip_timely_trigger_history_entries = (
+            pdip_timely_trigger_history_entries
+        )
         self._pdip_v1 = pdip_v1
         self._pdip_target_dictionary_entries = pdip_target_dictionary_entries
         self._pdip_target_dictionary_assoc = pdip_target_dictionary_assoc
         self._pdip_target_dictionary_xor_index = pdip_target_dictionary_xor_index
+        self._pdip_source_relative_target_encoding = (
+            pdip_source_relative_target_encoding
+        )
+        self._pdip_target_encoding_payload_bits = pdip_target_encoding_payload_bits
+        self._pdip_target_encoding_confidence_bits = (
+            pdip_target_encoding_confidence_bits
+        )
         self._pdip_debug_db = pdip_debug_db
         self._pdip_training_probability = pdip_training_probability
         self._pdip_fec_filter_confirmation = pdip_fec_filter_confirmation
@@ -261,8 +277,9 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                             self._fec_btb_entries
                         )
                     pdip = PriorityDirectedPrefetcher(
-                        # PDIP table entries and generated requests use physical
-                        # instruction-cache line addresses.
+                        # Legacy PDIP targets are physical. The optional
+                        # source-relative layout stores VA codes and translates
+                        # them asynchronously before constructing a request.
                         use_virtual_addresses=False,
                         cpu=cpu.core,
                         fec_btb_owner=cpu.core.branchPred,
@@ -274,6 +291,10 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         table_assoc=self._pdip_table_assoc,
                         use_trigger_position=self._pdip_trigger_position,
                         targets_per_entry=self._pdip_targets_per_entry,
+                        timely_trigger=self._pdip_timely_trigger,
+                        timely_trigger_history_entries=(
+                            self._pdip_timely_trigger_history_entries
+                        ),
                         target_dictionary=self._pdip_v1,
                         target_dictionary_entries=(
                             self._pdip_target_dictionary_entries
@@ -283,6 +304,15 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         ),
                         target_dictionary_xor_index=(
                             self._pdip_target_dictionary_xor_index
+                        ),
+                        source_relative_target_encoding=(
+                            self._pdip_source_relative_target_encoding
+                        ),
+                        target_encoding_payload_bits=(
+                            self._pdip_target_encoding_payload_bits
+                        ),
+                        target_encoding_confidence_bits=(
+                            self._pdip_target_encoding_confidence_bits
                         ),
                         pdip_debug_db=(
                             f"{self._pdip_debug_db}.core{i}"

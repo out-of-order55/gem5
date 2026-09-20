@@ -4,6 +4,70 @@
 
 本文仅整理 `results/prefetch_reproduction/` 中目前保留的结果。结论按证据状态分类：**已完成**表示全部 11 个 workload/SimPoint 的 `gem5.log` 均含 `end of SimPoint interval`；**进行中**不使用运行中生成的 `stats.txt` 下结论；**历史诊断**仅可用于定位问题，不能升级为最终性能或 FEC-line 结论。
 
+## 进行中：当前五预取器 functional-checkpoint 重测
+
+- 目的：以当前源码重新比较 `FDIP`、论文默认 `PDIP`、`UDP`、`EIP` 和 `D-JOLT` 的 IPC；不复用旧 functional 结果。
+- 范围：`wkdir` 当前可用的 13 个 functional checkpoint：cassandra、verilator、kafka、finagle、tpcc2、tomcat、ycsb、twitter、voter、smallbank、tatp、sibench、noop。`xalan-final`、`dotty`、`speedometer2.0` 在该 checkpoint 根中不可用，故本次不是 16-workload 完整集合。
+- 配置：`build/X86/gem5.fast`；10M warmup + 100M measurement；8192-entry primary BTB；L2 LRU；PDIP 为 512 sets x 8 ways、25% training。每个 workload/config 使用同一 functional checkpoint，共 65 个任务，`--jobs 16`。
+- 状态：运行中。完成条件为 65/65 个 `gem5.log` 含 `end of SimPoint interval` 且 `stats.txt` 非空。完成后以每 workload 的同 checkpoint `IPC_config / IPC_FDIP` 计算速度比，再取 13-workload 等权 GeoMean；不使用 SimPoint weight。
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind functional --fec-monitor --jobs 16 --timeout 12000 \
+  --out results/prefetch_reproduction/06_running/five-prefetchers-functional-current-v1
+
+find results/prefetch_reproduction/06_running/five-prefetchers-functional-current-v1 \
+  -name gem5.log -exec rg -l 'end of SimPoint interval' {} + | wc -l
+```
+
+## 待执行：裸 PDIP 动态 refill-latency timely trigger
+
+- 目的：比较论文的 `resteer/lastTaken` trigger 与动态 trigger。后者对每个已确认 FEC 使用实际 `refillTick - missTick`，从同线程 FTQ history 中选择满足 `insertTick <= missTick - (refillTick - missTick)` 的最新 lookup key。
+- 状态：此前启动的 `pdip-trigger-paper-v1/` 是冗余 quick-point 重跑，已按用户要求停止并保留在 `06_running/`，不用于结果；timely trigger 尚未启动。功能 checkpoint 的正式基线将使用论文 PDIP-AE 的完整 16-workload checkpoint 集合。
+
+```bash
+scons build/X86/gem5.fast -j16
+
+# Functional-checkpoint launch is intentionally not recorded until the
+# PDIP-AE `system.*` checkpoint layout is adapted for the current runner.
+```
+
+## 已完成：PDIP EIP式 VA source-relative target 编码
+
+- 状态：旧 `pdip-source-relative-targets-v2/` 是 PA-source 的历史实验，不能用于本架构的性能结论。新 [`pdip-va-source-relative-targets-smoke-v1/`](05_smoke_setup/pdip-va-source-relative-targets-smoke-v1/) 已完成 `benchbase-noop/simpoint-0` 的 100K warmup + 500K measurement：`gem5.log` 含完成标志，active core1 最终 measurement 的 TLB 请求/成功/失败/满队列为 `45,657 / 45,322 / 335 / 0`，成功后 PDIP `pfIssued=1,366`。正式 `v3` 的 11/11 个 `gem5.log` 均含 `end of SimPoint interval`，未发现 fatal/panic/assert/timeout。
+- 最终 IPC：相对相同 workload/SimPoint 的 bare PDIP，11-workload GeoMean 为 `1.005988x`（`+0.60%`）。7 个 workload 提升、4 个下降：voter `+4.01%`、tatp `+3.05%`、verilator `+1.46%`、tomcat `+1.17%`、sibench `+1.09%`、ycsb `+0.26%`、tpcc2 `+0.21%`；kafka `-0.23%`、smallbank `-0.60%`、twitter `-1.79%`、noop `-1.87%`。
+- 最终 FEC/TLB：active core1 `decodeStallEvents` GeoMean 为 `1.170355x`（`+17.04%`），所以 IPC 的小幅正值没有伴随前端 FEC stall 改善。11 项合计产生 `328,138,603` 个 VA translation request，`323,444,974` 成功、`4,693,629` 失败，成功率 `98.570%`，TQ 满为零；最终 PDIP 共发出 `17,530,843` 个物理预取。失败翻译被正确抑制，但现有数据不能证明其翻译流量和额外发包已获得足够的前端收益。
+- 最终产物：[`va-source-relative-targets-per-workload.csv`](06_running/pdip-va-source-relative-targets-v3/va-source-relative-targets-per-workload.csv)、[`va-source-relative-targets-summary.csv`](06_running/pdip-va-source-relative-targets-v3/va-source-relative-targets-summary.csv)、[`va-source-relative-targets.png`](06_running/pdip-va-source-relative-targets-v3/va-source-relative-targets.png) 及 [PDF](06_running/pdip-va-source-relative-targets-v3/va-source-relative-targets.pdf)。图上 GeoMean 是完整 11 workload。
+- 设计：保留裸 PDIP 的 512 sets x 8 ways 主表、四位连续-line mask 与 virtual trigger lookup。训练对使用 `(state.trigger VA, miss.pc VA)`；Entry source 是 trigger VA line，payload 保存 target VA line 的 source-relative low-bit code。解码后 target VA 进入有界 `tqSize` 异步 instruction-TLB 队列，TLB 成功才以返回的 PA 作 ICache/MSHR snoop 并创建 `HardPFReq`。翻译失败、队列满、或 FTQ squash 都不发 PA 请求。
+- 一致性：相关性与 confidence 回写保存 `(trigger VA, base-target VA)`，而发出/填充/late/unused 元数据按最终 PA line 检索，所以不会把 VA 与 PA XOR，也不再因为 `triggerPaddr` 未观察到而跳过训练。`targetTranslationRequests/Success/Failures/QueueFull` 是 smoke 的必要证据。
+- smoke 命令（从 `/data1/GB/gem5`）：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile source-relative-targets --workload benchbase-noop \
+  --jobs 1 --timeout 3600 --warmup-insts 100000 --measurement-insts 500000 \
+  --out results/prefetch_reproduction/05_smoke_setup/pdip-va-source-relative-targets-smoke-v1
+```
+
+- 正式实验命令（仅在 smoke 成功后执行）：
+
+```bash
+scons build/X86/gem5.fast -j16
+
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile source-relative-targets --jobs 16 --timeout 12000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-va-source-relative-targets-v3
+
+# 全部 11 workload 完成后生成最终结果
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_source_relative_targets.py \
+  --baseline-root results/prefetch_reproduction/01_baseline/eval-pdip-baseline \
+  --candidate-root results/prefetch_reproduction/06_running/pdip-va-source-relative-targets-v3 \
+  --output-prefix results/prefetch_reproduction/06_running/pdip-va-source-relative-targets-v3/va-source-relative-targets \
+  --expected-workloads 11
+```
+
 ## 已完成：PDIP V1 Target Dictionary XOR索引与8-way典型负载消融
 
 - 状态：原4-way、XOR-4way、8-way三组均使用相同quick-point（smallbank sid=1、tpcc2 sid=2）、10M warmup + 100M measurement、FEC monitor和SQLite记录；新两组4/4个 `gem5.log` 均含 `end of SimPoint interval`。这是两个典型workload的机制实验，不代表11-workload总体性能。
@@ -33,10 +97,10 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_debug_sqlit
 - 目的：在 FDIP passive PDIP/FEC monitor 上统计每个 Trigger 对应的四位-mask压缩 Target 数量、每个 base Target 的动态频次、bit0..bit3 successor 动态事件数，以及 `0000` 到 `1111` 的 mask pattern 分布。
 - 配置：基线 quick-point CSV 中的 11 个 workload/SimPoint，10M warmup + 100M measurement，8192-entry primary BTB，`fdip --fec-monitor`，16 并发，单任务 timeout 12000 秒；运行二进制为包含新计数器的 `build/X86/gem5.fast`。
 - 数据源：FDIP monitor `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.{fecTargetsPerTrigger,fecTargetFrequency,fecMaskBitEvents,fecMaskPatterns}`。计数来自 measurement 区间内完整 PDIP-eligible FEC observation stream，不受 PDIP 25% training sampling 或主表容量影响。
-- Overall 观测：32,620 个 Trigger、61,705 个压缩 Target，平均 1.8916 个 Target/Trigger；base Target 动态事件 2,963,265 次，mask successor 动态事件 646,938 次。
+- Overall 观测：32,601 个 Trigger、61,243 个压缩 Target，平均 1.8786 个 Target/Trigger；base Target 动态事件 2,891,074 次，mask successor 动态事件 646,938 次。分析器只读取每个 `stats.txt` 的最终 measurement statistics block，避免 sparse histogram 中 warmup-only bucket 遗留到最终结果。
 - mask bit 动态事件：bit0（+1 line）303,506，bit1（+2 lines）168,124，bit2（+3 lines）108,914，bit3（+4 lines）66,394。四个位合计 646,938，与 `fecMaskBitEvents::total` 一致。
-- mask pattern：`Mask0000` 48,563、`Mask0001` 6,253、`Mask0010` 1,676、`Mask0011` 1,042，其余 pattern 详见 CSV；16 种 pattern 合计 61,705，与压缩 Target 总数一致。
-- 结果文件：[`fec-target-mask-summary.csv`](06_running/fdip-fec-target-mask-quick-v1/fec-target-mask-summary.csv)、[`fec-target-mask-distributions.csv`](06_running/fdip-fec-target-mask-quick-v1/fec-target-mask-distributions.csv)、[`fec-target-distributions.png`](06_running/fdip-fec-target-mask-quick-v1/fec-target-distributions.png)、[`fec-mask-breakdown.png`](06_running/fdip-fec-target-mask-quick-v1/fec-mask-breakdown.png)，以及对应 PDF。
+- mask pattern：`Mask0000` 48,563、`Mask0001` 6,253、`Mask0010` 1,676、`Mask0011` 1,042，其余 pattern 详见 CSV；16 种 pattern 合计 61,243，与压缩 Target 总数一致。
+- 结果文件：[`fec-target-mask-summary.csv`](06_running/fdip-fec-target-mask-quick-v1/fec-target-mask-summary.csv)、[`fec-target-mask-distributions.csv`](06_running/fdip-fec-target-mask-quick-v1/fec-target-mask-distributions.csv)、[`fec-target-count-by-workload.csv`](06_running/fdip-fec-target-mask-quick-v1/fec-target-count-by-workload.csv)、[`fec-target-count-by-workload.png`](06_running/fdip-fec-target-mask-quick-v1/fec-target-count-by-workload.png)、[`fec-target-distributions.png`](06_running/fdip-fec-target-mask-quick-v1/fec-target-distributions.png)、[`fec-mask-breakdown.png`](06_running/fdip-fec-target-mask-quick-v1/fec-mask-breakdown.png)，以及对应 PDF。
 - 限制：这些是每个 workload measurement 区间的 FDIP monitor 统计；`fecTargetsPerTrigger` 和 `fecTargetFrequency` 是分布统计，不输出原始地址键到 `stats.txt`。若需要逐个 Trigger/Target PC 的地址表，需要额外的 bounded trace/file instrumentation。
 
 启动、完成检查与分析命令：
@@ -686,3 +750,38 @@ set-full 数值还暴露了当前实现的限制：dictionary set-full 时新 Tr
 [`pdip-target-dictionary-performance.png`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/pdip-target-dictionary-performance.png)、
 [`pdip-target-dictionary-per-workload.png`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/pdip-target-dictionary-per-workload.png)、
 [`pdip-target-dictionary-behavior.png`](03_diagnostics/pdip-target-dictionary-v1-quick-v1/pdip-target-dictionary-behavior.png)。
+
+## 运行中：Query-relative XOR target 编码 smoke
+
+实验名：`pdip-query-xor-targets-smoke`。目的：验证 source-relative PDIP 改为
+运行时 trigger-VA XOR delta 解码后，可完成 VA target 的 iTLB 翻译和 SimPoint
+运行。配置为 `verilator/simpoint-0`、512 sets x 8 ways、10b tag、60b payload、
+2b target confidence，1M warmup + 1M measurement。输出目录为
+[`05_smoke_setup/pdip-query-xor-targets-smoke/`](05_smoke_setup/pdip-query-xor-targets-smoke/)。
+
+启动命令（在 `/data1/GB/gem5`）：
+
+```bash
+build/X86/gem5.fast \
+  --outdir=results/prefetch_reproduction/05_smoke_setup/pdip-query-xor-targets-smoke/verilator/pdip/simpoint-0 \
+  gem5-configs/svr-simpoint-run-x86.py \
+  --workload verilator --sid 0 \
+  --kernel /data1/GB/gem5-svr-bench/wkdir/amd64/kernel \
+  --disk /data1/GB/gem5-svr-bench/wkdir/amd64/disk.img \
+  --checkpoint-dir /data1/GB/gem5-svr-bench/results/amd64/simpoint-checkpoints \
+  --simpoint-dir /data1/GB/gem5-svr-bench/results/amd64/simpoint-clusters \
+  --pdip --pdip-source-relative-target-encoding \
+  --pdip-table-sets 512 --pdip-table-assoc 8 \
+  --pdip-target-encoding-payload-bits 60 \
+  --pdip-target-encoding-confidence-bits 2 \
+  --warmup-insts 1000000 --measurement-insts 1000000
+```
+
+完成判据：该目录的 `gem5.log` 包含 `end of SimPoint interval`，且无
+fatal/panic/assert/timeout。此项是单 workload 功能 smoke，不用于 IPC/speedup 结论。
+
+本次手工启动的 stdout 未重定向到 `gem5.log`，故不满足上述完整实验归档判据，保持
+smoke 状态。其 `config.ini` 已确认编码开关和 `60b/2b` 参数生效；active core1 的
+最后 stats dump 记录 `32,194` 次 target VA 翻译、`32,194` 次成功、0 failure、0
+translation-queue-full，并出现 1/2/3/4-target mode。该观察仅证明新 XOR 解码与 iTLB
+路径可运行，不构成性能或完整 SimPoint 结论。
