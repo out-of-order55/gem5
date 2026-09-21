@@ -107,11 +107,7 @@ class PriorityDirectedPrefetcher : public Base
         // A one-bit NRU replacement marker, matching the paper's one bit of
         // replacement state per way (rather than a software-sized LRU time).
         bool nru = false;
-        // Saturating usefulness score. A confirmed training event refreshes
-        // it; optional epoch aging makes stale FEC correlations evictable.
-        uint8_t utility = 0;
         unsigned eventCount = 0;
-        uint64_t lastTrainingEpoch = 0;
         // Common source-relative code width for every destination in this
         // entry. Zero denotes the legacy direct-address layout.
         uint8_t targetEncodingBits = 0;
@@ -263,7 +259,6 @@ class PriorityDirectedPrefetcher : public Base
     bool sample(unsigned probability);
     bool promoteFEC();
     bool confirmTraining(Addr trigger, Addr target);
-    void ageTable();
     void initDebugDb();
     void closeDebugDb();
     void debugDictionaryEvent(const char *event, Addr address,
@@ -303,8 +298,6 @@ class PriorityDirectedPrefetcher : public Base
     const bool fecFilterConfirmation;
     const unsigned fecFilterEntries;
     const bool fecBloomFilter;
-    const bool entryAging;
-    const bool utilityReplacement;
     const unsigned minFreeMSHRs;
     const unsigned highCostCycles;
     const unsigned fecPromotionDenominator;
@@ -549,13 +542,6 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar fecConfirmAfter4To7Epochs;
         statistics::Scalar fecConfirmAfter8To15Epochs;
         statistics::Scalar fecConfirmAfter16PlusEpochs;
-        statistics::Scalar expiredTableEntries;
-        statistics::Scalar expiredEntryEpochs;
-        statistics::Scalar expiredAfter1Epoch;
-        statistics::Scalar expiredAfter2To3Epochs;
-        statistics::Scalar expiredAfter4To7Epochs;
-        statistics::Scalar expiredAfter8PlusEpochs;
-        statistics::Scalar utilityReplacements;
         statistics::Scalar replacementVictimsTotal;
         statistics::Scalar replacementVictimsOneToFourEvents;
         statistics::Scalar replacementVictimsFiveToSixteenEvents;

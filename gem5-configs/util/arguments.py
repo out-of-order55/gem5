@@ -364,18 +364,6 @@ parser.add_argument(
 )
 
 parser.add_argument(
-    "--pdip-entry-aging",
-    action="store_true",
-    help="Decay PDIP entry utility once per FEC classification epoch.",
-)
-
-parser.add_argument(
-    "--pdip-utility-replacement",
-    action="store_true",
-    help="Replace the minimum-utility PDIP entry when a set is full.",
-)
-
-parser.add_argument(
     "--btb-entries",
     type=int,
     default=8 * 1024,

@@ -149,8 +149,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_fec_filter_confirmation=False,
         pdip_fec_filter_entries=1024,
         pdip_fec_bloom_filter=False,
-        pdip_entry_aging=False,
-        pdip_utility_replacement=False,
         fec_btb=False,
         fec_btb_entries=512,
         fec_btb_branch_policy="all-direct",
@@ -190,8 +188,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_fec_filter_confirmation = pdip_fec_filter_confirmation
         self._pdip_fec_filter_entries = pdip_fec_filter_entries
         self._pdip_fec_bloom_filter = pdip_fec_bloom_filter
-        self._pdip_entry_aging = pdip_entry_aging
-        self._pdip_utility_replacement = pdip_utility_replacement
         self._fec_btb = fec_btb
         self._fec_btb_entries = fec_btb_entries
         self._fec_btb_branch_policy = fec_btb_branch_policy
@@ -322,8 +318,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         fec_filter_confirmation=self._pdip_fec_filter_confirmation,
                         fec_filter_entries=self._pdip_fec_filter_entries,
                         fec_bloom_filter=self._pdip_fec_bloom_filter,
-                        entry_aging=self._pdip_entry_aging,
-                        utility_replacement=self._pdip_utility_replacement,
                         pfq_size=PREFETCH_QUEUE_SIZE,
                     )
                     pdip.registerCache(self.l1icaches[i])

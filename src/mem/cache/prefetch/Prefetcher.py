@@ -869,12 +869,6 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     fec_bloom_filter = Param.Bool(
         False, "Use a counting Bloom filter for FEC confirmation"
     )
-    entry_aging = Param.Bool(
-        False, "Age PDIP entry utility once per FEC classification epoch"
-    )
-    utility_replacement = Param.Bool(
-        False, "Select the minimum-utility entry when a set is full"
-    )
     min_free_mshrs = Param.Unsigned(2, "MSHRs reserved for demand fetches")
     high_cost_cycles = Param.Unsigned(
         10, "Decode-starvation cycles exceeded by a high-cost FEC miss"

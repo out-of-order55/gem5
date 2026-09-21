@@ -88,13 +88,12 @@ ASID、ThreadID 或完整 VA line；地址空间切换时应清空 PDIP。通用
 | valid | 1 | row 有效位 |
 | Trigger tag | 10 | 保持原 PDIP tag，不扩大 tag |
 | NRU | 1 | 置换状态 |
-| utility | 2 | row usefulness 状态 |
 | `w` | 6 | 48-bit VA、64 B line 时 line number 为 42 bit，6 bit 足够编码 `0..42` |
 | target payload | 60 | 所有 target code、mask、confidence 的固定预算 |
-| 合计 | 80 bit | 不含 set index |
+| 合计 | 78 bit | 不含 set index |
 
 ```text
-4096 rows x 80 bit = 327,680 bit = 40 KiB
+4096 rows x 78 bit = 319,488 bit = 39 KiB
 ```
 
 60-bit payload 内，每个 Base Target 使用：
@@ -128,17 +127,22 @@ cache line。mask 扩展的是连续后继 line，不能替代多个离散 Base 
 4096 x 103 bit = 51.5 KiB
 ```
 
-当前设计删除该 23-bit source prefix：
+当前设计删除该 25-bit source prefix 与独立 row utility：
 
 ```text
-103 - 80 = 23 bit/row
-4096 x 23 bit = 11.5 KiB
+103 - 78 = 25 bit/row
+4096 x 25 bit = 12.5 KiB
 ```
 
-故 query-relative XOR 主表为 40 KiB，相对此前 source-identity 方案少 11.5 KiB。
+故 query-relative XOR 主表为 39 KiB，相对此前 source-identity 方案少 12.5 KiB。
 此数字仅是主 SRAM 的逻辑容量，不包含 TQ/PFQ、iTLB、本地去重比较器、ECC/parity、
 tag 比较器、译码逻辑或布线/端口开销。当前 gem5 `Entry` 使用 `Addr` 和 `vector`，
-不等于上述固定 80-bit RTL row，也不能用 C++ `sizeof` 代替面积。
+不等于上述固定 78-bit RTL row，也不能用 C++ `sizeof` 代替面积。
+
+独立的 row utility 已删除。set 满时，row 的置换分数由有效 Base Target 的
+`max(confidence)` 组合推导：分数最低者优先替换；分数相同则优先替换 `NRU=1` 的
+row。这样 confidence 同时承担行内 target 排序和行级质量判断，避免重复状态与全表
+utility aging 扫描。
 
 ## 5. 查表、发射和转换流程
 
@@ -227,7 +231,6 @@ results/prefetch_reproduction/06_running/pdip-query-xor-targets-v1/query-xor-tar
    转换流量可接受。下一轮应加入 minimum-confidence、每 trigger 发射预算和近期翻译失败
    抑制，并分别统计“每 predictor hit”和“每 useful prefetch”的 translation 数。
 4. gem5 是功能与性能模型，尚未实现真正的 60-bit packed SRAM、bank/port 冲突、ECC 和
-   固定译码时延。40 KiB 只能作为逻辑主表容量，不能作为最终版图面积结论。
+   固定译码时延。39 KiB 只能作为逻辑主表容量，不能作为最终版图面积结论。
 5. 当前单上下文面积预算依赖地址空间切换时清空 PDIP；部署到多进程/SMT 系统时，必须增加
    ASID/thread 隔离或实现等价的 context-switch flush。
-

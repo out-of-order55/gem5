@@ -120,8 +120,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       trainingProbability(p.training_probability),
       fecFilterConfirmation(p.fec_filter_confirmation),
       fecFilterEntries(p.fec_filter_entries), fecBloomFilter(p.fec_bloom_filter),
-      entryAging(p.entry_aging),
-      utilityReplacement(p.utility_replacement), minFreeMSHRs(p.min_free_mshrs),
+      minFreeMSHRs(p.min_free_mshrs),
       highCostCycles(p.high_cost_cycles),
       fecPromotionDenominator(p.fec_promotion_denominator),
       requireBackendStall(p.require_backend_stall),
@@ -719,45 +718,6 @@ PriorityDirectedPrefetcher::confirmTraining(Addr trigger, Addr target)
 }
 
 void
-PriorityDirectedPrefetcher::ageTable()
-{
-    if (!entryAging)
-        return;
-    for (auto &set : table) {
-        for (auto &entry : set) {
-            if (!entry.valid)
-                continue;
-            if (entry.utility)
-                --entry.utility;
-            if (!entry.utility) {
-                const uint64_t epoch_gap = fecEpochIndex - entry.lastTrainingEpoch;
-                stats.expiredEntryEpochs += epoch_gap;
-                if (epoch_gap == 1)
-                    stats.expiredAfter1Epoch++;
-                else if (epoch_gap <= 3)
-                    stats.expiredAfter2To3Epochs++;
-                else if (epoch_gap <= 7)
-                    stats.expiredAfter4To7Epochs++;
-                else
-                    stats.expiredAfter8PlusEpochs++;
-                if (auto pending = admissionPendingFirstLookup.find(
-                        entry.trigger);
-                    pending != admissionPendingFirstLookup.end()) {
-                    const uint64_t gap = fecEpochIndex - pending->second;
-                    stats.admissionEvictedBeforeFirstLookup++;
-                    stats.admissionInsertionToEvictionGap[
-                        lifetimeGapBucket(gap)]++;
-                    admissionPendingFirstLookup.erase(pending);
-                }
-                entry.valid = false;
-                clearTargets(entry);
-                stats.expiredTableEntries++;
-            }
-        }
-    }
-}
-
-void
 PriorityDirectedPrefetcher::recordFecLineObservation(Addr target)
 {
     auto &history = admissionLineHistory[target];
@@ -965,21 +925,22 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             stats.admissionAllocatedIntoInvalidWay++;
         if (victim == set.end()) {
             stats.admissionAllocationsCausingReplacement++;
-            if (utilityReplacement) {
-                victim = std::min_element(set.begin(), set.end(),
-                    [](const Entry &left, const Entry &right) {
-                        return left.utility < right.utility;
-                    });
-                stats.utilityReplacements++;
-            } else {
-                victim = std::find_if(set.begin(), set.end(),
-                    [](const Entry &candidate) { return candidate.nru; });
-            }
-            if (victim == set.end()) {
-                for (auto &candidate : set)
-                    candidate.nru = true;
-                victim = set.begin();
-            }
+            // Derive row quality from the live target confidences rather than
+            // storing a redundant row-level utility counter. NRU breaks ties.
+            victim = std::min_element(set.begin(), set.end(),
+                [](const Entry &left, const Entry &right) {
+                    const auto score = [](const Entry &entry) {
+                        uint8_t best = 0;
+                        for (const auto &target : entry.targets)
+                            best = std::max(best, target.confidence);
+                        return best;
+                    };
+                    const uint8_t left_score = score(left);
+                    const uint8_t right_score = score(right);
+                    if (left_score != right_score)
+                        return left_score < right_score;
+                    return left.nru && !right.nru;
+                });
             stats.tableReplacements++;
             if (victim->valid) {
                 debugTriggerEvent("trigger_replace", victim->trigger);
@@ -1014,17 +975,13 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
         entry->tag = tag(trigger);
         entry->triggerPosition = triggerPosition(trigger);
         entry->nru = false;
-        entry->utility = 2;
         entry->eventCount = 0;
-        entry->lastTrainingEpoch = fecEpochIndex;
         clearTargets(*entry);
         stats.tableInsertions++;
         insertionShadow[trigger] = fecEpochIndex;
         admissionPendingFirstLookup[trigger] = fecEpochIndex;
     }
     entry->nru = false;
-    entry->utility = std::min<unsigned>(3, entry->utility + 1);
-    entry->lastTrainingEpoch = fecEpochIndex;
 
     auto dictionary_lookup = [this](Addr address) {
         stats.targetDictionaryLookups++;
@@ -2329,7 +2286,6 @@ PriorityDirectedPrefetcher::rollFecEpoch()
             std::fill(fecBloomBanks[bank].begin(), fecBloomBanks[bank].end(), 0);
         }
     }
-    ageTable();
     if (!prevFecEpochSeen.empty()) {
         for (const Addr line : prevFecEpochSeen) {
             const bool old_fec = prevFecEpochLines.count(line);
@@ -2645,20 +2601,6 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "FEC correlations confirmed eight to fifteen epochs later"),
       ADD_STAT(fecConfirmAfter16PlusEpochs, statistics::units::Count::get(),
                "FEC correlations confirmed at least sixteen epochs later"),
-      ADD_STAT(expiredTableEntries, statistics::units::Count::get(),
-               "PDIP entries invalidated after utility aging"),
-      ADD_STAT(expiredEntryEpochs, statistics::units::Count::get(),
-               "Total epochs since last training for aged-out PDIP entries"),
-      ADD_STAT(expiredAfter1Epoch, statistics::units::Count::get(),
-               "PDIP entries aged out one epoch after their last training"),
-      ADD_STAT(expiredAfter2To3Epochs, statistics::units::Count::get(),
-               "PDIP entries aged out two to three epochs after last training"),
-      ADD_STAT(expiredAfter4To7Epochs, statistics::units::Count::get(),
-               "PDIP entries aged out four to seven epochs after last training"),
-      ADD_STAT(expiredAfter8PlusEpochs, statistics::units::Count::get(),
-               "PDIP entries aged out at least eight epochs after last training"),
-      ADD_STAT(utilityReplacements, statistics::units::Count::get(),
-               "PDIP replacements selected by minimum utility"),
       ADD_STAT(replacementVictimsTotal, statistics::units::Count::get(),
                "Replacement victims recorded by shadow analysis"),
       ADD_STAT(replacementVictimsOneToFourEvents, statistics::units::Count::get(),

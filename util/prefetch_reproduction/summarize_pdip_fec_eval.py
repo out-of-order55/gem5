@@ -16,7 +16,7 @@ COUNTERS = (
     "nonFecToFecLines", "tableInsertions", "tableReplacements",
     "tableLookups", "fecFilterAllocations", "fecFilterConfirmations",
     "fecFilterDrops", "bloomL0Confirmations", "bloomVictimPromotions",
-    "bloomVictimConfirmations", "bloomVictimQueries", "expiredTableEntries", "utilityReplacements",
+    "bloomVictimConfirmations", "bloomVictimQueries",
     "decodeStallEvents", "issued", "candidates",
 )
 
