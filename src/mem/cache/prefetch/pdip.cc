@@ -116,6 +116,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       sourceRelativeTargetEncoding(p.source_relative_target_encoding),
       targetEncodingPayloadBits(p.target_encoding_payload_bits),
       targetEncodingConfidenceBits(p.target_encoding_confidence_bits),
+      rowReplacement(p.row_replacement),
       pdipDebugDb(p.pdip_debug_db),
       trainingProbability(p.training_probability),
       fecFilterConfirmation(p.fec_filter_confirmation),
@@ -155,6 +156,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     fatal_if(targetEncodingConfidenceBits == 0 ||
              targetEncodingConfidenceBits > 7,
              "PDIP target_encoding_confidence_bits must be in [1, 7]");
+    fatal_if(rowReplacement != "max-confidence" && rowReplacement != "nru",
+             "PDIP row_replacement must be max-confidence or nru");
     fatal_if(sourceRelativeTargetEncoding && targetAddressBits <= lBlkSize,
              "PDIP target_address_bits must exceed the cache-line offset");
     fatal_if((tableSets & (tableSets - 1)) != 0,
@@ -925,22 +928,33 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             stats.admissionAllocatedIntoInvalidWay++;
         if (victim == set.end()) {
             stats.admissionAllocationsCausingReplacement++;
-            // Derive row quality from the live target confidences rather than
-            // storing a redundant row-level utility counter. NRU breaks ties.
-            victim = std::min_element(set.begin(), set.end(),
-                [](const Entry &left, const Entry &right) {
-                    const auto score = [](const Entry &entry) {
-                        uint8_t best = 0;
-                        for (const auto &target : entry.targets)
-                            best = std::max(best, target.confidence);
-                        return best;
-                    };
-                    const uint8_t left_score = score(left);
-                    const uint8_t right_score = score(right);
-                    if (left_score != right_score)
-                        return left_score < right_score;
-                    return left.nru && !right.nru;
-                });
+            if (rowReplacement == "max-confidence") {
+                // Derive row quality from the live target confidences rather
+                // than storing a redundant row-level utility counter. NRU
+                // breaks equal-score ties.
+                victim = std::min_element(set.begin(), set.end(),
+                    [](const Entry &left, const Entry &right) {
+                        const auto score = [](const Entry &entry) {
+                            uint8_t best = 0;
+                            for (const auto &target : entry.targets)
+                                best = std::max(best, target.confidence);
+                            return best;
+                        };
+                        const uint8_t left_score = score(left);
+                        const uint8_t right_score = score(right);
+                        if (left_score != right_score)
+                            return left_score < right_score;
+                        return left.nru && !right.nru;
+                    });
+            } else {
+                victim = std::find_if(set.begin(), set.end(),
+                    [](const Entry &candidate) { return candidate.nru; });
+                if (victim == set.end()) {
+                    for (auto &candidate : set)
+                        candidate.nru = true;
+                    victim = set.begin();
+                }
+            }
             stats.tableReplacements++;
             if (victim->valid) {
                 debugTriggerEvent("trigger_replace", victim->trigger);

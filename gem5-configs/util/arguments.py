@@ -346,6 +346,13 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-row-replacement",
+    choices=("max-confidence", "nru"),
+    default="max-confidence",
+    help="PDIP full-set row replacement policy.",
+)
+
+parser.add_argument(
     "--pdip-fec-filter-confirmation",
     action="store_true",
     help="Require a second FEC observation before PDIP table allocation.",

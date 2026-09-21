@@ -144,6 +144,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_source_relative_target_encoding=False,
         pdip_target_encoding_payload_bits=60,
         pdip_target_encoding_confidence_bits=2,
+        pdip_row_replacement="max-confidence",
         pdip_debug_db="",
         pdip_training_probability=25,
         pdip_fec_filter_confirmation=False,
@@ -183,6 +184,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_target_encoding_confidence_bits = (
             pdip_target_encoding_confidence_bits
         )
+        self._pdip_row_replacement = pdip_row_replacement
         self._pdip_debug_db = pdip_debug_db
         self._pdip_training_probability = pdip_training_probability
         self._pdip_fec_filter_confirmation = pdip_fec_filter_confirmation
@@ -310,6 +312,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         target_encoding_confidence_bits=(
                             self._pdip_target_encoding_confidence_bits
                         ),
+                        row_replacement=self._pdip_row_replacement,
                         pdip_debug_db=(
                             f"{self._pdip_debug_db}.core{i}"
                             if self._pdip_debug_db else ""

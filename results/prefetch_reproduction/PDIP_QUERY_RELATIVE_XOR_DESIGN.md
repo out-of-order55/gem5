@@ -139,10 +139,10 @@ cache line。mask 扩展的是连续后继 line，不能替代多个离散 Base 
 tag 比较器、译码逻辑或布线/端口开销。当前 gem5 `Entry` 使用 `Addr` 和 `vector`，
 不等于上述固定 78-bit RTL row，也不能用 C++ `sizeof` 代替面积。
 
-独立的 row utility 已删除。set 满时，row 的置换分数由有效 Base Target 的
-`max(confidence)` 组合推导：分数最低者优先替换；分数相同则优先替换 `NRU=1` 的
-row。这样 confidence 同时承担行内 target 排序和行级质量判断，避免重复状态与全表
-utility aging 扫描。
+独立的 row utility 已删除。默认 `max-confidence` 策略在 set 满时由有效 Base Target
+的 `max(confidence)` 推导 row 分数：分数最低者优先替换；分数相同则优先替换 `NRU=1`
+的 row。`--pdip-row-replacement=nru` 提供原始 NRU-only 对照策略。这样 confidence
+同时承担行内 target 排序和默认行级质量判断，避免重复状态与全表 utility aging 扫描。
 
 ## 5. 查表、发射和转换流程
 

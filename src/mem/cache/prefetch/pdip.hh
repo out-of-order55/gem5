@@ -293,6 +293,7 @@ class PriorityDirectedPrefetcher : public Base
     const bool sourceRelativeTargetEncoding;
     const unsigned targetEncodingPayloadBits;
     const unsigned targetEncodingConfidenceBits;
+    const std::string rowReplacement;
     const std::string pdipDebugDb;
     const unsigned trainingProbability;
     const bool fecFilterConfirmation;
