@@ -116,6 +116,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       sourceRelativeTargetEncoding(p.source_relative_target_encoding),
       targetEncodingPayloadBits(p.target_encoding_payload_bits),
       targetEncodingConfidenceBits(p.target_encoding_confidence_bits),
+      targetEncodingUsefulnessFeedback(p.target_encoding_usefulness_feedback),
       rowReplacement(p.row_replacement),
       pdipDebugDb(p.pdip_debug_db),
       trainingProbability(p.training_probability),
@@ -156,8 +157,12 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     fatal_if(targetEncodingConfidenceBits == 0 ||
              targetEncodingConfidenceBits > 7,
              "PDIP target_encoding_confidence_bits must be in [1, 7]");
-    fatal_if(rowReplacement != "max-confidence" && rowReplacement != "nru",
-             "PDIP row_replacement must be max-confidence or nru");
+    fatal_if(rowReplacement != "max-confidence" &&
+             rowReplacement != "max-confidence-coverage" &&
+             rowReplacement != "sum-confidence" &&
+             rowReplacement != "nru",
+             "PDIP row_replacement must be max-confidence, "
+             "max-confidence-coverage, sum-confidence, or nru");
     fatal_if(sourceRelativeTargetEncoding && targetAddressBits <= lBlkSize,
              "PDIP target_address_bits must exceed the cache-line offset");
     fatal_if((tableSets & (tableSets - 1)) != 0,
@@ -298,6 +303,8 @@ PriorityDirectedPrefetcher::resetStats()
     replacementShadow.clear();
     insertionShadow.clear();
     admissionLineHistory.clear();
+    globalTargetCountHistogram.fill(0);
+    globalConfidenceByTargetCountHistogram.fill(0);
     admissionCorrelationHistory.clear();
     admissionTargetTriggers.clear();
     admissionPendingFirstLookup.clear();
@@ -470,6 +477,13 @@ PriorityDirectedPrefetcher::preDumpStats()
     stats.targetDictionaryPeakEntries = targetDictionaryPeakOccupancy;
     for (size_t mode = 0; mode < 4; ++mode)
         stats.targetEncodingModeEntries[mode] = 0;
+    for (size_t i = 0; i < 16; ++i)
+        stats.targetEncodingConfidenceByTargetCount[i] = 0;
+    for (size_t i = 0; i < 5; ++i)
+        stats.targetEncodingGlobalTargetCount[i] = globalTargetCountHistogram[i];
+    for (size_t i = 0; i < 20; ++i)
+        stats.targetEncodingGlobalConfidenceByTargetCount[i] =
+            globalConfidenceByTargetCountHistogram[i];
     if (sourceRelativeTargetEncoding) {
         for (const auto &set : table) {
             for (const auto &entry : set) {
@@ -477,6 +491,12 @@ PriorityDirectedPrefetcher::preDumpStats()
                     continue;
                 const unsigned capacity = targetCapacity(entry.targetEncodingBits);
                 stats.targetEncodingModeEntries[capacity - 1]++;
+                const size_t count = std::min<size_t>(entry.targets.size(), 4);
+                for (const auto &target : entry.targets) {
+                    const size_t confidence = std::min<size_t>(target.confidence, 3);
+                    stats.targetEncodingConfidenceByTargetCount[
+                        (count - 1) * 4 + confidence]++;
+                }
             }
         }
     }
@@ -821,7 +841,7 @@ void
 PriorityDirectedPrefetcher::updateTargetConfidence(
     const FecCorrelation &correlation, int delta)
 {
-    if (!sourceRelativeTargetEncoding)
+    if (!sourceRelativeTargetEncoding || !targetEncodingUsefulnessFeedback)
         return;
     Entry *entry = find(correlation.trigger);
     if (!entry)
@@ -837,6 +857,7 @@ PriorityDirectedPrefetcher::updateTargetConfidence(
         target->confidence = std::min<unsigned>(maxTargetConfidence(),
                                                  target->confidence + delta);
         stats.targetEncodingConfidenceIncrements++;
+        recordGlobalTargetState(*entry);
     } else if (delta < 0) {
         const unsigned decrement = static_cast<unsigned>(-delta);
         target->confidence = target->confidence > decrement ?
@@ -847,6 +868,22 @@ PriorityDirectedPrefetcher::updateTargetConfidence(
             recomputeTargetEncodingWidth(*entry);
             stats.targetEncodingConfidenceInvalidations++;
         }
+    }
+    if (delta < 0)
+        recordGlobalTargetState(*entry);
+}
+
+void
+PriorityDirectedPrefetcher::recordGlobalTargetState(const Entry &entry)
+{
+    const size_t count = std::min<size_t>(entry.targets.size(), 4);
+    globalTargetCountHistogram[count]++;
+    if (count == 0)
+        return;
+    for (const auto &target : entry.targets) {
+        const size_t confidence = std::min<size_t>(target.confidence, 3);
+        globalConfidenceByTargetCountHistogram[(count - 1) * 4 + confidence]++;
+        globalConfidenceByTargetCountHistogram[16 + confidence]++;
     }
 }
 
@@ -946,6 +983,59 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
                             return left_score < right_score;
                         return left.nru && !right.nru;
                     });
+            } else if (rowReplacement == "max-confidence-coverage") {
+                // Prefer the strongest target first. Among rows with the
+                // same strongest confidence, retain more targets at that
+                // confidence, then use total confidence as a finer tie-break.
+                victim = std::min_element(set.begin(), set.end(),
+                    [](const Entry &left, const Entry &right) {
+                        struct Score {
+                            uint8_t max_confidence = 0;
+                            uint8_t max_count = 0;
+                            uint8_t confidence_sum = 0;
+                        };
+                        const auto score = [](const Entry &entry) {
+                            Score result;
+                            for (const auto &target : entry.targets) {
+                                result.confidence_sum += target.confidence;
+                                if (target.confidence > result.max_confidence) {
+                                    result.max_confidence = target.confidence;
+                                    result.max_count = 1;
+                                } else if (target.confidence == result.max_confidence) {
+                                    result.max_count++;
+                                }
+                            }
+                            return result;
+                        };
+                        const Score left_score = score(left);
+                        const Score right_score = score(right);
+                        if (left_score.max_confidence != right_score.max_confidence)
+                            return left_score.max_confidence < right_score.max_confidence;
+                        if (left_score.max_count != right_score.max_count)
+                            return left_score.max_count < right_score.max_count;
+                        if (left_score.confidence_sum != right_score.confidence_sum)
+                            return left_score.confidence_sum < right_score.confidence_sum;
+                        return left.nru && !right.nru;
+                    });
+            } else if (rowReplacement == "sum-confidence") {
+                // Every retained target contributes to row quality. Do not
+                // normalize by encoding capacity: a row with more confident
+                // targets provides more coverage and must not tie a row with
+                // only one target at the same per-target confidence.
+                victim = std::min_element(set.begin(), set.end(),
+                    [](const Entry &left, const Entry &right) {
+                        const auto confidence_sum = [](const Entry &entry) {
+                            unsigned sum = 0;
+                            for (const auto &target : entry.targets)
+                                sum += target.confidence;
+                            return sum;
+                        };
+                        const unsigned left_sum = confidence_sum(left);
+                        const unsigned right_sum = confidence_sum(right);
+                        if (left_sum != right_sum)
+                            return left_sum < right_sum;
+                        return left.nru && !right.nru;
+                    });
             } else {
                 victim = std::find_if(set.begin(), set.end(),
                     [](const Entry &candidate) { return candidate.nru; });
@@ -1027,6 +1117,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
                                                    known.confidence + 1);
             entry->eventCount++;
             stats.trainingEvents++;
+            recordGlobalTargetState(*entry);
             return;
         }
     }
@@ -1042,6 +1133,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
                                                    known.confidence + 1);
             entry->eventCount++;
             stats.trainingEvents++;
+            recordGlobalTargetState(*entry);
             return;
         }
 
@@ -1092,6 +1184,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
                                                    known.confidence + 1);
             entry->eventCount++;
             stats.trainingEvents++;
+            recordGlobalTargetState(*entry);
             return;
         }
     }
@@ -1150,6 +1243,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
     entry->targets.push_back(new_target);
     entry->eventCount++;
     stats.trainingEvents++;
+    recordGlobalTargetState(*entry);
 }
 
 void
@@ -1264,10 +1358,17 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
             [](const Target *left, const Target *right) {
                 return left->confidence > right->confidence;
             });
-        // Legacy PDIP has two target slots, each with a four-line mask.
-        // Retain that maximum issue width even when compression keeps more
-        // alternatives in a row for future training.
-        selected_targets.resize(std::min<size_t>(2, selected_targets.size()));
+        // Preserve the two legacy issue slots. Additional compressed targets
+        // require saturated confidence before adding translation/cache traffic.
+        const size_t default_targets = std::min<size_t>(2,
+                                                         selected_targets.size());
+        selected_targets.erase(
+            std::remove_if(selected_targets.begin() + default_targets,
+                           selected_targets.end(),
+                           [this](const Target *target) {
+                               return target->confidence < maxTargetConfidence();
+                           }),
+            selected_targets.end());
     }
     for (const auto *target : selected_targets) {
         const Addr address = targetAddress(*entry, *target, trigger);
@@ -1666,7 +1767,6 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
             issued->second.lateSeen = true;
             stats.admissionLatePrefetches++;
             recordCorrelationOutcome(issued->second.correlation, 1);
-            updateTargetConfidence(issued->second.correlation, -1);
         }
     }
     if (tid != InvalidThreadID && req->hasPaddr())
@@ -2565,6 +2665,14 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Encoded targets invalidated after confidence reaches zero"),
       ADD_STAT(targetEncodingModeEntries, statistics::units::Count::get(),
                "Live source-relative rows by 1/2/3/4-target encoding mode"),
+      ADD_STAT(targetEncodingConfidenceByTargetCount,
+               statistics::units::Count::get(),
+               "Live encoded target confidence by row target count"),
+      ADD_STAT(targetEncodingGlobalTargetCount, statistics::units::Count::get(),
+               "Global measurement target-count states"),
+      ADD_STAT(targetEncodingGlobalConfidenceByTargetCount,
+               statistics::units::Count::get(),
+               "Global measurement confidence by target-count state"),
       ADD_STAT(targetTranslationRequests, statistics::units::Count::get(),
                "Virtual encoded targets submitted to the instruction TLB"),
       ADD_STAT(targetTranslationSuccess, statistics::units::Count::get(),
@@ -3003,6 +3111,41 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
     targetEncodingModeEntries.init(4);
     for (int i = 0; i < 4; ++i)
         targetEncodingModeEntries.subname(i, targetEncodingModeNames[i]);
+    static const char *confidenceNames[] = {
+        "Targets1_Confidence0", "Targets1_Confidence1",
+        "Targets1_Confidence2", "Targets1_Confidence3",
+        "Targets2_Confidence0", "Targets2_Confidence1",
+        "Targets2_Confidence2", "Targets2_Confidence3",
+        "Targets3_Confidence0", "Targets3_Confidence1",
+        "Targets3_Confidence2", "Targets3_Confidence3",
+        "Targets4_Confidence0", "Targets4_Confidence1",
+        "Targets4_Confidence2", "Targets4_Confidence3"
+    };
+    targetEncodingConfidenceByTargetCount.init(16);
+    for (int i = 0; i < 16; ++i)
+        targetEncodingConfidenceByTargetCount.subname(i, confidenceNames[i]);
+    static const char *globalCountNames[] = {
+        "Count0", "Count1", "Count2", "Count3", "Count4Plus"
+    };
+    targetEncodingGlobalTargetCount.init(5);
+    for (int i = 0; i < 5; ++i)
+        targetEncodingGlobalTargetCount.subname(i, globalCountNames[i]);
+    static const char *globalConfidenceNames[] = {
+        "Count1_Confidence0", "Count1_Confidence1",
+        "Count1_Confidence2", "Count1_Confidence3",
+        "Count2_Confidence0", "Count2_Confidence1",
+        "Count2_Confidence2", "Count2_Confidence3",
+        "Count3_Confidence0", "Count3_Confidence1",
+        "Count3_Confidence2", "Count3_Confidence3",
+        "Count4Plus_Confidence0", "Count4Plus_Confidence1",
+        "Count4Plus_Confidence2", "Count4Plus_Confidence3",
+        "All_Confidence0", "All_Confidence1",
+        "All_Confidence2", "All_Confidence3"
+    };
+    targetEncodingGlobalConfidenceByTargetCount.init(20);
+    for (int i = 0; i < 20; ++i)
+        targetEncodingGlobalConfidenceByTargetCount.subname(
+            i, globalConfidenceNames[i]);
     fecTargetsPerTrigger.init(1);
     fecTargetFrequency.init(1);
     timelyTriggerLeadCycles.init(1);

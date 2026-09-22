@@ -328,6 +328,19 @@ parser.add_argument(
     default=2,
     help="Per-target usefulness confidence bits in source-relative PDIP.",
 )
+parser.add_argument(
+    "--pdip-target-encoding-usefulness-feedback",
+    dest="pdip_target_encoding_usefulness_feedback",
+    action="store_true",
+    default=True,
+    help="Update encoded target confidence from runtime usefulness outcomes.",
+)
+parser.add_argument(
+    "--no-pdip-target-encoding-usefulness-feedback",
+    dest="pdip_target_encoding_usefulness_feedback",
+    action="store_false",
+    help="Disable encoded target confidence updates from runtime outcomes.",
+)
 
 parser.add_argument(
     "--pdip-debug-db",
@@ -347,9 +360,9 @@ parser.add_argument(
 
 parser.add_argument(
     "--pdip-row-replacement",
-    choices=("max-confidence", "nru"),
+    choices=("max-confidence", "max-confidence-coverage", "sum-confidence", "nru"),
     default="max-confidence",
-    help="PDIP full-set row replacement policy.",
+    help="PDIP full-set row replacement policy; max-confidence-coverage preserves coverage among equally strong rows.",
 )
 
 parser.add_argument(

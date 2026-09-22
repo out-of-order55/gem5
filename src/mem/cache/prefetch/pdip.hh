@@ -246,6 +246,7 @@ class PriorityDirectedPrefetcher : public Base
     unsigned targetCapacity(unsigned code_bits) const;
     uint8_t maxTargetConfidence() const;
     void updateTargetConfidence(const FecCorrelation &correlation, int delta);
+    void recordGlobalTargetState(const Entry &entry);
     void setTargetEncodingWidth(Entry &entry, unsigned code_bits);
     void recomputeTargetEncodingWidth(Entry &entry);
     void releaseTarget(Target &target, Addr trigger = 0);
@@ -293,6 +294,7 @@ class PriorityDirectedPrefetcher : public Base
     const bool sourceRelativeTargetEncoding;
     const unsigned targetEncodingPayloadBits;
     const unsigned targetEncodingConfidenceBits;
+    const bool targetEncodingUsefulnessFeedback;
     const std::string rowReplacement;
     const std::string pdipDebugDb;
     const unsigned trainingProbability;
@@ -332,6 +334,8 @@ class PriorityDirectedPrefetcher : public Base
         std::array<uint64_t, AdmissionOutcomeBuckets> outcomes{};
     };
     std::unordered_map<Addr, AdmissionHistory> admissionLineHistory;
+    std::array<uint64_t, 5> globalTargetCountHistogram{};
+    std::array<uint64_t, 20> globalConfidenceByTargetCountHistogram{};
     std::unordered_map<FecCorrelation, AdmissionHistory,
                        FecCorrelationHash> admissionCorrelationHistory;
     std::unordered_map<Addr, std::unordered_set<Addr>> admissionTargetTriggers;
@@ -518,6 +522,9 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar targetEncodingConfidenceDecrements;
         statistics::Scalar targetEncodingConfidenceInvalidations;
         statistics::Vector targetEncodingModeEntries;
+        statistics::Vector targetEncodingConfidenceByTargetCount;
+        statistics::Vector targetEncodingGlobalTargetCount;
+        statistics::Vector targetEncodingGlobalConfidenceByTargetCount;
         statistics::Scalar targetTranslationRequests;
         statistics::Scalar targetTranslationSuccess;
         statistics::Scalar targetTranslationFailures;

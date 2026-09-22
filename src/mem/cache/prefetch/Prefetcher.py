@@ -856,9 +856,12 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     target_encoding_confidence_bits = Param.Unsigned(
         2, "Per-target usefulness confidence bits in the encoded payload"
     )
+    target_encoding_usefulness_feedback = Param.Bool(
+        True, "Update encoded target confidence from runtime outcomes"
+    )
     row_replacement = Param.String(
         "max-confidence",
-        "PDIP row replacement: max-confidence or nru",
+        "PDIP row replacement: max-confidence, max-confidence-coverage, sum-confidence, or nru",
     )
     pdip_debug_db = Param.String(
         "", "SQLite database for full PDIP target-dictionary debug tracing"

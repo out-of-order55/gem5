@@ -190,6 +190,9 @@ board = X86Board(
         pdip_target_encoding_confidence_bits=(
             args.pdip_target_encoding_confidence_bits
         ),
+        pdip_target_encoding_usefulness_feedback=(
+            args.pdip_target_encoding_usefulness_feedback
+        ),
         pdip_row_replacement=args.pdip_row_replacement,
         pdip_debug_db=args.pdip_debug_db,
         pdip_training_probability=args.pdip_training_probability,
