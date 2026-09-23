@@ -11,6 +11,7 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import time
 
 from common import WORKLOADS
 
@@ -19,6 +20,7 @@ GEM5_ROOT = Path(__file__).resolve().parents[2]
 RESULTS_ROOT = GEM5_ROOT / "results/prefetch_reproduction"
 RUNNER = GEM5_ROOT / "util/prefetch_reproduction/run_prefetchers.py"
 ANALYZER = GEM5_ROOT / "util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py"
+ACTIVE_ANALYZER = GEM5_ROOT / "util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py"
 MAX_CONFIGS_PER_BATCH = 2
 MAX_WORKLOAD_JOBS = 11
 
@@ -35,6 +37,8 @@ def parser_for() -> argparse.ArgumentParser:
                         help="Concurrent workload jobs per experiment, limited to 11.")
     parser.add_argument("--passive-complete", action="store_true",
                         help="Assert B1 was run and validated before B2.")
+    parser.add_argument("--wait-for-passive", action="store_true",
+                        help="For B2, wait until all selected B1 passive runs validate.")
     parser.add_argument("--timeout", type=int, default=7200)
     parser.add_argument("--dry-run", action="store_true",
                         help="Print planned commands without launching simulations.")
@@ -44,7 +48,8 @@ def parser_for() -> argparse.ArgumentParser:
 
 
 def runner_command(output: Path, workloads: list[str], jobs: int,
-                   timeout: int, config: str) -> list[str]:
+                   timeout: int, config: str,
+                   debug_db: bool = False) -> list[str]:
     command = [
         sys.executable, str(RUNNER), "--checkpoint-kind", "simpoint",
         "--config", config, "--pdip-profile", "baseline",
@@ -53,6 +58,8 @@ def runner_command(output: Path, workloads: list[str], jobs: int,
     ]
     for workload in workloads:
         command.extend(("--workload", workload))
+    if debug_db:
+        command.append("--pdip-debug-db")
     return command
 
 
@@ -175,6 +182,16 @@ def run_experiment(name: str, command: list[str], output: Path,
         if not succeeded:
             print(f"[{name}] 分析失败，exit={analysis_result.returncode}",
                   file=sys.stderr, flush=True)
+    if succeeded and name == "A-25P-COVERAGE":
+        analysis_command = [sys.executable, str(ACTIVE_ANALYZER),
+                            "--root", str(output), "--out", str(output / "analysis")]
+        print(f"[{name}] ANALYZE\n  {shlex.join(analysis_command)}", flush=True)
+        analysis_result = subprocess.run(analysis_command, cwd=GEM5_ROOT,
+                                         check=False)
+        succeeded = analysis_result.returncode == 0
+        if not succeeded:
+            print(f"[{name}] active coverage 分析失败，exit={analysis_result.returncode}",
+                  file=sys.stderr, flush=True)
     if succeeded:
         proof = ("完成标记、非空 stats.txt、FDIP+monitor 配置和非空 passive FEC 数据库"
                  if passive else "完成标记和非空 stats.txt")
@@ -228,6 +245,14 @@ def main() -> int:
             complete, missing = completed_passive_runs(
                 args.out.resolve() / "B1/P-FREQ-TRIGGER", workloads
             )
+            if args.wait_for_passive:
+                while not complete:
+                    print("[B2] 等待 B1 passive 完成: " + ",".join(missing),
+                          flush=True)
+                    time.sleep(30)
+                    complete, missing = completed_passive_runs(
+                        args.out.resolve() / "B1/P-FREQ-TRIGGER", workloads
+                    )
             if not complete:
                 print("[B2] 未完成: B1 passive 数据缺失 workload="
                       + ",".join(missing), file=sys.stderr)
@@ -241,7 +266,8 @@ def main() -> int:
         runnable: list[tuple[str, Path, list[str], list[str], bool]] = []
         for name, config, output, experiment_workloads, passive in experiments:
             command = runner_command(output, experiment_workloads,
-                                     args.jobs, args.timeout, config)
+                                     args.jobs, args.timeout, config,
+                                     debug_db=(batch == "B2"))
             runnable.append((name, output, experiment_workloads, command, passive))
 
         results = []

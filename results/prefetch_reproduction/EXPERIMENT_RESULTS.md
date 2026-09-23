@@ -1,23 +1,131 @@
 # 当前实验结果整理
 
-更新时间：2026-09-17
+## 进行中：Insight 1 B1 被动观察与 B2 active 25% coverage
+
+- 归档时间：2026-09-23（Asia/Shanghai）。两项均未完成，以下是盘点时的快照；进度会继续变化。
+- B1：`run_insight1_matrix.py --batch B1 --jobs 11`，runner PID `540800`，子 runner PID `540802`；16 个 workload，FDIP + monitor-only PDIP，PDIP training/issue 关闭。输出位于 [`insight1-matrix-v1/B1/P-FREQ-TRIGGER/`](06_running/insight1-matrix-v1/B1/P-FREQ-TRIGGER/)。盘点时已有 12 个 `gem5.log`，6/12 有 `end of SimPoint interval`，12/12 `stats.txt` 非空；剩余 4 个 workload 尚未生成日志。各有效 SimPoint 的被动 SQLite 文件为 `pdip-debug.sqlite.core1`。
+- B2：用户选择跳过 B1 门禁后，直接执行 `run_prefetchers.py --checkpoint-kind simpoint --config pdip --pdip-profile baseline --pdip-debug-db --jobs 11 --timeout 12000`，16 个 workload。runner PID `782216`；盘点时已启动 11 个 workload，均有 `gem5.log`、非空 `stats.txt` 和 active debug SQLite 文件，0/11 有 `end of SimPoint interval`。输出位于 [`insight1-matrix-v1/B2/A-25P-COVERAGE/`](06_running/insight1-matrix-v1/B2/A-25P-COVERAGE/)。余下 5 个 workload 由 runner 在活动任务释放 job slot 后继续调度。
+- B2 active 命令完整 workload 列表为：`cassandra-new1`、`verilator`、`kafka.final`、`finagle-http`、`benchbase-tpcc2.no_security_features`、`xalan-final`、`tomcat.dacapo-new`、`dotty`、`speedometer2.0`、`benchbase-ycsb`、`benchbase-twitter`、`benchbase-voter`、`benchbase-smallbank`、`benchbase-tatp`、`benchbase-sibench`、`benchbase-noop`。配置继承 runner 的 512 x 8 PDIP、25% training、8192-entry BTB、10M warmup + 100M measurement；FDIP 基础流保留。
+- 重要限制：B2 是在 B1 完成前独立启动的，因而不是按矩阵计划完成的 matched passive/active 分析。B2 可用于检查 active run 的 FEC、采样和训练事件；但在 B1 完成并生成 passive 结果前，不能声称已完成 passive/active 对照或 B1 到 B2 的逐频次 coverage 比较。直接 `run_prefetchers.py` 也不会自动运行 Insight 1 active analyzer。
+- 完成判据：每个 workload 的 `gem5.log` 出现 `end of SimPoint interval` 且 `stats.txt` 非空；两组均完成后分别汇总。B1 被动分析入口：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py --root results/prefetch_reproduction/06_running/insight1-matrix-v1/B1/P-FREQ-TRIGGER`。B2 active 分析入口：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py --root results/prefetch_reproduction/06_running/insight1-matrix-v1/B2/A-25P-COVERAGE`。
+- 运行中检查命令：
+
+```bash
+for batch in B1/P-FREQ-TRIGGER B2/A-25P-COVERAGE; do
+  root="results/prefetch_reproduction/06_running/insight1-matrix-v1/$batch"
+  printf '%s logs=' "$batch"
+  find "$root" -name gem5.log | wc -l
+  printf '%s completed=' "$batch"
+  rg -l 'end of SimPoint interval' "$root" -g gem5.log | wc -l
+  printf '%s nonempty_stats=' "$batch"
+  find "$root" -name stats.txt -size +0c | wc -l
+done
+```
+
+本快照不记录性能、FEC 频次或 training coverage 结果；当前 `stats.txt` 在仿真仍运行时可能是中间状态。
+
+## 进行中：PDIP current usefulness feedback 100% training
+
+实验名：`pdip-nru-usefulness-gated-100-v1`，目录：`06_running/pdip-nru-usefulness-gated-100-v1/`。配置为当前 `source-relative-targets`、NRU replacement、当前 usefulness feedback 和 100% training；对照为已完成的 25% training 版本。使用 11 个 quick SimPoint、10M warmup + 100M measurement、最多 16 并发。完成标准是每个 workload 的 `gem5.log` 含 `end of SimPoint interval`，且 `stats.txt` 非空。
+
+```bash
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile source-relative-targets-nru-usefulness-gated-100 \
+  --fec-monitor --jobs 16 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-nru-usefulness-gated-100-v1
+```
+
+更新时间：2026-09-23
 
 本文仅整理 `results/prefetch_reproduction/` 中目前保留的结果。结论按证据状态分类：**已完成**表示全部 11 个 workload/SimPoint 的 `gem5.log` 均含 `end of SimPoint interval`；**进行中**不使用运行中生成的 `stats.txt` 下结论；**历史诊断**仅可用于定位问题，不能升级为最终性能或 FEC-line 结论。
 
-## 进行中：当前五预取器 functional-checkpoint 重测
+## 已完成：NRU + usefulness-gated multi-target emission
 
-- 目的：以当前源码重新比较 `FDIP`、论文默认 `PDIP`、`UDP`、`EIP` 和 `D-JOLT` 的 IPC；不复用旧 functional 结果。
-- 范围：`wkdir` 当前可用的 13 个 functional checkpoint：cassandra、verilator、kafka、finagle、tpcc2、tomcat、ycsb、twitter、voter、smallbank、tatp、sibench、noop。`xalan-final`、`dotty`、`speedometer2.0` 在该 checkpoint 根中不可用，故本次不是 16-workload 完整集合。
-- 配置：`build/X86/gem5.fast`；10M warmup + 100M measurement；8192-entry primary BTB；L2 LRU；PDIP 为 512 sets x 8 ways、25% training。每个 workload/config 使用同一 functional checkpoint，共 65 个任务，`--jobs 16`。
-- 状态：运行中。完成条件为 65/65 个 `gem5.log` 含 `end of SimPoint interval` 且 `stats.txt` 非空。完成后以每 workload 的同 checkpoint `IPC_config / IPC_FDIP` 计算速度比，再取 13-workload 等权 GeoMean；不使用 SimPoint weight。
+- 配置：`source-relative-targets`，512 sets x 8 ways，60-bit payload，2-bit confidence，25% training，`--pdip-row-replacement nru`。timely/useful confidence `+1`、unused `-1`，late 只统计；发射时 confidence 排序后的前两个 target 默认发出，第三/第四个仅在 confidence 饱和为 3 时发出。
+- 输出：[`pdip-nru-usefulness-gated-v1/`](06_running/pdip-nru-usefulness-gated-v1/)。11/11 workload 完成，11/11 `gem5.log` 含 `end of SimPoint interval`，未发现 fatal/panic/assert/timeout。
+- 相对 matched bare PDIP：IPC GeoMean `1.011273x`，FEC `decodeStallEvents` GeoMean `1.164531x`；translation requests `353,775,765`，success `348,463,995`，failures `5,311,769`，payload victim evictions `35,217`。
+- final live row breakdown 总计：1-target `185`、2-target `4,123`、3-target `2,592`、4-target `5,830`；target confidence histogram 见 [`target-confidence-breakdown.csv`](06_running/pdip-nru-usefulness-gated-v1/target-confidence-breakdown.csv) 和汇总 [`target-confidence-breakdown-summary.csv`](06_running/pdip-nru-usefulness-gated-v1/target-confidence-breakdown-summary.csv)。confidence=3 共 `10,442/15,723` 个 live target（66.4%）；这是最终 live-table 分布，不是全历史 target 事件分布。
+- 逐 workload 性能和机制数据：[`nru-usefulness-gated-per-workload.csv`](06_running/pdip-nru-usefulness-gated-v1/nru-usefulness-gated-per-workload.csv)、[`nru-usefulness-gated-summary.csv`](06_running/pdip-nru-usefulness-gated-v1/nru-usefulness-gated-summary.csv)、[`nru-usefulness-gated.png`](06_running/pdip-nru-usefulness-gated-v1/nru-usefulness-gated.png)。
+
+## 已完成：Query-XOR max-confidence-coverage row replacement
+
+- 目的：在 row replacement 中优先保留最高 confidence，同时保留同等最高 confidence 的多-target coverage。victim 比较元组为 `(max confidence, count at max confidence, confidence sum, NRU)`，按升序选择。
+- 配置：512 sets x 8 ways、10-bit tag、60-bit payload、2-bit target confidence、25% training，`--pdip-row-replacement max-confidence-coverage`。
+- 输出：[`pdip-query-xor-max-confidence-coverage-v1/`](06_running/pdip-query-xor-max-confidence-coverage-v1/)，11/11 个 `gem5.log` 均含 `end of SimPoint interval`，未发现 fatal/panic/assert/timeout。
+- 结果：IPC GeoMean `1.007037x`（`+0.70%`），FEC `decodeStallEvents` GeoMean `1.161019x`；tpcc2 IPC `1.037923x`，FEC ratio `0.930979`。相比 normalized-all-confidence 的 tpcc2 `1.004305x` 和 sum-confidence 的 `1.003497x`，该策略明显恢复了 tpcc2 性能，同时没有把单 target 与多 target 简单等权。
+- 机制汇总：target translation requests `331,515,410`，success `326,993,089`（`98.635%`），failures `4,522,320`，payload victim evictions `35,532`。
+- 逐 workload 数据和图表见 [`query-xor-max-confidence-coverage-per-workload.csv`](06_running/pdip-query-xor-max-confidence-coverage-v1/query-xor-max-confidence-coverage-per-workload.csv)、[`query-xor-max-confidence-coverage.png`](06_running/pdip-query-xor-max-confidence-coverage-v1/query-xor-max-confidence-coverage.png) 和 [PDF](06_running/pdip-query-xor-max-confidence-coverage-v1/query-xor-max-confidence-coverage.pdf)。
+
+## 已完成：Query-XOR sum-confidence row replacement
+
+- 目的：评估 Query-relative XOR PDIP 在 set-full 时，将该 row 的所有有效 Base Target
+  confidence 直接求和的替换策略。直接使用 `sum(confidence)` 保留多-target coverage，
+  避免把一个高置信度 target 与四个高置信度 target 判为同等质量；分数相同再以
+  `NRU=1` 为 tie-break。
+- 配置：512 sets x 8 ways、10-bit tag、60-bit payload、2-bit target confidence、25%
+  training、`--pdip-row-replacement sum-confidence`。主表逻辑容量仍为 39 KiB。
+- 范围与基线：先执行 `benchbase-noop/simpoint-0` 的 100K warmup + 500K measurement
+  smoke；若完成标志和 config 参数正确，再运行与
+  `01_baseline/eval-pdip-baseline/quick-points.csv` 对齐的 11-workload SimPoint，比较
+  matched bare PDIP 的 IPC、FEC decode stall、issued/useful/unused 与 translation 计数。
+- 输出：smoke 位于
+  `05_smoke_setup/pdip-query-xor-sum-confidence-smoke-v1/`；完整实验位于
+  `06_running/pdip-query-xor-sum-confidence-v1/`。全部 11 个 `gem5.log`
+  含 `end of SimPoint interval` 时才计算 GeoMean。
 
 ```bash
 PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
-  --checkpoint-kind functional --fec-monitor --jobs 16 --timeout 12000 \
-  --out results/prefetch_reproduction/06_running/five-prefetchers-functional-current-v1
+  --config pdip \
+  --pdip-profile source-relative-targets-sum-confidence \
+  --workload benchbase-noop --jobs 1 --timeout 3600 \
+  --warmup-insts 100000 --measurement-insts 500000 \
+  --out results/prefetch_reproduction/05_smoke_setup/pdip-query-xor-sum-confidence-smoke-v1
 
-find results/prefetch_reproduction/06_running/five-prefetchers-functional-current-v1 \
-  -name gem5.log -exec rg -l 'end of SimPoint interval' {} + | wc -l
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip \
+  --pdip-profile source-relative-targets-sum-confidence \
+  --jobs 16 --timeout 12000 --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-query-xor-sum-confidence-v1
+```
+
+- 状态：11/11 个 `gem5.log` 均含 `end of SimPoint interval`，未发现 fatal/panic/assert/timeout。
+  相对 matched bare PDIP，IPC GeoMean 为 `1.003965x`（`+0.40%`），FEC
+  `decodeStallEvents` GeoMean 为 `1.172693x`。tpcc2 IPC 为 `1.003497x`，FEC ratio
+  为 `1.039407`；相对归一化策略的 tpcc2 `1.004305x` 略低，仍低于此前
+  max-confidence Query-XOR 的 `1.041334x`。
+- 机制汇总：target translation requests `331,685,009`，success `327,146,126`
+  （`98.631%`），failures `4,538,883`，TQ full 为 0；payload victim evictions
+  `35,775`。
+- 逐 workload CSV 和图表见 [`query-xor-sum-confidence-per-workload.csv`](06_running/pdip-query-xor-sum-confidence-v1/query-xor-sum-confidence-per-workload.csv)、
+  [`query-xor-sum-confidence.png`](06_running/pdip-query-xor-sum-confidence-v1/query-xor-sum-confidence.png)
+  和 [PDF](06_running/pdip-query-xor-sum-confidence-v1/query-xor-sum-confidence.pdf)。
+
+## 已完成：当前五预取器 functional-checkpoint 重测
+
+- 目的：以当前源码重新比较 `FDIP`、论文默认 `PDIP`、`UDP`、`EIP` 和 `D-JOLT` 的 IPC；不复用旧 functional 结果。
+- 范围：`wkdir` 当前可用的 13 个 functional checkpoint：cassandra、verilator、kafka、finagle、tpcc2、tomcat、ycsb、twitter、voter、smallbank、tatp、sibench、noop。`xalan-final`、`dotty`、`speedometer2.0` 在该 checkpoint 根中不可用，故本次不是 16-workload 完整集合。
+- 配置：`build/X86/gem5.fast`；10M warmup + 100M measurement；8192-entry primary BTB；L2 LRU；PDIP 为 512 sets x 8 ways、25% training。每个 workload/config 使用同一 functional checkpoint，共 65 个任务；每组最多 13 并发。
+- 状态：65/65 个任务完成，每项 `gem5.log` 均含 `end of SimPoint interval`，`stats.txt` 均非空；后台编排正常退出。初始 FDIP 组在 12,000 秒上限下完成 12/13，`cassandra-new1/fdip` 正常进入 measurement 后超时、未见 fatal/error，单独以 30,000 秒上限补跑成功。其余配置按 `FDIP -> PDIP -> UDP -> EIP -> D-JOLT` 串行执行，每组最多 13 并发。完整结果已归档至 [`five-prefetchers-functional-current-v2/`](01_baseline/five-prefetchers-functional-current-v2/)。
+- 结果：相对同 workload 的 FDIP IPC，13 workload 等权 GeoMean 为 PDIP `0.971426x`（-2.86%）、UDP `0.959211x`（-4.08%）、EIP `0.974374x`（-2.56%）、D-JOLT `1.022515x`（+2.25%）；FDIP 为 `1.000000x`。这是当前配置和当前 gem5 源码下的 functional-checkpoint 观测，不使用 SimPoint weight。各 workload 原始 IPC、归一化 speedup 见 CSV；图包含全部 13 workload 和 GeoMean。
+- 配置补充：所有任务为 10M warmup + 100M measurement、8192-entry primary BTB、L2 LRU；PDIP 使用 512 sets x 8 ways、25% training。FDIP 的 cassandra 单任务 timeout 为 30,000 秒，其他初始 FDIP 任务为 12,000 秒；PDIP/UDP/EIP/D-JOLT 任务为 30,000 秒。
+- 结果文件：[`functional-prefetcher-comparison.csv`](01_baseline/five-prefetchers-functional-current-v2/analysis/functional-prefetcher-comparison.csv)、[PNG](01_baseline/five-prefetchers-functional-current-v2/analysis/functional-prefetcher-comparison.png)、[PDF](01_baseline/five-prefetchers-functional-current-v2/analysis/functional-prefetcher-comparison.pdf)。
+- 单 workload 图：[`cassandra-new1`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/cassandra-new1.png)、[`verilator`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/verilator.png)、[`kafka.final`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/kafka.final.png)、[`finagle-http`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/finagle-http.png)、[`benchbase-tpcc2`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/benchbase-tpcc2.no_security_features.png)、[`tomcat`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/tomcat.dacapo-new.png)、[`ycsb`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/benchbase-ycsb.png)、[`twitter`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/benchbase-twitter.png)、[`voter`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/benchbase-voter.png)、[`smallbank`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/benchbase-smallbank.png)、[`tatp`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/benchbase-tatp.png)、[`sibench`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/benchbase-sibench.png)、[`noop`](01_baseline/five-prefetchers-functional-current-v2/analysis/per-workload/benchbase-noop.png)。各图另有同名 PDF。
+
+```bash
+python3 util/prefetch_reproduction/run_functional_prefetcher_groups.py \
+  --out results/prefetch_reproduction/06_running/five-prefetchers-functional-current-v2 \
+  --jobs 13 --timeout 12000 --warmup-insts 10000000 \
+  --measurement-insts 100000000 --btb-entries 8192
+
+find results/prefetch_reproduction/01_baseline/five-prefetchers-functional-current-v2 \
+  -path '*/simpoint-0/gem5.log' -exec rg -l 'end of SimPoint interval' {} + | wc -l
+
+python3 util/prefetch_reproduction/plots/01_baseline/analyze_functional_prefetcher_comparison.py \
+  --root results/prefetch_reproduction/01_baseline/five-prefetchers-functional-current-v2 \
+  --out results/prefetch_reproduction/01_baseline/five-prefetchers-functional-current-v2/analysis \
+  --expected-workloads 13
 ```
 
 ## 待执行：裸 PDIP 动态 refill-latency timely trigger
@@ -785,3 +893,62 @@ smoke 状态。其 `config.ini` 已确认编码开关和 `60b/2b` 参数生效�
 最后 stats dump 记录 `32,194` 次 target VA 翻译、`32,194` 次成功、0 failure、0
 translation-queue-full，并出现 1/2/3/4-target mode。该观察仅证明新 XOR 解码与 iTLB
 路径可运行，不构成性能或完整 SimPoint 结论。
+
+## 运行中：PDIP Query-relative XOR target 编码
+
+实验名：`pdip-query-xor-targets-v1`。目的：评估不存储 entry source VA、以运行时
+trigger VA 解码 XOR-relative target 的 IPC、FEC decode stall、TLB 流量与 target mode。
+范围为 `quick-points.csv` 的 11 个 workload/SimPoint，配置为 PDIP 512 sets x 8 ways、
+10b tag、25% training、60b payload 与 2b target confidence；每项 10M warmup + 100M
+measurement。输出目录为
+[`06_running/pdip-query-xor-targets-v1/`](06_running/pdip-query-xor-targets-v1/)。
+
+当前另有 5 个用户实验运行，故本实验以 11 并发启动，使总并发约为 16。IPC 读取
+`board.processor.cores1.core.ipc`；FEC stall 与 target/TLB 统计读取
+`board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.*`。对照为
+[`01_baseline/eval-pdip-baseline/`](01_baseline/eval-pdip-baseline/)。完成判据为 11/11
+个 `gem5.log` 含 `end of SimPoint interval`，且无 fatal/panic/assert/timeout。
+
+启动命令：
+
+```bash
+PDIP_GEM5_BIN=build/X86/gem5.fast \
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile source-relative-targets --fec-monitor \
+  --jobs 11 --timeout 12000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-query-xor-targets-v1
+```
+
+本轮已完成 `11/11`，每个 `gem5.log` 都含 `end of SimPoint interval`，未发现
+fatal/panic/assert/timeout。相对相同 workload/SimPoint 的 bare PDIP，IPC GeoMean 为
+`1.011647x`（`+1.16%`）；逐 workload 中 voter `+6.43%`、tpcc2 `+4.13%`、tatp
+`+3.18%`、sibench `+2.54%`、verilator `+1.33%`，而 noop `-2.71%`、smallbank
+`-0.90%`、twitter `-0.68%`。FEC `decodeStallEvents` GeoMean 为 `1.159578x`
+（增加 `15.96%`），因此 IPC 提升不能解释为 FEC stall 降低。
+
+active core1 合计发生 `329,665,812` 次 target VA translation，成功
+`324,648,887`（`98.478%`）、失败 `5,016,921`、TQ full 为 0，物理 PDIP issued 为
+`17,180,862`。最终编码 row 存在 1/2/3/4-target mode；训练期间共淘汰 `34,086` 个
+payload slot。smallbank 虽完成且无错误，但 wall-clock 明显长于其余 workload，说明
+query-relative tag alias 可能放大预取/翻译流量或 gem5 模型开销，需在下一轮以 alias
+计数和 candidate gating 验证，不应仅以 GeoMean 判定方案成熟。
+
+产物：[`query-xor-targets-per-workload.csv`](06_running/pdip-query-xor-targets-v1/query-xor-targets-per-workload.csv)、
+[`query-xor-targets-summary.csv`](06_running/pdip-query-xor-targets-v1/query-xor-targets-summary.csv)、
+[`query-xor-targets.png`](06_running/pdip-query-xor-targets-v1/query-xor-targets.png) 和
+[PDF](06_running/pdip-query-xor-targets-v1/query-xor-targets.pdf)。
+## 进行中：PDIP source-relative NRU old-confidence 100% training
+
+实验名：`pdip-nru-old-confidence-100-v1`，目录：`06_running/pdip-nru-old-confidence-100-v1/`。目的：在保持 `source-relative-targets`、NRU replacement、old confidence 语义不变的条件下，将训练概率从 25% 提高到 100%，与既有 `pdip-nru-usefulness-gated-v1` 的 25% 配置比较。使用 11 个 quick SimPoint、10M warmup + 100M measurement、最多 16 并发。完成标准是每个 workload 的 `gem5.log` 含 `end of SimPoint interval`，且 `stats.txt` 非空。
+
+启动命令：
+
+```bash
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config pdip --pdip-profile source-relative-targets-nru-old-confidence-100 \
+  --fec-monitor --jobs 16 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-nru-old-confidence-100-v1
+```

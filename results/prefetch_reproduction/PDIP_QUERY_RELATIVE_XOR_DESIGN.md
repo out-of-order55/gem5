@@ -141,8 +141,27 @@ tag 比较器、译码逻辑或布线/端口开销。当前 gem5 `Entry` 使用 
 
 独立的 row utility 已删除。默认 `max-confidence` 策略在 set 满时由有效 Base Target
 的 `max(confidence)` 推导 row 分数：分数最低者优先替换；分数相同则优先替换 `NRU=1`
-的 row。`--pdip-row-replacement=nru` 提供原始 NRU-only 对照策略。这样 confidence
-同时承担行内 target 排序和默认行级质量判断，避免重复状态与全表 utility aging 扫描。
+的 row。`--pdip-row-replacement=nru` 提供原始 NRU-only 对照策略。
+
+当前支持 `--pdip-row-replacement=sum-confidence`。它将 row 分数定义为：
+
+```text
+score = sum(confidence of every valid Base Target)
+```
+
+不按编码容量归一化，避免把 `[3]` 和 `[3,3,3,3]` 判为同等质量；每个已保存 target
+的 coverage 都会增加 row 价值。score 相同则以 `NRU=1` 作为 tie-break。该策略不增加
+SRAM 位数，只增加 set-full 训练路径上的至多四个 2-bit confidence 求和与小整数比较逻辑。
+
+当前推荐策略为 `--pdip-row-replacement=max-confidence-coverage`。它采用分层评分：
+
+```text
+(max(target confidence), count(targets at max confidence), sum(target confidence), NRU)
+```
+
+按该元组升序选择 victim。这样先保证至少一个高质量 target，再在最高 confidence 相同
+时保留更多同等可靠的 target，最后用 confidence 总和和 NRU 打破平局。该策略不改变 SRAM
+字段，只在 set-full replacement 路径计算最多四个 target 的 max/count/sum。
 
 ## 5. 查表、发射和转换流程
 

@@ -223,11 +223,45 @@ PriorityDirectedPrefetcher::initDebugDb()
         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, physical_line INTEGER,"
         "trigger_addr INTEGER, target_pc INTEGER, cause TEXT, timely_selected INTEGER,"
         "stall_cycles INTEGER, backend_stalled INTEGER, high_cost INTEGER,"
-        "valid_trigger INTEGER);";
+        "valid_trigger INTEGER, training_eligible INTEGER, sampled INTEGER,"
+        "trained INTEGER);";
     char *error = nullptr;
     fatal_if(sqlite3_exec(debugDb, schema, nullptr, nullptr, &error) != SQLITE_OK,
              "Cannot create PDIP debug schema: %s", error ? error : "unknown");
     sqlite3_free(error);
+    const std::array<std::pair<const char *, const char *>, 3> event_columns = {{
+        {"training_eligible", "INTEGER NOT NULL DEFAULT 0"},
+        {"sampled", "INTEGER NOT NULL DEFAULT 0"},
+        {"trained", "INTEGER NOT NULL DEFAULT 0"},
+    }};
+    for (const auto &[name, type] : event_columns) {
+        bool found = false;
+        sqlite3_stmt *statement = nullptr;
+        if (sqlite3_prepare_v2(debugDb,
+                "PRAGMA table_info(passive_fec_events);", -1,
+                &statement, nullptr) == SQLITE_OK) {
+            while (sqlite3_step(statement) == SQLITE_ROW) {
+                const auto *column = reinterpret_cast<const char *>(
+                    sqlite3_column_text(statement, 1));
+                if (column && std::string(column) == name) {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        sqlite3_finalize(statement);
+        if (!found) {
+            const std::string alter =
+                std::string("ALTER TABLE passive_fec_events ADD COLUMN ") +
+                name + " " + type + ";";
+            fatal_if(sqlite3_exec(debugDb, alter.c_str(), nullptr, nullptr,
+                                  &error) != SQLITE_OK,
+                     "Cannot extend PDIP FEC event schema: %s",
+                     error ? error : "unknown");
+            sqlite3_free(error);
+            error = nullptr;
+        }
+    }
 }
 
 void
@@ -301,9 +335,10 @@ void
 PriorityDirectedPrefetcher::debugPassiveFecEvent(
     Addr line, Addr trigger, Addr target_pc, unsigned cause,
     bool timely_selected, uint64_t stall_cycles, bool backend_stalled,
-    bool high_cost, bool valid_trigger)
+    bool high_cost, bool valid_trigger, bool training_eligible,
+    bool sampled, bool trained)
 {
-    if (!debugDb || !monitorOnly)
+    if (!debugDb)
         return;
     static constexpr std::array<const char *,
         static_cast<size_t>(TriggerCause::NumCauses)> names = {
@@ -318,7 +353,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
         passiveFecEvents.push_back({fecEpochIndex, curTick(), line,
             trigger == MaxAddr ? 0 : trigger, target_pc, cause,
             timely_selected, stall_cycles, backend_stalled, high_cost,
-            valid_trigger});
+            valid_trigger, training_eligible, sampled, trained});
         should_flush = passiveFecEvents.size() >= 4096;
     }
     if (should_flush)
@@ -328,7 +363,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
 void
 PriorityDirectedPrefetcher::flushPassiveFecEvents()
 {
-    if (!debugDb || !monitorOnly)
+    if (!debugDb)
         return;
     static constexpr std::array<const char *,
         static_cast<size_t>(TriggerCause::NumCauses)> names = {
@@ -339,7 +374,7 @@ PriorityDirectedPrefetcher::flushPassiveFecEvents()
     sqlite3_exec(debugDb, "BEGIN;", nullptr, nullptr, nullptr);
     for (const auto &event : passiveFecEvents) {
     char *sql = sqlite3_mprintf(
-        "INSERT INTO passive_fec_events VALUES(NULL,%llu,%llu,%llu,%llu,%llu,'%q',%d,%llu,%d,%d,%d);",
+        "INSERT INTO passive_fec_events VALUES(NULL,%llu,%llu,%llu,%llu,%llu,'%q',%d,%llu,%d,%d,%d,%d,%d,%d);",
         (unsigned long long)event.epoch, (unsigned long long)event.tick,
         (unsigned long long)event.physicalLine,
         (unsigned long long)event.trigger,
@@ -347,7 +382,8 @@ PriorityDirectedPrefetcher::flushPassiveFecEvents()
         event.timelySelected ? 1 : 0,
         (unsigned long long)event.stallCycles,
         event.backendStalled ? 1 : 0, event.highCost ? 1 : 0,
-        event.validTrigger ? 1 : 0);
+        event.validTrigger ? 1 : 0, event.trainingEligible ? 1 : 0,
+        event.sampled ? 1 : 0, event.trained ? 1 : 0);
         sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
         sqlite3_free(sql);
     }
@@ -1005,17 +1041,34 @@ PriorityDirectedPrefetcher::clearTargets(Entry &entry)
     entry.targetEncodingBits = 0;
 }
 
-void
-PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
+bool
+PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled)
 {
-    // Preserve the original RNG consumption order while observing every
-    // training-eligible correlation before probabilistic sampling.
-    const bool selected = sample(trainingProbability);
+    if (sampled)
+        *sampled = false;
+    // Stable targets do not need to consume the full training budget on every
+    // recurrence. Keep a small refresh probability so usefulness feedback can
+    // still recover after a workload phase change.
+    unsigned effective_training_probability = trainingProbability;
+    if (const Entry *existing = find(trigger); existing &&
+        sourceRelativeTargetEncoding) {
+        for (const auto &known : existing->targets) {
+            if (targetAddress(*existing, known, trigger) == target &&
+                known.confidence == maxTargetConfidence()) {
+                effective_training_probability = std::max<unsigned>(
+                    1, trainingProbability / 4);
+                break;
+            }
+        }
+    }
+    const bool selected = sample(effective_training_probability);
+    if (sampled)
+        *sampled = selected;
     if (blockAddress(trigger) == target)
-        return;
+        return false;
     recordCorrelationObservation(trigger, target);
     if (!selected || !confirmTraining(trigger, target))
-        return;
+        return false;
     Entry *entry = find(trigger);
     if (auto it = replacementShadow.find(trigger);
         it != replacementShadow.end() && !it->second.reinserted) {
@@ -1189,7 +1242,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             entry->eventCount++;
             stats.trainingEvents++;
             recordGlobalTargetState(*entry);
-            return;
+            return true;
         }
     }
 
@@ -1205,7 +1258,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             entry->eventCount++;
             stats.trainingEvents++;
             recordGlobalTargetState(*entry);
-            return;
+            return true;
         }
 
         // Keep the target address as the lowest line in the compact range.
@@ -1218,7 +1271,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             if (targetDictionaryEnabled) {
                 auto result = dictionary_lookup(target);
                 if (!result)
-                    return;
+                    return false;
                 const auto old_id = known.dictionaryId;
                 const Addr old_address = targetDictionary->address(old_id);
                 const unsigned old_refs = targetDictionary->references(old_id);
@@ -1256,14 +1309,14 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             entry->eventCount++;
             stats.trainingEvents++;
             recordGlobalTargetState(*entry);
-            return;
+            return true;
         }
     }
     PDIPV1TargetDictionary::LookupResult dictionary_result;
     if (targetDictionaryEnabled) {
         dictionary_result = dictionary_lookup(target);
         if (!dictionary_result)
-            return;
+            return false;
     }
     if (sourceRelativeTargetEncoding) {
         const unsigned code_bits = std::max<unsigned>(
@@ -1310,11 +1363,17 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target)
             ((blockAddress(trigger) >> lBlkSize) ^ (target >> lBlkSize)) &
                 ((Addr(1) << entry->targetEncodingBits) - 1) : target;
     }
-    new_target.confidence = 1;
+    // A target added to an established trigger must be observed once more
+    // before it is eligible for issue. The first target of a new trigger is
+    // immediately usable so the predictor can bootstrap.
+    const bool established_trigger = entry->eventCount != 0 ||
+        entry->targets.size() != 0;
+    new_target.confidence = established_trigger ? 0 : 1;
     entry->targets.push_back(new_target);
     entry->eventCount++;
     stats.trainingEvents++;
     recordGlobalTargetState(*entry);
+    return true;
 }
 
 void
@@ -1429,8 +1488,14 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
             [](const Target *left, const Target *right) {
                 return left->confidence > right->confidence;
             });
-        // Preserve the two legacy issue slots. Additional compressed targets
-        // require saturated confidence before adding translation/cache traffic.
+        // Every target must be confirmed once. Additional compressed targets
+        // still require saturated confidence before adding traffic.
+        selected_targets.erase(
+            std::remove_if(selected_targets.begin(), selected_targets.end(),
+                           [](const Target *target) {
+                               return target->confidence < 1;
+                           }),
+            selected_targets.end());
         const size_t default_targets = std::min<size_t>(2,
                                                          selected_targets.size());
         selected_targets.erase(
@@ -1617,12 +1682,16 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
             fecLineGapHistory.clear();
         stats.finalizedFECs++;
         const auto cause = static_cast<size_t>(state.cause);
+        auto record_fec_event = [&](Addr trigger, bool valid_trigger,
+                                    bool training_eligible,
+                                    bool sampled = false, bool trained = false) {
+            debugPassiveFecEvent(blockAddress(miss.address), trigger, miss.pc,
+                cause, false, miss.decodeStallCycles, miss.backendStalled,
+                miss.decodeStallCycles > highCostCycles, valid_trigger,
+                training_eligible, sampled, trained);
+        };
         if (monitorOnly)
-            debugPassiveFecEvent(blockAddress(miss.address), state.trigger,
-                miss.pc, cause, false, miss.decodeStallCycles,
-                miss.backendStalled,
-                miss.decodeStallCycles > highCostCycles,
-                state.trigger != MaxAddr);
+            record_fec_event(state.trigger, state.trigger != MaxAddr, false);
         if (monitorOnly && state.trigger != MaxAddr)
             recordCorrelationObservation(state.trigger, miss.address);
         if (fecBloomFilter)
@@ -1694,6 +1763,8 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
         const bool high_cost = miss.decodeStallCycles > highCostCycles;
         if (!high_cost) {
             stats.filteredLowCost++;
+            if (!monitorOnly)
+                record_fec_event(state.trigger, state.trigger != MaxAddr, false);
             continue;
         }
         stats.highCostFecsByCause[cause]++;
@@ -1724,13 +1795,18 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
         }
         if (requireBackendStall && !miss.backendStalled) {
             stats.filteredNoBackendStall++;
+            if (!monitorOnly)
+                record_fec_event(state.trigger, state.trigger != MaxAddr, false);
             continue;
         }
         Addr training_trigger = state.trigger;
         const bool timely_trigger = timelyTrigger &&
             selectTimelyTrigger(state, miss, training_trigger);
-        if (training_trigger == MaxAddr)
+        if (training_trigger == MaxAddr) {
+            if (!monitorOnly)
+                record_fec_event(training_trigger, false, false);
             continue;
+        }
         if (monitorOnly) {
             // Preserve FDIP behavior while exposing the PDIP-eligible
             // (trigger, target) stream to observation-only diagnostics.  Do
@@ -1741,7 +1817,6 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
                 stats.targetAddressOverflows++;
                 continue;
             }
-            recordCorrelationObservation(training_trigger, miss.address);
             continue;
         }
         stats.criticalBlocks++;
@@ -1754,12 +1829,15 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
         if (!sourceRelativeTargetEncoding &&
             miss.address >= (Addr(1) << targetAddressBits)) {
             stats.targetAddressOverflows++;
+            record_fec_event(training_trigger, true, false);
             continue;
         }
         // Relative coding is entirely virtual: both `trigger` and `miss.pc`
         // come from the FTQ/request-PC domain. The resulting VA is translated
         // only when it is issued to the physical L1I.
-        train(training_trigger, miss.pc);
+        bool sampled = false;
+        const bool trained = train(training_trigger, miss.pc, &sampled);
+        record_fec_event(training_trigger, true, true, sampled, trained);
     }
 }
 

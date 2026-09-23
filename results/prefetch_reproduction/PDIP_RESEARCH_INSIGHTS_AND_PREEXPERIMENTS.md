@@ -8,20 +8,19 @@
 
 这里的目标不是先设计一个更复杂的表，而是沿着 PDIP 的因果链识别错误抽象：
 
-1. FEC event/stall event 的边界和统计单位是否定义正确；
-2. 被关联到该事件的 trigger 是否是合理的因果来源；
-3. 哪些事件有可学习性、可挽救的成本是否不同；
-4. 裸 PDIP 命中后是否发出预取，以及发出的预取是否有用。
+1. FEC event/stall event 的边界和统计单位是否定义正确，关联到该事件的 trigger 是否有因果依据；
+2. 哪些事件有可学习性、可挽救的成本是否不同；
+3. 裸 PDIP 命中后是否发出预取，以及发出的预取是否有用。
 
-## 2. Insight 1：论文 FEC 定义是否足以解释 frontend stall
+## 2. Insight 1：FEC 事件及其 trigger 归因是否有效
 
 这一 insight 不是单纯统计 FEC 的频次或事件边界，而是检验论文的核心抽象：
 
-> 将“正确路径上的 L1I demand miss，并且观察到 decode stall”定义为 FEC，是否足以代表一次可归因、可挽救的 frontend control-flow stall？
+> 将“正确路径上的 L1I demand miss，并且观察到 decode stall”定义为 FEC，是否足以代表一次可归因、可挽救的 frontend control-flow stall；与该事件关联的 trigger 是否能解释路径变化，并提供有效预测提前量？
 
 当前定义可能把相关但不同的现象合并在一起：L1I miss 可能只是 stall 的表现，而真正限制前端的原因还可能是 BTB/target miss、错误的 fetch path、FTQ/取指队列断流、iTLB translation、MSHR/带宽竞争、backend/IQ-empty，或多个未完成 miss 的重叠等待。本研究中的“裸 PDIP”指论文基线的 FDIP+PDIP 组合，不叠加 Bloom/confirmation、target dictionary、FEC-BTB 等扩展机制；被动观测关闭的是 PDIP 学习/请求，FDIP 基础取指流仍保留。
 
-因此，Insight 1 要验证的是 **FEC label 的因果充分性和可挽救性**，而不只是它是否可重复统计。
+因此，Insight 1 要验证的是 **FEC label 的因果充分性、trigger 归因有效性和可挽救性**，而不只是它是否可重复统计。
 
 分析时应分开记录而不是预先混为一谈：
 
@@ -38,7 +37,7 @@
 - 当前 identity 是否把不同 target/context 错误合并，或把可复用模式拆散？
 - 若修改离线分析定义，哪些新增字段是硬件可观测的，哪些只是 oracle 标签？后者只能用于上界/归因，不能假设现有硬件可直接学习。
 
-该 insight 的目标不是先宣称现有定义错误，而是比较 FEC 与其他前端 stall 原因的独立贡献、重叠关系和可挽救上限，判断论文 FEC 是否是一个充分的研究对象，还是仅仅是多个 frontend bottleneck 之一。
+该 insight 的目标不是先宣称现有定义错误，而是比较 FEC 与其他前端 stall 原因的独立贡献、重叠关系和可挽救上限，并验证关联到 FEC 的 trigger 是否能解释路径变化或取指缺口，判断论文 FEC/trigger 抽象是否充分，还是只覆盖多个 frontend bottleneck 中的一部分。
 
 ### 当前 FEC 定义需要验证的问题
 
@@ -60,7 +59,7 @@
 
 因此，Insight 1 的结论不能只写成“FEC 数量很多/很少”，而应回答：FEC 覆盖了多少 frontend stall；其中多少是 FEC 独立造成的；多少与 BTB、TLB、队列或其他原因重叠；以及 PDIP 理论上最多能挽救多少。如果 FEC 只解释少数 stall，或大部分 FEC stall 与其他瓶颈重叠，那么“优化 FEC”不能直接等价为“优化 frontend”。
 
-## 3. Insight 2：当前 trigger 是否合理地解释了 FEC
+### 当前 trigger 归因需要验证的问题
 
 在 FEC event 定义清楚后，再问被关联到该事件的 trigger 是否真的解释了路径变化或取指缺口。当前 trigger 若主要选择最近一次 taken branch、resteer、BTB miss 或满足及时性条件的 CFI，可能存在因果归因偏差。真正造成路径偏离的可能是更早的条件分支、间接跳转、返回，或发生 target/BTB miss 的 CFI。
 
@@ -73,9 +72,9 @@
 
 候选标签包括最近一次 taken conditional branch、预测 target 与实际 target 不同的 CFI、BTB/target miss 的 CFI、首次造成预测 path 偏离的 CFI、indirect/return，以及 redirect 到首次 demand miss 之间最近的 CFI。Oracle path/commit 信息可用于离线建立上界标签，但应与硬件可观测的 trigger 特征分开报告。
 
-该 insight 要回答：当前 trigger 是可实现且有预测价值的代理，还是只是在时间上最近但因果上无关的 branch？若归因错误，训练得到的 trigger-target 关联可能没有泛化预测能力。
+E0.2 中的 trigger cause、`(trigger,target)` 频次、physical-line fan-in/fan-out 和 stall 分布是必要的关联分析，但它们本身不能证明因果归因。`trigger-misattributed` 只有在动态 path/redirect/target-miss 证据支持时才能标记；Oracle path/commit 信息用于离线上界时，必须和硬件可观测标签分开。该子问题要回答：当前 trigger 是可实现且有预测价值的代理，还是只是在时间上最近但因果上无关的 branch？若归因错误，训练得到的 trigger-target 关联可能没有泛化预测能力。
 
-## 4. Insight 3：FEC 的可学习性和动态成本是否被等价化
+## 3. Insight 2：FEC 的可学习性和动态成本是否被等价化
 
 只有在 event 和 trigger 的定义可用后，才有意义讨论不同 FEC 是否值得学习、各自能挽救多少 stall。该 insight 不预设所有 one-shot 都不可学习，也不预设所有 recurrent 都可学习，而是区分精确 identity 的复用与模式级泛化。
 
@@ -103,7 +102,7 @@ exposed_cost = 未被裸 PDIP 预取隐藏的 stall cycles
 
 该 insight 要回答：不同频次与模式类别的 FEC，其单次成本、累计成本和可实现收益是否不同；one-shot stall 中有多少通过共享模式存在训练可能；哪些 recurrent pattern 值得训练或优先保留？
 
-## 5. Insight 4：裸 PDIP 命中后是否发出预取，发出的预取是否有用
+## 4. Insight 3：裸 PDIP 命中后是否发出预取，发出的预取是否有用
 
 PDIP table hit 只说明索引/tag/payload 被匹配，不说明目标指令已经及时到达，也不说明它避免了 FEC stall。需要把 hit 拆成结果分类：
 
@@ -132,29 +131,29 @@ target payload 编码、置信度控制、替换策略和裸 PDIP 发射条件�
 
 因此，预实验阶段只需回答：错误主要来自 payload 表达能力、entry 被错误替换，还是命中后的 action 决策。只有完成归因后，才有必要提出联合机制。
 
-## 6. 现有实现与 Insight 的归类
+## 5. 现有实现与 Insight 的归类
 
 下面按当前代码和已完成实验中的实际机制归类。一个实现可以有一个主归属和多个依赖 insight；归类不代表该实现已经验证有效，只表示它主要改变了哪一层行为。
 
 | 现有实现 | 主归属 | 依赖/关联 insight | 当前解释边界 |
 |---|---|---|---|
-| 正确路径退休的 L1I miss + `decodeStallCycles > 0` 的 FEC 确认 | Insight 1：event definition | Insight 3：cost | 这是 line-level FEC event 定义，不等于独立 stall episode，也不自动等于可训练事件 |
-| `highCostCycles`、`requireBackendStall` 训练 gate | Insight 3：learnability/cost | Insight 1：event definition | 只筛选训练样本，不应改变基础 FEC event 的统计分母 |
-| `monitor_only`、physical FEC-line recurrence、event-count/gap 统计 | Insight 1：event definition | Insight 3：learnability/cost | 用于观察 FEC 分布和复用，不能直接证明 pattern-level 泛化 |
-| resteer/BTB-target-miss trigger | Insight 2：trigger causality | Insight 1：event definition | 当前 trigger 候选，需与 path divergence/redirect 进行归因对照 |
-| `lastTakenBranches` trigger | Insight 2：trigger causality | Insight 3：learnability | 是时间邻近的代理 trigger，不等于真实造成 FEC 的 CFI |
-| timely trigger（按 refill latency 选择历史 FTQ lookup） | Insight 2：trigger causality | Insight 3、Insight 4 | 优化的是 trigger 的发射时机和 lead time，不自动证明因果归因正确 |
-| trigger position（block + branch byte position） | Insight 2：trigger causality | Insight 4：representation/selection | 解决同一 cache line 内多个 branch 的 key 混合，但会减少可用 lookup 覆盖 |
-| query-relative XOR target encoding | Insight 4：representation | Insight 3：wrong/late outcome | 改变 target 表达和 VA->PA 解码路径，不改变 FEC 定义或 trigger 因果 |
-| target payload width、target overflow 检查 | Insight 4：representation | Insight 3：wrong-target | 反映编码容量边界；overflow 被抑制不等于目标预测一定正确 |
-| 多 target、4-bit contiguous-line mask | Insight 4：representation/action | Insight 3：useful/redundant outcome | 提高一个 trigger 的空间覆盖，也可能增加冗余流量和错误目标数量 |
-| per-target confidence、timely/useful 加分、unused 扣分 | Insight 4：action/selection | Insight 3：outcome | 将运行时结果反馈到发射和保留；late/unused 的因果含义仍需单独验证 |
-| NRU row replacement | Insight 4：selection | Insight 1：cost/reuse | 是基线替换策略，不使用 FEC cost 或 usefulness 进行选择 |
-| `max-confidence`、`max-confidence-coverage`、`sum-confidence` replacement | Insight 4：selection | Insight 3：outcome；Insight 1：reuse | 用 confidence/coverage 近似 entry utility；当前实验不能把 confidence feedback 与 replacement 影响完全分离 |
-| target dictionary、XOR index、引用保护 | Insight 4：representation/selection | Insight 1：reuse/fanout | 解决共享 target 的存储与回收；set-full 和高 fan-out 反映容量/selection 问题，不直接证明 FEC 定义错误 |
-| PDIP hit 后 target issue、MSHR/queue/cache duplicate 抑制 | Insight 4：action | Insight 3：outcome | 决定是否发射和是否接受请求，需用 early/late/redundant/unused 结果评估 |
-| FDIP 与 PDIP 并行发射、PDIP hit 后是否继续 FDIP | 当前实验范围之外 | Insight 4 的后续扩展 | 本轮以论文 FDIP+PDIP 基线为对象，不单独评估 FDIP 的边际收益 |
-| FEC-BTB promotion/predecode | Insight 4：action/representation | Insight 2、Insight 3 | 利用 FEC line 填充 BTB 并影响后续控制流预测，需区分 target 正确和 BTB recovery 收益 |
+| 正确路径退休的 L1I miss + `decodeStallCycles > 0` 的 FEC 确认 | Insight 1：FEC event validity | Insight 2：cost | 这是 line-level FEC event 定义，不等于独立 stall episode，也不自动等于可训练事件 |
+| `highCostCycles`、`requireBackendStall` 训练 gate | Insight 2：learnability/cost | Insight 1：FEC event validity | 只筛选训练样本，不应改变基础 FEC event 的统计分母 |
+| `monitor_only`、physical FEC-line recurrence、event-count/gap 统计 | Insight 1：FEC event validity | Insight 2：learnability/cost | 用于观察 FEC 分布和复用，不能直接证明 pattern-level 泛化 |
+| resteer/BTB-target-miss trigger | Insight 1：trigger attribution | Insight 1：FEC event validity | 当前 trigger 候选，需与 path divergence/redirect 进行归因对照 |
+| `lastTakenBranches` trigger | Insight 1：trigger attribution | Insight 2：learnability | 是时间邻近的代理 trigger，不等于真实造成 FEC 的 CFI |
+| timely trigger（按 refill latency 选择历史 FTQ lookup） | Insight 1：trigger attribution | Insight 2、Insight 3 | 优化的是 trigger 的发射时机和 lead time，不自动证明因果归因正确 |
+| trigger position（block + branch byte position） | Insight 1：trigger attribution | Insight 3：representation/selection | 解决同一 cache line 内多个 branch 的 key 混合，但会减少可用 lookup 覆盖 |
+| query-relative XOR target encoding | Insight 3：representation | Insight 2：wrong/late outcome | 改变 target 表达和 VA->PA 解码路径，不改变 FEC 定义或 trigger 因果 |
+| target payload width、target overflow 检查 | Insight 3：representation | Insight 2：wrong-target | 反映编码容量边界；overflow 被抑制不等于目标预测一定正确 |
+| 多 target、4-bit contiguous-line mask | Insight 3：representation/action | Insight 2：useful/redundant outcome | 提高一个 trigger 的空间覆盖，也可能增加冗余流量和错误目标数量 |
+| per-target confidence、timely/useful 加分、unused 扣分 | Insight 3：action/selection | Insight 2：outcome | 将运行时结果反馈到发射和保留；late/unused 的因果含义仍需单独验证 |
+| NRU row replacement | Insight 3：selection | Insight 2：cost/reuse | 是基线替换策略，不使用 FEC cost 或 usefulness 进行选择 |
+| `max-confidence`、`max-confidence-coverage`、`sum-confidence` replacement | Insight 3：selection | Insight 2：outcome；Insight 1：reuse | 用 confidence/coverage 近似 entry utility；当前实验不能把 confidence feedback 与 replacement 影响完全分离 |
+| target dictionary、XOR index、引用保护 | Insight 3：representation/selection | Insight 1：reuse/fanout | 解决共享 target 的存储与回收；set-full 和高 fan-out 反映容量/selection 问题，不直接证明 FEC 定义错误 |
+| PDIP hit 后 target issue、MSHR/queue/cache duplicate 抑制 | Insight 3：action | Insight 2：outcome | 决定是否发射和是否接受请求，需用 early/late/redundant/unused 结果评估 |
+| FDIP 与 PDIP 并行发射、PDIP hit 后是否继续 FDIP | 当前实验范围之外 | Insight 3 的后续扩展 | 本轮以论文 FDIP+PDIP 基线为对象，不单独评估 FDIP 的边际收益 |
+| FEC-BTB promotion/predecode | Insight 3：action/representation | Insight 1、Insight 2 | 利用 FEC line 填充 BTB 并影响后续控制流预测，需区分 target 正确和 BTB recovery 收益 |
 
 其中最容易混淆的是三组关系：
 
@@ -162,7 +161,7 @@ target payload 编码、置信度控制、替换策略和裸 PDIP 发射条件�
 2. **trigger 与 target encode**：trigger 决定“由谁索引和关联 target”；target encode 决定“target 如何被表示”。position key 属于两者交界处，但不能用编码成功率证明 trigger 因果正确。
 3. **confidence/replacement 与实际收益**：confidence 和 replacement 是 selection/action 机制；它们是否合理必须用 Insight 3 的 useful、late、wrong、redundant、unused outcome 验证，不能仅看 hit rate 或表项占用。
 
-## 7. Insight 1 预实验：FEC 频次、stall cost、trigger 归因与训练覆盖
+## 6. Insight 1 预实验：FEC 频次、stall cost、trigger 归因与训练覆盖
 
 ### 研究目的
 
@@ -222,7 +221,7 @@ epoch 定义必须沿用实现中的 commit-based `FecEpochCommits`，报告每�
 
 图中应区分“高频但每次低成本”和“低频但单次高成本”，不能只画 event 数量或只画平均 stall。
 
-### E0.2：trigger cause 与低频 trigger-target 关系归因
+### E0.2：trigger cause、低频关系与路径归因
 
 运行模式：与 E0.1 使用同一 FDIP+PDIP monitor-only 配置和同一动态轨迹；PDIP 不训练、不分配表项、不发请求，FDIP 保持开启。trigger 分类与低频 `(trigger,target)` 分布反映当前规则在 FDIP 基础流上的投影，而非 PDIP 请求介入后的反馈结果。
 
@@ -296,7 +295,7 @@ P(sampled at least once | n) = 1 - (1 - 0.25)^n = 1 - 0.75^n
 
 ### Insight 1 实验矩阵与运行批次
 
-自动编排入口为 `util/prefetch_reproduction/run_insight1_matrix.py`。该入口按批次顺序执行，每批最多同时启动两个实验配置；每个实验内部默认最多 11 个 workload job（`--jobs` 上限 11）。每个实验结束后检查目标 workload 的完成标记和非空 `stats.txt`，passive 还验证 core1 的 FDIP+monitor-only PDIP 配置、无 active PDIP、非空事件数据库及零训练/PDIP发射，并打印完成状态。事件数据库为每个 SimPoint 下的 `pdip-debug.sqlite.core1`。B2 必须显式运行并通过 `--passive-complete`，且脚本会重验 B1 完整结果。
+自动编排入口为 `util/prefetch_reproduction/run_insight1_matrix.py`。该入口按批次顺序执行，每批最多同时启动两个实验配置；每个实验内部默认最多 11 个 workload job（`--jobs` 上限 11）。每个实验结束后检查目标 workload 的完成标记和非空 `stats.txt`，passive 还验证 core1 的 FDIP+monitor-only PDIP 配置、无 active PDIP、非空事件数据库及零训练/PDIP发射，并打印完成状态。事件数据库为每个 SimPoint 下的 `pdip-debug.sqlite.core1`。B2 显式传入 `--passive-complete` 后重验 B1；若 B1 仍在运行，可加 `--wait-for-passive` 排队等待，而不会提前启动 active 实验。
 
 从仓库根目录按顺序执行。先做单 workload smoke，再运行完整被动观察；以下命令会启动仿真：
 
@@ -309,10 +308,10 @@ python3 util/prefetch_reproduction/run_insight1_matrix.py --batch B1 --jobs 11
 
 # B1 passive 结果完成并验收后，再运行 B2 active 25% 配置
 python3 util/prefetch_reproduction/run_insight1_matrix.py \
-  --batch B2 --passive-complete --jobs 11
+  --batch B2 --passive-complete --wait-for-passive --jobs 11
 ```
 
-B2 命令的输出目录为 `results/prefetch_reproduction/06_running/insight1-matrix-v1/B2/A-25P-COVERAGE/`。最多两个实验同时运行，因此最坏情况下会有 22 个 workload 子任务并行（2 个实验 × 11 jobs）。B3 当前仅保留为离线分析计划，不由脚本启动。
+B2 命令的输出目录为 `results/prefetch_reproduction/06_running/insight1-matrix-v1/B2/A-25P-COVERAGE/`。它为每个 active FEC 记录物理行、stall、eligible、sampled 和 trained 状态，并在完成后生成逐事件/逐行 CSV、频次 coverage 汇总及 `figure5-active-training-coverage.png/.pdf`。最多两个实验同时运行，因此最坏情况下会有 22 个 workload 子任务并行（2 个实验 × 11 jobs）。B3 当前仅保留为离线分析计划，不由脚本启动。
 
 运行约束：每个批次最多启动两个实验配置；所有配置均保留 FDIP 基础请求流，不叠加其他预取器，也不启用 Bloom/confirmation、target dictionary 或 FEC-BTB。每个 full run 使用同一组 workload/SimPoint、warmup/measurement、BTB、L1I 和内存配置；只改变 PDIP 的 passive/active 状态。passive 与 active 结果不可逐事件配对，只做同 workload 的整体对照。
 
@@ -329,7 +328,7 @@ B2 命令的输出目录为 `results/prefetch_reproduction/06_running/insight1-m
 
 推荐顺序为：`B0 -> B1 -> B2 -> B3(条件执行)`。B1 是 Insight 1 的核心被动实验，B2 只回答 baseline FDIP+PDIP 的 25% sampling 对 B1 观察到的 FEC 分布覆盖到什么程度；B3 不得在 B1/B2 完成前先设计成机制结论。
 
-## 8. 其他 Insight 的补充预实验
+## 7. 其他 Insight 的补充预实验
 
 ### E1：模式级 learnability 上界
 
@@ -372,7 +371,7 @@ B2 命令的输出目录为 `results/prefetch_reproduction/06_running/insight1-m
 
 每个桶报告事件数、总 stall、可覆盖 stall、表项占用、预取流量和理论上限收益。该实验只做上限分析，不实现新机制。
 
-## 9. 结果驱动的后续主线
+## 8. 结果驱动的后续主线
 
 预实验之后再根据证据选择主线：
 
@@ -386,6 +385,6 @@ B2 命令的输出目录为 `results/prefetch_reproduction/06_running/insight1-m
 
 > baseline FDIP+PDIP 的性能瓶颈不一定来自表容量，也可能来自 FEC 频次、trigger 归因、25% sampling 覆盖、可学习成本或命中后的发射/收益判断。本文在统一保留 FDIP 的配置下先被动观察 FEC stream，再测量 active PDIP 的训练覆盖和预取结果，最后针对证据最强的限制因素设计机制。
 
-## 10. 当前阶段的边界
+## 9. 当前阶段的边界
 
 本文档中的 insight、标签和判据都是研究假设与预实验计划，不是已经验证的结论。当前阶段不修改 PDIP RTL/C++ 机制，不宣称某种 FEC 定义、trigger、confidence 或 replacement 已经优于现有设计。下一步应先完成 Insight 1 的 E0，再根据结果决定是否开展 E1-E3。

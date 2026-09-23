@@ -170,6 +170,9 @@ class PriorityDirectedPrefetcher : public Base
         bool backendStalled;
         bool highCost;
         bool validTrigger;
+        bool trainingEligible;
+        bool sampled;
+        bool trained;
     };
     struct FTQState {
         o3::FTSeqNum ftn = 0;
@@ -246,7 +249,7 @@ class PriorityDirectedPrefetcher : public Base
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
     void enqueue(Addr address, Addr trigger, Addr originTarget, ThreadID tid,
                  o3::FTSeqNum ftn, uint8_t targetOffset = 0);
-    void train(Addr trigger, Addr target);
+    bool train(Addr trigger, Addr target, bool *sampled = nullptr);
     void translationComplete(PrefetchRequest *request, bool failed);
     void recordFecLineObservation(Addr target);
     void recordCorrelationObservation(Addr trigger, Addr target);
@@ -286,7 +289,9 @@ class PriorityDirectedPrefetcher : public Base
     void debugPassiveFecEvent(Addr line, Addr trigger, Addr target_pc,
                               unsigned cause, bool timely_selected,
                               uint64_t stall_cycles, bool backend_stalled,
-                              bool high_cost, bool valid_trigger);
+                              bool high_cost, bool valid_trigger,
+                              bool training_eligible = false,
+                              bool sampled = false, bool trained = false);
     void flushPassiveFecEvents();
 
     std::vector<ProbeListenerPtr<>> listeners;
