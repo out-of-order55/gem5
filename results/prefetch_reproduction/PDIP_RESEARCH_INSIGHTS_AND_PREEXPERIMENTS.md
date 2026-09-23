@@ -298,15 +298,18 @@ P(sampled at least once | n) = 1 - (1 - 0.25)^n = 1 - 0.75^n
 
 自动编排入口为 `util/prefetch_reproduction/run_insight1_matrix.py`。该入口按批次顺序执行，每批最多同时启动两个实验配置；每个实验内部默认最多 11 个 workload job（`--jobs` 上限 11）。每个实验结束后检查目标 workload 的完成标记和非空 `stats.txt`，passive 还验证 core1 的 FDIP+monitor-only PDIP 配置、无 active PDIP、非空事件数据库及零训练/PDIP发射，并打印完成状态。事件数据库为每个 SimPoint 下的 `pdip-debug.sqlite.core1`。B2 必须显式运行并通过 `--passive-complete`，且脚本会重验 B1 完整结果。
 
-示例：
+从仓库根目录按顺序执行。先做单 workload smoke，再运行完整被动观察；以下命令会启动仿真：
 
 ```bash
-# 查看矩阵状态；不会启动仿真
-python3 util/prefetch_reproduction/run_insight1_matrix.py --batch B1
+# B0: FDIP+monitor-only PDIP 与 FDIP+active PDIP smoke，各一项 workload
+python3 util/prefetch_reproduction/run_insight1_matrix.py --batch B0 --jobs 1
+
+# B1: 完整 FDIP+monitor-only PDIP 观察；默认最多 11 个 workload 并发
+python3 util/prefetch_reproduction/run_insight1_matrix.py --batch B1 --jobs 11
 
 # B1 passive 结果完成并验收后，再运行 B2 active 25% 配置
 python3 util/prefetch_reproduction/run_insight1_matrix.py \
-  --batch B2 --passive-complete --workload benchbase-noop --jobs 11
+  --batch B2 --passive-complete --jobs 11
 ```
 
 B2 命令的输出目录为 `results/prefetch_reproduction/06_running/insight1-matrix-v1/B2/A-25P-COVERAGE/`。最多两个实验同时运行，因此最坏情况下会有 22 个 workload 子任务并行（2 个实验 × 11 jobs）。B3 当前仅保留为离线分析计划，不由脚本启动。
