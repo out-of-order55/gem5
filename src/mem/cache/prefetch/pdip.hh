@@ -11,6 +11,7 @@
 #include <limits>
 #include <list>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -157,6 +158,19 @@ class PriorityDirectedPrefetcher : public Base
         Tick lastDecodeStallTick = 0;
         bool finalized = false;
     };
+    struct PassiveFecEvent {
+        uint64_t epoch;
+        Tick tick;
+        Addr physicalLine;
+        Addr trigger;
+        Addr targetPc;
+        unsigned cause;
+        bool timelySelected;
+        uint64_t stallCycles;
+        bool backendStalled;
+        bool highCost;
+        bool validTrigger;
+    };
     struct FTQState {
         o3::FTSeqNum ftn = 0;
         Addr start = 0;
@@ -269,6 +283,11 @@ class PriorityDirectedPrefetcher : public Base
     void debugRefEvent(const char *action, Addr trigger, Addr target,
                        unsigned old_refs, unsigned new_refs);
     void debugTriggerEvent(const char *action, Addr trigger);
+    void debugPassiveFecEvent(Addr line, Addr trigger, Addr target_pc,
+                              unsigned cause, bool timely_selected,
+                              uint64_t stall_cycles, bool backend_stalled,
+                              bool high_cost, bool valid_trigger);
+    void flushPassiveFecEvents();
 
     std::vector<ProbeListenerPtr<>> listeners;
     BaseCPU *cpu;
@@ -317,6 +336,8 @@ class PriorityDirectedPrefetcher : public Base
     std::unique_ptr<PDIPV1TargetDictionary> targetDictionary;
     sqlite3 *debugDb = nullptr;
     uint64_t debugDbEventId = 0;
+    std::mutex passiveEventMutex;
+    std::vector<PassiveFecEvent> passiveFecEvents;
     size_t targetDictionaryPeakOccupancy = 0;
     std::unordered_map<Addr, ReplacementVictim> replacementShadow;
     std::unordered_map<Addr, uint64_t> insertionShadow;

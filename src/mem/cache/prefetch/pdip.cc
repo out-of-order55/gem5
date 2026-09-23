@@ -218,7 +218,12 @@ PriorityDirectedPrefetcher::initDebugDb()
         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, trigger_addr INTEGER,"
         "target_line INTEGER, action TEXT, old_ref_count INTEGER, new_ref_count INTEGER);"
         "CREATE TABLE IF NOT EXISTS trigger_events("
-        "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, trigger_addr INTEGER, action TEXT);";
+        "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, trigger_addr INTEGER, action TEXT);"
+        "CREATE TABLE IF NOT EXISTS passive_fec_events("
+        "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, physical_line INTEGER,"
+        "trigger_addr INTEGER, target_pc INTEGER, cause TEXT, timely_selected INTEGER,"
+        "stall_cycles INTEGER, backend_stalled INTEGER, high_cost INTEGER,"
+        "valid_trigger INTEGER);";
     char *error = nullptr;
     fatal_if(sqlite3_exec(debugDb, schema, nullptr, nullptr, &error) != SQLITE_OK,
              "Cannot create PDIP debug schema: %s", error ? error : "unknown");
@@ -293,9 +298,74 @@ PriorityDirectedPrefetcher::debugTriggerEvent(const char *action, Addr trigger)
 }
 
 void
+PriorityDirectedPrefetcher::debugPassiveFecEvent(
+    Addr line, Addr trigger, Addr target_pc, unsigned cause,
+    bool timely_selected, uint64_t stall_cycles, bool backend_stalled,
+    bool high_cost, bool valid_trigger)
+{
+    if (!debugDb || !monitorOnly)
+        return;
+    static constexpr std::array<const char *,
+        static_cast<size_t>(TriggerCause::NumCauses)> names = {
+            "no_control_flow", "last_taken", "resteer",
+            "direction_mispredict", "btb_target_miss"
+    };
+    if (cause >= names.size())
+        return;
+    bool should_flush = false;
+    {
+        std::lock_guard<std::mutex> lock(passiveEventMutex);
+        passiveFecEvents.push_back({fecEpochIndex, curTick(), line,
+            trigger == MaxAddr ? 0 : trigger, target_pc, cause,
+            timely_selected, stall_cycles, backend_stalled, high_cost,
+            valid_trigger});
+        should_flush = passiveFecEvents.size() >= 4096;
+    }
+    if (should_flush)
+        flushPassiveFecEvents();
+}
+
+void
+PriorityDirectedPrefetcher::flushPassiveFecEvents()
+{
+    if (!debugDb || !monitorOnly)
+        return;
+    static constexpr std::array<const char *,
+        static_cast<size_t>(TriggerCause::NumCauses)> names = {
+            "no_control_flow", "last_taken", "resteer",
+            "direction_mispredict", "btb_target_miss"
+        };
+    std::lock_guard<std::mutex> lock(passiveEventMutex);
+    sqlite3_exec(debugDb, "BEGIN;", nullptr, nullptr, nullptr);
+    for (const auto &event : passiveFecEvents) {
+    char *sql = sqlite3_mprintf(
+        "INSERT INTO passive_fec_events VALUES(NULL,%llu,%llu,%llu,%llu,%llu,'%q',%d,%llu,%d,%d,%d);",
+        (unsigned long long)event.epoch, (unsigned long long)event.tick,
+        (unsigned long long)event.physicalLine,
+        (unsigned long long)event.trigger,
+        (unsigned long long)event.targetPc, names[event.cause],
+        event.timelySelected ? 1 : 0,
+        (unsigned long long)event.stallCycles,
+        event.backendStalled ? 1 : 0, event.highCost ? 1 : 0,
+        event.validTrigger ? 1 : 0);
+        sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
+        sqlite3_free(sql);
+    }
+    sqlite3_exec(debugDb, "COMMIT;", nullptr, nullptr, nullptr);
+    passiveFecEvents.clear();
+}
+
+void
 PriorityDirectedPrefetcher::resetStats()
 {
     Base::resetStats();
+    if (monitorOnly && debugDb)
+        sqlite3_exec(debugDb, "DELETE FROM passive_fec_events;",
+                     nullptr, nullptr, nullptr);
+    {
+        std::lock_guard<std::mutex> lock(passiveEventMutex);
+        passiveFecEvents.clear();
+    }
 
     // Predictor state intentionally survives the warmup/measurement boundary,
     // but every structure below is an observation-only oracle. Clear it so the
@@ -340,6 +410,7 @@ void
 PriorityDirectedPrefetcher::preDumpStats()
 {
     Base::preDumpStats();
+    flushPassiveFecEvents();
 
     stats.btbTargetFetchPendingDetectedAtDump = 0;
     stats.btbTargetFetchPendingRedirectedAtDump = 0;
@@ -1545,6 +1616,15 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
         if (fecLineGapStatsFinalizedFecs > stats.finalizedFECs.value())
             fecLineGapHistory.clear();
         stats.finalizedFECs++;
+        const auto cause = static_cast<size_t>(state.cause);
+        if (monitorOnly)
+            debugPassiveFecEvent(blockAddress(miss.address), state.trigger,
+                miss.pc, cause, false, miss.decodeStallCycles,
+                miss.backendStalled,
+                miss.decodeStallCycles > highCostCycles,
+                state.trigger != MaxAddr);
+        if (monitorOnly && state.trigger != MaxAddr)
+            recordCorrelationObservation(state.trigger, miss.address);
         if (fecBloomFilter)
             bloomStatsFinalizedFecs = stats.finalizedFECs.value();
         fecLineGapStatsFinalizedFecs = stats.finalizedFECs.value();
@@ -1589,7 +1669,6 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc)
         }
         gap_history.lastFecEpoch = fecEpochIndex;
         gap_history.seen = true;
-        const auto cause = static_cast<size_t>(state.cause);
         stats.fecLinesByCause[cause]++;
         stats.decodeStallCyclesByCause[cause] += miss.decodeStallCycles;
         if (state.btbMissDistance != NoBtbMissDistance) {

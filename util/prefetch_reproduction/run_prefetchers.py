@@ -16,7 +16,7 @@ from common import (CHECKPOINT_KINDS, NONPAPER_WORKLOADS, RUNNER_WORKLOADS,
                     WORKLOADS, run_configs)
 
 
-CONFIGS = ("fdip", "pdip", "d-jolt", "eip", "udp")
+CONFIGS = ("fdip", "pdip", "pdip-monitor", "d-jolt", "eip", "udp")
 EXTRA_CONFIGS = ("pure-d-jolt",)
 FEC_BTB_CONFIG = "pdip-fec-btb"
 

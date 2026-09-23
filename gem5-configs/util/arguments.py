@@ -207,6 +207,13 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-monitor-only",
+    action="store_true",
+    default=False,
+    help="Attach only the observation-only PDIP FEC monitor; do not train or issue.",
+)
+
+parser.add_argument(
     "--udp",
     action="store_true",
     default=False,

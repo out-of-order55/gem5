@@ -395,6 +395,8 @@ def prepare_paper_inputs(
 
 
 def config_flags(config: str) -> tuple[str, ...]:
+    if config == "pdip-monitor":
+        return ("--pdip-monitor-only",)
     if config == "fdip":
         return ("--fdp",)
     if config == "pdip":
@@ -473,6 +475,9 @@ def command_for_paper(
         ]
     if fec_monitor:
         command.append("--fec-monitor")
+    if config == "pdip-monitor":
+        command.extend(("--pdip-debug-db",
+                        str(run_output / "pdip-debug.sqlite")))
     if config == "pdip-fec-btb":
         if fec_btb_entries is None:
             raise ValueError("pdip-fec-btb requires fec_btb_entries")

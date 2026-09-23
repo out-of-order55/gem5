@@ -131,6 +131,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self,
         fdp=False,
         pdip=False,
+        pdip_monitor_only=False,
         pdip_table_sets=512,
         pdip_table_assoc=8,
         pdip_trigger_position=False,
@@ -166,6 +167,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         super().__init__("", "", "")
         self._fdp = fdp
         self._pdip = pdip
+        self._pdip_monitor_only = pdip_monitor_only
         self._pdip_table_sets = pdip_table_sets
         self._pdip_table_assoc = pdip_table_assoc
         self._pdip_trigger_position = pdip_trigger_position
@@ -332,6 +334,18 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     )
                     pdip.registerCache(self.l1icaches[i])
                     self.l1icaches[i].prefetcher.prefetchers.append(pdip)
+                if self._pdip_monitor_only:
+                    monitor = PriorityDirectedPrefetcher(
+                        use_virtual_addresses=False,
+                        cpu=cpu.core,
+                        monitor_only=True,
+                        pdip_debug_db=(
+                            f"{args.pdip_debug_db}.core{i}"
+                            if args.pdip_debug_db else ""
+                        ),
+                    )
+                    monitor.registerCache(self.l1icaches[i])
+                    self.l1icaches[i].prefetcher.prefetchers.append(monitor)
                 if self._d_jolt or self._pure_d_jolt:
                     self.l1icaches[i].prefetcher.prefetchers.append(
                         DistantJoltPrefetcher(
@@ -346,11 +360,15 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                             queue_size=PREFETCH_QUEUE_SIZE,
                         )
                     )
-            if args.fec_monitor:
+            if args.fec_monitor and not self._pdip_monitor_only:
                 monitor = PriorityDirectedPrefetcher(
                     use_virtual_addresses=False,
                     cpu=cpu.core,
                     monitor_only=True,
+                    pdip_debug_db=(
+                        f"{args.pdip_debug_db}.core{i}"
+                        if args.pdip_debug_db else ""
+                    ),
                 )
                 monitor.registerCache(self.l1icaches[i])
                 self.l1icaches[i].prefetcher.prefetchers.append(monitor)

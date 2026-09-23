@@ -38,7 +38,8 @@ if args.test_insts and (args.warmup_insts or args.measurement_insts):
         "--test-insts cannot be combined with --warmup-insts or "
         "--measurement-insts"
     )
-alternatives = sum((args.pdip, args.udp and not args.uftq,
+alternatives = sum((args.pdip, args.pdip_monitor_only,
+                    args.udp and not args.uftq,
                     args.uftq and not args.udp, args.d_jolt,
                     args.pure_d_jolt,
                     args.eip != "off"))
@@ -57,6 +58,7 @@ eip_merge_distance = {"off": 6, "2k": 15, "4k": 6, "8k": 5}
 fdp_enabled = (
     args.fdp
     or args.pdip
+    or args.pdip_monitor_only
     or args.udp
     or args.uftq
     or args.d_jolt
@@ -65,7 +67,9 @@ fdp_enabled = (
 )
 # D-JOLT needs the decoupled frontend's Fetch probe, but pure D-JOLT must
 # not create an FDIP request stream in the cache hierarchy.
-fdp_prefetcher_enabled = fdp_enabled and not args.pure_d_jolt
+fdp_prefetcher_enabled = (
+    fdp_enabled and not args.pure_d_jolt
+)
 
 measurement_interval = args.measurement_insts or SIMPOINT_INTERVAL
 
@@ -169,6 +173,7 @@ board = X86Board(
         # fetch-directed prefetcher in the EIP configuration.
         fdp=fdp_prefetcher_enabled,
         pdip=args.pdip,
+        pdip_monitor_only=args.pdip_monitor_only,
         pdip_table_sets=args.pdip_table_sets,
         pdip_table_assoc=args.pdip_table_assoc,
         pdip_trigger_position=args.pdip_trigger_position,
