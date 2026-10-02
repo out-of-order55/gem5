@@ -1,0 +1,93 @@
+# gem5 project agent instructions
+
+These instructions apply to the whole repository. A more specific `AGENTS.md`
+may add stricter rules for a subdirectory, but it must not weaken these rules.
+
+## Protect the worktree
+
+- Before changing files, inspect the current branch, commit, and `git status`.
+- Preserve unrelated tracked and untracked work. Do not use `git reset`, `git
+  clean`, broad deletion, or overwrite existing results to make the worktree
+  look uniform.
+- A discussion, plan, or “是否理解” does not authorize source edits or a
+  long-running experiment. Start an experiment only after explicit launch
+  authorization and an exact scope are available.
+- Keep source changes, build/static checks, and end-to-end experiment execution
+  as separate acceptance steps.
+
+## Experiment preflight is mandatory
+
+Every experiment must have a unique, timestamped directory below
+`results/prefetch_reproduction/06_running/` while it is running. Before
+launching gem5, create `<experiment-directory>/EXPERIMENT.md` from
+`util/prefetch_reproduction/EXPERIMENT_TEMPLATE.md` and fill in:
+
+- experiment ID, purpose, hypothesis, and start time with an explicit timezone;
+- branch, source commit, actual binary path, and binary SHA256;
+- configuration, command, workload/SimPoint scope, warmup, measurement,
+  timeout, and concurrency;
+- every new or changed statistic, its configured instance, source stat/DB
+  field, expected meaning, and closure/invariant checks;
+- the smoke test command and expected values or relationships;
+- the formal completion gate, analysis commands, and expected output files.
+
+Do not launch a formal matrix when this file is missing, incomplete, or has no
+statistic validation plan.
+
+## Statistics and instrumentation gate
+
+Adding or changing statistics code requires a smoke or short validation run
+before the formal experiment. The validation must demonstrate that the counter
+is emitted by the intended object, is read from the intended stats block, has
+the expected nonzero/zero behavior, and satisfies all applicable event/cycle,
+database, or lifecycle closure relations.
+
+If a statistic is wrong or ambiguous:
+
+1. stop the old runner and all of its gem5 child process groups;
+2. mark the old output invalid and exclude it from every aggregate;
+3. fix the instrumentation and rebuild the binary actually used by the run,
+   commonly `build/X86/gem5.fast`;
+4. create a new timestamped experiment directory and `EXPERIMENT.md`;
+5. rerun the smoke validation, then rerun the formal experiment from scratch.
+
+Never mix artifacts produced before and after a statistics fix. A populated
+`stats.txt` alone does not validate a statistic.
+
+## Completion and evidence gates
+
+An experiment is complete only when every requested workload passes the stated
+completion marker (for SimPoint runs, `end of SimPoint interval`), has a
+nonempty and correctly selected `stats.txt`, passes SQLite integrity checks
+when a database is produced, and leaves no runner or gem5 process behind.
+Record completion time, completed/total workload count, failures, retries, and
+residual-process checks in `EXPERIMENT.md`.
+
+Do not publish partial aggregate, speedup, GeoMean, coverage, or causal claims.
+Provide per-workload values for every reported metric. Use GeoMean only for
+appropriate normalized ratios; sum raw event/cycle counters. Keep observed
+context labels, performance results, prefetch usefulness, and causal claims
+separate, and state unknown or overlapping cases explicitly.
+
+## Result lifecycle and cleanup
+
+- Keep new or incomplete output under `06_running/`.
+- Move a completed experiment to its final category only after all completion
+  and analysis gates pass. Do not move or rename output while a runner or gem5
+  child still uses it.
+- Put analysis and plotting scripts under the matching
+  `util/prefetch_reproduction/plots/<category>/` directory.
+- Record the start/end timestamps and the final status in the experiment
+  document.
+- If an experiment used invalid code, invalid statistics, or an invalid
+  configuration, mark it rejected, record the reason and replacement experiment
+  in `results/prefetch_reproduction/EXPERIMENT_RESULTS.md`, then delete the
+  rejected experiment artifacts. Never delete unrelated or valid results.
+
+## Reproducibility record
+
+The experiment document must retain copyable commands for launch, completion
+checking, analysis, and figure generation. Every command must identify its
+output directory and input scope. Changes to the workload set, binary,
+measurement interval, statistic definition, or analysis definition require a
+new experiment ID and a new output directory.
