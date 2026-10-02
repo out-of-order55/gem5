@@ -54,6 +54,27 @@ If a statistic is wrong or ambiguous:
 Never mix artifacts produced before and after a statistics fix. A populated
 `stats.txt` alone does not validate a statistic.
 
+## Commit after validation
+
+Once code is complete and its applicable checks pass, commit the verified
+change promptly. A statistics implementation may be committed before the full
+experiment matrix when its build, smoke run, counter semantics, configured
+instance, and closure/invariant checks have all passed. A successful smoke
+validation is evidence for committing the instrumentation; it is not evidence
+for publishing the final performance result.
+
+Before committing:
+
+- run the relevant build, test, static check, or smoke command and record the
+  result in the experiment document when the change belongs to an experiment;
+- inspect the diff and stage only the intended files;
+- use a commit message that identifies the verified change and its validation
+  scope;
+- keep unrelated dirty worktree changes out of the commit.
+
+If validation fails, fix the code and repeat validation before committing. Do
+not commit a known-broken statistic merely to preserve an intermediate state.
+
 ## Completion and evidence gates
 
 An experiment is complete only when every requested workload passes the stated
