@@ -952,3 +952,138 @@ python3 util/prefetch_reproduction/run_prefetchers.py \
   --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
   --out results/prefetch_reproduction/06_running/pdip-nru-old-confidence-100-v1
 ```
+
+## fec-control-line-window-v2-20261002-222600：动态 cache-line 控制窗口修复版
+
+本轮修复了旧版 target 重复计算和异步路径延续问题：控制事件保存执行后的 successor expectation，下一条正确路径宏指令验证动态 target continuity；中断、fault、syscall 或路径不连续时关闭旧窗口并记录 `association_unknown`。FEC miss/refill/stall 仍由真实 request 独立持有，控制流窗口只作动态路径关联。旧版 22/22 数据保留在 [v1 attempts](06_running/fec-control-line-window-v1-20261002-144930/attempts/formal-target-mismatch-v1/)，不与本轮混合。
+
+实验配置：binary `build/X86/gem5.fast` 快照 SHA256 `5a465e0e1320adfb2511bb8365f4f9f6db76642def85f6bbcd54dd580c628e23`，quick SimPoint 11 workload，BTB=8192，formal warmup=10M、measurement=100M，timeout=24000 秒，passive/active 同时运行且各 jobs=16。schema v4 增加 `line_window_discontinuities`、`line_window_cross_line_sources`、observed target 字段。
+
+修复后门禁已通过：smoke passive/active=2/2；microbench ordinary/stress × passive/active=4/4；动态 target continuity mismatch=0。普通 microbench 跨行来源=200、shared fill=261/458、cross-page call=600；stress retry=566376 cycles。普通模式各有 1 个初始 association_unknown FEC，单独保留。
+
+formal 原始启动命令（执行时位于 06_running，完成后归档）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/run_fec_control_line_window.py --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-control-line-window-v2-20261002-222600 --quick-points /data1/GB/gem5/results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv --binary /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-control-line-window-v2-20261002-222600/binary-gem5.fast --jobs 16
+```
+
+完成门禁为 22/22 日志包含 `end of SimPoint interval`、stats 非空、66 个 core DB integrity=ok、request-level FEC/stall 闭合、target continuity mismatch=0、无残留进程。主 Aggregate 按 stall cycles 加总，GeoMean 独立报告；控制窗口关联不直接等价于根因。
+
+分析门禁补充：SQLite 中只有 `-1` 是地址缺失标记，负数的内核地址同样校验；`association_known` 同时控制 FEC 分子和 line-visit/request/reuse-miss 分母的分组。跨行来源须满足宏指令起点对应第一条 line、第二条虚拟 line 相邻、两个真实 request ID 不同。分析修复前的脚本快照与 SHA256 保存在实验目录，原始 binary 和 trace 未变。
+
+完成检查、CSV 和绘图命令（分析脚本同时输出 PNG/PDF）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_control_line_window.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600 --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv --check-only
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_control_line_window.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600 --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv
+```
+
+已完成的正式输出：
+
+- [实验记录及门禁](03_diagnostics/fec-control-line-window-v2-20261002-222600/EXPERIMENT.md)、[verification CSV](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-verification.csv)
+- [逐 workload CSV](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-by-workload.csv)、[位置 CSV](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-by-position.csv)、[GeoMean CSV](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-geomean.csv)
+- [证据 CSV](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-by-evidence.csv)、[复用距离 CSV](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-by-reuse-distance.csv)、[物理 line CSV](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-physical-lines.csv)、[窗口关闭/截断 CSV](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-window-truncation.csv)
+- N=1 [PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n1.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n1.pdf)；N=2 [PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n2.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n2.pdf)
+- N=4 [PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n4.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n4.pdf)；N=8 [PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n8.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n8.pdf)
+- N=16 [PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n16.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n16.pdf)；N=32 [PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n32.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-breakdown-n32.pdf)
+- [N 覆盖曲线 PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-n-coverage.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-n-coverage.pdf)、[GeoMean PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-geomean.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-geomean.pdf)
+- [位置 miss-rate PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-position-miss-rate.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-position-miss-rate.pdf)、[位置 stall/visit PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-position-stall-cycles-per-line-visit.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-position-stall-cycles-per-line-visit.pdf)
+- [淘汰后的复用距离 PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-evicted-reuse-distance-fec-rate.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-evicted-reuse-distance-fec-rate.pdf)、[淘汰前使用次数 PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-evicted-resident-demand-uses-fec-rate.png) / [PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-evicted-resident-demand-uses-fec-rate.pdf)
+
+口径：global 为已执行 call/return 后的动态 target 窗口；local 为已执行局部 taken branch 或方向恢复后的动态 target 窗口。第一条实际正确路径 line 记为 1，同 line 连续执行不重复，离开后回访产生新 segment。request retry 不产生新访问，共享 refill 不合并不同 demand request。global/local 重叠仅计一次，位置图里的两个 scope 属于独立条件统计。unknown association 与 legacy `unknown_or_overlap` 是不同证据维度，均保留。命中率分母为实际 L1-I demand request；buffer reuse 计入动态 line visits。淘汰、低使用次数、ITLB miss 和 refill 只作为证据或条件，不能凭窗口相关性直接声称某条分支造成 FEC。
+
+<!-- fec-control-line-window-v2-20261002-222600:status-start -->
+
+状态 `2026-10-03T04:58:26.246038+08:00`：**完成：22/22，已归档 03_diagnostics**。
+
+两组各 11/11 workload 完成；全部日志有 `end of SimPoint interval`，22 个目标 core DB 的 event/cycle 和请求分母闭合，66 个 core DB integrity 均为 ok。
+
+以下主表展示 N=8；N=1/2/4/8/16/32 全部保留在 CSV 和图中。N=8 是展示位置，不是因果阈值。
+
+| workload | passive FEC stall cycles | passive 窗口覆盖 | active FEC stall cycles | active 窗口覆盖 |
+|---|---:|---:|---:|---:|
+| verilator | 5,906,571 | 49.336% | 6,138,689 | 49.483% |
+| kafka.final | 2,950,389 | 99.753% | 3,045,467 | 99.791% |
+| benchbase-tpcc2.no_security_features | 3,346,235 | 99.676% | 3,472,063 | 99.751% |
+| tomcat.dacapo-new | 2,065,981 | 100.000% | 2,094,084 | 100.000% |
+| benchbase-ycsb | 7,178,791 | 100.000% | 6,721,019 | 100.000% |
+| benchbase-twitter | 7,590,474 | 100.000% | 7,920,875 | 100.000% |
+| benchbase-voter | 9,471,717 | 99.998% | 9,381,504 | 99.997% |
+| benchbase-smallbank | 31,108,419 | 99.992% | 31,236,995 | 99.992% |
+| benchbase-tatp | 25,801,136 | 99.984% | 25,488,409 | 99.987% |
+| benchbase-sibench | 23,727,753 | 99.988% | 23,455,038 | 99.987% |
+| benchbase-noop | 29,349,938 | 100.000% | 29,433,619 | 100.000% |
+| Aggregate | 148,497,404 | 97.966% | 148,387,762 | 97.894% |
+| GeoMean（逐 workload 比例） | — | 93.727% | — | 93.762% |
+
+Aggregate 按 stall cycles 加总后求比例。GeoMean 独立输出，不堆叠归一化。
+全局与局部窗口重叠的周期只计一次；窗口覆盖表示路径关联，不能单独证明控制流造成 stall。
+复用距离基于所有实际 L1-I demand 请求，包含投机请求；不将无历史视为严格 cold miss。
+active 的预取状态使用 issue/arrival/use/eviction 链核验；passive 不把机会解释为覆盖。
+
+<!-- fec-control-line-window-v2-20261002-222600:status-end -->
+
+编译、原始 smoke 命令及归档后的短测试验收：
+
+```bash
+scons build/X86/gem5.fast -j16
+PDIP_GEM5_BIN=build/X86/gem5.fast /usr/bin/python3 util/prefetch_reproduction/run_prefetchers.py --checkpoint-kind simpoint --config pdip-monitor --pdip-profile baseline --pdip-debug-db --jobs 1 --timeout 24000 --btb-entries 8192 --warmup-insts 100000 --measurement-insts 500000 --workload benchbase-noop --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-control-line-window-v2-20261002-222600/smoke/passive
+PDIP_GEM5_BIN=build/X86/gem5.fast /usr/bin/python3 util/prefetch_reproduction/run_prefetchers.py --checkpoint-kind simpoint --config pdip --pdip-profile baseline --pdip-debug-db --jobs 1 --timeout 24000 --btb-entries 8192 --warmup-insts 100000 --measurement-insts 500000 --workload benchbase-noop --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-control-line-window-v2-20261002-222600/smoke/active
+python3 util/prefetch_reproduction/plots/03_diagnostics/validate_fec_control_microbench.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/microbench
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_control_line_window.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/smoke --smoke --check-only
+```
+
+正式解释（2026-10-03 完成后复核）：
+
+本轮总 population 为 passive `11,150,374 events / 148,497,404 stall cycles`、active `11,091,481 events / 148,387,762 stall cycles`。request-owned lifetime 修复后的分母与旧实验不同，不将旧约 71% 直接迁移到新分母。所有 22 个日志完成，66 个 DB integrity=ok，target continuity 和跨行来源异常均为 0，旧 runner/pipeline/gem5 均已退出；本轮没有失败或重试 workload。
+
+| target 后动态 line segment 数 N | passive Aggregate | active Aggregate | passive GeoMean | active GeoMean |
+|---:|---:|---:|---:|---:|
+| 1 | 63.927% | 63.725% | 58.195% | 57.902% |
+| 2 | 93.735% | 93.673% | 87.736% | 87.774% |
+| 4 | 97.221% | 97.131% | 92.006% | 92.060% |
+| 8 | 97.966% | 97.894% | 93.727% | 93.762% |
+| 16 | 98.278% | 98.235% | 94.972% | 95.067% |
+| 32 | 98.583% | 98.585% | 96.074% | 96.265% |
+
+N=8 的互斥 breakdown（占各 arm 全部 FEC stall cycles）：
+
+| 类别 | passive cycles | passive 占比 | active cycles | active 占比 |
+|---|---:|---:|---:|---:|
+| 仅全局窗口 | 74,468,416 | 50.148% | 74,242,735 | 50.033% |
+| 仅局部窗口 | 7,422,772 | 4.999% | 7,760,394 | 5.230% |
+| 全局与局部重叠，计一次 | 63,585,888 | 42.820% | 63,259,317 | 42.631% |
+| 两个窗口之外 | 3,020,328 | 2.034% | 3,125,316 | 2.106% |
+| 路径关联未知 | 0 | 0.000% | 0 | 0.000% |
+
+旧约 `70.952%/71.205%` 的 G 是 **call 提交后 0–100 条 inclusive 提交指令到首次 stall**，L 是 **已确认的两模式 redirect→精确目标→miss/stall/refill 链**；本轮 G 包含 call 和 return，L 包含正常预测成功的局部 taken control 与方向恢复，窗口按实际正确路径动态 line segments 计数。两组布尔定义和 FEC population 都已改变，因此新结果是窗口覆盖的描述性指标，不能解释为旧 71% 的因果比例被提高到了 98%。
+
+N=8 同时覆盖绝大多数正确路径 demand 请求。以下对照保留全部 11 workload；GeoMean 两列各自计算：
+
+| workload | passive 窗口内 stall 周期占比 | passive 窗口内 request 占比 | active 窗口内 stall 周期占比 | active 窗口内 request 占比 |
+|---|---:|---:|---:|---:|
+| verilator | 49.336% | 78.616% | 49.483% | 78.620% |
+| kafka.final | 99.753% | 99.684% | 99.791% | 99.564% |
+| benchbase-tpcc2.no_security_features | 99.676% | 99.905% | 99.751% | 99.897% |
+| tomcat.dacapo-new | 100.000% | 99.998% | 100.000% | 99.997% |
+| benchbase-ycsb | 100.000% | 100.000% | 100.000% | 100.000% |
+| benchbase-twitter | 100.000% | 100.000% | 100.000% | 100.000% |
+| benchbase-voter | 99.998% | 99.986% | 99.997% | 99.985% |
+| benchbase-smallbank | 99.992% | 99.992% | 99.992% | 99.992% |
+| benchbase-tatp | 99.984% | 99.993% | 99.987% | 99.993% |
+| benchbase-sibench | 99.988% | 99.996% | 99.987% | 99.996% |
+| benchbase-noop | 100.000% | 100.000% | 100.000% | 100.000% |
+| Aggregate | 97.966% | 98.426% | 97.894% | 98.418% |
+| GeoMean | 93.727% | 97.797% | 93.762% | 97.786% |
+
+Aggregate 的窗口内/外 miss rate 为 passive `6.718% / 10.667%`、active `6.678% / 10.622%`；窗口内 stall 周期份额 / request 份额为 `0.9953 / 0.9947`，接近 1。因此高覆盖率主要伴随窗口覆盖了大量正常执行，不能仅凭覆盖率判断窗口内 stall 风险更高。分组间 workload 混合不同，这也不单独证明窗口具有保护作用。位置图保留逐 workload 分母；如 Aggregate call 后第 1 行 miss rate 为 `12.671% / 12.394%`，return 后第 1 行为 `3.102% / 3.058%`，local 第 1 行为 `5.626% / 5.658%`，三个条件 scope 的周期不能相加。
+
+N=8 之外仍有 `3,020,328 / 3,125,316 cycles`，占全部 `2.034% / 2.106%`；其中 `99.079% / 99.225%` 来自 verilator。剩余周期的 `99.954% / 99.974%` 带明确目标淘汰历史，`97.568% / 97.705%` 对应 demand 请求间至少 2048 条不同物理 line，`88.725% / 89.226%` 对应上一次驻留只有 1 次实际 demand 使用（包含投机请求）。这支持低驻留使用次数和较长物理 line 复用距离与剩余 stall 相关的机制线索；仍不能从这些条件单独证明淘汰的上游根因。active 剩余周期 `81.238%` 带已核验 prefetch_late、`8.662%` 带 prefetched_line_evicted，`10.070%` 预取状态未知；这些是条件维度，不能与控制窗口 breakdown 并列相加。
+
+正式 `association_unknown=0` 仅表示 FEC 请求可关联到所记录的动态正确路径，不等于每个 FEC 根因都已确定。legacy `unknown_or_overlap` 仍保存在 by-workload 的 `legacy_coarse_unknown_stall_cycles` 和原始事件中。
+
+新增请求分母对照：[CSV](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-window-population.csv)、[PNG](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-window-population-n8.png)、[PDF](03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-window-population-n8.pdf)。由已通过验收的派生 CSV 再汇总，不启动新仿真，不修改原始 trace 或窗口定义：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/summarize_fec_control_line_window.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600 --n 8
+```
