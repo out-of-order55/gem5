@@ -1,0 +1,716 @@
+{
+  "status": "complete",
+  "completed_total": "22/22",
+  "completed_at": "2026-10-03T14:49:01.678442+08:00",
+  "source": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600",
+  "output": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148",
+  "n_values": [
+    1,
+    2,
+    4,
+    8,
+    16,
+    32
+  ],
+  "workloads": [
+    "verilator",
+    "kafka.final",
+    "benchbase-tpcc2.no_security_features",
+    "tomcat.dacapo-new",
+    "benchbase-ycsb",
+    "benchbase-twitter",
+    "benchbase-voter",
+    "benchbase-smallbank",
+    "benchbase-tatp",
+    "benchbase-sibench",
+    "benchbase-noop"
+  ],
+  "arms": [
+    "passive",
+    "active"
+  ],
+  "input_hashes": {
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/EXPERIMENT.md": "159efb11ecfe231498b2d56b49c7ce14789205d5adf1842fff4126f475633203",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/fec-control-line-verification.csv": "a877918a8c0eb9a917f9085226c07b07455477dfd6d5d1d4b62bb285ccaf18bc",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/post-completion-review.json": "440a77398c9ec219112d2b57d8b0d00630d3d7d3d089e9d12f5cd57f4b9ae869",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/binary-gem5.fast": "5a465e0e1320adfb2511bb8365f4f9f6db76642def85f6bbcd54dd580c628e23",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/source-used/src/mem/cache/prefetch/fec_line_monitor.cc": "14d613be79159d90a87f6da59e3df8d9e6208b142c0970705471b21277865321",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/source-used/src/mem/cache/prefetch/fec_control_window.hh": "107e36d577c1af0739ffa3363703215a9ccabf5edd49e63ba18b0d79e026b7db",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/verilator/pdip-monitor/simpoint-0/stats.txt": "d75456ff1b3d47a7935d493bd89c3516c3820a8542bd00e6e5f1ccb539bca3bf",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/verilator/pdip-monitor/simpoint-0/config.json": "202516969804f29c783b5af9811e29ace9490136bc94ae663b2a2aec322bd765",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/verilator/pdip-monitor/simpoint-0/gem5.log": "15e34cf33247668498f39a838a0cc2510c3ddec977fafc3e7cd2256c72995337",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/kafka.final/pdip-monitor/simpoint-2/stats.txt": "c4b4befd30e5af89db46b3bd67ccc3a079c79655e300932cbde074d0fa7775c6",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/kafka.final/pdip-monitor/simpoint-2/config.json": "2e21f8593aa14a721bd810f2cb93b56f6d33c15ba4b3bbdaf60e1a48de479f50",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/kafka.final/pdip-monitor/simpoint-2/gem5.log": "8ec43d55a7fd577580e081ebb62132f5d4c732f706dc3ad8b652db8daf03bca5",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-2/stats.txt": "5c77c7f9516487e48fbf94042832002c45033e6a8a8f7bf82193d090565353c8",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-2/config.json": "c85e280ef8fe93e147669e7a1f9a6bd21bff4b4386f032612b676ac7045e14df",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-2/gem5.log": "189f9d3aae0ad48df61c7bbffed8e364211a7f55ebf2ed017c8ffa76e3d8f0e6",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/tomcat.dacapo-new/pdip-monitor/simpoint-1/stats.txt": "1ce7ef7b3b622685b6f7b54e7e0e732b63f7ad777203900d96f356f6681ed3b4",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/tomcat.dacapo-new/pdip-monitor/simpoint-1/config.json": "216d21aaf685e318029349834e21d957902ee3773f15cc3ff438e7bd883b0892",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/tomcat.dacapo-new/pdip-monitor/simpoint-1/gem5.log": "eca7a6e0f0a15965128c499336a9ae57dfca418b0ce6c3a25ebd3a6c849d11fb",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-ycsb/pdip-monitor/simpoint-3/stats.txt": "458c2cf8418487d0576bc72397c07493235f2e06bcb25b94455a574dafb5dd86",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-ycsb/pdip-monitor/simpoint-3/config.json": "9b4568ba6a764a452d6b449733f61928f0305e4a6248beaa4e05d4ec601b94bb",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-ycsb/pdip-monitor/simpoint-3/gem5.log": "c32637de7c177a8532c3d4348d01f521f98cb5b26e8265cdf28c9f3d975f48a6",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-twitter/pdip-monitor/simpoint-3/stats.txt": "85c543e3fb5dad25acee1ef7fb57716cf694434dca5c97c5355ae27439bafdaf",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-twitter/pdip-monitor/simpoint-3/config.json": "ecbc157822baf9d9631626b22d97ed477b0ef8044473ee7ac981f363c228be59",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-twitter/pdip-monitor/simpoint-3/gem5.log": "171cd6375c01cf58229340f7d3c8fd027fcd6809bdd24eabbe0a696987248e4d",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-voter/pdip-monitor/simpoint-3/stats.txt": "c9f4b6c93d229bb11ebb2948c783971319d0b64608cdb1ebc232c00c9e9bba3f",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-voter/pdip-monitor/simpoint-3/config.json": "03a093b7ad80d379b00597b6e1ecaa0e56334f426615a9d77b204e8d24452be6",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-voter/pdip-monitor/simpoint-3/gem5.log": "ec8ff9228210364f27232b1cf666a6d3d13adaf6d904d62ac377885791df0ed6",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-smallbank/pdip-monitor/simpoint-1/stats.txt": "59ae89d82c96c4d8520cb4255229b27e487916cdcbbf078c7bee09f696a2c971",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-smallbank/pdip-monitor/simpoint-1/config.json": "dfd6f0acac0a164d013d32755dd778b55acd3571adf492ab6368623286ff4b89",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-smallbank/pdip-monitor/simpoint-1/gem5.log": "a1787944c79a65afc89f7039999460fe1145a3e354b6e872133dfeac49e4dace",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tatp/pdip-monitor/simpoint-0/stats.txt": "6591c43ec30bd0567b24642254e380b09a421fb92a45c691c8f3f8b821cf3192",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tatp/pdip-monitor/simpoint-0/config.json": "bf1c775bc6fab5fa7c0a71954940d006c4a555f10e002e1e8c5e9fa550590ee2",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tatp/pdip-monitor/simpoint-0/gem5.log": "dd70743b48311bd41c6909c404960e46010819833145359baf2268ca34fa3e76",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-sibench/pdip-monitor/simpoint-0/stats.txt": "6eb754df475bc7ae00e61b0ae9af385d078373cd066b543b7a55fd21dde00bc7",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-sibench/pdip-monitor/simpoint-0/config.json": "20f564f9f174330d1f8a2eed93c11c3ad8c47d3cf07996c62fda2414460b8d49",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-sibench/pdip-monitor/simpoint-0/gem5.log": "0e8e81181aa66f15afd4cc0ccef3bd1589419869ed5b6228f7c19d01d586133b",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-noop/pdip-monitor/simpoint-0/stats.txt": "a8e5b06b45ebae32188192976615db43d0494e0222e6f6832dd8656ebfc427da",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-noop/pdip-monitor/simpoint-0/config.json": "08a81ae6209253ac1576c57d3068a96684c03065c83b3eb4fd00039ba39d2845",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-noop/pdip-monitor/simpoint-0/gem5.log": "c59cc54da1ebca6ee86b5a820a25933e982b05f7d20dac9dd1b08dc573bcab61",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/verilator/pdip/simpoint-0/stats.txt": "591dd57ae771dce32a2963401bd1035e55850174201a1b178be130a2aefab6d6",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/verilator/pdip/simpoint-0/config.json": "35c4c6db9b0b6bf63cb0c8fae9224832150c9d895a59f82a0de01391daf14773",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/verilator/pdip/simpoint-0/gem5.log": "7780268d87c2de99a601fdbd5205ba7239a3c188b0c4875e9517d92e796c4d2b",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/kafka.final/pdip/simpoint-2/stats.txt": "bfd8f178494142f93f45ad80a9139c6d759e508cc752ae5a507b6001f60ba8f0",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/kafka.final/pdip/simpoint-2/config.json": "0a445a4888ad75c5239c02da336056c0385a10f7f0810c3336858485b58bc7bd",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/kafka.final/pdip/simpoint-2/gem5.log": "3d241e401f81938cd77ccf62b2ad578fb2b12b5754ac6a413307d72619ab41d3",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tpcc2.no_security_features/pdip/simpoint-2/stats.txt": "0f83ac48f01d2ce22492a1847cddd83a3e438c3d0536226f4274bcfd403f30ff",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tpcc2.no_security_features/pdip/simpoint-2/config.json": "2a129b0202f0ed15bd26512ed44b5ed51838fb14489178784cf17ebac80d08d2",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tpcc2.no_security_features/pdip/simpoint-2/gem5.log": "3154daa7b21c7d491ab225da6fce2558c2da1669f7b30d5ff7b41028afb09612",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/tomcat.dacapo-new/pdip/simpoint-1/stats.txt": "be5879d9cbe54d08bdbe423d501770934f0548957d3d220cbd6bc8f13845ef8e",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/tomcat.dacapo-new/pdip/simpoint-1/config.json": "b4f67609e78894d538abe150ca73169da5fc8146864cb0bdfe4b99a109940964",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/tomcat.dacapo-new/pdip/simpoint-1/gem5.log": "89def9b9e05aecfba6a80d3da9bb14d8dfab510896354d102b262350ec299e49",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-ycsb/pdip/simpoint-3/stats.txt": "45036cda823837045c2b51037b1b6781fb5c39c9a9445178c6531b0a09757df7",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-ycsb/pdip/simpoint-3/config.json": "bb3280c163d604c7c74e494fef21e36da4b3a2d50848da8ea30b698d7c3af0fe",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-ycsb/pdip/simpoint-3/gem5.log": "4ce541905e9e023dca0a87e5e812c742fe9dfabf1e3a8ee29ef8a9e97a83eb9a",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-twitter/pdip/simpoint-3/stats.txt": "a0937ee857a3449dd6e7e92c9894642728d921764bbf407b98153cc667619072",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-twitter/pdip/simpoint-3/config.json": "3e3f9333ce6015d92cf834db02dfd6466648b8d751fb9033d2bd6696c7338c8a",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-twitter/pdip/simpoint-3/gem5.log": "2801033bb58b84f33ffb8e618ea6cf233ba977fc2f3f01c7b56ebc64a05bdd2f",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-voter/pdip/simpoint-3/stats.txt": "b3071a10a7c7d0918425d9dc3450850bcd998c50415ffc666a4a33cd3168997b",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-voter/pdip/simpoint-3/config.json": "6e9af8cead06f3c4ea2894dda6aabbbe32893c4c52be1632ca41ac17e4e690d2",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-voter/pdip/simpoint-3/gem5.log": "a9c523e78cb3b64539a1be746d8b581906f240fff436f06534581a6f10646650",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-smallbank/pdip/simpoint-1/stats.txt": "4bf23aaab2a680f56e762b7fb4d8bbd78d527fb47fed8e39b38e8dfd58f8cdc5",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-smallbank/pdip/simpoint-1/config.json": "0ace9f61fb810e608091b7e32b7401c7b38f223ffe18fcde1ac671253fa93172",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-smallbank/pdip/simpoint-1/gem5.log": "01f7d00ddd2f3c8b514caa8d1a61162f05d9bca28b73df86ee5804ae78b1f08a",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tatp/pdip/simpoint-0/stats.txt": "d1f9c9b4ddbbcd18ac05f3939e034b297a116aa3acbf55e5367e3134b8c9a90e",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tatp/pdip/simpoint-0/config.json": "f33f366f250ff15896068541314c3810734594ba420b5f1c436eaa0afbba6a37",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tatp/pdip/simpoint-0/gem5.log": "e79357e27e9d340fe075cd9ab36697688761caa832ebcb3a2ef139f549d6ca9b",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-sibench/pdip/simpoint-0/stats.txt": "f3ee6bc9c6692cd56213f8f0ae97dd1c568d75d6bc37704ca87c1a1e29efcae8",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-sibench/pdip/simpoint-0/config.json": "7a2676c87092f8a204f70d6bbd49681e7ca5f13fd20884c4c1bf22ee20cea448",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-sibench/pdip/simpoint-0/gem5.log": "50d1da013b9da244158246c13d3d085d3cc08da626c58ff684182d71d0479b29",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-noop/pdip/simpoint-0/stats.txt": "eced5a2c924970950fefc1c4e633e3783095e89afba9bca743548814ebf922ab",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-noop/pdip/simpoint-0/config.json": "cd88b00098a32e41bfbacc849a35c550497f13f52be6ed1d54081b432f355152",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-noop/pdip/simpoint-0/gem5.log": "0089c5ae10272788975fe5cf379b68465c4b8c71ab17c1d53ca85fbbcdff6a46"
+  },
+  "database_descriptors": {
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/verilator/pdip-monitor/simpoint-0/pdip-debug.sqlite.core0": {
+      "size": 2113536,
+      "mtime_ns": 1790954528187893355
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/verilator/pdip-monitor/simpoint-0/pdip-debug.sqlite.core0-wal": {
+      "size": 4124152,
+      "mtime_ns": 1790954573260352985
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/verilator/pdip-monitor/simpoint-0/pdip-debug.sqlite.core1": {
+      "size": 1457819648,
+      "mtime_ns": 1790954573192352293
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/verilator/pdip-monitor/simpoint-0/pdip-debug.sqlite.core1-wal": {
+      "size": 42007552,
+      "mtime_ns": 1790954573388354286
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/verilator/pdip-monitor/simpoint-0/pdip-debug.sqlite.core2": {
+      "size": 4096,
+      "mtime_ns": 1790951561650544144
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/verilator/pdip-monitor/simpoint-0/pdip-debug.sqlite.core2-wal": {
+      "size": 321392,
+      "mtime_ns": 1790954573392354326
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/kafka.final/pdip-monitor/simpoint-2/pdip-debug.sqlite.core0": {
+      "size": 11288576,
+      "mtime_ns": 1790954606680692157
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/kafka.final/pdip-monitor/simpoint-2/pdip-debug.sqlite.core0-wal": {
+      "size": 5331312,
+      "mtime_ns": 1790954617060797234
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/kafka.final/pdip-monitor/simpoint-2/pdip-debug.sqlite.core1": {
+      "size": 1753731072,
+      "mtime_ns": 1790954617032796952
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/kafka.final/pdip-monitor/simpoint-2/pdip-debug.sqlite.core1-wal": {
+      "size": 37384912,
+      "mtime_ns": 1790954617256799218
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/kafka.final/pdip-monitor/simpoint-2/pdip-debug.sqlite.core2": {
+      "size": 4096,
+      "mtime_ns": 1790951561598543936
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/kafka.final/pdip-monitor/simpoint-2/pdip-debug.sqlite.core2-wal": {
+      "size": 321392,
+      "mtime_ns": 1790954617260799258
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-2/pdip-debug.sqlite.core0": {
+      "size": 87699456,
+      "mtime_ns": 1790954887638577047
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-2/pdip-debug.sqlite.core0-wal": {
+      "size": 21996712,
+      "mtime_ns": 1790954910565927055
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-2/pdip-debug.sqlite.core1": {
+      "size": 2041872384,
+      "mtime_ns": 1790954910709923066
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-2/pdip-debug.sqlite.core1-wal": {
+      "size": 27752352,
+      "mtime_ns": 1790954911165910448
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-2/pdip-debug.sqlite.core2": {
+      "size": 4096,
+      "mtime_ns": 1790951561818544813
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-2/pdip-debug.sqlite.core2-wal": {
+      "size": 321392,
+      "mtime_ns": 1790954911189909784
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/tomcat.dacapo-new/pdip-monitor/simpoint-1/pdip-debug.sqlite.core0": {
+      "size": 8044544,
+      "mtime_ns": 1790954404906621409
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/tomcat.dacapo-new/pdip-monitor/simpoint-1/pdip-debug.sqlite.core0-wal": {
+      "size": 4194192,
+      "mtime_ns": 1790954414266718823
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/tomcat.dacapo-new/pdip-monitor/simpoint-1/pdip-debug.sqlite.core1": {
+      "size": 1697501184,
+      "mtime_ns": 1790954414498721235
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/tomcat.dacapo-new/pdip-monitor/simpoint-1/pdip-debug.sqlite.core1-wal": {
+      "size": 33516232,
+      "mtime_ns": 1790954414494721194
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/tomcat.dacapo-new/pdip-monitor/simpoint-1/pdip-debug.sqlite.core2": {
+      "size": 4096,
+      "mtime_ns": 1790951561886545085
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/tomcat.dacapo-new/pdip-monitor/simpoint-1/pdip-debug.sqlite.core2-wal": {
+      "size": 321392,
+      "mtime_ns": 1790954414502721277
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-ycsb/pdip-monitor/simpoint-3/pdip-debug.sqlite.core0": {
+      "size": 1888256,
+      "mtime_ns": 1790954975656239450
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-ycsb/pdip-monitor/simpoint-3/pdip-debug.sqlite.core0-wal": {
+      "size": 4124152,
+      "mtime_ns": 1790955042690721960
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-ycsb/pdip-monitor/simpoint-3/pdip-debug.sqlite.core1": {
+      "size": 2404380672,
+      "mtime_ns": 1790955042866718243
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-ycsb/pdip-monitor/simpoint-3/pdip-debug.sqlite.core1-wal": {
+      "size": 36544432,
+      "mtime_ns": 1790955042862718328
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-ycsb/pdip-monitor/simpoint-3/pdip-debug.sqlite.core2": {
+      "size": 1495040,
+      "mtime_ns": 1790955016639286916
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-ycsb/pdip-monitor/simpoint-3/pdip-debug.sqlite.core2-wal": {
+      "size": 4173592,
+      "mtime_ns": 1790955042866718243
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-twitter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core0": {
+      "size": 2613248,
+      "mtime_ns": 1790955005463538744
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-twitter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core0-wal": {
+      "size": 4132392,
+      "mtime_ns": 1790955074010081872
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-twitter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core1": {
+      "size": 2420723712,
+      "mtime_ns": 1790955073986082348
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-twitter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core1-wal": {
+      "size": 36569152,
+      "mtime_ns": 1790955074202078079
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-twitter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core2": {
+      "size": 1581056,
+      "mtime_ns": 1790955013167364528
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-twitter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core2-wal": {
+      "size": 4132392,
+      "mtime_ns": 1790955074206078000
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-voter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core0": {
+      "size": 3076096,
+      "mtime_ns": 1790955135852934071
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-voter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core0-wal": {
+      "size": 4128272,
+      "mtime_ns": 1790955201435868796
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-voter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core1": {
+      "size": 2515353600,
+      "mtime_ns": 1790955201371869766
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-voter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core1-wal": {
+      "size": 40878672,
+      "mtime_ns": 1790955201627865889
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-voter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core2": {
+      "size": 1945600,
+      "mtime_ns": 1790955141304839817
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-voter/pdip-monitor/simpoint-3/pdip-debug.sqlite.core2-wal": {
+      "size": 4148872,
+      "mtime_ns": 1790955201635865767
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-smallbank/pdip-monitor/simpoint-1/pdip-debug.sqlite.core0": {
+      "size": 17548357632,
+      "mtime_ns": 1790973363776211896
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-smallbank/pdip-monitor/simpoint-1/pdip-debug.sqlite.core0-wal": {
+      "size": 360306392,
+      "mtime_ns": 1790973363856212491
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-smallbank/pdip-monitor/simpoint-1/pdip-debug.sqlite.core1": {
+      "size": 3947380736,
+      "mtime_ns": 1790973363624210765
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-smallbank/pdip-monitor/simpoint-1/pdip-debug.sqlite.core1-wal": {
+      "size": 94566392,
+      "mtime_ns": 1790973364028213770
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-smallbank/pdip-monitor/simpoint-1/pdip-debug.sqlite.core2": {
+      "size": 158945280,
+      "mtime_ns": 1790973333759988824
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-smallbank/pdip-monitor/simpoint-1/pdip-debug.sqlite.core2-wal": {
+      "size": 4375472,
+      "mtime_ns": 1790973364072214097
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tatp/pdip-monitor/simpoint-0/pdip-debug.sqlite.core0": {
+      "size": 10462003200,
+      "mtime_ns": 1790965231397009970
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tatp/pdip-monitor/simpoint-0/pdip-debug.sqlite.core0-wal": {
+      "size": 312345472,
+      "mtime_ns": 1790965231473013345
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tatp/pdip-monitor/simpoint-0/pdip-debug.sqlite.core1": {
+      "size": 3732406272,
+      "mtime_ns": 1790965231625020094
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tatp/pdip-monitor/simpoint-0/pdip-debug.sqlite.core1-wal": {
+      "size": 86140992,
+      "mtime_ns": 1790965231621019916
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tatp/pdip-monitor/simpoint-0/pdip-debug.sqlite.core2": {
+      "size": 7208960,
+      "mtime_ns": 1790965207703938043
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-tatp/pdip-monitor/simpoint-0/pdip-debug.sqlite.core2-wal": {
+      "size": 4136512,
+      "mtime_ns": 1790965231633020449
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-sibench/pdip-monitor/simpoint-0/pdip-debug.sqlite.core0": {
+      "size": 13769617408,
+      "mtime_ns": 1790967105934274458
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-sibench/pdip-monitor/simpoint-0/pdip-debug.sqlite.core0-wal": {
+      "size": 390518352,
+      "mtime_ns": 1790967106094279408
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-sibench/pdip-monitor/simpoint-0/pdip-debug.sqlite.core1": {
+      "size": 3824300032,
+      "mtime_ns": 1790967105990276192
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-sibench/pdip-monitor/simpoint-0/pdip-debug.sqlite.core1-wal": {
+      "size": 87875512,
+      "mtime_ns": 1790967106290285467
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-sibench/pdip-monitor/simpoint-0/pdip-debug.sqlite.core2": {
+      "size": 10170368,
+      "mtime_ns": 1790967060604832817
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-sibench/pdip-monitor/simpoint-0/pdip-debug.sqlite.core2-wal": {
+      "size": 4132392,
+      "mtime_ns": 1790967106302285838
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-noop/pdip-monitor/simpoint-0/pdip-debug.sqlite.core0": {
+      "size": 1633751040,
+      "mtime_ns": 1790957267928037278
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-noop/pdip-monitor/simpoint-0/pdip-debug.sqlite.core0-wal": {
+      "size": 60217952,
+      "mtime_ns": 1790957273300080282
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-noop/pdip-monitor/simpoint-0/pdip-debug.sqlite.core1": {
+      "size": 2913165312,
+      "mtime_ns": 1790957273168079229
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-noop/pdip-monitor/simpoint-0/pdip-debug.sqlite.core1-wal": {
+      "size": 57791272,
+      "mtime_ns": 1790957273436081367
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-noop/pdip-monitor/simpoint-0/pdip-debug.sqlite.core2": {
+      "size": 9637888,
+      "mtime_ns": 1790957264200007266
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/passive/benchbase-noop/pdip-monitor/simpoint-0/pdip-debug.sqlite.core2-wal": {
+      "size": 4132392,
+      "mtime_ns": 1790957273440081399
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/verilator/pdip/simpoint-0/pdip-debug.sqlite.core0": {
+      "size": 1826816,
+      "mtime_ns": 1790954593728560868
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/verilator/pdip/simpoint-0/pdip-debug.sqlite.core0-wal": {
+      "size": 4132392,
+      "mtime_ns": 1790954645545084959
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/verilator/pdip/simpoint-0/pdip-debug.sqlite.core1": {
+      "size": 1471983616,
+      "mtime_ns": 1790954645505084556
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/verilator/pdip/simpoint-0/pdip-debug.sqlite.core1-wal": {
+      "size": 41999312,
+      "mtime_ns": 1790954645733086855
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/verilator/pdip/simpoint-0/pdip-debug.sqlite.core2": {
+      "size": 4096,
+      "mtime_ns": 1790951561870545021
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/verilator/pdip/simpoint-0/pdip-debug.sqlite.core2-wal": {
+      "size": 329632,
+      "mtime_ns": 1790954645737086896
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/kafka.final/pdip/simpoint-2/pdip-debug.sqlite.core0": {
+      "size": 10280960,
+      "mtime_ns": 1790954603524660184
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/kafka.final/pdip/simpoint-2/pdip-debug.sqlite.core0-wal": {
+      "size": 4367232,
+      "mtime_ns": 1790954617152798165
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/kafka.final/pdip/simpoint-2/pdip-debug.sqlite.core1": {
+      "size": 1644929024,
+      "mtime_ns": 1790954617356800229
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/kafka.final/pdip/simpoint-2/pdip-debug.sqlite.core1-wal": {
+      "size": 37380792,
+      "mtime_ns": 1790954617356800229
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/kafka.final/pdip/simpoint-2/pdip-debug.sqlite.core2": {
+      "size": 4096,
+      "mtime_ns": 1790951561798544734
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/kafka.final/pdip/simpoint-2/pdip-debug.sqlite.core2-wal": {
+      "size": 329632,
+      "mtime_ns": 1790954617364800310
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tpcc2.no_security_features/pdip/simpoint-2/pdip-debug.sqlite.core0": {
+      "size": 150552576,
+      "mtime_ns": 1790954772246350605
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tpcc2.no_security_features/pdip/simpoint-2/pdip-debug.sqlite.core0-wal": {
+      "size": 45546632,
+      "mtime_ns": 1790954796541481143
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tpcc2.no_security_features/pdip/simpoint-2/pdip-debug.sqlite.core1": {
+      "size": 1956941824,
+      "mtime_ns": 1790954797109461317
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tpcc2.no_security_features/pdip/simpoint-2/pdip-debug.sqlite.core1-wal": {
+      "size": 28605192,
+      "mtime_ns": 1790954797105461458
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tpcc2.no_security_features/pdip/simpoint-2/pdip-debug.sqlite.core2": {
+      "size": 4096,
+      "mtime_ns": 1790951561858544973
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tpcc2.no_security_features/pdip/simpoint-2/pdip-debug.sqlite.core2-wal": {
+      "size": 329632,
+      "mtime_ns": 1790954797129460621
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/tomcat.dacapo-new/pdip/simpoint-1/pdip-debug.sqlite.core0": {
+      "size": 8642560,
+      "mtime_ns": 1790954368746243640
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/tomcat.dacapo-new/pdip/simpoint-1/pdip-debug.sqlite.core0-wal": {
+      "size": 5434312,
+      "mtime_ns": 1790954368754243723
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/tomcat.dacapo-new/pdip/simpoint-1/pdip-debug.sqlite.core1": {
+      "size": 1582043136,
+      "mtime_ns": 1790954368570241795
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/tomcat.dacapo-new/pdip/simpoint-1/pdip-debug.sqlite.core1-wal": {
+      "size": 33483272,
+      "mtime_ns": 1790954368958245862
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/tomcat.dacapo-new/pdip/simpoint-1/pdip-debug.sqlite.core2": {
+      "size": 4096,
+      "mtime_ns": 1790951561634544080
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/tomcat.dacapo-new/pdip/simpoint-1/pdip-debug.sqlite.core2-wal": {
+      "size": 329632,
+      "mtime_ns": 1790954368962245904
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-ycsb/pdip/simpoint-3/pdip-debug.sqlite.core0": {
+      "size": 1572864,
+      "mtime_ns": 1790955005711533093
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-ycsb/pdip/simpoint-3/pdip-debug.sqlite.core0-wal": {
+      "size": 4128272,
+      "mtime_ns": 1790955075926044050
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-ycsb/pdip/simpoint-3/pdip-debug.sqlite.core1": {
+      "size": 2208030720,
+      "mtime_ns": 1790955075910044365
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-ycsb/pdip/simpoint-3/pdip-debug.sqlite.core1-wal": {
+      "size": 36536192,
+      "mtime_ns": 1790955076102040583
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-ycsb/pdip/simpoint-3/pdip-debug.sqlite.core2": {
+      "size": 1249280,
+      "mtime_ns": 1790955048194606444
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-ycsb/pdip/simpoint-3/pdip-debug.sqlite.core2-wal": {
+      "size": 4124152,
+      "mtime_ns": 1790955076102040583
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-twitter/pdip/simpoint-3/pdip-debug.sqlite.core0": {
+      "size": 2351104,
+      "mtime_ns": 1790955014783328335
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-twitter/pdip/simpoint-3/pdip-debug.sqlite.core0-wal": {
+      "size": 4132392,
+      "mtime_ns": 1790955015575310642
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-twitter/pdip/simpoint-3/pdip-debug.sqlite.core1": {
+      "size": 2283851776,
+      "mtime_ns": 1790955015715307517
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-twitter/pdip/simpoint-3/pdip-debug.sqlite.core1-wal": {
+      "size": 36565032,
+      "mtime_ns": 1790955015711307606
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-twitter/pdip/simpoint-3/pdip-debug.sqlite.core2": {
+      "size": 1339392,
+      "mtime_ns": 1790954884886657123
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-twitter/pdip/simpoint-3/pdip-debug.sqlite.core2-wal": {
+      "size": 4132392,
+      "mtime_ns": 1790955015715307517
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-voter/pdip/simpoint-3/pdip-debug.sqlite.core0": {
+      "size": 2654208,
+      "mtime_ns": 1790955122549168643
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-voter/pdip/simpoint-3/pdip-debug.sqlite.core0-wal": {
+      "size": 4128272,
+      "mtime_ns": 1790955132632990249
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-voter/pdip/simpoint-3/pdip-debug.sqlite.core1": {
+      "size": 2370793472,
+      "mtime_ns": 1790955132556991579
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-voter/pdip/simpoint-3/pdip-debug.sqlite.core1-wal": {
+      "size": 39490232,
+      "mtime_ns": 1790955132864986187
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-voter/pdip/simpoint-3/pdip-debug.sqlite.core2": {
+      "size": 1642496,
+      "mtime_ns": 1790955058214399502
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-voter/pdip/simpoint-3/pdip-debug.sqlite.core2-wal": {
+      "size": 4124152,
+      "mtime_ns": 1790955132872986046
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-smallbank/pdip/simpoint-1/pdip-debug.sqlite.core0": {
+      "size": 16815648768,
+      "mtime_ns": 1790972970113319495
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-smallbank/pdip/simpoint-1/pdip-debug.sqlite.core0-wal": {
+      "size": 348823952,
+      "mtime_ns": 1790972970197320103
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-smallbank/pdip/simpoint-1/pdip-debug.sqlite.core1": {
+      "size": 3848613888,
+      "mtime_ns": 1790972970353321232
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-smallbank/pdip/simpoint-1/pdip-debug.sqlite.core1-wal": {
+      "size": 98632832,
+      "mtime_ns": 1790972970473322100
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-smallbank/pdip/simpoint-1/pdip-debug.sqlite.core2": {
+      "size": 133218304,
+      "mtime_ns": 1790972938777093255
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-smallbank/pdip/simpoint-1/pdip-debug.sqlite.core2-wal": {
+      "size": 4140632,
+      "mtime_ns": 1790972970517322417
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tatp/pdip/simpoint-0/pdip-debug.sqlite.core0": {
+      "size": 9831186432,
+      "mtime_ns": 1790965380950944380
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tatp/pdip/simpoint-0/pdip-debug.sqlite.core0-wal": {
+      "size": 305699912,
+      "mtime_ns": 1790965381026947071
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tatp/pdip/simpoint-0/pdip-debug.sqlite.core1": {
+      "size": 3595333632,
+      "mtime_ns": 1790965381154951598
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tatp/pdip/simpoint-0/pdip-debug.sqlite.core1-wal": {
+      "size": 88588272,
+      "mtime_ns": 1790965381286956267
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tatp/pdip/simpoint-0/pdip-debug.sqlite.core2": {
+      "size": 6160384,
+      "mtime_ns": 1790965362838294693
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-tatp/pdip/simpoint-0/pdip-debug.sqlite.core2-wal": {
+      "size": 4128272,
+      "mtime_ns": 1790965381290956408
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-sibench/pdip/simpoint-0/pdip-debug.sqlite.core0": {
+      "size": 13095976960,
+      "mtime_ns": 1790967958340311051
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-sibench/pdip/simpoint-0/pdip-debug.sqlite.core0-wal": {
+      "size": 378211912,
+      "mtime_ns": 1790967958460312910
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-sibench/pdip/simpoint-0/pdip-debug.sqlite.core1": {
+      "size": 3645288448,
+      "mtime_ns": 1790967958352311237
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-sibench/pdip/simpoint-0/pdip-debug.sqlite.core1-wal": {
+      "size": 88015592,
+      "mtime_ns": 1790967958560314459
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-sibench/pdip/simpoint-0/pdip-debug.sqlite.core2": {
+      "size": 8679424,
+      "mtime_ns": 1790967943548081163
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-sibench/pdip/simpoint-0/pdip-debug.sqlite.core2-wal": {
+      "size": 4136512,
+      "mtime_ns": 1790967958568314583
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-noop/pdip/simpoint-0/pdip-debug.sqlite.core0": {
+      "size": 1548148736,
+      "mtime_ns": 1790957435065256028
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-noop/pdip/simpoint-0/pdip-debug.sqlite.core0-wal": {
+      "size": 59159112,
+      "mtime_ns": 1790957435089256186
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-noop/pdip/simpoint-0/pdip-debug.sqlite.core1": {
+      "size": 2792501248,
+      "mtime_ns": 1790957434957255311
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-noop/pdip/simpoint-0/pdip-debug.sqlite.core1-wal": {
+      "size": 58557592,
+      "mtime_ns": 1790957435229257115
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-noop/pdip/simpoint-0/pdip-debug.sqlite.core2": {
+      "size": 8249344,
+      "mtime_ns": 1790957425457192011
+    },
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/active/benchbase-noop/pdip/simpoint-0/pdip-debug.sqlite.core2-wal": {
+      "size": 4144752,
+      "mtime_ns": 1790957435233257140
+    }
+  },
+  "input_descriptors_unchanged": true,
+  "analysis_sha256": "665679de04225febeb3d1194f30852ce1d7a3dad87b00ca4b5f574f522c9c6a2",
+  "residual_processes": [],
+  "parent_sqlite_integrity": "inherited: 66 DBs passed parent integrity gate; not rescanned in this offline analysis",
+  "checks": [
+    "all completion markers and current configured measurement stats",
+    "independent request-owned event/cycle closure",
+    "per-bin ROI confirmed miss closure",
+    "canonical retirement and anchor-ID chronology",
+    "latest anchor overrides enclosing global",
+    "zero window overlap; exhaustive scope counters",
+    "per-position closure",
+    "Aggregate=sum11",
+    "complete independent GeoMean with zero included",
+    "N-monotone coverage; unknown population invariant",
+    "input descriptors and provenance hashes unchanged"
+  ],
+  "limitations": [
+    "strict mode leaves local prediction=2 intervals unknown: actual_taken was not stored per control",
+    "recorded mode includes direction-recovery anchors and is only a diagnostic projection",
+    "exact new window length/truncation histogram is unavailable from aggregate hit/visit records",
+    "window association unknown is separate from root-cause unknown_or_overlap",
+    "request counters exclude pre-ROI accesses; FEC includes inherited warmup-boundary retired misses",
+    "window membership is association, not causality; no IPC or prefetch usefulness claim"
+  ],
+  "scope_rows": 2496,
+  "position_rows": 4992,
+  "artifacts": [
+    "strict-scope-n2.png",
+    "strict-scope-n2.pdf",
+    "strict-scope-n4.png",
+    "strict-scope-n4.pdf",
+    "strict-scope-n8.png",
+    "strict-scope-n8.pdf",
+    "recorded-scope-n2.png",
+    "recorded-scope-n2.pdf",
+    "recorded-scope-n4.png",
+    "recorded-scope-n4.pdf",
+    "recorded-scope-n8.png",
+    "recorded-scope-n8.pdf",
+    "strict-position-miss-rate.png",
+    "strict-position-miss-rate.pdf",
+    "strict-position-stall-share.png",
+    "strict-position-stall-share.pdf",
+    "n-coverage.png",
+    "n-coverage.pdf"
+  ],
+  "execution_output": "/data1/GB/gem5/results/prefetch_reproduction/06_running/fec-exclusive-control-n248-v1-20261003-144148",
+  "archived_at": "2026-10-03T14:54:25.543423+08:00",
+  "artifact_decode_checks": "9 PNG decoded; 9 PDF signatures verified",
+  "visual_review": [
+    "strict-scope-n8.png",
+    "recorded-scope-n8.png",
+    "strict-position-miss-rate.png",
+    "n-coverage.png"
+  ],
+  "artifact_sha256": {
+    "strict-scope-n2.png": "6bb04c623592b0271b3527acbb2a019a1c3976370f488f9691e6da8fede668a0",
+    "strict-scope-n2.pdf": "4962f4665eca1a6cf77fe291dedf0a729877417b5abc24a58c84e49e9b13fe13",
+    "strict-scope-n4.png": "60def24cddcd8be4f49203154a90c8150cee8180237b586c5f6f4ae1fde59636",
+    "strict-scope-n4.pdf": "f0587b59e7f96124b0f469270db734aeb2c90a0d21a07d15d49f510440060aed",
+    "strict-scope-n8.png": "4411d1edadd917ca7a5d4a21907513202dee95c97cf2f420abdb7604938aad0d",
+    "strict-scope-n8.pdf": "405ba36f222952c57fbe7068902bcaa5b454b24e216ebd3e52fde55715ee4406",
+    "recorded-scope-n2.png": "3f03cf68328127a7144e35ec7fb860f8ca9a4e06eb28f5b1dd03db4c2234895e",
+    "recorded-scope-n2.pdf": "8a8bd3ac91875ee82b8d4fd2b36ca1b27d5cb6d1400e96e1336568db0de69d96",
+    "recorded-scope-n4.png": "06b4c49816e1956884598b465c3f3fe202499107b878a058a1c3854070dce4a9",
+    "recorded-scope-n4.pdf": "0c24c138cd65b1c74c2b8be720aa0ae33c79e325e5b64dbdf44d4e1e2284a3ac",
+    "recorded-scope-n8.png": "8682d0233b5a15a3718bae88906857d3aa037dea7f47282803ad201c5f5b6b60",
+    "recorded-scope-n8.pdf": "1e8397018910a529897d41c7daef40ee6a881d08b12499cf81c8e535fd2a38c6",
+    "strict-position-miss-rate.png": "1db14ca2b1cd3d0ddb2e057f8b16427877a5641b825c2139063b486029b79ade",
+    "strict-position-miss-rate.pdf": "164204c3527262aa71802c67b8fcc18a771562b7b27f4d5770da2c601eeaf6e5",
+    "strict-position-stall-share.png": "2e15df4c02e7c303723d8b8a995fe1a8ce0931b3e16f250d9041c32408c738f6",
+    "strict-position-stall-share.pdf": "e193ecba8901caa36c2e398775545ae3804b779c199a2a4988440d92be383ba5",
+    "n-coverage.png": "c8a59d1203d6b1b3fdaaf023cb33391c2fbd90c8bad07ac1ee62e9ef1a508e5c",
+    "n-coverage.pdf": "108363e9bf41718936b59b91b5432576f85a10f88243ceecdabf0bf603ddb452",
+    "scope-by-workload.csv": "eb5686cf8c49a34e59b95e169158b3816ef69d8dd408829a94ea3425362a91f7",
+    "scope-by-position.csv": "275fa7d7e7824c3728f907ef7e41fdf6d03f7f5647ccaeee9d3b5cb4ea719851",
+    "reconstruction-audit.csv": "d1079c0c1d353383fa74b869f252dba4a7fc990f22f036f317adf5a25a95f5e6"
+  },
+  "csv_serialization_check": "LF endings; all 2496/4992/22 parsed CSV rows unchanged"
+}

@@ -1,0 +1,36 @@
+Read-only reconstruction: 22 accepted runs; 3 database readers
+validated 1/22: passive/benchbase-tpcc2.no_security_features; independent events/cycles and per-bin misses close
+validated 2/22: passive/kafka.final; independent events/cycles and per-bin misses close
+validated 3/22: passive/tomcat.dacapo-new; independent events/cycles and per-bin misses close
+validated 4/22: passive/verilator; independent events/cycles and per-bin misses close
+validated 5/22: passive/benchbase-ycsb; independent events/cycles and per-bin misses close
+validated 6/22: passive/benchbase-twitter; independent events/cycles and per-bin misses close
+validated 7/22: passive/benchbase-voter; independent events/cycles and per-bin misses close
+validated 8/22: passive/benchbase-smallbank; independent events/cycles and per-bin misses close
+validated 9/22: passive/benchbase-tatp; independent events/cycles and per-bin misses close
+validated 10/22: passive/benchbase-sibench; independent events/cycles and per-bin misses close
+validated 11/22: active/kafka.final; independent events/cycles and per-bin misses close
+validated 12/22: active/verilator; independent events/cycles and per-bin misses close
+validated 13/22: active/benchbase-tpcc2.no_security_features; independent events/cycles and per-bin misses close
+validated 14/22: active/tomcat.dacapo-new; independent events/cycles and per-bin misses close
+validated 15/22: active/benchbase-ycsb; independent events/cycles and per-bin misses close
+validated 16/22: passive/benchbase-noop; independent events/cycles and per-bin misses close
+validated 17/22: active/benchbase-twitter; independent events/cycles and per-bin misses close
+validated 18/22: active/benchbase-voter; independent events/cycles and per-bin misses close
+validated 19/22: active/benchbase-tatp; independent events/cycles and per-bin misses close
+validated 20/22: active/benchbase-smallbank; independent events/cycles and per-bin misses close
+validated 21/22: active/benchbase-sibench; independent events/cycles and per-bin misses close
+validated 22/22: active/benchbase-noop; independent events/cycles and per-bin misses close
+Saved 18 figures and all 22 workload inputs to /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-exclusive-control-n248-v1-20261003-144148
+strict passive 2 {'call_return_window': 48.703, 'local_window': 27.509, 'outside_control_windows': 3.467, 'window_association_unknown': 20.321}
+strict passive 4 {'call_return_window': 49.946, 'local_window': 28.911, 'outside_control_windows': 0.822, 'window_association_unknown': 20.321}
+strict passive 8 {'call_return_window': 50.148, 'local_window': 29.135, 'outside_control_windows': 0.396, 'window_association_unknown': 20.321}
+strict active 2 {'call_return_window': 48.557, 'local_window': 27.18, 'outside_control_windows': 3.559, 'window_association_unknown': 20.704}
+strict active 4 {'call_return_window': 49.784, 'local_window': 28.612, 'outside_control_windows': 0.9, 'window_association_unknown': 20.704}
+strict active 8 {'call_return_window': 50.033, 'local_window': 28.837, 'outside_control_windows': 0.426, 'window_association_unknown': 20.704}
+recorded passive 2 {'call_return_window': 48.703, 'local_window': 45.032, 'outside_control_windows': 6.265, 'window_association_unknown': 0.0}
+recorded passive 4 {'call_return_window': 49.946, 'local_window': 47.275, 'outside_control_windows': 2.779, 'window_association_unknown': 0.0}
+recorded passive 8 {'call_return_window': 50.148, 'local_window': 47.818, 'outside_control_windows': 2.034, 'window_association_unknown': 0.0}
+recorded active 2 {'call_return_window': 48.557, 'local_window': 45.116, 'outside_control_windows': 6.327, 'window_association_unknown': 0.0}
+recorded active 4 {'call_return_window': 49.784, 'local_window': 47.347, 'outside_control_windows': 2.869, 'window_association_unknown': 0.0}
+recorded active 8 {'call_return_window': 50.033, 'local_window': 47.861, 'outside_control_windows': 2.106, 'window_association_unknown': 0.0}
