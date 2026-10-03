@@ -1087,3 +1087,173 @@ N=8 之外仍有 `3,020,328 / 3,125,316 cycles`，占全部 `2.034% / 2.106%`；
 ```bash
 python3 util/prefetch_reproduction/plots/03_diagnostics/summarize_fec_control_line_window.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600 --n 8
 ```
+
+## fec-global-local-line-analysis-v1-20261003-125850：分别分析全局 call/return 与局部控制流
+
+状态：**完成，离线分析；passive/active 各 11/11 输入，22/22**。开始 `2026-10-03T12:58:50.955763+08:00`，完成 `2026-10-03T13:13:55.309412+08:00`。分类 `03_diagnostics`，输入为 [已完成的 v2 实验](03_diagnostics/fec-control-line-window-v2-20261002-222600/EXPERIMENT.md)，输出为 [fec-global-local-line-analysis-v1-20261003-125850](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/EXPERIMENT.md)。本轮补齐 G、call、return、L 的独立分析、交集、各 target line 位置的 miss/stall 和请求分母；不再只报告 G/L 并集。
+
+配置继承父实验：11 个 quick SimPoint workload，BTB=8192，warmup=10M、measurement=100M，timeout=24000 秒，两个 arm 各 jobs=16；实际 binary 为父实验冻结的 `gem5.fast`，SHA256 `5a465e0e1320adfb2511bb8365f4f9f6db76642def85f6bbcd54dd580c628e23`。分析开始时分支 `pdip`、source commit `92795b90f00c117200da8904f76b6a4b41288527`。没有新仿真、build 或 instrumentation 变更，故新 simulation/smoke 命令不适用。使用父实验已完成的 22 条日志、66 个 DB integrity 检查、request-owned event/cycle 闭合及 target continuity 门禁。
+
+全局 G 定义为最新实际执行的 call/return 到 target 后前 N 个动态 cache-line segments，分成互斥的 call 与 return；新 call/return 替换旧 G anchor。局部 L 定义为最新实际执行的非 call/return taken control 或方向恢复到 target 后前 N 个 segments；后续 local control 替换旧 L，call/return 关闭旧 L。正常预测成功的跳转也计入。target 第一段是 1，连续同一 line 不重复，A→B→A 算三个动态 segments；retry 不产生新请求。这里的单位是动态 64-byte line segment，不是提交指令，也不是 N 个去重物理 line 或编译器 basic block。
+
+G 与 L 可以重叠：独立 scope 的周期不可相加；只有 `G+L−交集` 是去重并集。miss rate 分母是唯一、确认在正确路径使用的实际 L1-I demand 请求；stall/visit 分母还包含 buffer reuse 对应的动态 line visits。所有表和 CSV 的 share 是 0–1 的比例，图中转换为百分比。
+
+### 逐 workload：N=8 的 G / call / return / L / 交集
+
+以下均占相应 workload 全部 FEC stall cycles。Aggregate 先加总原始计数再求比例；GeoMean 对每列独立取全部 11 workload 的几何平均，计数留空，不归一化成 100%。
+
+**passive**
+
+| workload | 全局 G | call | return | 局部 L | G∩L |
+|---|---:|---:|---:|---:|---:|
+| verilator | 16.385% | 11.801% | 4.584% | 40.884% | 7.932% |
+| kafka.final | 94.519% | 52.822% | 41.697% | 48.400% | 43.166% |
+| benchbase-tpcc2.no_security_features | 86.957% | 61.436% | 25.522% | 51.410% | 38.692% |
+| tomcat.dacapo-new | 97.187% | 48.565% | 48.622% | 49.337% | 46.525% |
+| benchbase-ycsb | 96.944% | 54.877% | 42.067% | 53.933% | 50.878% |
+| benchbase-twitter | 97.610% | 60.345% | 37.265% | 47.758% | 45.368% |
+| benchbase-voter | 96.493% | 66.108% | 30.386% | 53.687% | 50.182% |
+| benchbase-smallbank | 94.321% | 61.599% | 32.722% | 48.685% | 43.014% |
+| benchbase-tatp | 96.763% | 62.671% | 34.092% | 48.026% | 44.805% |
+| benchbase-sibench | 97.789% | 58.684% | 39.105% | 47.543% | 45.344% |
+| benchbase-noop | 96.632% | 68.051% | 28.581% | 44.385% | 41.017% |
+| Aggregate | 92.967% | 60.153% | 32.814% | 47.818% | 42.820% |
+| GeoMean | 81.336% | 51.155% | 29.381% | 48.413% | 38.243% |
+
+**active**
+
+| workload | 全局 G | call | return | 局部 L | G∩L |
+|---|---:|---:|---:|---:|---:|
+| verilator | 16.176% | 11.629% | 4.548% | 41.396% | 8.090% |
+| kafka.final | 95.484% | 52.026% | 43.458% | 47.342% | 43.035% |
+| benchbase-tpcc2.no_security_features | 86.491% | 60.698% | 25.793% | 51.998% | 38.738% |
+| tomcat.dacapo-new | 95.383% | 51.658% | 43.725% | 51.633% | 47.016% |
+| benchbase-ycsb | 96.755% | 52.081% | 44.674% | 53.929% | 50.684% |
+| benchbase-twitter | 97.637% | 61.191% | 36.446% | 47.854% | 45.491% |
+| benchbase-voter | 96.299% | 68.922% | 27.377% | 55.485% | 51.787% |
+| benchbase-smallbank | 94.227% | 61.461% | 32.766% | 48.537% | 42.772% |
+| benchbase-tatp | 96.739% | 62.734% | 34.005% | 48.360% | 45.112% |
+| benchbase-sibench | 97.452% | 58.502% | 38.950% | 47.526% | 44.991% |
+| benchbase-noop | 96.425% | 68.265% | 28.159% | 43.810% | 40.235% |
+| Aggregate | 92.664% | 60.183% | 32.481% | 47.861% | 42.631% |
+| GeoMean | 81.061% | 51.257% | 28.987% | 48.733% | 38.357% |
+
+passive 原始周期：G `138,054,304`，其中 call `89,325,976`、return `48,728,328`；L `71,008,660`、交集 `63,585,888`。去重后仍保留仅全局 `74,468,416`、仅局部 `7,422,772`、交集 `63,585,888`、窗口外 `3,020,328`、关联未知 `0`，合计全部 `148,497,404`。
+
+active 原始周期：G `137,502,052`，其中 call `89,303,947`、return `48,198,105`；L `71,019,711`、交集 `63,259,317`。仅全局 `74,242,735`、仅局部 `7,760,394`、交集 `63,259,317`、窗口外 `3,125,316`、关联未知 `0`，合计 `148,387,762`。FEC event 总数仍为 passive `11,150,374`、active `11,091,481`。
+
+逐 workload 的主要区别：verilator 的 G 只有约 16%，L 约 41%，明显不同于其余 workload 的 G≈87–98%。Tomcat 的 passive call/return 份额基本相同；其他 workload 的 call 多于 return。noop/voter 的 call 份额较高。Aggregate 被 smallbank、tatp、sibench、noop 的大量 stall 周期主导，因而不能替代 GeoMean 或逐 workload 结果。
+
+### Target 第 1 行的 miss rate
+
+| workload | passive call | passive return | passive local | active call | active return | active local |
+|---|---:|---:|---:|---:|---:|---:|
+| verilator | 8.580% | 4.247% | 1.447% | 8.617% | 4.344% | 1.489% |
+| kafka.final | 3.165% | 1.039% | 1.331% | 3.520% | 1.105% | 1.454% |
+| benchbase-tpcc2.no_security_features | 4.419% | 0.251% | 0.980% | 4.537% | 0.260% | 1.026% |
+| tomcat.dacapo-new | 2.805% | 0.867% | 1.105% | 2.397% | 0.784% | 1.018% |
+| benchbase-ycsb | 6.483% | 2.362% | 4.689% | 5.202% | 2.318% | 4.299% |
+| benchbase-twitter | 8.233% | 2.026% | 4.440% | 8.139% | 2.000% | 4.598% |
+| benchbase-voter | 10.212% | 2.337% | 4.752% | 9.709% | 2.142% | 5.217% |
+| benchbase-smallbank | 20.009% | 4.379% | 12.977% | 19.990% | 4.467% | 13.023% |
+| benchbase-tatp | 19.457% | 4.845% | 12.162% | 18.967% | 4.745% | 12.392% |
+| benchbase-sibench | 17.321% | 5.282% | 11.416% | 16.949% | 5.137% | 11.142% |
+| benchbase-noop | 16.863% | 2.888% | 7.465% | 17.036% | 2.888% | 7.472% |
+| Aggregate | 12.671% | 3.102% | 5.626% | 12.394% | 3.058% | 5.658% |
+| GeoMean | 8.672% | 2.099% | 3.853% | 8.408% | 2.074% | 3.895% |
+
+两个 arm 均为 11/11 workload 的 call target 第 1 行 miss rate 高于 return。passive Aggregate 为 `12.671% / 3.102%`，约 4.1 倍，独立 GeoMean 为 `8.672% / 2.099%`；active 是 `12.394% / 3.058%`。这支持 call target 首行比 return target 首行更容易发生 demand miss 的观测结论。callee 与 caller 的驻留/复用差异是可检查的机制线索，仅凭该表不能证明其上游原因。
+
+### 按位置与窗口长度分析
+
+以下 Aggregate miss rate 和 stall cost 均带各自位置分母，原始 visits/requests/misses/events/cycles 和逐 workload 第 1–32 行全部在位置 CSV。较深位置可能请求很少；位置 cost 高点不等价于主要总周期来源，要结合 position-stall-share 图检查权重。
+
+| arm | scope | 第1行 miss rate | 第2行 miss rate | 第1行 stall/visit | 第2行 stall/visit | 第1行占 scope 前8行 stall | 前2行占 scope 前8行 stall |
+|---|---|---:|---:|---:|---:|---:|---:|
+| passive | global_call | 12.671% | 8.772% | 1.7932 | 0.6416 | 50.502% | 64.897% |
+| passive | global_return | 3.102% | 5.211% | 0.5054 | 0.7450 | 26.192% | 54.260% |
+| passive | local | 5.626% | 7.368% | 0.4600 | 0.9312 | 52.184% | 94.173% |
+| active | global_call | 12.394% | 8.708% | 1.7859 | 0.6349 | 50.267% | 64.530% |
+| active | global_return | 3.058% | 5.209% | 0.5043 | 0.7379 | 26.400% | 54.482% |
+| active | local | 5.658% | 7.383% | 0.4582 | 0.9369 | 52.020% | 94.265% |
+
+Call 的第 1 行占其前 8 行 stall 约 50.5%，而只占约 38.7% 的请求、31.3% 的 line visits，首行存在额外 stall 集中；return 第 1 行约 26.2% 的 stall 对应约 40.1% 的请求、35.4% 的 visits，且其第 2 行 miss rate/cost 都高于第 1 行。
+
+Local 前 2 行占其前 8 行 stall `94.173% / 94.265%`（passive/active）；同时占请求 `91.433% / 91.501%`、line visits `94.058% / 94.076%`。所以局部 stall 大多在前 2 行，与大多数动态 visits 也处于前 2 行这一事实相伴，符合频繁局部 anchor 重置的统计结构，不能只凭 94% 声称首两行导致异常风险。局部第 2 行 Aggregate miss rate `7.368% / 7.383%` 高于第 1 行 `5.626% / 5.658%`，stall/visit 约是第 1 行两倍，具体以每 workload 分母和位置图比较。
+
+| N | passive G | passive call | passive return | passive L | active G | active call | active return | active L |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 38.973% | 30.378% | 8.595% | 24.954% | 38.827% | 30.252% | 8.575% | 24.897% |
+| 2 | 56.842% | 39.037% | 17.805% | 45.032% | 56.533% | 38.836% | 17.697% | 45.116% |
+| 4 | 81.470% | 53.532% | 27.938% | 47.275% | 80.992% | 53.465% | 27.527% | 47.347% |
+| 8 | 92.967% | 60.153% | 32.814% | 47.818% | 92.664% | 60.183% | 32.481% | 47.861% |
+| 16 | 95.738% | 61.691% | 34.047% | 48.126% | 95.533% | 61.814% | 33.719% | 48.198% |
+| 32 | 96.741% | 62.196% | 34.546% | 48.417% | 96.638% | 62.408% | 34.230% | 48.534% |
+
+G 从 N=2 的约 57% 到 N=8 的约 93% 仍有明显增量；L 从 N=2 的约 45% 到 N=8 的约 48% 已接近平台。两个 scope 的窗口增长形状明显不同，不能用单一控制流并集曲线代替。N=1/2/4/8/16/32 的逐 workload 和独立 GeoMean 全保留。
+
+### 对照请求分母：覆盖率不等于条件风险
+
+| arm | scope | N8 stall 周期份额 | N8 请求份额 | 周期份额/请求份额 | miss rate | stall/line visit |
+|---|---|---:|---:|---:|---:|---:|
+| passive | global | 92.967% | 77.719% | 1.1962 | 8.083% | 0.9106 |
+| passive | global_call | 60.153% | 39.414% | 1.5262 | 10.952% | 1.1129 |
+| passive | global_return | 32.814% | 38.305% | 0.8567 | 5.131% | 0.6830 |
+| passive | local | 47.818% | 53.910% | 0.8870 | 6.289% | 0.5933 |
+| active | global | 92.664% | 77.700% | 1.1926 | 8.015% | 0.9071 |
+| active | global_call | 60.183% | 39.442% | 1.5259 | 10.802% | 1.1122 |
+| active | global_return | 32.481% | 38.258% | 0.8490 | 5.142% | 0.6761 |
+| active | local | 47.861% | 53.911% | 0.8878 | 6.312% | 0.5931 |
+
+Call 窗口的 stall 份额/请求份额约 `1.53`（独立 GeoMean passive `1.5335`、active `1.5349`），说明其 stall 相对于请求更集中；return 约 `0.85–0.86`、local 约 `0.89`。这些是给定 workload/population 的关联统计，不是具有相同其他条件的反事实比较。主动 arm 的空间形状与被动 arm 相近；call target 首行 miss rate 有小幅变化，但本轮数据不支持把 active 覆盖标签直接当成显著整体 stall 消除。
+
+### 生命周期与预测标签：分别对 G / L 看证据
+
+以下分母是各 scope 前8行的 stall cycles，不是全部 FEC，也不是各预测类别的全部请求。
+
+| scope evidence | passive G | passive L | active G | active L |
+|---|---:|---:|---:|---:|
+| 目标有明确淘汰历史 | 99.836% | 99.857% | 99.837% | 99.856% |
+| 复用距离 2048+ | 51.397% | 54.971% | 51.432% | 55.117% |
+| 上一驻留仅 1 次 demand 使用 | 34.652% | 38.435% | 35.059% | 39.036% |
+| 实际 prefetch late | —（monitor-only） | —（monitor-only） | 33.673% | 44.596% |
+| 实际预取行已被淘汰 | —（monitor-only） | —（monitor-only） | 33.577% | 25.299% |
+| prefetch lifecycle 未知 | 100.000% | 100.000% | 30.542% | 29.569% |
+
+G/L 窗口内几乎所有 stall 周期都有明确 line 淘汰历史。这能把目标不驻留的直接条件与上游控制窗口关联起来；较长 reuse distance 与低驻留 demand uses 提供机制线索，但分开的 marginals 不能证明“低频→淘汰→分支切换→stall”的完整联合因果链。resident uses/reuse distance 使用所有真实物理 line demand，包含投机请求，且使用次数不是时间归一化的全局使用频率。
+
+G 窗口中 anchor 的 `correct_successor` 标签占周期 `37.574% / 37.685%`；方向差异占 `38.543% / 38.757%`，目标差异占 `23.884% / 23.558%`。L 窗口中对应标签是 `58.543% / 57.829%`、`39.072% / 39.748%`、`2.385% / 2.424%`。因此大量窗口关联发生在正常预测成功的控制事件后，“控制流发生改变”与“预测错误”必须区分。派生证据 CSV 没有各预测类型请求分母，不能据这些周期份额推导每类型的 miss 风险。
+
+active 的 late/evicted 只来自父分析已核验的真实 issue/arrival/use/eviction 链；未知仍单独保留。monitor-only 的 opportunity 不作为实际预取 coverage。本轮只凭派生 CSV 无法将生命周期证据再拆成 call 与 return，故不伪造这个拆分。`association_unknown=0` 仅代表动态路径关联完整，legacy `unknown_or_overlap` 根因不确定性仍在父 CSV/trace 中；窗口关联不替代 coarse root-cause 标签。旧约71%的指令窗口/strict redirect结果与本轮定义和分母不同，不能直接混用。
+
+### 验证、命令与输出
+
+新脚本通过 Python 编译检查，父派生验收、全部 counter 的 call+return=G、G=仅G+交集、L=仅L+交集、G+L−交集=并集、所有位置/N/evidence 闭合，以及 Aggregate=11 workload 加总均通过。四个 CSV 分别为 624、3328、936、38688 行；所有 GeoMean 使用完整 11 workload、保留零值、无分母处留空，未做额外归一化。输入 SHA256 分析前后相同；10 个 PNG 成功解码、10 个 PDF 签名有效，coverage 与位置 cost 图已目视检查。检查完毕后才归档到 `03_diagnostics`。
+
+离线完成检查、分析/CSV 与绘图命令（后者一并生成 PNG/PDF；不用重新运行 gem5）：
+
+```bash
+python3 -m py_compile util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_global_local_line.py
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_global_local_line.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600 --out results/prefetch_reproduction/03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850 --n 8 --check-only
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_global_local_line.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600 --out results/prefetch_reproduction/03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850 --n 8
+```
+
+- [实验记录](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/EXPERIMENT.md)
+- [完整校验及输入 hashes](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/scope-validation.json)
+- [G/call/return/L：workload、N、Aggregate、GeoMean](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/scope-by-workload.csv)
+- [第1–32行：原始计数及位置 miss/stall](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/scope-by-position.csv)
+- [独占、交集、窗口外、未知和去重并集](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/scope-overlap.csv)
+- [G/L 及各关系的生命周期/预测证据](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/scope-evidence.csv)
+
+图表（每图都包含 11 workload、Aggregate、独立 GeoMean）：
+
+- G/L/交集及 call/return breakdown：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/scope-coverage-n8.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/scope-coverage-n8.pdf)
+- Target 第1行 miss rate：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/target-first-line-miss-rate.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/target-first-line-miss-rate.pdf)
+- passive：各位置 miss rate：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-miss-rate-passive.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-miss-rate-passive.pdf)
+- passive：各位置 stall/line visit：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-cost-passive.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-cost-passive.pdf)
+- passive：各位置占全部 stall 周期份额：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-share-passive.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-share-passive.pdf)
+- passive：G/call/return/L 累积 N 曲线：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/n-coverage-passive.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/n-coverage-passive.pdf)
+- active：各位置 miss rate：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-miss-rate-active.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-miss-rate-active.pdf)
+- active：各位置 stall/line visit：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-cost-active.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-cost-active.pdf)
+- active：各位置占全部 stall 周期份额：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-share-active.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-share-active.pdf)
+- active：G/call/return/L 累积 N 曲线：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/n-coverage-active.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/n-coverage-active.pdf)
