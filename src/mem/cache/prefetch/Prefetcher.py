@@ -863,6 +863,7 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "max-confidence",
         "PDIP row replacement: max-confidence, max-confidence-coverage, sum-confidence, or nru",
     )
+    call_cond_monitor = Param.Bool(False, "Observe call first-taken conditional alt-path misses")
     pdip_debug_db = Param.String(
         "", "SQLite database for full PDIP target-dictionary debug tracing"
     )

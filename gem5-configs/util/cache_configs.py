@@ -339,6 +339,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         use_virtual_addresses=False,
                         cpu=cpu.core,
                         monitor_only=True,
+                        call_cond_monitor=getattr(args, "call_cond_monitor", False),
                         pdip_debug_db=(
                             f"{args.pdip_debug_db}.core{i}"
                             if args.pdip_debug_db else ""

@@ -42,6 +42,7 @@ class BPredUnit;
 namespace prefetch
 {
 
+class CallCondMonitor;
 /**
  * Priority-directed instruction prefetcher. The table is read from the FTQ
  * insertion path, while its training information is collected from the
@@ -146,6 +147,7 @@ class PriorityDirectedPrefetcher : public Base
         bool firstRejected = false;
         bool firstAdmitted = false;
     };
+    std::unique_ptr<CallCondMonitor> callCondMonitor;
     struct MissState {
         Addr pc = MaxAddr;
         Addr address = MaxAddr;
@@ -321,6 +323,7 @@ class PriorityDirectedPrefetcher : public Base
     const bool targetEncodingUsefulnessFeedback;
     const std::string rowReplacement;
     const std::string pdipDebugDb;
+    const bool callCondMonitorEnabled;
     const unsigned trainingProbability;
     const bool fecFilterConfirmation;
     const unsigned fecFilterEntries;

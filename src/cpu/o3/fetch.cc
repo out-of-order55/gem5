@@ -189,6 +189,8 @@ void
 Fetch::regProbePoints()
 {
     ppFetch = new ProbePointArg<DynInstPtr>(cpu->getProbeManager(), "Fetch");
+    ppCallCondPrediction = new ProbePointArg<DynInstPtr>(
+        cpu->getProbeManager(), "CallCondPrediction");
     ppFetchRedirect = new ProbePointArg<std::pair<DynInstPtr, Addr>>(
         cpu->getProbeManager(), "FetchRedirect");
     ppFetchRequestSent = new ProbePointArg<RequestPtr>(cpu->getProbeManager(),
@@ -1302,6 +1304,8 @@ Fetch::fetch(bool &status_change)
 
             // Get the next PC from the BAC stage.
             predictedBranch |= bac->updatePC(instruction, *next_pc, curFT);
+            if (instruction->isControl())
+                ppCallCondPrediction->notify(instruction);
 
             if (instruction->isControl()) {
                 cpu->fetchStats[tid]->numBranches++;

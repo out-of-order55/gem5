@@ -231,6 +231,8 @@ def main() -> int:
         help="FEC-BTB insertion policy (default: all-direct).",
     )
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--call-cond-monitor", action="store_true",
+                        help="Observe call first-taken conditional targets without issuing requests.")
     parser.add_argument("--pdip-profile", choices=tuple(PDIP_PROFILES),
                         default="baseline",
                         help="PDIP table/training ablation profile.")
@@ -262,6 +264,10 @@ def main() -> int:
         parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
     pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
+    if args.call_cond_monitor:
+        if configs != ["pdip-monitor"]:
+            parser.error("--call-cond-monitor requires exactly --config pdip-monitor")
+        pdip_options = (*pdip_options, "--call-cond-monitor")
     if args.pdip_debug_db:
         pdip_options = (*pdip_options, "--pdip-debug-db=@RUN_OUTPUT@")
     if args.fec_btb:

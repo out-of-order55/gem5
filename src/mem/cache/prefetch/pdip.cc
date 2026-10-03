@@ -19,6 +19,7 @@
 #include "cpu/pred/branch_type.hh"
 #include "cpu/thread_context.hh"
 #include "debug/HWPrefetch.hh"
+#include "mem/cache/prefetch/call_cond_monitor.hh"
 #include "params/PriorityDirectedPrefetcher.hh"
 
 namespace gem5
@@ -119,6 +120,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       targetEncodingUsefulnessFeedback(p.target_encoding_usefulness_feedback),
       rowReplacement(p.row_replacement),
       pdipDebugDb(p.pdip_debug_db),
+      callCondMonitorEnabled(p.call_cond_monitor),
       trainingProbability(p.training_probability),
       fecFilterConfirmation(p.fec_filter_confirmation),
       fecFilterEntries(p.fec_filter_entries), fecBloomFilter(p.fec_bloom_filter),
@@ -262,11 +264,14 @@ PriorityDirectedPrefetcher::initDebugDb()
             error = nullptr;
         }
     }
+    if (callCondMonitorEnabled)
+        callCondMonitor = std::make_unique<CallCondMonitor>(debugDb, blkSize, cpu);
 }
 
 void
 PriorityDirectedPrefetcher::closeDebugDb()
 {
+    callCondMonitor.reset();
     if (debugDb) {
         sqlite3_exec(debugDb, "PRAGMA wal_checkpoint(TRUNCATE);", nullptr,
                      nullptr, nullptr);
@@ -395,6 +400,8 @@ void
 PriorityDirectedPrefetcher::resetStats()
 {
     Base::resetStats();
+    if (callCondMonitor)
+        callCondMonitor->reset();
     if (monitorOnly && debugDb)
         sqlite3_exec(debugDb, "DELETE FROM passive_fec_events;",
                      nullptr, nullptr, nullptr);
@@ -447,6 +454,8 @@ PriorityDirectedPrefetcher::preDumpStats()
 {
     Base::preDumpStats();
     flushPassiveFecEvents();
+    if (callCondMonitor)
+        callCondMonitor->dump();
 
     stats.btbTargetFetchPendingDetectedAtDump = 0;
     stats.btbTargetFetchPendingRedirectedAtDump = 0;
@@ -1526,6 +1535,8 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
 {
     if (!enabled)
         return;
+    if (callCondMonitor)
+        callCondMonitor->ftqInsert(ft);
     const Addr start = blockAddress(ft->startAddress());
     const Addr end = blockAddress(ft->endAddress());
     const ThreadID tid = ft->getTid();
@@ -2479,6 +2490,8 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
 {
     if (!enabled || !inst)
         return;
+    if (callCondMonitor)
+        callCondMonitor->commit(inst);
     const ThreadID tid = inst->threadNumber;
     if (++fecEpochCommits > FecEpochCommits)
         rollFecEpoch();
@@ -2742,8 +2755,17 @@ PriorityDirectedPrefetcher::regProbeListeners()
     listeners.push_back(cpu->getProbeManager()->connect<FTListener>("FTQRemove",
         [this](const auto &ft) { notifyFTQRemove(ft); }));
     listeners.push_back(cpu->getProbeManager()->connect<FTListener>("FTQSquash",
-        [this](const auto &ft) { notifyFTQSquash(ft); }));
+        [this](const auto &ft) {
+            if (callCondMonitor) callCondMonitor->ftqSquash(ft);
+            notifyFTQSquash(ft);
+        }));
     using InstListener = ProbeListenerArgFunc<o3::DynInstPtr>;
+    if (callCondMonitor) {
+        listeners.push_back(cpu->getProbeManager()->connect<InstListener>(
+            "CallCondPrediction", [this](const auto &inst) { callCondMonitor->fetched(inst); }));
+        listeners.push_back(cpu->getProbeManager()->connect<InstListener>(
+            "Squash", [this](const auto &inst) { callCondMonitor->squashed(inst); }));
+    }
     listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Mispredict",
         [this](const auto &inst) { notifyMispredict(inst); }));
     listeners.push_back(cpu->getProbeManager()->connect<InstListener>(

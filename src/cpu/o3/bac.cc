@@ -800,6 +800,9 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
 
     bool target_set = false;
     BPredUnit::PredictorHistory *hist = nullptr;
+    ft->callCondLookupValid = false;
+    ft->callCondDirection = ft->callCondConfidence = -1;
+    ft->callCondEarlyDetected = false;
 
     // The fetch stage will call this function after pre-decoding an
     // instruction finds a branch instruction. Check if this is the exit
@@ -809,6 +812,10 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
         // Pop the history from the FTQ to move it later to the
         // history buffer.
         std::swap(hist, ft->bpuHistory);
+        ft->callCondEarlyDetected = true;
+        ft->callCondLookupValid = true;
+        ft->callCondDirection = hist->condPred;
+        ft->callCondConfidence = static_cast<int>(hist->confidence);
 
         // Preserve the BTB-hit fact on the dynamic instruction so consumers
         // can distinguish a direction error from a BTB target miss.
@@ -873,6 +880,9 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
 
         // Finally we can make a fresh prediction.
         bpu->predict(inst, ft->ftNum(), pc, tid, hist);
+        ft->callCondLookupValid = true;
+        ft->callCondDirection = hist->condPred;
+        ft->callCondConfidence = static_cast<int>(hist->confidence);
         target_set = true;
     }
 
@@ -938,6 +948,7 @@ BAC::updatePC(const DynInstPtr &inst, PCStateBase &fetch_pc,
     if (inst->isControl()) {
         // The instruction is a control instruction.
 
+        inst->callCondFtqId = ft ? ft->ftNum() : 0;
         if (decoupledFrontEnd) {
             // With a decoupled front-end the branch prediction was done
             // while creating the fetch target. Now update the prediction
@@ -948,6 +959,10 @@ BAC::updatePC(const DynInstPtr &inst, PCStateBase &fetch_pc,
             inst->setPredPrimaryBtbHit(ft->predPrimaryBtbHit(), true);
             inst->setPredVictimBtbHit(ft->predVictimBtbHit(), true);
             inst->setPredFecBtbHit(ft->predFecBtbHit(), true);
+            inst->callCondLookupValid = ft->callCondLookupValid;
+            inst->callCondDirection = ft->callCondDirection;
+            inst->callCondConfidence = ft->callCondConfidence;
+            inst->callCondEarlyDetected = ft->callCondEarlyDetected;
         } else {
             // With a coupled front-end we need to make the branch prediction
             // here.

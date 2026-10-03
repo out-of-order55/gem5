@@ -123,6 +123,12 @@ class DynInst : public ExecContext, public RefCounted
     /** The sequence number of the instruction. */
     InstSeqNum seqNum = 0;
 
+    // Observation-only prediction snapshot; dummy histories remain invalid.
+    uint64_t callCondFtqId = 0;
+    bool callCondLookupValid = false;
+    int callCondDirection = -1, callCondConfidence = -1;
+    bool callCondEarlyDetected = false;
+
     /** The StaticInst used by this BaseDynInst. */
     const StaticInstPtr staticInst;
 

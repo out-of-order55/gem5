@@ -118,6 +118,9 @@ class FetchTarget
     /** Anchor point to attach a branch predictor history.
      * Will carry information while FT is waiting in th FTQ. */
     branch_prediction::BPredUnit::PredictorHistory *bpuHistory;
+    bool callCondLookupValid = false;
+    int callCondDirection = -1, callCondConfidence = -1;
+    bool callCondEarlyDetected = false;
 
     /* Start address of the basic block */
     Addr
