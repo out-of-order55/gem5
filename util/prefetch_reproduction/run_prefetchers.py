@@ -212,6 +212,8 @@ def main() -> int:
                         help="Warmup instructions per job (default: 10000000).")
     parser.add_argument("--measurement-insts", type=int, default=100_000_000,
                         help="Measured instructions per job (default: 100000000).")
+    parser.add_argument("--test-insts", type=int, default=0,
+                        help="Short smoke run instruction count; disables SimPoint marker.")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--fec-monitor", action="store_true",
                         help="Enable the monitor-only FEC stall counter.")
@@ -237,6 +239,12 @@ def main() -> int:
                         default="baseline",
                         help="PDIP table/training ablation profile.")
     parser.add_argument(
+        "--pdip-key-mode",
+        choices=("baseline", "unified-trigger", "t1-context", "t2-context", "t3-context"),
+        default="baseline",
+        help="Online PDIP table key used by active intervention runs.",
+    )
+    parser.add_argument(
         "--pdip-debug-db", action="store_true",
         help="Write full PDIP target-dictionary SQLite trace per SimPoint.",
     )
@@ -251,6 +259,7 @@ def main() -> int:
     if (args.jobs < 1 or args.timeout < 0 or args.btb_entries < 1
             or args.victim_btb_entries < 0
             or args.warmup_insts < 1
+            or args.test_insts < 0
             or args.measurement_insts < 1):
         parser.error("jobs, BTB entries, warmup, and measurement must be positive; timeout must be non-negative")
     if (args.fec_btb_entries < 4 or args.fec_btb_entries % 4
@@ -264,6 +273,8 @@ def main() -> int:
         parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
     pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
+    if args.pdip_key_mode != "baseline":
+        pdip_options = (*pdip_options, "--pdip-key-mode", args.pdip_key_mode)
     if args.call_cond_monitor:
         if configs != ["pdip-monitor"]:
             parser.error("--call-cond-monitor requires exactly --config pdip-monitor")
@@ -296,6 +307,7 @@ def main() -> int:
         force=args.force, dry_run=args.dry_run, workloads=workloads,
         max_weight_only=args.max_weight_only,
         checkpoint_kind=args.checkpoint_kind,
+        test_insts=args.test_insts,
         fec_monitor=args.fec_monitor,
         fec_btb_entries=(args.fec_btb_entries if FEC_BTB_CONFIG in configs else None),
         fec_btb_branch_policy=args.fec_btb_branch_policy,

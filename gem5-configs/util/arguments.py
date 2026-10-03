@@ -270,6 +270,13 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-key-mode",
+    choices=["baseline", "unified-trigger", "t1-context", "t2-context", "t3-context"],
+    default="baseline",
+    help="Select the online PDIP table key used for lookup and training.",
+)
+
+parser.add_argument(
     "--pdip-targets-per-entry",
     type=int,
     default=2,
