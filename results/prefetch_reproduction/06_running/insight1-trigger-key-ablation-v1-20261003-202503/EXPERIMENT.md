@@ -7,17 +7,17 @@ experiment artifacts or its final report.
 ## Identity and timing
 
 - Experiment ID: insight1-trigger-key-ablation-v1-20261003-202503
-- Status: `running`
+- Status: `complete`
 - Purpose: replay seven trigger-key variants on the completed 11-workload passive PDIP trace.
 - Hypothesis or question: determine whether trigger-only is insufficient, and whether cause, current CFI/successor, or bounded previous CFI context explains target ambiguity.
 - Start time (ISO 8601 with timezone): 2026-10-03T20:25:03+08:00
-- End time (ISO 8601 with timezone):
+- End time (ISO 8601 with timezone): 2026-10-03T22:58:00+08:00
 - Replacement experiment, if rejected: none
 
 ## Source and binary
 
 - Repository branch: pdip
-- Source commit: 7a74902cf6d969d64b4782bd16c1e0c72983df07
+- Source commit: 74ef1f6ab3 (analysis/replay implementation)
 - Binary path: N/A (analysis-only; reuses completed passive SQLite outputs)
 - Binary SHA256: N/A (no gem5 process launched)
 - Configuration file and relevant parameters: inherited passive trace `insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER`; 10M warmup + 100M measurement, 11 quick SimPoints, timeout 24000 s in source experiment.
@@ -65,9 +65,9 @@ experiment artifacts or its final report.
 
 ## Final result
 
-- Final status:
-- Completed/total:
+- Final status: complete
+- Completed/total: 11/11 input workloads; 7/7 key variants
 - Failed or retried workloads: none recorded.
-- Evidence links:
-- Interpretation:
-- Causal/performance claims and limits: this stage can establish held-out representation insufficiency, not active IPC or prefetch causality; active intervention requires a separate timestamped experiment and binary.
+- Evidence links: `analysis-formal/trigger-key-ablation-summary.csv`, `analysis-formal/trigger-key-ablation-by-cause.csv`, `analysis-formal/trigger-key-ablation-information.csv`, `analysis-formal/trigger-key-ablation-accuracy.png`, `analysis-formal/trigger-key-ablation-coverage.png`, `analysis-formal/trigger-key-ablation-all-event.png`, `analysis-formal/trigger-key-ablation-timely.png`, `analysis-formal/trigger-key-ablation-lead-time.png`.
+- Interpretation: T0C gives a small gain; T1b nearly accounts for all T1 improvement, so predicted successor is the dominant added field. T1a contributes independently but less. T2 improves all-event and proxy-timely coverage over T1, while T3 regresses, indicating that one bounded previous CFI can help but two previous CFIs over-specialize the key.
+- Causal/performance claims and limits: this is a held-out passive representation study. It supports trigger/context insufficiency and prioritizes active T1/T2 intervention, but does not prove online IPC, actual prefetch arrival, or frontend-stall causality. `timely` remains the recorded lead/service proxy; no active PDIP requests were issued in this experiment.
