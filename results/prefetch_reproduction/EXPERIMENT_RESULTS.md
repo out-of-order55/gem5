@@ -1257,3 +1257,136 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_global_local
 - active：各位置 stall/line visit：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-cost-active.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-cost-active.pdf)
 - active：各位置占全部 stall 周期份额：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-share-active.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/position-stall-share-active.pdf)
 - active：G/call/return/L 累积 N 曲线：[PNG](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/n-coverage-active.png) / [PDF](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/n-coverage-active.pdf)
+
+## fec-global-local-n248-20261003-133845：N=2/4/8 数据图与 FEC 原因证据
+
+状态：**完成，离线分析，passive/active 各 11/11 输入**；开始 `2026-10-03T13:38:45+08:00`，完成 `2026-10-03T13:48:43.867641+08:00`。输出 [实验记录](03_diagnostics/fec-global-local-n248-20261003-133845/EXPERIMENT.md)，分类 `03_diagnostics`。复用已完成的 [v2 trace](03_diagnostics/fec-control-line-window-v2-20261002-222600/EXPERIMENT.md) 与 [G/L 分析](03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/EXPERIMENT.md)，不重新模拟、不修改 instrumentation。父配置为 quick SimPoint 11 workload、BTB=8192、warmup=10M、measurement=100M、timeout=24000 秒、两个 arm 各 jobs=16；冻结 gem5.fast SHA256 `5a465e0e1320adfb2511bb8365f4f9f6db76642def85f6bbcd54dd580c628e23`。
+
+### N=2、4、8 数据图与口径
+
+每张图都包含 11 workload、按计数加总的 Aggregate、独立 GeoMean；上行为 passive，下行为 active，左列为 G/L/交集，右列为 call/return/local。统一纵坐标是占该 workload 全部 FEC stall cycles 的份额，N 是 target 后前 N 个动态 64-byte line segments。G 是最新执行的 call/return，L 是最新非 call/return taken control 或方向恢复，正常预测成功也计入；A→B→A 计三段，request retry 不重复。G 与 L 重叠，不能直接相加；GeoMean 分别计算每个比例，不做额外归一化。
+
+- N=2：[PNG](03_diagnostics/fec-global-local-n248-20261003-133845/scope-coverage-n2.png) / [PDF](03_diagnostics/fec-global-local-n248-20261003-133845/scope-coverage-n2.pdf)
+- N=4：[PNG](03_diagnostics/fec-global-local-n248-20261003-133845/scope-coverage-n4.png) / [PDF](03_diagnostics/fec-global-local-n248-20261003-133845/scope-coverage-n4.pdf)
+- N=8：[PNG](03_diagnostics/fec-global-local-n248-20261003-133845/scope-coverage-n8.png) / [PDF](03_diagnostics/fec-global-local-n248-20261003-133845/scope-coverage-n8.pdf)
+
+Aggregate 以下所有份额均按 stall 周期加总；call+return=G，G+L−交集=去重并集。
+
+| arm | N | 全局 G | call | return | 局部 L | G∩L | 去重并集 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| passive | 2 | 56.842% | 39.037% | 17.805% | 45.032% | 8.139% | 93.735% |
+| passive | 4 | 81.470% | 53.532% | 27.938% | 47.275% | 31.524% | 97.221% |
+| passive | 8 | 92.967% | 60.153% | 32.814% | 47.818% | 42.820% | 97.966% |
+| active | 2 | 56.533% | 38.836% | 17.697% | 45.116% | 7.976% | 93.673% |
+| active | 4 | 80.992% | 53.465% | 27.527% | 47.347% | 31.208% | 97.131% |
+| active | 8 | 92.664% | 60.183% | 32.481% | 47.861% | 42.631% | 97.894% |
+
+**N=2 逐 workload**
+
+| workload | passive G | passive L | passive G∩L | active G | active L | active G∩L |
+|---|---:|---:|---:|---:|---:|---:|
+| verilator | 9.390% | 30.421% | 1.510% | 9.040% | 30.227% | 1.499% |
+| kafka.final | 59.499% | 47.370% | 11.151% | 60.482% | 46.402% | 10.741% |
+| benchbase-tpcc2.no_security_features | 56.523% | 49.190% | 10.068% | 55.893% | 49.597% | 10.042% |
+| tomcat.dacapo-new | 63.060% | 48.838% | 14.390% | 59.642% | 51.202% | 13.268% |
+| benchbase-ycsb | 50.348% | 50.750% | 7.130% | 50.685% | 50.706% | 7.290% |
+| benchbase-twitter | 56.321% | 44.829% | 6.372% | 55.934% | 44.922% | 6.824% |
+| benchbase-voter | 49.683% | 44.553% | 5.922% | 48.635% | 48.452% | 6.413% |
+| benchbase-smallbank | 57.978% | 46.510% | 7.690% | 57.780% | 46.288% | 7.441% |
+| benchbase-tatp | 59.638% | 46.225% | 8.896% | 58.946% | 46.505% | 8.576% |
+| benchbase-sibench | 59.251% | 45.599% | 8.174% | 59.296% | 45.365% | 8.093% |
+| benchbase-noop | 64.149% | 42.730% | 9.712% | 64.281% | 42.195% | 9.338% |
+| Aggregate | 56.842% | 45.032% | 8.139% | 56.533% | 45.116% | 7.976% |
+| GeoMean | 48.740% | 44.830% | 7.385% | 48.201% | 45.228% | 7.334% |
+
+**N=4 逐 workload**
+
+| workload | passive G | passive L | passive G∩L | active G | active L | active G∩L |
+|---|---:|---:|---:|---:|---:|---:|
+| verilator | 12.634% | 35.258% | 4.303% | 12.359% | 35.269% | 4.390% |
+| kafka.final | 83.134% | 48.076% | 33.538% | 83.567% | 46.943% | 31.681% |
+| benchbase-tpcc2.no_security_features | 75.943% | 50.886% | 27.816% | 75.270% | 51.396% | 27.684% |
+| tomcat.dacapo-new | 86.818% | 49.286% | 37.074% | 83.659% | 51.590% | 36.144% |
+| benchbase-ycsb | 85.882% | 53.855% | 39.834% | 87.456% | 53.906% | 41.781% |
+| benchbase-twitter | 89.159% | 47.518% | 36.960% | 88.581% | 47.523% | 36.502% |
+| benchbase-voter | 82.501% | 51.421% | 36.255% | 81.818% | 54.185% | 37.415% |
+| benchbase-smallbank | 81.543% | 48.412% | 30.464% | 81.440% | 48.263% | 30.303% |
+| benchbase-tatp | 83.722% | 47.876% | 31.863% | 83.962% | 48.225% | 32.458% |
+| benchbase-sibench | 85.823% | 47.310% | 33.682% | 84.390% | 47.290% | 32.383% |
+| benchbase-noop | 86.435% | 44.286% | 30.949% | 85.987% | 43.718% | 29.940% |
+| Aggregate | 81.470% | 47.275% | 31.524% | 80.992% | 47.347% | 31.208% |
+| GeoMean | 70.727% | 47.405% | 27.921% | 70.216% | 47.735% | 27.770% |
+
+**N=8 逐 workload**
+
+| workload | passive G | passive L | passive G∩L | active G | active L | active G∩L |
+|---|---:|---:|---:|---:|---:|---:|
+| verilator | 16.385% | 40.884% | 7.932% | 16.176% | 41.396% | 8.090% |
+| kafka.final | 94.519% | 48.400% | 43.166% | 95.484% | 47.342% | 43.035% |
+| benchbase-tpcc2.no_security_features | 86.957% | 51.410% | 38.692% | 86.491% | 51.998% | 38.738% |
+| tomcat.dacapo-new | 97.187% | 49.337% | 46.525% | 95.383% | 51.633% | 47.016% |
+| benchbase-ycsb | 96.944% | 53.933% | 50.878% | 96.755% | 53.929% | 50.684% |
+| benchbase-twitter | 97.610% | 47.758% | 45.368% | 97.637% | 47.854% | 45.491% |
+| benchbase-voter | 96.493% | 53.687% | 50.182% | 96.299% | 55.485% | 51.787% |
+| benchbase-smallbank | 94.321% | 48.685% | 43.014% | 94.227% | 48.537% | 42.772% |
+| benchbase-tatp | 96.763% | 48.026% | 44.805% | 96.739% | 48.360% | 45.112% |
+| benchbase-sibench | 97.789% | 47.543% | 45.344% | 97.452% | 47.526% | 44.991% |
+| benchbase-noop | 96.632% | 44.385% | 41.017% | 96.425% | 43.810% | 40.235% |
+| Aggregate | 92.967% | 47.818% | 42.820% | 92.664% | 47.861% | 42.631% |
+| GeoMean | 81.336% | 48.413% | 38.243% | 81.061% | 48.733% | 38.357% |
+
+窗口扩展的解释：passive 的 G 从 N2 `56.842%` 到 N8 `92.967%`，增加约 36.125 个百分点；L 从 `45.032%` 到 `47.818%`，只增加约 2.786 个百分点。交集从 `8.139%` 到 `42.820%`，增长约 34.681 个百分点；仅 G 约从 `48.703%` 到 `50.148%`，仅 L 从 `36.893%` 降到 `4.999%`。所以 G 的主要增量把原先更接近局部 target、离全局 target 稍远的同一批 stall 纳入两者重叠；窗口长度改变了关联类别，FEC 本身没有增加，也不能据此改变其根因。active 呈相同结构。verilator 的 G/L 比例仍不同于其他 workload，须保留逐 workload 结果。
+
+### 当前能否得出 FEC stall 原因
+
+**可以较明确描述直接取指阻塞条件及事件链；尚不能完成所有 FEC 的上游根因归因。** 本结论针对本实验捕获的 FEC：确认在正确路径使用并退休的 demand L1-I miss，同时存在 decode 缺少输入且 fetch 等待该取指响应的周期。并不涵盖所有可能的前端 bubble。
+
+源语义复核：`src/cpu/o3/decode.cc` 在 decode Running/Idle、输入队列空且存在 `icacheStallRequest(tid)` 时通知请求级 probe；`FecLineMonitor::stall` 只计真实 observed miss；`retire` 要求请求 confirmed、无重复，并检查独立观察到的周期与 canonical miss 完全相同。父实验 22/22 request lifetime / FEC event/cycle 门禁均通过。当前数据能支持“取指 miss 的数据供给尚未完成时 decode 无输入”的已观测阻塞过程，而 G/L 只给出实际路径窗口关联。
+
+全部 FEC stall 周期中，passive `99.828%`、active `99.829%` 的目标 line 有明确先前淘汰历史；对应 `148,241,966 / 148,133,497` 周期。它说明目标不驻留的直接条件主要伴随已发生的淘汰，不是将首次观测误称为 cold miss；它仍不说明淘汰本身的上游原因是 capacity、conflict、预取污染还是其他访问压力。
+
+这次进一步使用父 `fec-control-line-by-reuse-distance.csv` 的联合维度，直接统计同一条 FEC/request 的 residency、reuse distance 和 resident uses；没有将三个边际概率相乘。严格机制模式为：**目标明确已淘汰 ∧ 两次真实 demand 之间经过至少 2048 条不同物理 line ∧ 上次驻留 demand 使用为 0 或 1 次**。后两项包含真实投机 demand，使用次数不是按时间归一化的执行频率。2048+ 是测得的复用足迹，不直接证明容量/冲突淘汰。
+
+该联合模式占全部 stall 周期 passive `24.252%`（`36,013,815 cycles`）、active `24.541%`（`36,415,337 cycles`），独立 GeoMean 为 `7.324% / 7.351%`。其逐 workload 差异很大，不能将全部 FEC 统一归于“低频使用”。这也不表示其他周期都与使用频率无关：这里采用了明确的 ≤1 使用次数和 2048+ 距离阈值，其他使用/距离组合单独保留。
+
+| workload | passive 明确淘汰周期份额 | active 明确淘汰周期份额 | passive 联合模式周期份额 | active 联合模式周期份额 |
+|---|---:|---:|---:|---:|
+| verilator | 99.954% | 99.953% | 67.308% | 68.564% |
+| kafka.final | 98.826% | 98.853% | 6.992% | 6.873% |
+| benchbase-tpcc2.no_security_features | 97.018% | 97.153% | 17.888% | 18.597% |
+| tomcat.dacapo-new | 99.276% | 99.281% | 3.391% | 3.363% |
+| benchbase-ycsb | 99.938% | 99.932% | 0.409% | 0.423% |
+| benchbase-twitter | 99.950% | 99.940% | 0.418% | 0.388% |
+| benchbase-voter | 99.141% | 99.146% | 1.041% | 1.059% |
+| benchbase-smallbank | 99.970% | 99.972% | 27.445% | 27.429% |
+| benchbase-tatp | 99.989% | 99.988% | 28.305% | 28.106% |
+| benchbase-sibench | 99.997% | 99.997% | 31.168% | 31.877% |
+| benchbase-noop | 99.997% | 99.997% | 26.465% | 26.887% |
+| Aggregate | 99.828% | 99.829% | 24.252% | 24.541% |
+| GeoMean | 99.456% | 99.470% | 7.324% | 7.351% |
+
+其他联合类别也全部保留并闭合到原始 FEC/miss population。例如 passive 已淘汰且 reuse 2048+、驻留使用多于 1 次的周期占 `28.725%`；已淘汰、reuse 小于 2048 且使用 ≤1 占 `17.533%`；较短 reuse 且使用 >1 占 `29.272%`；淘汰但 reuse 未观测占 `0.045%`；无明确淘汰/其他历史占 `0.172%`。这些是生命周期/复用证据类别，不是六种根因。
+
+N8 窗口外剩余 `2.034% / 2.106%` 的 stall 中，严格联合模式覆盖 `88.934% / 89.478%`，比全体高得多；这说明该模式尤其集中于窗口外的剩余部分，不应为了提升控制流 coverage 而排除它。全部 FEC 的联合物理 line 分布在 N2/N4/N8 下计数完全相同，只是 G/L 关联分组变动。
+
+当前可以表述的结论：这些 FEC 与正确路径取指 miss、decode 缺输入、目标已被淘汰的证据链相关；绝大多数与靠近全局或局部控制 target 的动态路径窗口相关，call target 首行的 demand miss 更集中；部分 stall 同时具有长复用距离与低驻留使用次数。尚不能表述为“约98%的 FEC 根因是控制流”或“约100%的 FEC 根因是低频使用”。没有将 G/L 关联、ITLB miss、memory service、淘汰或 prefetch lifecycle 标签强行改成上游根因；父 trace 中 legacy unknown_or_overlap 仍保留。
+
+若要进一步区分上游原因，需要逐 line 串联最后使用/填充、导致替换的访问或预取、实际控制 target、miss、refill 与 stall；分别识别容量压力、同 set 冲突和预取占用。对于已在请求级记录的链可继续离线核查；缺少替换来源或频率分母的部分，仍应保持未知，而不是据窗口覆盖率补全因果。
+
+### 门禁、命令和产物
+
+父实验 22/22 完成、66 个 DB integrity、目标 continuity 和独立 request counter 闭合均沿用已验收结果。新增 Python 编译检查、全部 scope/relation 与原始计数、Aggregate=sum11、独立 GeoMean、联合 evidence misses/events/cycles 闭合，以及跨 N 的全体联合 population 不变门禁均通过；3 PNG 解码和 3 PDF 签名检查通过，三张图全部目视检查。分析前后输入 hashes 未变。CSV 为 scope=312 行、overlap=468 行、joint evidence=2340 行。
+
+不启动新 gem5，build/smoke 不适用。可复现离线检查、CSV 与图生成命令：
+
+```bash
+python3 -m py_compile util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.py
+python3 util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.py --root results/prefetch_reproduction/03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850 --out results/prefetch_reproduction/03_diagnostics/fec-global-local-n248-20261003-133845 --n 2 4 8 --check-only
+python3 util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.py --root results/prefetch_reproduction/03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850 --out results/prefetch_reproduction/03_diagnostics/fec-global-local-n248-20261003-133845 --n 2 4 8
+```
+
+- [实验配置与定义](03_diagnostics/fec-global-local-n248-20261003-133845/EXPERIMENT.md)
+- [闭合及输入 hashes](03_diagnostics/fec-global-local-n248-20261003-133845/validation.json)
+- [G/call/return/L 原始数及比例](03_diagnostics/fec-global-local-n248-20261003-133845/scope-by-workload-n248.csv)
+- [独占/交集/窗口外/未知/并集](03_diagnostics/fec-global-local-n248-20261003-133845/scope-overlap-n248.csv)
+- [逐 workload 联合生命周期 evidence](03_diagnostics/fec-global-local-n248-20261003-133845/scope-joint-evidence.csv)
