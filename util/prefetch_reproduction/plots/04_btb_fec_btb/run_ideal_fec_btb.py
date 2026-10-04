@@ -185,7 +185,10 @@ def record(path, manifest, status):
     text += "- Hypothesis: 主 BTB/victim 缺失 metadata 限制前端，恢复 metadata 后由原方向预测器决定方向。\n"
     text += f"- Start time: {p['created']}\n- End time: pending\n- Branch: {p['branch']}\n- Source commit: {p['commit']}\n"
     text += f"- Binary: `{p['binary']}`\n- SHA256: `{p['binary_sha256']}`\n- Frozen config: `{p['config']}`\n"
-    text += f"- Scope: `{p['points']}`\n- Warmup: {p['warmup']}\n- Measurement: {p['measurement']}\n- Timeout: {p['timeout']} seconds\n- Concurrency: {p['jobs']}; /proc 全局最多 11 个 gem5，资源不足时排队。\n"
+    admission = p.get("admission_scope", "global")
+    policy = ("本实验最多 11 个 gem5，不等待其他实验。" if admission == "experiment"
+              else "/proc 全局最多 11 个 gem5，资源不足时排队。")
+    text += f"- Scope: `{p['points']}`\n- Warmup: {p['warmup']}\n- Measurement: {p['measurement']}\n- Timeout: {p['timeout']} seconds\n- Concurrency: {p['jobs']}; admission scope `{admission}`; {policy}\n"
     text += "- Parameters: main BTB 8192; baseline PDIP 512x8, 25% training, 2 bases, 4 mask bits; finite FEC-BTB disabled.\n"
     script = Path(__file__).resolve()
     text += f"\n```bash\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {script} run --out {path}\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {script} validate --out {path}\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {script} analyze --out {path}\n```\n"
@@ -218,6 +221,7 @@ def prepare(args):
             "warmup": 100000 if args.smoke else 10000000,
             "measurement": 500000 if args.smoke else 100000000,
             "timeout": 3600 if args.smoke else 86400, "jobs": 1 if args.smoke else args.jobs,
+            "admission_scope": args.admission_scope,
             "smoke": args.smoke, "smoke_certificate": str(args.smoke_certificate.resolve()) if args.smoke_certificate else None,
             "tasks": []}
     for name, sid in points:
@@ -239,6 +243,9 @@ def prepare(args):
 
 def run(args):
     path = args.out.resolve(); p = json.loads((path / "manifest.json").read_text())
+    admission = p.get("admission_scope", "global")
+    if admission not in ("global", "experiment") or not 1 <= p["jobs"] <= 11:
+        raise ValueError("Invalid saved concurrency/admission policy")
     if sha(p["binary"]) != p["binary_sha256"] or sha(p["config"]) != p["config_sha256"]:
         raise ValueError("Frozen executable/config changed")
     if not p["smoke"]:
@@ -247,7 +254,12 @@ def run(args):
         cert = json.loads(Path(p["smoke_certificate"]).read_text())
         if not cert.get("valid") or cert["binary_sha256"] != p["binary_sha256"]:
             raise ValueError("Formal run requires validated smoke with identical binary")
-    record(path, p, "smoke" if p["smoke"] else "running")
+    # Keep the precise statistic definitions and frozen-source provenance
+    # added during preflight; regenerating the template discarded them.
+    document = path / "EXPERIMENT.md"
+    status = "smoke" if p["smoke"] else "running"
+    text = document.read_text().replace("Status: `planned`", f"Status: `{status}`")
+    document.write_text(text + f"\n- Actual runner start: {now()}; admission scope `{admission}`; jobs {p['jobs']}.\n")
     waiting = list(p["tasks"]); active = {}; finished = []
     def stop():
         for proc, _, _ in active.values():
@@ -263,7 +275,8 @@ def run(args):
     signal.signal(signal.SIGTERM, interrupted); signal.signal(signal.SIGINT, interrupted)
     try:
         while waiting or active:
-            if waiting and len(active) < p["jobs"] and process_count() < 11:
+            if (waiting and len(active) < p["jobs"] and
+                    (admission == "experiment" or process_count() < 11)):
                 task = waiting.pop(0); target = Path(task["out"])
                 target.mkdir(parents=True, exist_ok=False)
                 (target / "command.sh").write_text(shlex.join(task["argv"]) + "\n")
@@ -284,7 +297,8 @@ def run(args):
                     check_matching(b, task["out"])
                     finished.append(task["workload"])
             (path / "run-status.json").write_text(json.dumps({"updated": now(), "completed": finished,
-                "total": len(p["tasks"]), "active": list(active), "queued": len(waiting), "global_gem5": process_count()}, indent=2) + "\n")
+                "total": len(p["tasks"]), "active": list(active), "queued": len(waiting),
+                "admission_scope": admission, "global_gem5": process_count()}, indent=2) + "\n")
             if waiting or active: time.sleep(1)
     except BaseException as e:
         stop()
@@ -386,6 +400,8 @@ def main():
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--smoke-certificate", type=Path)
     ap.add_argument("--jobs", type=int, default=11)
+    ap.add_argument("--admission-scope", choices=("global", "experiment"), default="global",
+                    help="Saved at prepare: global waits for host slots; experiment caps only this arm")
     args = ap.parse_args()
     if args.action == "prepare": prepare(args)
     elif args.action == "run": run(args)
