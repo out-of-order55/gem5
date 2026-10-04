@@ -150,10 +150,12 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     fatal_if(useTriggerPosition && blkSize != 64,
              "PDIP explicit trigger position requires 64-byte cache lines");
     fatal_if(pdipKeyMode != "baseline" && pdipKeyMode != "unified-trigger" &&
-             pdipKeyMode != "t1-context" && pdipKeyMode != "t2-context" &&
-             pdipKeyMode != "t3-context",
+             pdipKeyMode != "t0c-context" && pdipKeyMode != "t1a-context" &&
+             pdipKeyMode != "t1b-context" && pdipKeyMode != "t1-context" &&
+             pdipKeyMode != "t2-context" && pdipKeyMode != "t3-context",
              "PDIP pdip_key_mode must be baseline, unified-trigger, "
-             "t1-context, t2-context, or t3-context");
+             "t0c-context, t1a-context, t1b-context, t1-context, "
+             "t2-context, or t3-context");
     fatal_if(pdipKeyMode != "baseline" && sourceRelativeTargetEncoding,
              "PDIP context keys require direct target encoding; "
              "source-relative target encoding cannot decode a context key");
@@ -1279,7 +1281,7 @@ PriorityDirectedPrefetcher::tag(Addr trigger) const
 
 Addr
 PriorityDirectedPrefetcher::predictorKey(
-    Addr trigger, uint8_t cfiType, Addr predictedSuccessor,
+    Addr trigger, TriggerCause cause, uint8_t cfiType, Addr predictedSuccessor,
     Addr previousCfi1, Addr previousCfi2) const
 {
     if (trigger == MaxAddr)
@@ -1289,16 +1291,31 @@ PriorityDirectedPrefetcher::predictorKey(
 
     // Mix only fields available when the FTQ entry is inserted.  The result
     // is the table identity; target_pc remains the offline training label.
+    // Keep the field selection explicit so every active key has the same
+    // representation for lookup and training:
+    // T0C = trigger + cause; T1a = trigger + CFI type;
+    // T1b = trigger + predicted successor; T1 = T1a + successor;
+    // T2 = T1 + previous CFI 1; T3 = T2 + previous CFI 2.
     uint64_t value = static_cast<uint64_t>(trigger);
-    value ^= static_cast<uint64_t>(cfiType) * 0x9e3779b97f4a7c15ULL;
-    value ^= static_cast<uint64_t>(predictedSuccessor) +
-        0xbf58476d1ce4e5b9ULL;
+    const auto mix = [&value](uint64_t field, uint64_t salt) {
+        value ^= field + salt + (value << 6) + (value >> 2);
+    };
+    if (pdipKeyMode == "t0c-context") {
+        mix(static_cast<uint64_t>(cause), 0x9e3779b97f4a7c15ULL);
+    }
+    if (pdipKeyMode == "t1a-context" || pdipKeyMode == "t1-context" ||
+        pdipKeyMode == "t2-context" || pdipKeyMode == "t3-context") {
+        mix(static_cast<uint64_t>(cfiType), 0xbf58476d1ce4e5b9ULL);
+    }
+    if (pdipKeyMode == "t1b-context" || pdipKeyMode == "t1-context" ||
+        pdipKeyMode == "t2-context" || pdipKeyMode == "t3-context") {
+        mix(static_cast<uint64_t>(predictedSuccessor),
+            0x94d049bb133111ebULL);
+    }
     if (pdipKeyMode == "t2-context" || pdipKeyMode == "t3-context")
-        value ^= static_cast<uint64_t>(previousCfi1) *
-            0x94d049bb133111ebULL;
+        mix(static_cast<uint64_t>(previousCfi1), 0xd6e8feb86659fd93ULL);
     if (pdipKeyMode == "t3-context")
-        value ^= static_cast<uint64_t>(previousCfi2) *
-            0xd6e8feb86659fd93ULL;
+        mix(static_cast<uint64_t>(previousCfi2), 0xa4093822299f31d0ULL);
     value += 0x9e3779b97f4a7c15ULL;
     value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
     value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
@@ -1311,7 +1328,7 @@ PriorityDirectedPrefetcher::lookupKey(const FTQState &state,
 {
     if (pdipKeyMode == "baseline")
         return baselineLookup;
-    return predictorKey(state.trigger, state.cfiType,
+    return predictorKey(state.trigger, state.cause, state.cfiType,
                          state.predictedSuccessor, state.previousCfi1,
                          state.previousCfi2);
 }
@@ -1322,7 +1339,7 @@ PriorityDirectedPrefetcher::trainingKey(const FTQState &state,
 {
     if (pdipKeyMode == "baseline")
         return baselineTrigger;
-    return predictorKey(baselineTrigger, state.cfiType,
+    return predictorKey(baselineTrigger, state.cause, state.cfiType,
                          state.predictedSuccessor, state.previousCfi1,
                          state.previousCfi2);
 }

@@ -240,7 +240,8 @@ def main() -> int:
                         help="PDIP table/training ablation profile.")
     parser.add_argument(
         "--pdip-key-mode",
-        choices=("baseline", "unified-trigger", "t1-context", "t2-context", "t3-context"),
+        choices=("baseline", "unified-trigger", "t0c-context", "t1a-context",
+                 "t1b-context", "t1-context", "t2-context", "t3-context"),
         default="baseline",
         help="Online PDIP table key used by active intervention runs.",
     )

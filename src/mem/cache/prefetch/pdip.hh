@@ -464,7 +464,7 @@ class PriorityDirectedPrefetcher : public Base
                                     const Entry *excluded = nullptr) const;
     Addr targetAddress(const Entry &entry, const Target &target,
                        Addr trigger) const;
-    Addr predictorKey(Addr trigger, uint8_t cfiType,
+    Addr predictorKey(Addr trigger, TriggerCause cause, uint8_t cfiType,
                       Addr predictedSuccessor, Addr previousCfi1,
                       Addr previousCfi2) const;
     Addr lookupKey(const FTQState &state, Addr baselineLookup) const;
