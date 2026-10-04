@@ -112,7 +112,24 @@ def lifecycle_summary(db: Path) -> dict[str, object]:
     }
 
 
-def collect(root: Path) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+def unavailable_lifecycle_summary() -> dict[str, object]:
+    """Formal light runs omit SQLite to avoid per-event tracing overhead."""
+    return {
+        "lifecycle_integrity": "not_collected",
+        "lifecycle_events": "",
+        **{f"action_{action}": "" for action in ACTION_ORDER},
+        "lifecycle_useful": "",
+        "lifecycle_late": "",
+        "lifecycle_unused": "",
+        "lifecycle_timely": "",
+        "lifecycle_max_live_target_count": "",
+        "lifecycle_max_duplicate_target_references": "",
+    }
+
+
+def collect(
+    root: Path, allow_missing_db: bool = False,
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
     rows: list[dict[str, object]] = []
     lifecycle_rows: list[dict[str, object]] = []
     for directory, variant in VARIANTS:
@@ -126,7 +143,7 @@ def collect(root: Path) -> tuple[list[dict[str, object]], list[dict[str, object]
                 raise ValueError(f"incomplete run: {run}")
             if not stats.is_file() or not stats.stat().st_size:
                 raise ValueError(f"missing stats.txt: {run}")
-            if not db.is_file():
+            if not db.is_file() and not allow_missing_db:
                 raise ValueError(f"missing core1 database: {run}")
             stats_values = read_stats(stats)
             missing = [metric for metric in ("ipc", "finalizedFECs",
@@ -140,7 +157,8 @@ def collect(root: Path) -> tuple[list[dict[str, object]], list[dict[str, object]
                 "workload": workload, "path": str(run),
             }
             row.update(stats_values)
-            life = lifecycle_summary(db)
+            life = lifecycle_summary(db) if db.is_file() else \
+                unavailable_lifecycle_summary()
             row.update(life)
             rows.append(row)
             lifecycle_rows.append({
@@ -249,9 +267,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--allow-missing-db", action="store_true",
+        help="Accept formal light runs without per-event SQLite tracing.",
+    )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    rows, lifecycle_rows = collect(args.root)
+    rows, lifecycle_rows = collect(args.root, args.allow_missing_db)
     write_csv(args.out / "active-intervention-per-workload.csv", rows)
     write_csv(args.out / "active-intervention-lifecycle.csv", lifecycle_rows)
     comparison = make_comparison(rows)
