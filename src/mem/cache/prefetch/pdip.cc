@@ -1297,25 +1297,23 @@ PriorityDirectedPrefetcher::predictorKey(
     // T1b = trigger + predicted successor; T1 = T1a + successor;
     // T2 = T1 + previous CFI 1; T3 = T2 + previous CFI 2.
     uint64_t value = static_cast<uint64_t>(trigger);
-    const auto mix = [&value](uint64_t field, uint64_t salt) {
-        value ^= field + salt + (value << 6) + (value >> 2);
-    };
-    if (pdipKeyMode == "t0c-context") {
-        mix(static_cast<uint64_t>(cause), 0x9e3779b97f4a7c15ULL);
-    }
+    if (pdipKeyMode == "t0c-context")
+        value ^= static_cast<uint64_t>(cause) * 0xd6e8feb86659fd93ULL;
     if (pdipKeyMode == "t1a-context" || pdipKeyMode == "t1-context" ||
         pdipKeyMode == "t2-context" || pdipKeyMode == "t3-context") {
-        mix(static_cast<uint64_t>(cfiType), 0xbf58476d1ce4e5b9ULL);
+        value ^= static_cast<uint64_t>(cfiType) * 0x9e3779b97f4a7c15ULL;
     }
     if (pdipKeyMode == "t1b-context" || pdipKeyMode == "t1-context" ||
         pdipKeyMode == "t2-context" || pdipKeyMode == "t3-context") {
-        mix(static_cast<uint64_t>(predictedSuccessor),
-            0x94d049bb133111ebULL);
+        value ^= static_cast<uint64_t>(predictedSuccessor) +
+            0xbf58476d1ce4e5b9ULL;
     }
     if (pdipKeyMode == "t2-context" || pdipKeyMode == "t3-context")
-        mix(static_cast<uint64_t>(previousCfi1), 0xd6e8feb86659fd93ULL);
+        value ^= static_cast<uint64_t>(previousCfi1) *
+            0x94d049bb133111ebULL;
     if (pdipKeyMode == "t3-context")
-        mix(static_cast<uint64_t>(previousCfi2), 0xa4093822299f31d0ULL);
+        value ^= static_cast<uint64_t>(previousCfi2) *
+            0xd6e8feb86659fd93ULL;
     value += 0x9e3779b97f4a7c15ULL;
     value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
     value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
@@ -1339,7 +1337,7 @@ PriorityDirectedPrefetcher::trainingKey(const FTQState &state,
 {
     if (pdipKeyMode == "baseline")
         return baselineTrigger;
-    return predictorKey(baselineTrigger, state.cause, state.cfiType,
+    return predictorKey(state.trigger, state.cause, state.cfiType,
                          state.predictedSuccessor, state.previousCfi1,
                          state.previousCfi2);
 }

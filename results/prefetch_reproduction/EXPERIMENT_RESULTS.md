@@ -1,5 +1,18 @@
 # 当前实验结果整理
 
+<!-- active-seven-key:insight1-trigger-active-seven-key-v1-20261004-161550:start -->
+## 进行中：Active 七种 Trigger 收益验证（insight1-trigger-active-seven-key-v1-20261004-161550）
+
+- 状态：build、7 项测试及 8/8 500K smoke 已通过，等待 verified commit 后正式启动；8 配置 × 11 quick SimPoint，正式运行 10M warmup + 100M measurement；四批每批最多两配置，每配置 `--jobs 16`，timeout `24000` 秒，无 per-event SQLite。
+- 配置：baseline（legacy control）、unified-trigger（T0）、t0c-context（T0C）、t1a-context（T1a）、t1b-context（T1b）、t1-context（T1）、t2-context（T2）、t3-context（T3）；在线 key 仅使用 FTQ 插入时的 trigger/cause/cfi/successor/previous CFI 字段。
+- quick 点：固定复制自 `01_baseline/eval-pdip-baseline/quick-points.csv`；按 workload 顺序 sid=`0,2,2,1,3,3,3,1,0,0,0`。smoke 独立于 formal，8 配置分别 benchbase-noop sid=0、500K。
+- 输出：[实验记录](06_running/insight1-trigger-active-seven-key-v1-20261004-161550/EXPERIMENT.md)。二进制与配置保留独立快照；源代码 commit、dirty diff、SHA、命令/PID/status 均保留。
+- smoke 证据：[验证 CSV](06_running/insight1-trigger-active-seven-key-v1-20261004-161550/smoke/smoke-validation.csv)、[完成记录](06_running/insight1-trigger-active-seven-key-v1-20261004-161550/smoke-complete.json)；lookup/training 字段一致、FTQ snapshot 字段参与和 legacy control 语义均通过生产 C++ 方法测试。
+- 完成标准：88/88 SimPoint marker、88 非空测量 stats、逐 run command.sh/config.json、所有配置/统计闭合与 SQLite（若存在）完整性通过、无本实验 runner/gem5 残留；完整矩阵后才发布 aggregate/GeoMean。
+- 命令：`python3 util/prefetch_reproduction/run_active_seven_key.py --phase formal --out results/prefetch_reproduction/06_running/insight1-trigger-active-seven-key-v1-20261004-161550 --binary results/prefetch_reproduction/06_running/insight1-trigger-active-seven-key-v1-20261004-161550/binary/gem5.fast --jobs 16 --timeout 24000 --warmup-insts 10000000 --measurement-insts 100000000`；后台启动/PID/log、completion、analysis/figure 命令见 EXPERIMENT.md。
+- 拒绝旧矩阵 `insight1-trigger-active-seven-key-v1-20261004-154246`：quick sid 错误且 smoke/formal 输出重叠；0/88 符合请求的正式 workload，无 aggregate；已停止 runner/gem5 并删除该矩阵正式 artifacts。初版 6 个未被覆盖的有效 smoke 证据保存在 [initial smoke](05_smoke_setup/active-seven-key-smoke-initial-20261004-154246/EXPERIMENT.md)，不能替代新 binary smoke。
+<!-- active-seven-key:insight1-trigger-active-seven-key-v1-20261004-161550:end -->
+
 ## 进行中：Insight 1 B1 被动观察与 B2 active 25% coverage
 
 - 归档时间：2026-09-23（Asia/Shanghai）。两项均未完成，以下是盘点时的快照；进度会继续变化。

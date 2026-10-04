@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 from analyze_insight1_trigger_context import KEY_FIELDS, key_for
@@ -15,6 +18,77 @@ RUNNER = ROOT / "util/prefetch_reproduction/run_prefetchers.py"
 
 
 class PdipKeyModeTest(unittest.TestCase):
+    def test_compiled_production_keys_and_lookup_training(self) -> None:
+        """Compile the actual C++ methods and perturb one field at a time."""
+        source = PDIP_CC.read_text(encoding="utf-8")
+        methods = source[source.index("Addr\nPriorityDirectedPrefetcher::predictorKey"):
+                         source.index("uint8_t\nPriorityDirectedPrefetcher::triggerPosition")]
+        harness = r'''
+#include <cassert>
+#include <cstdint>
+#include <string>
+using Addr = uint64_t;
+constexpr Addr MaxAddr = UINT64_MAX;
+class PriorityDirectedPrefetcher {
+ public:
+ enum class TriggerCause : uint8_t {
+   NoControlFlow, LastTaken, Resteer, DirectionMispredict, BtbTargetMiss
+ };
+ struct FTQState {
+   Addr trigger = 0x100;
+   TriggerCause cause = TriggerCause::LastTaken;
+   uint8_t cfiType = 1;
+   Addr predictedSuccessor = 0x300, previousCfi1 = 0x400, previousCfi2 = 0x500;
+ };
+ std::string pdipKeyMode;
+ Addr predictorKey(Addr, TriggerCause, uint8_t, Addr, Addr, Addr) const;
+ Addr lookupKey(const FTQState&, Addr) const;
+ Addr trainingKey(const FTQState&, Addr) const;
+};
+'''
+        main = r'''
+int main() {
+  using P = PriorityDirectedPrefetcher;
+  const char* modes[] = {"unified-trigger", "t0c-context", "t1a-context",
+                        "t1b-context", "t1-context", "t2-context", "t3-context"};
+  // Required fields: trigger, cause, CFI type, successor, previous1, previous2.
+  const unsigned masks[] = {1, 3, 5, 9, 13, 29, 61};
+  for (unsigned m = 0; m < 7; ++m) {
+    P p; p.pdipKeyMode = modes[m]; P::FTQState state;
+    const Addr key = p.lookupKey(state, 0x999);
+    assert(key == p.trainingKey(state, 0x888));
+    for (unsigned f = 0; f < 6; ++f) {
+      auto changed = state;
+      if (f == 0) changed.trigger += 64;
+      if (f == 1) changed.cause = P::TriggerCause::BtbTargetMiss;
+      if (f == 2) changed.cfiType = 2;
+      if (f == 3) changed.predictedSuccessor += 64;
+      if (f == 4) changed.previousCfi1 += 64;
+      if (f == 5) changed.previousCfi2 += 64;
+      const Addr next = p.lookupKey(changed, 0xaaa);
+      assert(next == p.trainingKey(changed, 0xbbb));
+      assert((next != key) == bool(masks[m] & (1u << f)));
+    }
+    state.trigger = MaxAddr;
+    assert(p.lookupKey(state, 0x777) == MaxAddr);
+    assert(p.trainingKey(state, 0x777) == MaxAddr);
+  }
+  P legacy; legacy.pdipKeyMode = "baseline"; P::FTQState state;
+  assert(legacy.lookupKey(state, 0x123) == 0x123);
+  assert(legacy.trainingKey(state, 0x456) == 0x456);
+}
+'''
+        compiler = shutil.which("g++")
+        self.assertIsNotNone(compiler, "g++ is required to test the production key code")
+        with tempfile.TemporaryDirectory() as directory:
+            cpp = Path(directory) / "key_test.cc"
+            binary = Path(directory) / "key_test"
+            cpp.write_text(harness + methods + main, encoding="utf-8")
+            subprocess.run([compiler, "-std=c++17", "-Wall", "-Werror",
+                            str(cpp), "-o", str(binary)], check=True,
+                           capture_output=True, text=True)
+            subprocess.run([str(binary)], check=True, capture_output=True)
+
     def test_online_field_mapping_matches_replay(self) -> None:
         self.assertEqual(KEY_FIELDS["T0"], ("trigger_addr",))
         self.assertEqual(KEY_FIELDS["T0C"], ("trigger_addr", "cause"))

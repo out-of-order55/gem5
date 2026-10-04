@@ -3,7 +3,7 @@
 ## Identity and timing
 
 - Experiment ID: `insight1-trigger-active-seven-key-v1-20261004-154246`
-- Status: `running`
+- Status: `rejected`
 - Purpose: Validate the online PDIP payoff of baseline plus T0, T0C, T1a, T1b, T1, T2, and T3 keys under the same table and training capacity.
 - Hypothesis or question: Trigger cause, CFI type, predicted successor, and bounded previous-CFI context may improve online lookup/training alignment; extra history may increase table pressure without improving IPC.
 - Start time (ISO 8601 with timezone): `2026-10-04T15:42:46+08:00` (implementation record); formal launch `2026-10-04T15:51:35+08:00`
@@ -79,3 +79,12 @@
 - Evidence links: source/static test commands, `build/X86/gem5.fast`, and the per-arm `command.sh`, `runner.pid`, `status.json`, `launch.log`, `gem5.log`, and `stats.txt` artifacts below this directory.
 - Interpretation: all eight key modes are accepted by the built binary and produce distinct smoke lookup/hit behavior under the same workload and capacity. Formal performance interpretation is pending.
 - Causal/performance claims and limits: no online performance claim is made before the complete matrix passes all gates.
+
+## Rejection audit
+
+- Rejected at: `2026-10-04T16:20:36.368273+08:00`.
+- Reason: 7/11 quick SimPoints were incorrectly forced to sid=0; smoke/formal output paths overlapped; initial edit also changed the existing T1/T2/T3 hash formulas.
+- Replacement: `insight1-trigger-active-seven-key-v1-20261004-161550`.
+- Formal completion: 0/88 requested-scope runs; no aggregate/GeoMean published.
+- Stopped own orchestrator 2010263 and 24 runner/gem5 process groups; no matching live process remained.
+- Artifact cleanup: rejected baseline/T0 formal output deleted; valid remaining 6 initial smoke outputs preserved at `results/prefetch_reproduction/05_smoke_setup/active-seven-key-smoke-initial-20261004-154246`.
