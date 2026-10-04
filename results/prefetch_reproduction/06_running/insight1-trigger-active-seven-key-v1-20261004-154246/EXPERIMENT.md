@@ -13,7 +13,7 @@
 ## Source and binary
 
 - Repository branch: `pdip`
-- Source commit: `dd2f1762698a106cb14742a67acdbb1fd6b12128` plus the uncommitted seven-key implementation recorded in this directory
+- Source commit: `675abb1b29` (`pdip: validate seven active trigger keys`)
 - Binary path: `/data1/GB/gem5/build/X86/gem5.fast`
 - Binary SHA256: `f8bc17820841fc14fe9b6cc1aabcbfe945af826362648069e0ea7513c4c7d0a1`
 - Configuration file and relevant parameters: `gem5-configs/svr-simpoint-run-x86.py`; FDIP + PDIP, 512 sets x 8 ways, 25% training, direct target encoding, 8192-entry BTB, `pdip_key_mode` selected by arm.
