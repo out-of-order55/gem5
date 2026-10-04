@@ -3,10 +3,10 @@
 ## Identity and timing
 
 - Experiment ID: `insight1-trigger-active-seven-key-v1-20261004-154246`
-- Status: `smoke`
+- Status: `running`
 - Purpose: Validate the online PDIP payoff of baseline plus T0, T0C, T1a, T1b, T1, T2, and T3 keys under the same table and training capacity.
 - Hypothesis or question: Trigger cause, CFI type, predicted successor, and bounded previous-CFI context may improve online lookup/training alignment; extra history may increase table pressure without improving IPC.
-- Start time (ISO 8601 with timezone): `2026-10-04T15:42:46+08:00` (implementation record; matrix not launched)
+- Start time (ISO 8601 with timezone): `2026-10-04T15:42:46+08:00` (implementation record); formal launch `2026-10-04T15:51:35+08:00`
 - End time (ISO 8601 with timezone): `2026-10-04T15:49:27+08:00` (smoke gate)
 - Replacement experiment, if rejected: none
 
@@ -73,9 +73,9 @@
 
 ## Final result
 
-- Final status: `smoke`
-- Completed/total: `8/8` smoke runs; formal matrix not launched
+- Final status: `running`
+- Completed/total: `8/8` smoke runs; formal matrix in progress (`0/88` formal markers at launch)
 - Failed or retried workloads: none
 - Evidence links: source/static test commands, `build/X86/gem5.fast`, and the per-arm `command.sh`, `runner.pid`, `status.json`, `launch.log`, `gem5.log`, and `stats.txt` artifacts below this directory.
-- Interpretation: all eight key modes are accepted by the built binary and produce distinct smoke lookup/hit behavior under the same workload and capacity. This is instrumentation/configuration evidence only.
+- Interpretation: all eight key modes are accepted by the built binary and produce distinct smoke lookup/hit behavior under the same workload and capacity. Formal performance interpretation is pending.
 - Causal/performance claims and limits: no online performance claim is made before the complete matrix passes all gates.
