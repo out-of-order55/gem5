@@ -55,6 +55,7 @@ def finalize(root: Path) -> Path:
     destination = results / '03_diagnostics' / root.name
     if destination.exists():
         raise ValueError(f'final category already exists: {destination}')
+    destination.parent.mkdir(parents=True, exist_ok=True)
     now = datetime.now().astimezone().isoformat()
     report = results / 'EXPERIMENT_RESULTS.md'
     contents = report.read_text()
@@ -64,6 +65,9 @@ def finalize(root: Path) -> Path:
         raise ValueError('running report markers are missing')
     text = (root / 'EXPERIMENT.md').read_text()
     text = text.replace('- Status: `running`', '- Status: `complete`')
+    text = text.replace(
+        '- End time (ISO 8601 with timezone): pending formal completion; smoke end recorded separately.',
+        f'- End time (ISO 8601 with timezone): `{now}`.')
     final_start = text.index('## Final result')
     next_section = text.find('\n## ', final_start + 1)
     following = text[next_section:] if next_section != -1 else ''
@@ -76,6 +80,7 @@ def finalize(root: Path) -> Path:
 - Residual-process check: no matching orchestrator, runner, or gem5 process after orchestration exited.
 - SQLite integrity: formal SQLite disabled; validation checks any unexpected DB before accepting output.
 - Evidence: per-arm status.json, per-run command.sh/config.json/gem5.log/stats.txt; analysis CSV and PNG/PDF.
+- Archived location: `{destination}`. Commands and launch metadata above retain the original running location.
 - Normalization: all workload IPC ratios vs A0 baseline; GeoMean only over normalized IPC ratios. Raw counters are summed in counter-totals.csv.
 - Limits: zero useful/late counters are an observation limit, not proof of zero benefit; context labels and replay accuracy do not establish causal attribution.
 ''' + following
@@ -103,6 +108,7 @@ def finalize(root: Path) -> Path:
         ratios = [float(by_key[(label,workload)]['ipc_ratio_vs_A0']) for label in ('T0','T0C','T1a','T1b','T1','T2','T3')]
         section += f"| {workload} | {float(by_key[('baseline',workload)]['ipc']):.6f} | " + ' | '.join(f'{v:.6f}' for v in ratios) + ' |\n'
     section += '| GeoMean | — | ' + ' | '.join(f'{geos[k]:.6f}' for k in ('T0','T0C','T1a','T1b','T1','T2','T3')) + f' |\n\n{end_marker}'
+    contents = report.read_text()
     left=contents.index(start_marker)
     right=contents.index(end_marker,left)+len(end_marker)
     report.write_text(contents[:left]+section+contents[right:])

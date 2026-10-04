@@ -11,13 +11,15 @@ experiment artifacts or its final report.
 - Purpose: active validation of the seven replay key field sets with a separate legacy PDIP control; identical table capacity/training probability across eight arms.
 - Hypothesis or question: successor/type/cause/context fields may improve online IPC; bounded history may increase table pressure or traffic without payoff. Offline tuple accuracy is not online performance evidence.
 - Start time (ISO 8601 with timezone): `2026-10-04T16:26:59.453676+08:00` (preflight; phase timestamps in status.json)
+- Formal start time (ISO 8601 with timezone): `2026-10-04T16:57:54.838708+08:00`; orchestrator PID `2577808`.
 - End time (ISO 8601 with timezone): pending formal completion; smoke end recorded separately.
 - Replacement experiment, if rejected: this replaces rejected `insight1-trigger-active-seven-key-v1-20261004-154246`.
 
 ## Source and binary
 
 - Repository branch: `pdip`
-- Source commit: `878a988d37799f90a6a14b7661e820f723c2479a` plus the pending verified follow-up and captured dirty source; `source-tree.tar.gz`, `source-files.json`, `source-worktree.patch` and `source-status.txt` retain source provenance. Oracle implementation is present in the binary but is disabled in all arms and checked in config.json.
+- Source commit: `878a988d37799f90a6a14b7661e820f723c2479a` plus captured dirty source; `source-tree.tar.gz`, `source-files.json`, `source-worktree.patch` and `source-status.txt` retain source provenance. Oracle implementation is present in the binary but is disabled in all arms and checked in config.json.
+- Verified implementation commit: `93f7d96f3004600324fce51c38d0e228225f80c8`; build-source provenance remains the captured base commit plus dirty archive. Subsequent CSV changes only normalize line endings.
 - Binary path: `/data1/GB/gem5/results/prefetch_reproduction/06_running/insight1-trigger-active-seven-key-v1-20261004-161550/binary/gem5.fast` (immutable copy of the completed `build/X86/gem5.fast`; independent from future workspace builds).
 - Binary SHA256: `1e9b4087c3e19c8e11482fb19b456040efbfc47263b363e9deec621e31172195` (verified copied binary matches the completed build).
 - Configuration file and relevant parameters: `results/prefetch_reproduction/06_running/insight1-trigger-active-seven-key-v1-20261004-161550/configuration/svr-simpoint-run-x86.py`, copied with configuration/util. FDIP+PDIP; 512 sets x 8 ways; 10-bit tag; 2 base targets; 25% training; BTB 8192; direct target encoding; no timely trigger, oracle, FEC-BTB or per-event SQLite. Baseline uses legacy lookup/training; T0 is unified trigger.
@@ -73,14 +75,15 @@ experiment artifacts or its final report.
 ## Final result
 
 - Final status: `running`
-- Completed/total: `0/88` formal; **8/8 smoke passed**. Formal launch follows the verified commit.
+- Completed/total: `0/88` formal; **8/8 smoke passed**. Formal orchestration launched `2026-10-04T16:57:54.838708+08:00`, PID `2577808` after commit `93f7d96f30`.
 - Failed or retried workloads: none in this replacement; prior rejected matrix is excluded.
 - Evidence links: EXPERIMENT.md, quick-points.csv, binary/SHA256, configuration snapshot, source-worktree.patch, smoke/formal arm artifacts, analysis tables and figures (when complete).
-- Interpretation: pending real smoke and complete formal matrix.
+- Interpretation: 8/8 smoke validated the implementation; online performance interpretation awaits the complete formal matrix.
 - Causal/performance claims and limits: no partial aggregate published; no claim about which field helps IPC before complete evidence.
 
 ## Build and static verification commands
 
 - Build: successful same-tree command `scons build/X86/gem5.fast -j8 PYTHON_CONFIG=/usr/bin/python3.12-config` (actual log selects Python 3.8.10); `build-success.log`. Dependency check: `scons -n build/X86/gem5.fast -j16 PYTHON_CONFIG=/usr/bin/python3-config`, no pending source compile; `build-dependency-check.log`. Pinned binary copied at 2026-10-04T16:40:49.436860+08:00. Failed overlapping attempts are retained as `*-failed.log`.
 - Tests: `python3 -m unittest discover -s util/prefetch_reproduction/plots/03_diagnostics -p "test_*key*.py"` (compiled actual C++ field/lookup/training checks plus measurement/missing-stat/full-matrix acceptance; 7 tests passed).
+- Finalization verification: fixture-only full 88-row analyzer/finalizer rerun passed after making archive-category creation explicit. All eight PNG/PDF files, completion timestamp, preserved build commands/unrelated report section, and relocated CSV paths were checked; no synthetic data was written into this experiment. Metric definitions and formal inputs are unchanged.
 - Static: `python3 -m py_compile util/prefetch_reproduction/run_active_seven_key.py util/prefetch_reproduction/plots/03_diagnostics/active_seven_key_common.py util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_intervention.py util/prefetch_reproduction/plots/03_diagnostics/finalize_active_seven_key.py`; `git diff --check`.

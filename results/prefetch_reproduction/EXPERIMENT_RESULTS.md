@@ -3,7 +3,7 @@
 <!-- active-seven-key:insight1-trigger-active-seven-key-v1-20261004-161550:start -->
 ## 进行中：Active 七种 Trigger 收益验证（insight1-trigger-active-seven-key-v1-20261004-161550）
 
-- 状态：build、7 项测试及 8/8 500K smoke 已通过，等待 verified commit 后正式启动；8 配置 × 11 quick SimPoint，正式运行 10M warmup + 100M measurement；四批每批最多两配置，每配置 `--jobs 16`，timeout `24000` 秒，无 per-event SQLite。
+- 状态：build、7 项测试及 8/8 500K smoke 已通过；verified commit `93f7d96f30`；正式矩阵于 `2026-10-04T16:57:54.838708+08:00` 后台启动（PID `2577808`），首批为 B0 baseline/T0；8 配置 × 11 quick SimPoint，正式运行 10M warmup + 100M measurement；四批每批最多两配置，每配置 `--jobs 16`，timeout `24000` 秒，无 per-event SQLite。
 - 配置：baseline（legacy control）、unified-trigger（T0）、t0c-context（T0C）、t1a-context（T1a）、t1b-context（T1b）、t1-context（T1）、t2-context（T2）、t3-context（T3）；在线 key 仅使用 FTQ 插入时的 trigger/cause/cfi/successor/previous CFI 字段。
 - quick 点：固定复制自 `01_baseline/eval-pdip-baseline/quick-points.csv`；按 workload 顺序 sid=`0,2,2,1,3,3,3,1,0,0,0`。smoke 独立于 formal，8 配置分别 benchbase-noop sid=0、500K。
 - 输出：[实验记录](06_running/insight1-trigger-active-seven-key-v1-20261004-161550/EXPERIMENT.md)。二进制与配置保留独立快照；源代码 commit、dirty diff、SHA、命令/PID/status 均保留。

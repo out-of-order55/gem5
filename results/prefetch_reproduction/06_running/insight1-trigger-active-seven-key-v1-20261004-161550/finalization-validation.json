@@ -1,0 +1,16 @@
+{
+  "checked_at": "2026-10-04T17:14:04.747917+08:00",
+  "kind": "fixture_only_analyzer_finalizer",
+  "status": "passed",
+  "fixture_runs": 88,
+  "figures": 8,
+  "checks": [
+    "complete-matrix acceptance",
+    "archive category creation",
+    "identity end timestamp",
+    "build commands preserved",
+    "unrelated report text preserved",
+    "CSV paths relocated"
+  ],
+  "formal_metrics_used": false
+}
