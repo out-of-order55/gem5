@@ -55,8 +55,24 @@ Multi::Multi(const MultiPrefetcherParams &p)
 void
 Multi::setParentInfo(System *sys, ProbeManager *pm, unsigned blk_size)
 {
-    for (auto pf : prefetchers)
+    for (auto pf : prefetchers) {
         pf->setParentInfo(sys, pm, blk_size);
+        pf->setPdipWindowTracker(&pdipWindowTracker);
+    }
+}
+
+void
+Multi::setPdipWindowTracker(PdipWindowTracker *tracker)
+{
+    for (auto pf : prefetchers)
+        pf->setPdipWindowTracker(tracker);
+}
+
+void
+Multi::resetStats()
+{
+    Base::resetStats();
+    pdipWindowTracker.reset();
 }
 
 Tick
@@ -104,6 +120,13 @@ Multi::incrDemandMhsrMisses()
     for (auto pf : prefetchers) {
         pf->incrDemandMhsrMisses();
     }
+}
+
+void
+Multi::notifyPrefetchIssued(const PacketPtr &pkt)
+{
+    for (auto pf : prefetchers)
+        pf->notifyPrefetchIssued(pkt);
 }
 
 void

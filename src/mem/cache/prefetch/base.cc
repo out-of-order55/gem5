@@ -255,6 +255,8 @@ Base::probeNotify(const CacheAccessProbeArg &acc, bool miss)
             prefetchStats.pfUsefulButMiss++;
     }
 
+    notifyDemandAccess(acc, miss, has_been_prefetched);
+
     // Verify this access type is observed by prefetcher
     if (observeAccess(pkt, miss, has_been_prefetched)) {
         if (useVirtualAddresses && pkt->req->hasVaddr()) {

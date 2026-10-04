@@ -246,8 +246,200 @@ FetchDirectedPrefetcher::getPacket()
     stats.pfqPops++;
 
     notifyPrefetchIssued(candidate_addr, pkt->getAddr());
+    const bool in_pdip_window = pdipWindowTracker &&
+        pdipWindowTracker->isActive();
+    IssuedInfo info;
+    info.inPdipWindow = in_pdip_window;
+    inFlightLines[blockAddress(pkt->getAddr())].push_back(info);
+    if (in_pdip_window)
+        stats.pdipWindowIssued++;
+    else
+        stats.pdipOutsideIssued++;
     prefetchStats.pfIssued++;
     return pkt;
+}
+
+void
+FetchDirectedPrefetcher::recordDropped(bool in_pdip_window)
+{
+    if (in_pdip_window)
+        stats.pdipWindowDropped++;
+    else
+        stats.pdipOutsideDropped++;
+}
+
+void
+FetchDirectedPrefetcher::recordLate(bool in_pdip_window)
+{
+    if (in_pdip_window)
+        stats.pdipWindowLate++;
+    else
+        stats.pdipOutsideLate++;
+}
+
+void
+FetchDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
+{
+    if (!arg.pkt)
+        return;
+    const Addr line = blockAddress(arg.pkt->getAddr());
+    auto pending = inFlightLines.find(line);
+    if (pending == inFlightLines.end() || pending->second.empty())
+        return;
+
+    // The response packet's requestor is the request that opened the MSHR,
+    // which may be a demand request when FDIP coalesced behind it. Inspect the
+    // serviceable MSHR targets so that the FDIP request is still credited with
+    // reaching the cache even in that ordering.
+    unsigned fdip_targets = 0;
+    if (arg.mshr) {
+        for (const auto *target : arg.mshr->getServiceableTargetPackets(arg.pkt)) {
+            if (target && target->req &&
+                target->req->requestorId() == requestorId &&
+                target->cmd == MemCmd::HardPFReq) {
+                ++fdip_targets;
+            }
+        }
+    } else if (arg.pkt && arg.pkt->req &&
+               arg.pkt->req->requestorId() == requestorId) {
+        // Keep a defensive fallback for non-MSHR fill probes.
+        fdip_targets = 1;
+    }
+
+    auto &resident = residentLines[line];
+    while (fdip_targets > 0 && !pending->second.empty()) {
+        IssuedInfo info = pending->second.front();
+        pending->second.pop_front();
+        info.filled = true;
+        resident.push_back(info);
+        --fdip_targets;
+    }
+    if (pending->second.empty())
+        inFlightLines.erase(pending);
+    if (resident.empty())
+        residentLines.erase(line);
+}
+
+void
+FetchDirectedPrefetcher::notifyDemandAccess(
+    const CacheAccessProbeArg &arg, bool miss, bool prefetched)
+{
+    if (!arg.pkt || !arg.pkt->req || !arg.pkt->req->isInstFetch() ||
+        arg.pkt->req->isPrefetch())
+        return;
+
+    const Addr line = blockAddress(arg.pkt->getAddr());
+    if (miss) {
+        auto pending = inFlightLines.find(line);
+        if (pending != inFlightLines.end()) {
+            for (auto &info : pending->second) {
+                if (info.late)
+                    continue;
+                info.late = true;
+                recordLate(info.inPdipWindow);
+            }
+        }
+        auto resident = residentLines.find(line);
+        if (resident != residentLines.end()) {
+            for (auto &info : resident->second) {
+                if (info.useful || info.late)
+                    continue;
+                info.late = true;
+                recordLate(info.inPdipWindow);
+            }
+        }
+        return;
+    }
+
+    if (!prefetched)
+        return;
+    auto resident = residentLines.find(line);
+    if (resident == residentLines.end())
+        return;
+
+    auto useful = std::find_if(resident->second.begin(), resident->second.end(),
+        [](const IssuedInfo &info) { return !info.useful; });
+    if (useful == resident->second.end())
+        return;
+
+    useful->useful = true;
+    const bool timely = !useful->late;
+    if (useful->inPdipWindow) {
+        stats.pdipWindowUseful++;
+        if (timely)
+            stats.pdipWindowTimelyUseful++;
+    } else {
+        stats.pdipOutsideUseful++;
+        if (timely)
+            stats.pdipOutsideTimelyUseful++;
+    }
+}
+
+void
+FetchDirectedPrefetcher::notifyEvict(const CacheDataUpdateProbeArg &info)
+{
+    const Addr line = blockAddress(info.addr);
+    auto resident = residentLines.find(line);
+    if (resident == residentLines.end())
+        return;
+    for (const auto &issued : resident->second) {
+        if (issued.useful)
+            continue;
+        if (issued.inPdipWindow)
+            stats.pdipWindowUnused++;
+        else
+            stats.pdipOutsideUnused++;
+    }
+    residentLines.erase(resident);
+}
+
+void
+FetchDirectedPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
+{
+    if (!pkt || !pkt->req || pkt->req->requestorId() != requestorId)
+        return;
+    const Addr line = blockAddress(pkt->getAddr());
+    auto pending = inFlightLines.find(line);
+    if (pending == inFlightLines.end() || pending->second.empty())
+        return;
+    recordDropped(pending->second.back().inPdipWindow);
+    pending->second.pop_back();
+    if (pending->second.empty())
+        inFlightLines.erase(pending);
+}
+
+void
+FetchDirectedPrefetcher::resetStats()
+{
+    Base::resetStats();
+    inFlightLines.clear();
+    residentLines.clear();
+}
+
+void
+FetchDirectedPrefetcher::preDumpStats()
+{
+    Base::preDumpStats();
+    uint64_t window_unresolved = 0;
+    uint64_t outside_unresolved = 0;
+    auto count_unresolved = [&](const IssuedInfo &info) {
+        if (info.useful)
+            return;
+        if (info.inPdipWindow)
+            ++window_unresolved;
+        else
+            ++outside_unresolved;
+    };
+    for (const auto &[line, issued] : inFlightLines) {
+        for (const auto &info : issued)
+            count_unresolved(info);
+    }
+    for (const auto &[line, issued] : residentLines) {
+        for (const auto &info : issued)
+            count_unresolved(info);
+    }
+    stats.pdipWindowUnresolved = window_unresolved;
+    stats.pdipOutsideUnresolved = outside_unresolved;
 }
 
 FetchDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
@@ -363,10 +555,58 @@ FetchDirectedPrefetcher::Stats::Stats(statistics::Group *parent, int pfq_size,
       ADD_STAT(tqPops, statistics::units::Count::get(),
                "Number of uses into the prefetch translation queue"),
       ADD_STAT(tqDrops, statistics::units::Count::get(),
-               "Number of drops into the prefetch translation queue")
+               "Number of drops into the prefetch translation queue"),
+      ADD_STAT(pdipWindowIssued, statistics::units::Count::get(),
+               "FDIP requests issued while one or more PDIP hit windows are active"),
+      ADD_STAT(pdipWindowUseful, statistics::units::Count::get(),
+               "PDIP-window FDIP requests later used from the prefetched line"),
+      ADD_STAT(pdipWindowTimelyUseful, statistics::units::Count::get(),
+               "PDIP-window FDIP requests used before a demand miss"),
+      ADD_STAT(pdipWindowLate, statistics::units::Count::get(),
+               "PDIP-window FDIP requests with a demand miss before fill"),
+      ADD_STAT(pdipWindowUnused, statistics::units::Count::get(),
+               "PDIP-window FDIP lines evicted without a demand use"),
+      ADD_STAT(pdipWindowDropped, statistics::units::Count::get(),
+               "PDIP-window FDIP packets dropped by the cache"),
+      ADD_STAT(pdipWindowUnresolved, statistics::units::Count::get(),
+               "PDIP-window FDIP requests without a resolved demand-use or eviction outcome"),
+      ADD_STAT(pdipOutsideIssued, statistics::units::Count::get(),
+               "FDIP requests issued outside PDIP hit windows"),
+      ADD_STAT(pdipOutsideUseful, statistics::units::Count::get(),
+               "Outside-window FDIP requests later used from the prefetched line"),
+      ADD_STAT(pdipOutsideTimelyUseful, statistics::units::Count::get(),
+               "Outside-window FDIP requests used before a demand miss"),
+      ADD_STAT(pdipOutsideLate, statistics::units::Count::get(),
+               "Outside-window FDIP requests with a demand miss before fill"),
+      ADD_STAT(pdipOutsideUnused, statistics::units::Count::get(),
+               "Outside-window FDIP lines evicted without a demand use"),
+      ADD_STAT(pdipOutsideDropped, statistics::units::Count::get(),
+               "Outside-window FDIP packets dropped by the cache"),
+      ADD_STAT(pdipOutsideUnresolved, statistics::units::Count::get(),
+               "Outside-window FDIP requests without a resolved demand-use or eviction outcome"),
+      ADD_STAT(pdipWindowAccuracy, statistics::units::Ratio::get(),
+               "PDIP-window FDIP useful requests per issued request"),
+      ADD_STAT(pdipWindowTimelyRate, statistics::units::Ratio::get(),
+               "PDIP-window FDIP timely useful requests per issued request"),
+      ADD_STAT(pdipWindowResolvedAccuracy, statistics::units::Ratio::get(),
+               "PDIP-window FDIP useful fraction among resolved outcomes"),
+      ADD_STAT(pdipOutsideAccuracy, statistics::units::Ratio::get(),
+               "Outside-window FDIP useful requests per issued request"),
+      ADD_STAT(pdipOutsideTimelyRate, statistics::units::Ratio::get(),
+               "Outside-window FDIP timely useful requests per issued request"),
+      ADD_STAT(pdipOutsideResolvedAccuracy, statistics::units::Ratio::get(),
+               "Outside-window FDIP useful fraction among resolved outcomes")
 {
     pfqSizeDistAtNotify.init(0, pfq_size, 4);
     tqSizeDistAtNotify.init(0, tq_size, 4);
+    pdipWindowAccuracy = pdipWindowUseful / pdipWindowIssued;
+    pdipWindowTimelyRate = pdipWindowTimelyUseful / pdipWindowIssued;
+    pdipWindowResolvedAccuracy = pdipWindowUseful /
+        (pdipWindowUseful + pdipWindowUnused + pdipWindowDropped);
+    pdipOutsideAccuracy = pdipOutsideUseful / pdipOutsideIssued;
+    pdipOutsideTimelyRate = pdipOutsideTimelyUseful / pdipOutsideIssued;
+    pdipOutsideResolvedAccuracy = pdipOutsideUseful /
+        (pdipOutsideUseful + pdipOutsideUnused + pdipOutsideDropped);
 }
 
 } // namespace prefetch

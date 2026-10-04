@@ -63,6 +63,9 @@ class Multi : public Base
     void prefetchUnused() override;
     void incrDemandMhsrMisses() override;
     void notifyPrefetchDropped(const PacketPtr &pkt) override;
+    void notifyPrefetchIssued(const PacketPtr &pkt) override;
+    void setPdipWindowTracker(PdipWindowTracker *tracker) override;
+    void resetStats() override;
 
     /** @{ */
     /**
@@ -80,6 +83,7 @@ class Multi : public Base
     /** List of sub-prefetchers ordered by priority. */
     std::vector<Base*> prefetchers;
     uint8_t lastChosenPf;
+    PdipWindowTracker pdipWindowTracker;
 };
 
 } // namespace prefetch

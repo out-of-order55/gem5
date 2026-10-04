@@ -47,6 +47,7 @@
 #define __MEM_CACHE_PREFETCH_BASE_HH__
 
 #include <cstdint>
+#include <unordered_set>
 
 #include "arch/generic/tlb.hh"
 #include "base/compiler.hh"
@@ -68,6 +69,30 @@ class System;
 
 namespace prefetch
 {
+
+class PdipWindowTracker
+{
+  public:
+    uint64_t open()
+    {
+        const uint64_t token = nextToken++;
+        active.insert(token);
+        return token;
+    }
+
+    bool close(uint64_t token)
+    {
+        return token != 0 && active.erase(token) != 0;
+    }
+
+    bool isActive() const { return !active.empty(); }
+
+    void reset() { active.clear(); }
+
+  private:
+    uint64_t nextToken = 1;
+    std::unordered_set<uint64_t> active;
+};
 
 class Base : public ClockedObject
 {
@@ -396,6 +421,10 @@ class Base : public ClockedObject
     virtual void notifyFill(const CacheAccessProbeArg &acc)
     {}
 
+    virtual void notifyDemandAccess(const CacheAccessProbeArg &acc,
+                                    bool miss, bool prefetched)
+    {}
+
     /** Notify prefetcher of cache eviction */
     virtual void notifyEvict(const EvictionInfo &info)
     {}
@@ -410,6 +439,10 @@ class Base : public ClockedObject
      * metadata can use this to retire that metadata.
      */
     virtual void notifyPrefetchDropped(const PacketPtr &pkt) {}
+    /** A prefetch accepted by the cache after its duplicate filters. */
+    virtual void notifyPrefetchIssued(const PacketPtr &pkt) {}
+
+    virtual void setPdipWindowTracker(PdipWindowTracker *) {}
 
     virtual void
     prefetchUnused()

@@ -44,6 +44,7 @@
 #define __MEM_CACHE_PREFETCH_FDP_HH__
 
 #include <list>
+#include <deque>
 #include <unordered_map>
 
 #include "arch/generic/mmu.hh"
@@ -69,6 +70,17 @@ class FetchDirectedPrefetcher : public Base
 
     /** Base class overrides */
     void regProbeListeners() override;
+    void resetStats() override;
+    void preDumpStats() override;
+    void notifyFill(const CacheAccessProbeArg &acc) override;
+    void notifyDemandAccess(const CacheAccessProbeArg &acc, bool miss,
+                            bool prefetched) override;
+    void notifyEvict(const CacheDataUpdateProbeArg &info) override;
+    void notifyPrefetchDropped(const PacketPtr &pkt) override;
+    void setPdipWindowTracker(PdipWindowTracker *tracker) override
+    {
+        pdipWindowTracker = tracker;
+    }
     void
     setCache(BaseCache *_cache)
     {
@@ -198,6 +210,18 @@ class FetchDirectedPrefetcher : public Base
     std::list<PrefetchRequest> pfq;
     std::list<PrefetchRequest> translationq;
     std::unordered_map<Addr, uint32_t> candidateHistory;
+    struct IssuedInfo {
+        bool inPdipWindow = false;
+        bool filled = false;
+        bool useful = false;
+        bool late = false;
+    };
+    std::unordered_map<Addr, std::deque<IssuedInfo>> inFlightLines;
+    std::unordered_map<Addr, std::deque<IssuedInfo>> residentLines;
+    PdipWindowTracker *pdipWindowTracker = nullptr;
+
+    void recordDropped(bool in_pdip_window);
+    void recordLate(bool in_pdip_window);
 
     /** Notifies the prefetcher that a fetch target was
      * removed from the FTQ */
@@ -235,6 +259,26 @@ class FetchDirectedPrefetcher : public Base
         statistics::Scalar tqInserts;
         statistics::Scalar tqPops;
         statistics::Scalar tqDrops;
+        statistics::Scalar pdipWindowIssued;
+        statistics::Scalar pdipWindowUseful;
+        statistics::Scalar pdipWindowTimelyUseful;
+        statistics::Scalar pdipWindowLate;
+        statistics::Scalar pdipWindowUnused;
+        statistics::Scalar pdipWindowDropped;
+        statistics::Scalar pdipWindowUnresolved;
+        statistics::Scalar pdipOutsideIssued;
+        statistics::Scalar pdipOutsideUseful;
+        statistics::Scalar pdipOutsideTimelyUseful;
+        statistics::Scalar pdipOutsideLate;
+        statistics::Scalar pdipOutsideUnused;
+        statistics::Scalar pdipOutsideDropped;
+        statistics::Scalar pdipOutsideUnresolved;
+        statistics::Formula pdipWindowAccuracy;
+        statistics::Formula pdipWindowTimelyRate;
+        statistics::Formula pdipWindowResolvedAccuracy;
+        statistics::Formula pdipOutsideAccuracy;
+        statistics::Formula pdipOutsideTimelyRate;
+        statistics::Formula pdipOutsideResolvedAccuracy;
     } stats;
 };
 
