@@ -152,3 +152,17 @@ Generated config must identify exactly one decoupled core and one active PDIP. E
 - Residual workload/runner processes: none (excluding current validator)
 
 - Smoke nonzero evidence: selections 93481, FEC visits 67528, miss visits 25148, miss events 25381, metadata hits 24892, taken recovered 1424, cold/history-T/history-NT 1758/3450/15340, base/mask/both 21788/2922/438; metadataMismatch=0, readFailures=0, selectionUnmapped=0. These are validation numbers, not formal performance results. Event coverage closure passed.
+
+- Final status: complete. Archived after all gates and zero residual runner/gem5; original launch commands remain provenance. Current output: /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/ideal-fec-btb-smoke-v1-20261004-164218; CSV and PNG/PDF validation closure figures generated.
+
+```bash
+python3 util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py validate --out /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/ideal-fec-btb-smoke-v1-20261004-164218
+```
+
+## Acceptance evidence
+
+- End: 2026-10-04T16:56:39+08:00
+- Completed/total: 1/1
+- Marker, config, stats and SQLite gates: passed
+- Failures/retries: 0
+- Residual workload/runner processes: none (excluding current validator)

@@ -23,7 +23,7 @@
     {
       "workload": "benchbase-noop",
       "sid": 0,
-      "out": "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-smoke-v1-20261004-164218/benchbase-noop/pdip/simpoint-0",
+      "out": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/ideal-fec-btb-smoke-v1-20261004-164218/benchbase-noop/pdip/simpoint-0",
       "argv": [
         "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-implementation-v1-20261004-160822/binary/gem5.fast",
         "--outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-smoke-v1-20261004-164218/benchbase-noop/pdip/simpoint-0",
@@ -61,5 +61,6 @@
       "baseline_stats_sha256": "56687fb79e24d2749fee18bd472cf37386f08d4fc24c21a63cf96b7a1b44beba",
       "baseline_config_sha256": "58b92a10aee81e009c93e2f636492016c7ae94b391629833f129f1b983e3d68b"
     }
-  ]
+  ],
+  "launch_output": "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-smoke-v1-20261004-164218"
 }

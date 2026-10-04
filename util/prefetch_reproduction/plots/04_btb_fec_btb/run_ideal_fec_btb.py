@@ -19,7 +19,7 @@ import subprocess
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(os.environ.get("IDEAL_FEC_BTB_ROOT", Path(__file__).resolve().parents[4]))
 BASELINE = ROOT / "results/prefetch_reproduction/01_baseline/eval-pdip-baseline"
 POINTS = (("verilator", 0), ("kafka.final", 2),
           ("benchbase-tpcc2.no_security_features", 2), ("tomcat.dacapo-new", 1),
@@ -188,7 +188,7 @@ def record(path, manifest, status):
     text += f"- Scope: `{p['points']}`\n- Warmup: {p['warmup']}\n- Measurement: {p['measurement']}\n- Timeout: {p['timeout']} seconds\n- Concurrency: {p['jobs']}; /proc 全局最多 11 个 gem5，资源不足时排队。\n"
     text += "- Parameters: main BTB 8192; baseline PDIP 512x8, 25% training, 2 bases, 4 mask bits; finite FEC-BTB disabled.\n"
     script = Path(__file__).resolve()
-    text += f"\n```bash\npython3 {script} run --out {path}\npython3 {script} validate --out {path}\npython3 {script} analyze --out {path}\n```\n"
+    text += f"\n```bash\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {script} run --out {path}\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {script} validate --out {path}\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {script} analyze --out {path}\n```\n"
     text += "\n### Required statistics and source instance\n\n"
     text += "Generated config must identify exactly one decoupled core and one active PDIP. Expected core `board.processor.cores1.core`, PDIP `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`. Measurement uses the final complete stats block.\n\n"
     text += "| Statistic | Configured instance/source | Meaning and checks |\n| --- | --- | --- |\n"
@@ -196,7 +196,7 @@ def record(path, manifest, status):
         text += f"| {k} | target `branchPred.idealFecBtb.{k}`, `src/cpu/pred/ideal_fec_btb.cc`; SQLite visits/branches/selections/demands | See C++ ADD_STAT meaning; required emitted finite nonnegative value; missing is invalid |\n"
     text += "\n- Closures: miss_visits <= branch_visits <= fec_visits; taken_recovered <= metadata_hits; cold+history_taken+history_not_taken = conditional_miss_visits; base+mask+both+unknown = miss_visits; pred_taken+pred_NT = metadata_hits. SQLite rows must match counters; ready <= query <= decode <= commit where present.\n"
     text += "- Smoke: benchbase-noop SID0, 100K warmup + 500K measurement, one job; use separately prepared smoke directory. Expected completion marker, nonzero selection/visit/metadata/demand counts, zero metadataMismatch, all closures and DB integrity. Directed SE fixture covers cold/history/straddling/mask/repeats/ROI/code version. Formal run requires same-binary smoke validation certificate.\n"
-    text += f"- Smoke command: `python3 {script} run --out {path if p['smoke'] else Path(p['smoke_certificate']).parent}`\n"
+    text += f"- Smoke command: `IDEAL_FEC_BTB_ROOT={ROOT} python3 {script} validate --out {path if p['smoke'] else Path(p['smoke_certificate']).parent}`; the archived smoke command.sh retains its original launch argv.\n"
     text += "- Completion: every requested log contains `end of SimPoint interval`; nonempty final stats, generated config match baseline, SQLite integrity and closures, zero processes owned by this runner. Timeout terminates all of the workload process group; failures stop further launches.\n"
     text += "- Outputs: command.sh, gem5.log, config.ini/json, stats.txt, ideal-fec-btb.sqlite; validation.json; per-workload.csv and performance.png/pdf after all 11 complete.\n"
     text += "- Analysis: cycles and raw event counts are summed, speedup=baseline_cycles/ideal_cycles; GeoMean only after all 11 finish. Counterfactual metadata+actual_taken is descriptive and does not control execution.\n"
@@ -205,6 +205,7 @@ def record(path, manifest, status):
     (path / "EXPERIMENT.md").write_text(text)
 
 def prepare(args):
+    if not 1 <= args.jobs <= 11: raise ValueError("Concurrency must be 1..11")
     path = args.out.resolve()
     path.mkdir(parents=True, exist_ok=False)
     binpath = args.binary.resolve()
@@ -216,7 +217,7 @@ def prepare(args):
             "config_sha256": sha(cfg), "baseline": str(BASELINE), "points": points,
             "warmup": 100000 if args.smoke else 10000000,
             "measurement": 500000 if args.smoke else 100000000,
-            "timeout": 3600 if args.smoke else 86400, "jobs": 1 if args.smoke else 11,
+            "timeout": 3600 if args.smoke else 86400, "jobs": 1 if args.smoke else args.jobs,
             "smoke": args.smoke, "smoke_certificate": str(args.smoke_certificate.resolve()) if args.smoke_certificate else None,
             "tasks": []}
     for name, sid in points:
@@ -304,8 +305,11 @@ def validate_all(path):
     for proc in Path("/proc").iterdir():
         if proc.name.isdigit() and int(proc.name) != os.getpid():
             try:
-                argv = (proc / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
-                if str(path) in argv: residual.append(int(proc.name))
+                argv = (proc / "cmdline").read_bytes().decode(errors="replace").split("\0")
+                is_gem5 = Path(argv[0]).name.startswith("gem5.")
+                is_runner = len(argv) > 2 and Path(argv[1]).name == Path(__file__).name and argv[2] == "run"
+                if (is_gem5 or is_runner) and any(str(path) in x for x in argv):
+                    residual.append(int(proc.name))
             except OSError: pass
     if residual: raise ValueError(f"Residual processes: {residual}")
     cert = {"valid": True, "completed": len(rows), "total": len(p["tasks"]), "end": now(),
@@ -333,7 +337,7 @@ def analyze(path):
         rows.append(row)
     out = path / "analysis"; out.mkdir(exist_ok=True)
     with (out / "per-workload.csv").open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
+        w = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n"); w.writeheader(); w.writerows(rows)
     geo = math.exp(sum(math.log(r["speedup"]) for r in rows) / 11)
     (out / "aggregate.json").write_text(json.dumps({"speedup_geomean": geo,
         "raw_sums": {k: sum(r[k] for r in rows) for k in rows[0] if k in FIELDS or k.endswith("cycles") or k.endswith("fec_stall") or k.endswith("icache_miss")}}, indent=2) + "\n")
@@ -345,6 +349,33 @@ def analyze(path):
     ax.axhline(1, color="black", linewidth=.8); ax.set_ylabel("baseline cycles / ideal cycles")
     ax.tick_params(axis="x", labelrotation=60); fig.tight_layout()
     for suffix in ("png", "pdf"): fig.savefig(out / ("performance." + suffix))
+    plt.close(fig)
+    labels = [r["workload"].replace("benchbase-", "") for r in rows]
+    fig, axes = plt.subplots(3, 1, figsize=(12, 10))
+    for ax, metric in zip(axes, ("ipc", "fec_stall", "icache_miss")):
+        x = list(range(11))
+        ax.bar([v - .2 for v in x], [r["baseline_" + metric] for r in rows], .4, label="baseline")
+        ax.bar([v + .2 for v in x], [r["ideal_" + metric] for r in rows], .4, label="ideal")
+        ax.set_xticks(x); ax.set_xticklabels(labels, rotation=45, ha="right")
+        ax.set_ylabel(metric); ax.legend()
+    fig.tight_layout()
+    for suffix in ("png", "pdf"): fig.savefig(out / ("raw-metrics." + suffix))
+    plt.close(fig)
+    fig, axes = plt.subplots(3, 1, figsize=(12, 10))
+    for ax, fields, title in zip(axes,
+            (("metadataHits", "uncoveredIndirect", "uncoveredReturn", "uncoveredUnknown"),
+             ("coldCond", "historyTaken", "historyNotTaken"),
+             ("baseOnly", "maskOnly", "baseAndMask", "unknownSource")),
+            ("BTB miss events by metadata coverage", "First conditional miss in each visit", "BTB miss visits by FEC source")):
+        bottom = [0] * 12
+        for k in fields:
+            values = [r[k] for r in rows] + [sum(r[k] for r in rows)]
+            ax.bar(labels + ["All (sum)"], values, bottom=bottom, label=k)
+            bottom = [a + b for a, b in zip(bottom, values)]
+        ax.set_title(title); ax.set_ylabel("count"); ax.tick_params(axis="x", labelrotation=45); ax.legend()
+    fig.tight_layout()
+    for suffix in ("png", "pdf"): fig.savefig(out / ("metadata-coverage." + suffix))
+    plt.close(fig)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
@@ -354,6 +385,7 @@ def main():
     ap.add_argument("--config", type=Path, default=ROOT / "gem5-configs/svr-simpoint-run-x86.py")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--smoke-certificate", type=Path)
+    ap.add_argument("--jobs", type=int, default=11)
     args = ap.parse_args()
     if args.action == "prepare": prepare(args)
     elif args.action == "run": run(args)
