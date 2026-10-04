@@ -1,0 +1,65 @@
+{
+  "created": "2026-10-04T16:42:18+08:00",
+  "branch": "pdip",
+  "commit": "878a988d37799f90a6a14b7661e820f723c2479a",
+  "binary": "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-implementation-v1-20261004-160822/binary/gem5.fast",
+  "binary_sha256": "1e9b4087c3e19c8e11482fb19b456040efbfc47263b363e9deec621e31172195",
+  "config": "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-implementation-v1-20261004-160822/frozen-config/svr-simpoint-run-x86.py",
+  "config_sha256": "41407a4f534abc59e0ae36669b2e3363a9d982d358db54334fd064dc34634954",
+  "baseline": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/eval-pdip-baseline",
+  "points": [
+    [
+      "benchbase-noop",
+      0
+    ]
+  ],
+  "warmup": 100000,
+  "measurement": 500000,
+  "timeout": 3600,
+  "jobs": 1,
+  "smoke": true,
+  "smoke_certificate": null,
+  "tasks": [
+    {
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "out": "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-smoke-v1-20261004-164218/benchbase-noop/pdip/simpoint-0",
+      "argv": [
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-implementation-v1-20261004-160822/binary/gem5.fast",
+        "--outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-smoke-v1-20261004-164218/benchbase-noop/pdip/simpoint-0",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-implementation-v1-20261004-160822/frozen-config/svr-simpoint-run-x86.py",
+        "--workload",
+        "benchbase-noop",
+        "--sid",
+        "0",
+        "--kernel",
+        "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+        "--disk",
+        "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+        "--checkpoint-dir",
+        "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+        "--simpoint-dir",
+        "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters",
+        "--pdip-table-sets",
+        "512",
+        "--pdip-table-assoc",
+        "8",
+        "--pdip-training-probability",
+        "25",
+        "--btb-entries",
+        "8192",
+        "--l2-rp",
+        "lru",
+        "--pdip",
+        "--warmup-insts",
+        "100000",
+        "--measurement-insts",
+        "500000",
+        "--fec-monitor",
+        "--ideal-fec-btb"
+      ],
+      "baseline_stats_sha256": "56687fb79e24d2749fee18bd472cf37386f08d4fc24c21a63cf96b7a1b44beba",
+      "baseline_config_sha256": "58b92a10aee81e009c93e2f636492016c7ae94b391629833f129f1b983e3d68b"
+    }
+  ]
+}

@@ -2301,12 +2301,19 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
     bool window_pending = window_token != 0;
     for (const auto *target : selected_targets) {
         const Addr address = targetAddress(*entry, *target, trigger);
+        if (fecBtbOwner && fecBtbOwner->idealFecBtb &&
+            tid != InvalidThreadID && tid < cpu->numContexts())
+            fecBtbOwner->idealFecBtb->select(cpu->getContext(tid), address, 0);
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,
                     window_pending ? window_token : 0))
             window_pending = false;
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
             if (target->mask & (Addr(1) << bit)) {
+                if (fecBtbOwner && fecBtbOwner->idealFecBtb &&
+                    tid != InvalidThreadID && tid < cpu->numContexts())
+                    fecBtbOwner->idealFecBtb->select(cpu->getContext(tid),
+                        address + (bit + 1) * blkSize, bit + 1);
                 stats.candidates++;
                 if (enqueue(address + (bit + 1) * blkSize,
                             trigger, address, tid, ftn,
@@ -2496,6 +2503,8 @@ PriorityDirectedPrefetcher::selectTimelyTrigger(
 void
 PriorityDirectedPrefetcher::notifyFTQRemove(const o3::FetchTargetPtr &ft)
 {
+    if (fecBtbOwner && fecBtbOwner->idealFecBtb && ft)
+        fecBtbOwner->idealFecBtb->close(ft->getTid(), ft->ftNum());
     auto it = ftqs.find(ft->ftNum());
     if (it == ftqs.end())
         return;
@@ -2849,6 +2858,8 @@ PriorityDirectedPrefetcher::discardPendingMisses(const FTQState &state)
 void
 PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
 {
+    if (fecBtbOwner && fecBtbOwner->idealFecBtb && ft)
+        fecBtbOwner->idealFecBtb->squash(ft->getTid(), ft->ftNum());
     if (timelyTrigger) {
         for (auto &entry : timelyTriggerHistory) {
             if (entry.ftn == ft->ftNum())
@@ -3019,6 +3030,13 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
         fetchPaddrToPc[tid][paddr] = block;
     FTQState *matched_state = nullptr;
     const auto line_evidence = req->getExtension<FecLineEvidence>();
+    if (fecBtbOwner && fecBtbOwner->idealFecBtb && tid != InvalidThreadID) {
+        if (line_evidence && line_evidence->hasFtq)
+            fecBtbOwner->idealFecBtb->demand(tid, line_evidence->ftqId,
+                                            block, paddr, true);
+        else
+            ++fecBtbOwner->idealFecBtb->stats.demandUnmatched;
+    }
     if (line_evidence && line_evidence->hasFtq)
         matched_state = findFTQByNum(line_evidence->ftqId, tid);
     for (auto &entry : ftqs) {
@@ -3169,6 +3187,14 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
     const ThreadID tid = req->hasContextId() ?
         cpu->contextToThread(req->contextId()) : InvalidThreadID;
     const Addr line = blockAddress(req->getPaddr());
+    if (fecBtbOwner && fecBtbOwner->idealFecBtb && tid != InvalidThreadID) {
+        const auto evidence = req->getExtension<FecLineEvidence>();
+        if (evidence && evidence->hasFtq)
+            fecBtbOwner->idealFecBtb->demand(tid, evidence->ftqId,
+                req->hasVaddr() ? req->getVaddr() : req->getPC(), line, false);
+        else
+            ++fecBtbOwner->idealFecBtb->stats.demandUnmatched;
+    }
     if (!arg.pkt->isSecure()) {
         auto &history = coarseLineHistory[line];
         history.removal = MaxTick;
@@ -3755,6 +3781,9 @@ PriorityDirectedPrefetcher::notifyFetch(const o3::DynInstPtr &inst)
 {
     if (!enabled || !inst)
         return;
+    if (fecBtbOwner && fecBtbOwner->idealFecBtb)
+        fecBtbOwner->idealFecBtb->observe(cpu->getContext(inst->threadNumber),
+                                         inst->pcState());
     auto &fetches = pendingBtbTargetFetches[inst->threadNumber];
     for (auto it = fetches.begin(); it != fetches.end();) {
         if (!it->redirected || inst->seqNum <= it->branchSeq ||
@@ -3812,6 +3841,9 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     }
     const bool actual_taken = inst->isControl() &&
         (!inst->isCondCtrl() || inst->pcState().branching());
+    if (fecBtbOwner && fecBtbOwner->idealFecBtb && inst->isControl())
+        fecBtbOwner->idealFecBtb->committed(cpu->getContext(tid), inst->seqNum,
+            inst->pcState(), inst->staticInst, actual_taken);
     if (actual_taken && !(ignoreReturns && inst->isReturn())) {
         lastTakenBranches[tid] = useTriggerPosition ?
             inst->pcState().instAddr() : blockAddress(inst->pcState().instAddr());
@@ -4126,6 +4158,12 @@ PriorityDirectedPrefetcher::regProbeListeners()
             notifyFTQSquash(ft);
         }));
     using InstListener = ProbeListenerArgFunc<o3::DynInstPtr>;
+    if (fecBtbOwner && fecBtbOwner->idealFecBtb) {
+        listeners.push_back(cpu->getProbeManager()->connect<InstListener>(
+            "Squash", [this](const auto &inst) {
+                fecBtbOwner->idealFecBtb->discarded(inst->threadNumber, inst->seqNum);
+            }));
+    }
     if (callCondMonitor) {
         listeners.push_back(cpu->getProbeManager()->connect<InstListener>(
             "CallCondPrediction", [this](const auto &inst) { callCondMonitor->fetched(inst); }));

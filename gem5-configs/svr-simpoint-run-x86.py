@@ -16,7 +16,7 @@ from gem5.resources.resource import (
 from gem5.simulate.exit_event import ExitEvent
 from gem5.simulate.simulator import Simulator
 from gem5.utils.requires import requires
-from m5.objects import BranchPredictor, IQUnit, SimpleBTB, TAGE_SC_L_64KB
+from m5.objects import BranchPredictor, IQUnit, SimpleBTB, TAGE_SC_L_64KB, X86Decoder
 
 from util.arguments import args
 from util.cache_configs import GNRCacheHierarchy
@@ -80,6 +80,8 @@ processor = SimpleProcessor(
 )
 measurement_core = processor.get_cores()[MEASUREMENT_CORE]
 cpu = measurement_core.core
+if args.ideal_fec_btb and (not args.pdip or args.fec_btb):
+    raise ValueError("--ideal-fec-btb requires --pdip and excludes --fec-btb")
 
 
 class X86BPU(BranchPredictor):
@@ -148,6 +150,9 @@ for processor_core in processor.get_cores():
 
 cpu.decoupledFrontEnd = fdp_enabled
 cpu.minInstSize = 1
+if args.ideal_fec_btb:
+    cpu.branchPred.enableIdealFecBtb = True
+    cpu.branchPred.idealFecBtbDecoder = X86Decoder(isa=cpu.isa[0])
 
 simpoint_info = SimpointDirectoryResource(
     local_path=Path(args.simpoint_dir) / args.workload,

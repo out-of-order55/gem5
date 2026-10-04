@@ -413,6 +413,10 @@ parser.add_argument(
     action="store_true",
     help="Enable the separate FEC-BTB for direct branches on confirmed FEC lines.",
 )
+parser.add_argument(
+    "--ideal-fec-btb", action="store_true",
+    help="Online unlimited FEC metadata fallback; normal direction predictor",
+)
 
 parser.add_argument(
     "--fec-btb-entries",

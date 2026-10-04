@@ -55,6 +55,7 @@
 #include "cpu/pred/indirect.hh"
 #include "cpu/pred/ras.hh"
 #include "cpu/static_inst.hh"
+#include "cpu/pred/ideal_fec_btb.hh"
 #include "enums/TargetProvider.hh"
 #include "params/BranchPredictor.hh"
 #include "sim/probe/pmu.hh"
@@ -138,8 +139,10 @@ class BPredUnit : public SimObject
     bool BTBValid(ThreadID tid, Addr pc)
     {
         return btb->valid(tid, pc) || btb->victimValid(tid, pc) ||
-               fecBtbValid(tid, pc);
+               fecBtbValid(tid, pc) || (idealFecBtb && idealFecBtb->lookup(tid, pc));
     }
+    bool BTBPrimaryValid(ThreadID tid, Addr pc) { return btb->valid(tid, pc); }
+    bool BTBVictimValid(ThreadID tid, Addr pc) { return btb->victimValid(tid, pc); }
 
     /**
      * Looks up a given PC in the BTB to get the predicted target. The PC may
@@ -155,6 +158,10 @@ class BPredUnit : public SimObject
         const PCStateBase *target = btb->lookup(tid, pc.instAddr());
         if (!target)
             target = btb->victimLookup(tid, pc.instAddr());
+        if (!target && idealFecBtb) {
+            const auto *meta = idealFecBtb->lookup(tid, pc.instAddr());
+            if (meta) return meta->target.get();
+        }
         return target ? target : fecBtbLookup(tid, pc.instAddr());
     }
 
@@ -173,7 +180,12 @@ class BPredUnit : public SimObject
     {
         const StaticInstPtr inst = btb->getInst(tid, pc);
         const StaticInstPtr victim_inst = inst ? inst : btb->victimGetInst(tid, pc);
-        return victim_inst ? victim_inst : fecBtbGetInst(tid, pc);
+        if (victim_inst) return victim_inst;
+        if (idealFecBtb) {
+            const auto *meta = idealFecBtb->lookup(tid, pc);
+            if (meta) return meta->inst;
+        }
+        return fecBtbGetInst(tid, pc);
     }
 
     /**
@@ -198,6 +210,8 @@ class BPredUnit : public SimObject
                             bool actual_taken);
 
     bool fecBtbEnabled() const { return enableFecBtb; }
+    std::unique_ptr<IdealFecBtb> idealFecBtb;
+    void idealFecBtbDirectedTest(SimObject *cpu, Addr base);
 
     /**
      * Special function for the decoupled front-end. In it there can be

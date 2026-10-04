@@ -660,6 +660,11 @@ BAC::generateFetchTargets(ThreadID tid, bool &status_change)
 
             // Check if the current search address can be found in the BTB
             // indicating the end of the branch.
+            if (bpu->idealFecBtb) {
+                bpu->idealFecBtb->query(cpu->getContext(tid), curFT->ftNum(),
+                    search_addr, bpu->BTBPrimaryValid(tid, search_addr),
+                    bpu->BTBVictimValid(tid, search_addr));
+            }
             branch_found = bpu->BTBValid(tid, search_addr);
 
             // If its a branch stop searching
@@ -691,6 +696,12 @@ BAC::generateFetchTargets(ThreadID tid, bool &status_change)
             // look it up from the BTB.
             staticInst = bpu->BTBGetInst(tid, cur_pc.instAddr());
             assert(staticInst);
+            if (bpu->idealFecBtb &&
+                !bpu->BTBPrimaryValid(tid, cur_pc.instAddr()) &&
+                !bpu->BTBVictimValid(tid, cur_pc.instAddr())) {
+                const auto *meta = bpu->idealFecBtb->lookup(tid, cur_pc.instAddr());
+                if (meta) set(next_pc, meta->pc.get());
+            }
 
             // Now make the actual prediction. Note the BPU will advance
             // the PC to the next instruction.
@@ -712,6 +723,12 @@ BAC::generateFetchTargets(ThreadID tid, bool &status_change)
         if (!predict_taken) {
             // Not predicted taken. Start the next FT at the next address.
             next_pc->set(cur_pc.instAddr() + minInstSize);
+            if (bpu->idealFecBtb && branch_found &&
+                !bpu->BTBPrimaryValid(tid, cur_pc.instAddr()) &&
+                !bpu->BTBVictimValid(tid, cur_pc.instAddr())) {
+                const auto *meta = bpu->idealFecBtb->lookup(tid, cur_pc.instAddr());
+                if (meta) next_pc->set(cur_pc.instAddr() + meta->length);
+            }
         }
 
         // x86 has some complex instruction like string copy where the branch
@@ -1000,6 +1017,9 @@ BAC::updatePC(const DynInstPtr &inst, PCStateBase &fetch_pc,
         // to be a branch.
         // If the instruction is micro coded check if its the last uOp.
         // Also remove the fetch target if the FTQ became invalid.
+        if (bpu->idealFecBtb && inst->isControl() && ft)
+            bpu->idealFecBtb->decoded(cpu->getContext(tid), ft->ftNum(),
+                inst->seqNum, inst->pcState(), inst->staticInst);
         if ((ft->isExitInst(inst->pcState().instAddr()) &&
              (!inst->isMicroop() || inst->isLastMicroop())) ||
             !ftq->isReady(tid)) {

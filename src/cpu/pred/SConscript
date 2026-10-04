@@ -63,6 +63,7 @@ SimObject('BranchPredictor.py',
     enums=['BranchType', 'TargetProvider'])
 
 Source('bpred_unit.cc')
+Source('ideal_fec_btb.cc')
 Source('2bit_local.cc')
 Source('simple_indirect.cc')
 Source('conditional.cc')

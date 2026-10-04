@@ -45,6 +45,7 @@
 #include <algorithm>
 
 #include "arch/generic/pcstate.hh"
+#include "cpu/base.hh"
 #include "base/compiler.hh"
 #include "base/trace.hh"
 #include "debug/Branch.hh"
@@ -54,6 +55,24 @@ namespace gem5
 
 namespace branch_prediction
 {
+void BPredUnit::idealFecBtbDirectedTest(SimObject *object, Addr base)
+{
+    auto *cpu = dynamic_cast<BaseCPU *>(object);
+    fatal_if(!cpu, "Directed test requires a CPU object");
+    fatal_if(!idealFecBtb, "Directed test requires ideal FEC-BTB");
+    idealFecBtb->directedTest(cpu->getContext(0), base);
+    const auto *meta = idealFecBtb->lookup(0, base);
+    fatal_if(!meta, "Missing fixture metadata");
+    std::unique_ptr<PCStateBase> normal_target(meta->target->clone());
+    normal_target->set(base + 256);
+    btb->update(0, base, *normal_target, BranchType::DirectCond, meta->inst);
+    fatal_if(BTBGetInst(0, base) != meta->inst || !BTBPrimaryValid(0, base),
+             "Main BTB precedence failed");
+    std::unique_ptr<PCStateBase> pc(meta->pc->clone());
+    fatal_if(BTBLookup(0, *pc)->instAddr() != base + 256,
+             "Ideal metadata overwrote normal BTB target");
+    inform("Ideal FEC-BTB directed tests passed");
+}
 
 BPredUnit::BPredUnit(const Params &params)
     : SimObject(params), numThreads(params.numThreads),
@@ -67,6 +86,10 @@ BPredUnit::BPredUnit(const Params &params)
       ras(params.ras), cPred(params.conditionalBranchPred),
       iPred(params.indirectBranchPred), stats(this)
 {
+    fatal_if(params.enableIdealFecBtb && enableFecBtb,
+             "Ideal and finite FEC-BTB experiments must be separate");
+    if (params.enableIdealFecBtb)
+        idealFecBtb = std::make_unique<IdealFecBtb>(this, params.idealFecBtbDecoder);
     fatal_if(fecBtbBranchPolicy != "all-direct" &&
                  fecBtbBranchPolicy != "direct-uncond-call" &&
                  fecBtbBranchPolicy != "optimized" &&
@@ -312,6 +335,15 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
         if (hist->predTaken) {
             hist->targetProvider = TargetProvider::BTB;
             set(hist->target, victim_target);
+        }
+    } else if (const auto *meta = idealFecBtb ?
+                   idealFecBtb->predictionMetadata(tid, seqNum, pc.instAddr()) : nullptr) {
+        hist->btbHit = true;
+        hist->fecBtbHit = true;
+        idealFecBtb->prediction(tid, seqNum, pc.instAddr(), hist->predTaken);
+        if (hist->predTaken) {
+            hist->targetProvider = TargetProvider::FecBTB;
+            set(hist->target, meta->target.get());
         }
     } else if (const PCStateBase *fec_target =
                    fecBtbLookup(tid, pc.instAddr(), brType)) {

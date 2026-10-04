@@ -204,6 +204,7 @@ class BranchPredictor(SimObject):
     type = "BranchPredictor"
     cxx_class = "gem5::branch_prediction::BPredUnit"
     cxx_header = "cpu/pred/bpred_unit.hh"
+    cxx_exports = [PyBindMethod("idealFecBtbDirectedTest")]
 
     numThreads = Param.Unsigned(Parent.numThreads, "Number of threads")
     instShiftAmt = Param.Unsigned(
@@ -240,6 +241,12 @@ class BranchPredictor(SimObject):
     enableFecBtb = Param.Bool(
         False,
         "Enable the separate FEC-BTB for direct branches decoded on FEC lines.",
+    )
+    enableIdealFecBtb = Param.Bool(
+        False, "Online unlimited zero-latency FEC-selected direct metadata fallback"
+    )
+    idealFecBtbDecoder = Param.InstDecoder(
+        NULL, "Private instruction decoder for online ideal FEC metadata"
     )
     fecBtbBranchPolicy = Param.String(
         "all-direct",
