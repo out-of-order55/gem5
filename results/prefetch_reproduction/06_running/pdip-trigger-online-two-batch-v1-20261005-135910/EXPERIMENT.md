@@ -3,7 +3,7 @@
 ## Identity and timing
 
 - Experiment ID: pdip-trigger-online-two-batch-v1-20261005-135910
-- Status: `smoke`
+- Status: `running`
 - Purpose: 统一 FDIP+PDIP baseline；两批在线比较六种 trigger 扩展 key。
 - Hypothesis or question: FTQ 插入时可用上下文字段是否提高性能、预取窗口内准确率或改变 table pressure；观测标签不等于因果解释。
 - Start time (ISO 8601 with timezone): 2026-10-05T14:01:39.815510+08:00
@@ -13,7 +13,7 @@
 ## Source and binary
 
 - Repository branch: pdip
-- Source commit: aec0f8146d476d46aed371b6758ed4f5ebcefded; working tree source is retained in source-built.patch, source-files-sha256.json and untracked-source.tar.gz; unrelated prior edits preserved.
+- Source commit: 3beeeb18b1c9ddcb7ac8f1c152500664381b4cd7; working tree source is retained in source-built.patch, source-files-sha256.json and untracked-source.tar.gz; unrelated prior edits preserved.
 - Binary path: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/binary/gem5.fast
 - Binary SHA256: b83c1b8612a987f77c9156bb98f6799fa4e4c1bb19d4a6cb24d90b6114841ac4
 - Configuration file and relevant parameters: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/configuration/svr-simpoint-run-x86.py and frozen configuration/util/*.py.
@@ -107,3 +107,9 @@ All PDIP fields are emitted/read from `board.cache_hierarchy.l1icaches1.prefetch
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | benchbase-noop | 623 | 494 | 129 | 494 | 248 | 67 | 178 | 0 | 1 | 0 | 0 |
 | benchbase-sibench | 2823 | 2123 | 700 | 2123 | 1292 | 269 | 557 | 0 | 5 | 0 | 0 |
+
+## Formal launch record
+
+- Verified source commit: 3beeeb18b1c9ddcb7ac8f1c152500664381b4cd7; build base/source-built.patch base: aec0f8146d476d46aed371b6758ed4f5ebcefded. Preserved unrelated source diff is in verified-source.patch. Source-file SHA256s unchanged after commit.
+- Formal start: 2026-10-05T14:07:08.609002+08:00; smoke-complete.json and all 8 smoke runs pass using the identical pinned binary.
+- Formal completed/total at launch: 0/77. Performance results withheld until 77/77.

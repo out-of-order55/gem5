@@ -1,0 +1,14 @@
+[
+  "python3",
+  "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/runtime/util/prefetch_reproduction/run_active_seven_key.py",
+  "--out",
+  "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910",
+  "--binary",
+  "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/binary/gem5.fast",
+  "--phase",
+  "formal",
+  "--jobs",
+  "16",
+  "--timeout",
+  "24000"
+]

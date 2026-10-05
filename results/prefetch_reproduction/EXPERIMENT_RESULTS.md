@@ -1415,3 +1415,23 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.
 - [G/call/return/L 原始数及比例](03_diagnostics/fec-global-local-n248-20261003-133845/scope-by-workload-n248.csv)
 - [独占/交集/窗口外/未知/并集](03_diagnostics/fec-global-local-n248-20261003-133845/scope-overlap-n248.csv)
 - [逐 workload 联合生命周期 evidence](03_diagnostics/fec-global-local-n248-20261003-133845/scope-joint-evidence.csv)
+
+
+<!-- active-seven-key:pdip-trigger-online-two-batch-v1-20261005-133958:start -->
+## 已拒绝：pdip-trigger-online-two-batch-v1-20261005-133958
+
+- 原因：FDIP 对象无 enabled 参数，首轮 config validator 错误要求该字段，导致 noop 完成后验证拒绝并停止其余配置；Sibench 被停止，formal 未启动。非性能结果，全部旧输出排除。
+- 拒绝时间：2026-10-05T13:59:10.453354+08:00；相关 runner/gem5 进程已清零。按项目规范删除本 rejected 实验全部 artifacts。
+- 修复：按实际 FetchDirectedPrefetcher 类型与配置验证；请求跟踪加地址索引避免逐访问扫描全部生命周期。替代实验：`pdip-trigger-online-two-batch-v1-20261005-135910`，重新 build/freeze/8次 smoke 后才允许 formal。
+<!-- active-seven-key:pdip-trigger-online-two-batch-v1-20261005-133958:end -->
+
+
+<!-- active-seven-key:pdip-trigger-online-two-batch-v1-20261005-135910:start -->
+## 进行中：统一 baseline 与两批 trigger 在线测试（pdip-trigger-online-two-batch-v1-20261005-135910）
+
+- 状态：formal running；新 binary SHA256 `b83c1b8612a987f77c9156bb98f6799fa4e4c1bb19d4a6cb24d90b6114841ac4`；先验回归通过，替代已拒绝的首轮验证。代码提交 `3beeeb18b1`，8/8 smoke及11项回归通过；正式后台启动baseline/T0C，不发布部分speedup/GeoMean。
+- baseline=T0/unified-trigger，FDIP+PDIP512x8/tag10/train25%/BTB8192，四项扩展关闭；七配置77 runs，顺序baseline+T0C、T1a+T1b、T1+T2、T3，--jobs16/配置，timeout24000，10M+100M，原11点清单冻结。
+- [实验记录](06_running/pdip-trigger-online-two-batch-v1-20261005-135910/EXPERIMENT.md)、[输入清单](06_running/pdip-trigger-online-two-batch-v1-20261005-135910/quick-points.csv)、[provenance](06_running/pdip-trigger-online-two-batch-v1-20261005-135910/provenance.json)。指标来自measurement-core PDIP以及core1的最后stats block；请求/window闭合及真实config必须全部通过。
+- 后台smoke：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/launch-smoke.sh`；后台formal：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/launch-formal.sh`；各自重定向独立launch.log并记录PID。完成检查、CSV及PNG/PDF：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_intervention.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/analysis --quick-points /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/quick-points.csv`。
+- 第一批44 runs结束只报告进度和逐workload原始数据；77/77含完成marker、stats/config/command非空、统计闭合及无runner/gem5残留后自动归档03_diagnostics、更新本条并登记可复用baseline版本。
+<!-- active-seven-key:pdip-trigger-online-two-batch-v1-20261005-135910:end -->

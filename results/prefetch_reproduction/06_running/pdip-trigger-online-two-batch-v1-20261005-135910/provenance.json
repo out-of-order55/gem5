@@ -1,7 +1,7 @@
 {
   "definition": "fdip-pdip-unified-trigger-v1",
   "launch_root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910",
-  "source_commit": "aec0f8146d476d46aed371b6758ed4f5ebcefded",
+  "source_commit": "3beeeb18b1c9ddcb7ac8f1c152500664381b4cd7",
   "build_base_commit": "aec0f8146d476d46aed371b6758ed4f5ebcefded",
   "source_patch_sha256": "7d8b8715d2a5628f672eb7fe7331ddf627c0327c194dc8bba5b2b2b7456a00aa",
   "binary_sha256": "b83c1b8612a987f77c9156bb98f6799fa4e4c1bb19d4a6cb24d90b6114841ac4",
@@ -500,5 +500,8 @@
       "path": "quick-points.csv",
       "sha256": "845463eeda24b25016a80141dd2ff541ac7d3fa3690c5cf2ea510bc89b0d3dca"
     }
-  ]
+  ],
+  "source_patch_base_commit": "aec0f8146d476d46aed371b6758ed4f5ebcefded",
+  "source_files_sha256": "a28df9a16ee5e77b4937ab61c48f854dab8cb4ed8d9450b0dd92a80789fb207d",
+  "verified_source_patch_sha256": "3052f47a603710a62198d420ed73c1e5c6f8d03ce683cfbea57bf48c4159c8ea"
 }
