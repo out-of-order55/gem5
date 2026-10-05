@@ -16,7 +16,7 @@ from matplotlib.ticker import PercentFormatter
 from active_seven_key_common import LABELS, WORKLOADS
 
 
-def grouped_speedup(gains):
+def grouped_speedup(gains, exclude_t0=False):
     """Compact original grouped layout with short field definitions."""
     names = ("Verilator", "Kafka", "TPCC", "Tomcat", "YCSB", "Twitter",
              "Voter", "Smallbank", "TATP", "Sibench", "Noop", "GeoMean")
@@ -25,11 +25,15 @@ def grouped_speedup(gains):
                    "T2: T1 + previous CFI 1", "T3: T2 + previous CFI 2")
     colors = ("#f28e2b", "#59a14f", "#e15759", "#b07aa1",
               "#9c755f", "#edc948", "#4e79a7")
+    series = list(zip(LABELS[1:], definitions, colors, gains[1:]))
+    if exclude_t0:
+        series = [item for item in series if item[0] != "T0"]
     positions = [*range(11), 11.35]
     fig, axis = plt.subplots(figsize=(16.5, 6.4))
-    width = 0.11
-    for index, (definition, color, row) in enumerate(zip(definitions, colors, gains[1:])):
-        locations = [position + (index - 3) * width for position in positions]
+    width = 0.77 / len(series)
+    for index, (_, definition, color, row) in enumerate(series):
+        locations = [position + (index - (len(series) - 1) / 2) * width
+                     for position in positions]
         axis.bar(locations, row, width=width, color=color, label=definition)
         axis.annotate(f"{row[-1]:+.4f}%", (locations[-1], row[-1]),
                       xytext=(0, 4), textcoords="offset points", rotation=90,
@@ -39,8 +43,8 @@ def grouped_speedup(gains):
     axis.set_xticks(positions, names, rotation=30, ha="right", fontsize=10)
     axis.get_xticklabels()[-1].set_weight("bold")
     axis.set_xlim(-0.65, 12)
-    low = min(value for row in gains[1:] for value in row)
-    high = max(value for row in gains[1:] for value in row)
+    low = min(value for _, _, _, row in series for value in row)
+    high = max(value for _, _, _, row in series for value in row)
     lower = min(-2, 2 * math.floor((low - 0.5) / 2))
     upper = max(6, 2 * math.ceil((high + 0.5) / 2))
     axis.set_ylim(lower, upper)
@@ -52,7 +56,8 @@ def grouped_speedup(gains):
     axis.spines[["top", "right"]].set_visible(False)
     fig.suptitle("PDIP IPC speedup per workload", fontsize=15, y=0.99)
     fig.legend(*axis.get_legend_handles_labels(), loc="upper center",
-               bbox_to_anchor=(0.5, 0.945), ncol=4, frameon=False, fontsize=9.5)
+               bbox_to_anchor=(0.5, 0.945), ncol=3 if exclude_t0 else 4,
+               frameon=False, fontsize=9.5)
     fig.subplots_adjust(left=0.065, right=0.995, bottom=0.16, top=0.82)
     return fig
 
@@ -127,7 +132,11 @@ def main():
                         help="Output filename stem for PNG and PDF.")
     parser.add_argument("--style", choices=("heatmap", "speedup-bars", "grouped-speedup"),
                         default="heatmap")
+    parser.add_argument("--exclude-t0", action="store_true",
+                        help="Omit the T0 series from the grouped speedup presentation.")
     args = parser.parse_args()
+    if args.exclude_t0 and args.style != "grouped-speedup":
+        parser.error("--exclude-t0 requires --style grouped-speedup")
     with args.comparison.open(newline="") as handle:
         rows = list(csv.DictReader(handle))
     workloads = (*WORKLOADS, "GeoMean")
@@ -153,12 +162,13 @@ def main():
         gains.append([100 * (ratio - 1) for ratio in (*ratios, geo)])
 
     if args.style in ("speedup-bars", "grouped-speedup"):
-        fig = speedup_bars(gains) if args.style == "speedup-bars" else grouped_speedup(gains)
+        fig = (speedup_bars(gains) if args.style == "speedup-bars" else
+               grouped_speedup(gains, exclude_t0=args.exclude_t0))
         args.out.parent.mkdir(parents=True, exist_ok=True)
         for extension in ("png", "pdf"):
             fig.savefig(args.out.with_suffix("." + extension), dpi=200)
         plt.close(fig)
-        print("Validated 88 workload ratios and 8 GeoMeans; wrote seven-key speedup PNG/PDF")
+        print("Validated 88 workload ratios and 8 GeoMeans; wrote speedup PNG/PDF")
         return
 
     fig, axis = plt.subplots(figsize=(16, 6.1))
