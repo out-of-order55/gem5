@@ -823,9 +823,10 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "Distinguish branches by their byte position within a 64-byte line",
     )
     pdip_key_mode = Param.String(
-        "baseline",
+        "unified-trigger",
         "PDIP table key: baseline, unified-trigger, t0c-context, "
-        "t1a-context, t1b-context, t1-context, t2-context, or t3-context",
+        "t1a-context, t1b-context, t1-context, t2-context, or t3-context; "
+        "default unified-trigger uses the same FTQ trigger for lookup/training",
     )
     target_address_bits = Param.Unsigned(
         34, "Physical-address bits stored for each PDIP target"

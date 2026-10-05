@@ -7,13 +7,21 @@ experiment artifacts or its final report.
 ## Identity and timing
 
 - Experiment ID: `insight1-trigger-active-seven-key-v1-20261004-161550`
-- Status: `complete`
+- Status: `rejected`
 - Purpose: active validation of the seven replay key field sets with a separate legacy PDIP control; identical table capacity/training probability across eight arms.
 - Hypothesis or question: successor/type/cause/context fields may improve online IPC; bounded history may increase table pressure or traffic without payoff. Offline tuple accuracy is not online performance evidence.
 - Start time (ISO 8601 with timezone): `2026-10-04T16:26:59.453676+08:00` (preflight; phase timestamps in status.json)
 - Formal start time (ISO 8601 with timezone): `2026-10-04T16:57:54.838708+08:00`; orchestrator PID `2577808`.
 - End time (ISO 8601 with timezone): `2026-10-05T05:10:25.589512+08:00`.
 - Replacement experiment, if rejected: this replaces rejected `insight1-trigger-active-seven-key-v1-20261004-154246`.
+
+## Rejection after address-path audit
+
+- Rejected at: 2026-10-05T12:58:06.075799+08:00.
+- Reason: direct PDIP trains VA (`miss.pc`) instead of the documented physical target, and builds a virtual Request without translation/PAddr before constructing Packet. The fast binary disables assertions and uses the Packet default address 0. All 88 arms/workloads have source_relative_target_encoding=false and are affected.
+- Previous completion gates checked run completion and table arithmetic, but did not validate target address construction. Their earlier performance acceptance is withdrawn. IPC/GeoMean/online-benefit figures from this matrix are invalid for intended PDIP semantics.
+- Repair validation: [pdip-physical-request-t0-fix-v1-20261005-124825](../pdip-physical-request-t0-fix-v1-20261005-124825/EXPERIMENT.md); this is short repair validation, not a replacement formal performance matrix.
+- Formal replacement: pending explicit workload/configuration launch scope. Artifact cleanup is deferred until that replacement is recorded; current output is rejected and excluded from valid aggregates.
 
 ## Source and binary
 
@@ -74,7 +82,7 @@ experiment artifacts or its final report.
 
 ## Final result
 
-- Final status: `complete`
+- Final status: `rejected`
 - End time: `2026-10-05T05:10:25.589512+08:00`
 - Completed/total: `88/88` formal and `8/8` smoke runs.
 - Failed or retried workloads: none.

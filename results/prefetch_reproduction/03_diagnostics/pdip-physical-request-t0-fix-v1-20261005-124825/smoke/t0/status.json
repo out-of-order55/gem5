@@ -1,0 +1,27 @@
+{
+  "arm": "t0",
+  "command": [
+    "python3",
+    "/data1/GB/gem5/util/prefetch_reproduction/run_prefetchers.py",
+    "--config",
+    "pdip",
+    "--jobs",
+    "16",
+    "--timeout",
+    "1200",
+    "--test-insts",
+    "500000",
+    "--pdip-debug-db",
+    "--workload",
+    "benchbase-noop",
+    "--workload",
+    "benchbase-sibench",
+    "--out",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-physical-request-t0-fix-v1-20261005-124825/smoke/t0"
+  ],
+  "pid": 3310706,
+  "start": "2026-10-05T12:56:45.447092+08:00",
+  "state": "exited",
+  "return_code": 0,
+  "end": "2026-10-05T12:58:02.754189+08:00"
+}

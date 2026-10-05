@@ -1,0 +1,11 @@
+{
+  "status": "complete",
+  "short_runs": 3,
+  "required_short_runs": 3,
+  "formal_runs": 0,
+  "failed": 0,
+  "retries": 0,
+  "end": "2026-10-05T13:04:10.312266+08:00",
+  "residual_process_count": 0,
+  "archive": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825"
+}

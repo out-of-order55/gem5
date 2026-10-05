@@ -1,0 +1,15 @@
+{
+  "src/mem/cache/prefetch/pdip.cc": "b45f216913e0e01c16fcd256e5e2d82de0affa245bf76128e8916c6b40e47acb",
+  "src/mem/cache/prefetch/Prefetcher.py": "8f2d0eb1162af92eeefb0ffffb1de8383a5f53ff49e21b14830c38f2b2c4564a",
+  "gem5-configs/util/arguments.py": "ff6396422b7c605d9748af580a592dfb29f9ea5e46f71e1f066f2c250ed209d4",
+  "gem5-configs/util/cache_configs.py": "fd29927f6ffa8511e26ac8987b9fd71dd7b8985fd4ecf6c14f02cf75005c01f3",
+  "util/prefetch_reproduction/run_prefetchers.py": "9d24b69a56106a4a888c54bed97fc5087c68bfd07351f5820ffaef2737ee383b",
+  "util/prefetch_reproduction/plots/03_diagnostics/test_pdip_request_address.py": "8afb71d95d122dbff040eccd519b0380eab2b9ff92531ea3e5a7786f3a403367",
+  "util/prefetch_reproduction/plots/03_diagnostics/validate_pdip_request_smoke.py": "0d6ff0e6bb09a3cbe1c1bddce2e58101bf179bbbcca30b9c30242e64d40fe61f",
+  "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/analysis/validation.json": "9f84433d0e68c2d8dc984f97729bff23c20a571061708c8908a486ce51719123",
+  "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/analysis/request-smoke-validation.csv": "82db4c76368c19b242b8843a49a46abb36eb877742a5d4a5c7b2209c73ce49f3",
+  "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/analysis/request-smoke-counters.pdf": "6c04f160b871451724984cd560d029613f12b89c75e42e43e27f05e4b00b3cd6",
+  "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/analysis/request-smoke-counters.png": "29ea425745b4a9442ef123230c2a72e0f69dd516e20a2bc7e7713e130e1ca938",
+  "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/binary/gem5.fast": "399f26fc3cdd4579f6fc2d5e0af30b9f9237b28c0a965b85e3e30700ca7818be",
+  "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/source-tree.tar.gz": "2550f5b5445ee97545c785dd0bc2f7cd3efbf1f39994ca4e943b85989b78df18"
+}

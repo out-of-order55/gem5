@@ -1,0 +1,8 @@
+{
+  "status": "rejected",
+  "reason": "direct VA training and Packet without valid PAddr",
+  "affected_runs": 88,
+  "performance_claims_withdrawn": true,
+  "repair_validation": "pdip-physical-request-t0-fix-v1-20261005-124825",
+  "formal_replacement": null
+}

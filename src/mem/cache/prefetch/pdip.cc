@@ -156,7 +156,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP pdip_key_mode must be baseline, unified-trigger, "
              "t0c-context, t1a-context, t1b-context, t1-context, "
              "t2-context, or t3-context");
-    fatal_if(pdipKeyMode != "baseline" && sourceRelativeTargetEncoding,
+    fatal_if(pdipKeyMode != "baseline" && pdipKeyMode != "unified-trigger" &&
+             sourceRelativeTargetEncoding,
              "PDIP context keys require direct target encoding; "
              "source-relative target encoding cannot decode a context key");
     fatal_if(targetAddressBits == 0 || targetAddressBits > 63,
@@ -2828,7 +2829,9 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         // come from the FTQ/request-PC domain. The resulting VA is translated
         // only when it is issued to the physical L1I.
         bool sampled = false;
-        const bool trained = train(table_training_key, miss.pc, &sampled,
+        const Addr training_target = sourceRelativeTargetEncoding ?
+            miss.pc : blockAddress(miss.address);
+        const bool trained = train(table_training_key, training_target, &sampled,
                                    blockAddress(miss.address));
         record_fec_event(table_training_key, true, true, sampled, trained);
     }
@@ -4064,8 +4067,18 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
       targetOffset(_target_offset), btbMissTrigger(_btb_miss_trigger),
       windowToken(_window_token)
 {
-    req = std::make_shared<Request>(addr, _owner.blkSize, Request::INST_FETCH,
-        _owner.requestorId, addr, _owner.cpu->getContext(tid)->contextId());
+    if (_owner.sourceRelativeTargetEncoding) {
+        req = std::make_shared<Request>(addr, _owner.blkSize,
+            Request::INST_FETCH, _owner.requestorId, addr,
+            _owner.cpu->getContext(tid)->contextId());
+    } else {
+        // Direct targets are physical lines; they bypass the translation
+        // queue and must already have a valid PAddr when a Packet is made.
+        req = std::make_shared<Request>(addr, _owner.blkSize,
+            Request::INST_FETCH, _owner.requestorId);
+        req->setPC(addr);
+        req->setContext(_owner.cpu->getContext(tid)->contextId());
+    }
     if (_owner.markReqAsPrefetch)
         req->setFlags(Request::PREFETCH);
 }
@@ -4073,6 +4086,8 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
 void
 PriorityDirectedPrefetcher::PrefetchRequest::createPkt()
 {
+    panic_if(!req->hasPaddr(),
+             "PDIP prefetch packet requires a valid physical address");
     req->taskId(context_switch_task_id::Prefetcher);
     pkt = new Packet(req, MemCmd::HardPFReq);
     pkt->allocate();

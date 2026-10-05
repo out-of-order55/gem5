@@ -135,7 +135,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_table_sets=512,
         pdip_table_assoc=8,
         pdip_trigger_position=False,
-        pdip_key_mode="baseline",
+        pdip_key_mode="unified-trigger",
         pdip_targets_per_entry=2,
         pdip_timely_trigger=False,
         pdip_timely_trigger_history_entries=64,

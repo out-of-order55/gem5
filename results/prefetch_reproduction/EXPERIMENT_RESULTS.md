@@ -1,93 +1,28 @@
 # 当前实验结果整理
 
+<!-- pdip-request-fix:pdip-physical-request-t0-fix-v1-20261005-124825:start -->
+## 已完成修复验证：PDIP 物理请求与默认 T0（pdip-physical-request-t0-fix-v1-20261005-124825）
+
+- 修复：direct 表训练保存物理目标，Request 使用物理构造函数，createPkt 在 fast 中也拒绝无 PAddr 请求；默认 key 为 unified-trigger（T0），lookup/training 使用同一 FTQ 插入 trigger。显式 baseline 仅供历史对照；T0 支持原有 relative 翻译分支。
+- 验证：X86 fast 构建、六项单元测试和 3/3 个 500K 短指令运行通过。配置 jobs=16、workload timeout=1200、最多两个 runner；目标 core1 的统计与 DB 训练地址审计通过，9 个 SQLite 完整性通过，无本实验残留进程。
+- [实验记录与全部复制命令](03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/EXPERIMENT.md)、[逐 workload CSV](03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/analysis/request-smoke-validation.csv)、[原始计数图 PNG](03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/analysis/request-smoke-counters.png)、[PDF](03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/analysis/request-smoke-counters.pdf)。
+
+| 配置 | Workload | PDIP filled | Timely useful | Late | Unused |
+| --- | --- | ---: | ---: | ---: | ---: |
+| t0 | benchbase-noop | 616 | 306 | 68 | 306 |
+| t0 | benchbase-sibench | 3204 | 1850 | 411 | 1342 |
+| relative-t0 | benchbase-noop | 195 | 116 | 36 | 76 |
+
+- 这些是 500K 修复验证的原始事件数，不作为性能结果或 GeoMean；late/unused 可重叠，generic useful 与 admission timely 不等价，FDIP overlap 仍需区分。旧七-key active speedup 结论已撤回，完整正式矩阵未重跑。
+<!-- pdip-request-fix:pdip-physical-request-t0-fix-v1-20261005-124825:end -->
+
 <!-- active-seven-key:insight1-trigger-active-seven-key-v1-20261004-161550:start -->
-## 已完成：Active 七种 Trigger 收益验证（insight1-trigger-active-seven-key-v1-20261004-161550）
+## 已拒绝：Active 七种 Trigger 收益验证（insight1-trigger-active-seven-key-v1-20261004-161550）
 
-- 状态：`complete`，结束时间 `2026-10-05T05:10:25.589512+08:00`；`88/88` formal、`8/8` smoke，所有完成标记、目标实例、measurement stats block、统计闭合、配置与残留进程门槛通过；无失败/重试。
-- 输出：[实验记录](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/EXPERIMENT.md)、[逐 workload 原始指标 CSV](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-per-workload.csv)、[IPC/FEC 比较 CSV](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-comparison.csv)、[表压力 CSV](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-table-pressure.csv)、[outcome CSV](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-outcomes.csv)、[增量比较 CSV](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-increments.csv)、[raw-counter 总和 CSV](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-counter-totals.csv)。
-- 图：[IPC PNG](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-ipc.png)、[IPC PDF](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-ipc.pdf)、[FEC PNG](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-fec-stall.png)、[表压力 PNG](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-hit-issued-table-pressure.png)、[增量收益 PNG](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-trigger-key-gains.png)；各图同时生成 PDF。
-- 当前简洁分组 speedup 图：[PNG](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-context-key-ipc-speedup-grouped.png)、[PDF](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-context-key-ipc-speedup-grouped.pdf)。按用户要求从展示中移除 T0，只显示 T0C/T1a/T1b/T1/T2/T3；保留全部 11 个 workload 和 GeoMean、简短字段图例及 GeoMean 数值。baseline 仍是 speedup 的分母，原始 88-run 数据与完整矩阵 CSV 保留，统计口径不变。
-- IPC speedup 柱状图：[PNG](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-ipc-speedup.png)、[PDF](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-ipc-speedup.pdf)。七个 panel 只画 active T0/T0C/T1a/T1b/T1/T2/T3；baseline 只作归一化参考，0% 为性能相同，每柱标注数值，斜线柱为 GeoMean。各 panel 标题说明字段组成；`cfi_type` 按实际代码编码为 0=无出口分支、1=预测 taken、2=预测 not-taken，successor 和 previous CFI 使用块地址。
-- 逐 workload 单图（含全部 11 个 workload 和 GeoMean）：[PNG](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-ipc-workload-geomean.png)、[PDF](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/analysis/active-seven-key-ipc-workload-geomean.pdf)。每格标注相对 legacy baseline 的 IPC 变化百分比；末列由 11 个原始 IPC 比值计算 GeoMean，未对百分比作算术平均。
-- 各 key 的 A0-normalized IPC GeoMean：baseline=1.000000x; T0=1.003054x; T0C=1.005617x; T1a=1.003354x; T1b=1.003957x; T1=1.013226x; T2=1.012142x; T3=1.001627x。
-- 解释边界：在线 IPC 衡量实际性能变化；hit、issued、unused、replacement 与 live references 仅表征行为/表压力。useful/late 为零时保留观测限制，不解释成零预取收益；离线准确率与在线收益的关系需用同 workload/字段口径对照，context/FEC 标签不能证明因果。
-
-| workload | baseline IPC | T0 ratio | T0C ratio | T1a ratio | T1b ratio | T1 ratio | T2 ratio | T3 ratio |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| verilator | 0.961868 | 0.999165 | 0.999294 | 1.001179 | 0.993515 | 0.995808 | 0.996682 | 0.995373 |
-| kafka.final | 0.698007 | 1.044525 | 1.046888 | 1.001335 | 1.046259 | 1.106850 | 1.063994 | 1.000460 |
-| benchbase-tpcc2.no_security_features | 0.808642 | 0.987052 | 0.994102 | 1.035357 | 0.990530 | 0.987514 | 1.033290 | 0.996296 |
-| tomcat.dacapo-new | 0.796426 | 1.001612 | 1.007026 | 1.008332 | 0.993556 | 1.003337 | 1.000865 | 1.005874 |
-| benchbase-ycsb | 0.799547 | 1.024885 | 0.988445 | 1.015962 | 1.019946 | 1.019377 | 1.019180 | 0.987599 |
-| benchbase-twitter | 0.734468 | 1.001937 | 1.010459 | 1.013772 | 1.006452 | 1.013904 | 1.002960 | 0.995537 |
-| benchbase-voter | 0.608127 | 1.009870 | 1.023317 | 1.006410 | 1.013282 | 1.008947 | 1.010332 | 0.996006 |
-| benchbase-smallbank | 0.355669 | 0.991537 | 0.994526 | 0.995125 | 0.992676 | 0.990325 | 0.998012 | 0.992142 |
-| benchbase-tatp | 0.392033 | 1.002242 | 0.993671 | 0.998523 | 0.990258 | 1.005604 | 1.003625 | 1.020927 |
-| benchbase-sibench | 0.404890 | 0.983919 | 1.006839 | 0.970143 | 1.001926 | 1.026558 | 1.010830 | 1.035261 |
-| benchbase-noop | 0.345039 | 0.988442 | 0.998600 | 0.992085 | 0.996554 | 0.992488 | 0.995809 | 0.993415 |
-| GeoMean | — | 1.003054 | 1.005617 | 1.003354 | 1.003957 | 1.013226 | 1.012142 | 1.001627 |
-
-- 拒绝旧矩阵 `insight1-trigger-active-seven-key-v1-20261004-154246`：quick sid 错误且 smoke/formal 输出重叠；0/88 符合请求的正式 workload，无 aggregate；已停止 runner/gem5 并删除该矩阵正式 artifacts。初版 6 个未被覆盖的有效 smoke 证据保存在 [initial smoke](05_smoke_setup/active-seven-key-smoke-initial-20261004-154246/EXPERIMENT.md)，不能替代新 binary smoke。
-
-### 增量与表压力核对
-
-本矩阵以原始 `baseline` 为 A0 控制组，`unified-trigger` 才是 active T0。八组均固定 512 sets × 8 ways、10-bit tag、2 targets/entry、25% training、8192-entry BTB；11 个 quick SimPoint、10M warmup + 100M measurement，不采集 formal per-event SQLite。下表的增量是逐 workload IPC 比值的 GeoMean；“提高 workload 数”只统计本次观测。
-
-| 增量比较 | IPC GeoMean 变化 | 提高 workload 数 |
-| --- | ---: | ---: |
-| T0 vs baseline | +0.3054% | 6/11 |
-| T0C vs T0 | +0.2555% | 9/11 |
-| T1a vs T0 | +0.0299% | 6/11 |
-| T1b vs T0 | +0.0900% | 7/11 |
-| T1 vs T1a | +0.9838% | 7/11 |
-| T1 vs T1b | +0.9232% | 6/11 |
-| T2 vs T1 | -0.1070% | 5/11 |
-| T3 vs T2 | -1.0388% | 3/11 |
-
-下表是 11 次独立运行的原始 counter 总和，hit rate = Σhits / Σlookups；live 列是结束时 gauge 的跨运行总和，不能解释为一张同时存活的表。每个 workload 的 training、lookup、hit/miss、insertion/replacement、candidates/issued、outcome 与 live fanout 均在上方逐 workload CSV 中；raw event/cycle 不取 GeoMean。
-
-| Key | FEC stall cycles | Hit rate | Issued | Replacement | Unused | Live duplicate refs | Unique live targets | Multi-trigger live targets |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 88,730,922 | 29.0513% | 426,632,893 | 3,452 | 27,179 | 7,331 | 17,061 | 4,135 |
-| T0 | 88,972,369 | 50.5290% | 355,435,194 | 4,077 | 21,672 | 7,349 | 17,067 | 4,094 |
-| T0C | 88,676,419 | 34.1838% | 205,051,579 | 6,271 | 21,453 | 9,184 | 17,072 | 4,700 |
-| T1a | 88,998,057 | 35.1947% | 288,180,279 | 7,456 | 26,552 | 10,518 | 17,355 | 5,429 |
-| T1b | 88,666,119 | 12.9646% | 96,277,774 | 23,062 | 67,648 | 13,131 | 16,792 | 5,627 |
-| T1 | 89,242,125 | 12.1111% | 92,368,727 | 23,306 | 67,676 | 13,267 | 16,878 | 5,685 |
-| T2 | 88,333,683 | 2.9832% | 23,889,689 | 106,628 | 134,778 | 18,168 | 15,079 | 6,022 |
-| T3 | 84,988,772 | 2.2447% | 18,653,059 | 136,366 | 142,568 | 20,031 | 14,646 | 6,134 |
-
-本轮可以得到以下观测结论：
-
-1. **T1 是当前最有希望的在线 key。** IPC GeoMean 比 baseline 高 1.3226%，比 T1a 高 0.9838%、比 T1b 高 0.9232%。Kafka 的 T1 相对 baseline 为 +10.6850%，是主要收益来源；Sibench 为 +2.6558%。但 TPCC 为 −1.2486%、smallbank 为 −0.9675%、noop 为 −0.7512%，不能解释为所有 workload 改善。
-2. **successor 单独作为主要有效字段的在线证据不足。** T1b 相对 T0 仅 +0.0900%，T1a 仅 +0.0299%；组合 T1 的收益更明显。T0C 相对 T0 为 +0.2555%，9/11 workload 提高，但 YCSB 从 T0 的 1.024885x 降到 0.988445x baseline。字段排名必须保留 workload 差异，当前单点无重复运行，不能把小幅变化声称为统计显著。
-3. **增加历史的整体代价没有被本轮收益抵消。** T2 比 T1 低 0.1070%，replacement 从 23,306 升到 106,628（4.5751x），live duplicate refs 从 13,267 升到 18,168，unused 从 67,676 升到 134,778；issued 则从 92,368,727 降到 23,889,689。T3 比 T2 再低 1.0388%，replacement 继续升到 136,366，重复引用升到 20,031。T2 对 TPCC 有收益、T3 对 Sibench/TATP 有收益，但不支持将更长历史作为所有 workload 的默认 key。live references 是表内 target 引用压力，不能直接当成新增硬件字节数或 cache pollution。
-4. **hit rate、traffic 和 FEC stall 的排序不能代替 IPC。** T0 的总体 hit rate 从 baseline 的 29.0513% 升到 50.5290%，IPC 仅 +0.3054%；Verilator 的 hit rate 从 6.4074% 升到 20.1512%，issued 从 7,319,330 升到 10,111,346，IPC 反降 0.0835%。Smallbank 的 T0 hit rate 从 42.9553% 升到 73.6205%，unused 从 2,711 升到 3,149、replacement 从 91 升到 117，IPC 下降 0.8463%。T1 的总 FEC stall 比 baseline 高 0.5761%，T3 则低 4.2174%，两者的 IPC 排序相反；这些跨 workload counter 总和不能证明 frontend stall 的因果链。
-5. **离线准确率没有按排名直接转化为在线 IPC。** 旧 replay 中 T1b/T1 全事件 Top-1 为 31.75%/31.77%，T2 为 33.39%；本轮在线 T1 明显高于 T1b，T2 整体略低于 T1。旧 replay 是 passive trace 的前 70% train / 后 30% held-out、exact tuple 和 timing proxy，本轮是有限 tag/容量、active feedback 和完整 100M IPC。更关键的是旧 passive 输入全部为 sid=0，而本轮 Kafka/TPCC 为 sid=2、Tomcat/smallbank 为 sid=1、YCSB/twitter/voter 为 sid=3；只有 Verilator/TATP/Sibench/noop 四个 workload 的 sid 相同。因此这里只能说明离线排名不足以预测在线收益，不能给出逐事件转化率或把差异单独归因于某个字段。旧 replay 的逐 workload 数据见 [replay summary](06_running/insight1-trigger-key-ablation-v1-20261003-202503/analysis-formal/trigger-key-ablation-summary.csv)。
-
-所有 88 行的 timely-useful 和 late counter 均为 0，这属于现有统计的观测限制；不能解释为预取收益为零，也不能从 issued/unused 构造闭合的 useful ratio。formal 生命周期未采集，旧诊断 SQLite 只作机制背景，不能与本矩阵逐事件配对。
-
-### 实际编排与复现
-
-| Batch | 并行配置 | 开始（Asia/Shanghai） | 两组全部完成 |
-| --- | --- | --- | --- |
-| 0 | baseline / T0 | 10-04 16:57:55 | 10-04 21:25:51 |
-| 1 | T0C / T1a | 10-04 21:25:51 | 10-05 00:23:39 |
-| 2 | T1b / T1 | 10-05 00:23:39 | 10-05 02:45:45 |
-| 3 | T2 / T3 | 10-05 02:45:45 | 10-05 05:10:15 |
-
-每组 runner 固定 `--jobs 16 --timeout 24000`，最多同时两组；各组保留独立 launch log、PID、完成状态及 11 个 workload 的 command.sh。启动命令与 pinned binary/source/configuration 位于实验记录；以下命令从 `/data1/GB/gem5` 运行，使用归档后的真实目录。analyzer 先验证 88/88 再写 CSV 和全部 PNG/PDF，smoke checker 验证 8/8。
-
-```bash
-EXP=results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550
-python3 util/prefetch_reproduction/plots/03_diagnostics/validate_active_key_smoke.py --root "$EXP/smoke"
-python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_intervention.py --root "$EXP/formal" --out "$EXP/analysis" --quick-points "$EXP/quick-points.csv" --warmup-insts 10000000 --measurement-insts 100000000 --allow-missing-db
-cat "$EXP/formal-complete.json"
-cat "$EXP/progress.json"
-```
-
-最新复核：88/88 formal、8/8 smoke 的目标配置、measurement block、指令数、统计闭合和错误扫描通过；7 个 CSV 的行数、8 个图文件的解码/签名、所有 pinned reproduction hashes 与归档输入路径通过；没有本实验 runner/gem5 残留。[复核记录](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/review-validation.json)。
-
+- 原先记录 88/88 完成，但完成标记和表统计闭合没有验证实际请求目标地址。地址审计确认：direct 训练错误保存虚拟 PC，且创建虚拟 Request 后没有翻译或设置 PAddr，Packet 地址保留默认 0；本矩阵全部 88 个运行受影响。
+- 撤回此前 IPC aggregate、GeoMean、speedup 和 key 收益解释。旧图及 CSV 不可用于 PDIP 性能比较，useful/late=0 不可解释为预测准确率或及时率。
+- [拒绝记录](03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/EXPERIMENT.md)及 INVALID.json 标记该矩阵不参与有效汇总。
+- [修复短验证](03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/EXPERIMENT.md)：修复物理目标存储与请求构造，默认采用 T0 查询/训练一致的 trigger。完整正式矩阵需使用新 ID 重跑；目前尚未启动。正式替代矩阵记录后清理 rejected artifacts。
 <!-- active-seven-key:insight1-trigger-active-seven-key-v1-20261004-161550:end -->
 
 ## 进行中：Insight 1 B1 被动观察与 B2 active 25% coverage

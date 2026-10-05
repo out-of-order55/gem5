@@ -242,8 +242,8 @@ def main() -> int:
         "--pdip-key-mode",
         choices=("baseline", "unified-trigger", "t0c-context", "t1a-context",
                  "t1b-context", "t1-context", "t2-context", "t3-context"),
-        default="baseline",
-        help="Online PDIP table key used by active intervention runs.",
+        default="unified-trigger",
+        help="PDIP key; default T0 uses the same FTQ trigger for lookup/training.",
     )
     parser.add_argument(
         "--pdip-debug-db", action="store_true",
@@ -274,8 +274,7 @@ def main() -> int:
         parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
     pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
-    if args.pdip_key_mode != "baseline":
-        pdip_options = (*pdip_options, "--pdip-key-mode", args.pdip_key_mode)
+    pdip_options = (*pdip_options, "--pdip-key-mode", args.pdip_key_mode)
     if args.call_cond_monitor:
         if configs != ["pdip-monitor"]:
             parser.error("--call-cond-monitor requires exactly --config pdip-monitor")
