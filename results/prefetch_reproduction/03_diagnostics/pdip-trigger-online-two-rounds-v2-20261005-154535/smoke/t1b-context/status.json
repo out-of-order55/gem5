@@ -1,0 +1,11 @@
+{
+  "phase": "smoke",
+  "key_mode": "t1b-context",
+  "start": "2026-10-05T15:48:52.338062+08:00",
+  "completed": 1,
+  "total": 1,
+  "return_code": 0,
+  "failures": [],
+  "end": "2026-10-05T15:49:27.225881+08:00",
+  "status": "passed"
+}

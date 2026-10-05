@@ -1427,7 +1427,7 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.
 
 
 <!-- active-seven-key:pdip-trigger-online-two-batch-v1-20261005-135910:start -->
-## 进行中：统一 baseline 与两批 trigger 在线测试（pdip-trigger-online-two-batch-v1-20261005-135910）
+## 已暂停：统一 baseline 与两批 trigger 在线测试（pdip-trigger-online-two-batch-v1-20261005-135910）
 
 - 状态：paused_by_user；新 binary SHA256 `b83c1b8612a987f77c9156bb98f6799fa4e4c1bb19d4a6cb24d90b6114841ac4`；先验回归通过，替代已拒绝的首轮验证。代码提交 `3beeeb18b1`，8/8 smoke及11项回归通过；正式后台启动baseline/T0C，不发布部分speedup/GeoMean。
 - baseline=T0/unified-trigger，FDIP+PDIP512x8/tag10/train25%/BTB8192，四项扩展关闭；七配置77 runs，顺序baseline+T0C、T1a+T1b、T1+T2、T3，--jobs16/配置，timeout24000，10M+100M，原11点清单冻结。
@@ -1440,11 +1440,28 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.
 
 
 <!-- active-seven-key:pdip-trigger-online-two-rounds-v2-20261005-154535:start -->
-## 进行中：严格两轮 trigger 在线测试（pdip-trigger-online-two-rounds-v2-20261005-154535）
+## 已完成：统一 baseline 与两批 trigger 在线测试（pdip-trigger-online-two-rounds-v2-20261005-154535）
 
-- 状态：formal running；调度代码提交 `837ae469e1`，8/8新smoke通过；按用户继续授权重新启动，**第一轮 baseline/T0C/T1a/T1b 同时运行44 runs，第二轮 T1/T2/T3 同时运行33 runs**；不再拆成四个配置对。每配置--jobs16、timeout24000，10M warmup+100M measurement，原11个quick workload/SimPoint。
-- 暂停版本的16/77及原始输出保留，全部新77 runs在本目录重新运行；不混入旧partial baseline。统一baseline/配置、统计口径、binary SHA256均不变；真实config及所有闭合门槛不变。
-- [实验记录](06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/EXPERIMENT.md)、[provenance](06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/provenance.json)、[输入清单](06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/quick-points.csv)；smoke结束前formal不启动。
-- smoke后台命令：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/launch-smoke.sh`；formal后台命令：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/launch-formal.sh`；各自独立launch.log/PID/command/完成status。验收/CSV/PNG/PDF：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_intervention.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/formal --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis --quick-points /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/quick-points.csv`。
-- 指标来源：measurement-core PDIP及core1最后stats block。第一轮全部44 runs通过后才启动第二轮；任一配置失败暂停后续轮。只在77/77统计、完成标记、config及无残留进程全部通过后发布整体speedup/GeoMean，自动图表/归档并登记可复用baseline。
+- 结束时间：2026-10-05T20:33:20.414080+08:00；formal **77/77**、smoke **8/8**；所有 marker、实际配置、measurement block、统计闭合及无残留进程验收通过。失败/重试：0/0。
+- baseline = FDIP+PDIP `unified-trigger`（T0），定义版本 `fdip-pdip-unified-trigger-v1`；历史旧 baseline 未混入。[baseline 版本登记](01_baseline/registry/pdip-trigger-online-two-rounds-v2-20261005-154535.json)。
+- [实验记录](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/EXPERIMENT.md)、[逐 workload 指标](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis/active-seven-key-per-workload.csv)、[speedup CSV](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis/active-seven-key-comparison.csv)、[准确率/及时率/未决比例](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis/active-seven-key-outcomes.csv)、[table pressure](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis/active-seven-key-table-pressure.csv)、[原始计数总和](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis/active-seven-key-counter-totals.csv)。
+- 图：[speedup](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis/active-seven-key-speedup.png)、[准确率/及时率](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis/active-seven-key-accuracy-timeliness.png)、[FEC stall](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis/active-seven-key-fec-stall.png)、[table pressure](03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis/active-seven-key-table-pressure.png)；全部另存 PDF。
+- 准确率=(timely+late)/accepted 属于窗口内观测，与期末未决比例一起读；分母为零为 N/A。pfUseful/pfIssued 是辅助指标。其他关闭只允许明确的 invalidation 或 no-allocation 原因。context 标签与计数变化不能独立证明因果。
+- speedup=(IPC配置/IPCbaseline−1)×100%；GeoMean 从未舍入指令数/cycle ratio 计算；原始事件/cycle 仅加总。
+
+| workload | baseline IPC | T0C speedup % | T1a % | T1b % | T1 % | T2 % | T3 % |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator | 0.962929 | -0.149 | -0.087 | 0.053 | 0.055 | 0.145 | 0.074 |
+| kafka.final | 0.730906 | -4.408 | -4.312 | -4.385 | 1.671 | -2.258 | 0.043 |
+| benchbase-tpcc2.no_security_features | 0.820038 | -2.840 | 0.039 | -1.028 | -1.364 | 3.112 | -2.005 |
+| tomcat.dacapo-new | 0.802586 | -0.432 | 0.195 | -0.830 | -0.350 | -1.107 | -0.389 |
+| benchbase-ycsb | 0.788377 | 1.297 | 3.051 | 2.320 | 2.762 | -0.418 | 3.236 |
+| benchbase-twitter | 0.741421 | 1.283 | -0.960 | -0.920 | 0.317 | 0.810 | -0.243 |
+| benchbase-voter | 0.604272 | 1.601 | 2.496 | 2.720 | 0.895 | 0.941 | 2.962 |
+| benchbase-smallbank | 0.364894 | 0.236 | 0.031 | -0.819 | -1.352 | -2.257 | -2.211 |
+| benchbase-tatp | 0.392812 | 0.988 | 0.779 | 1.237 | 0.713 | -0.480 | -0.337 |
+| benchbase-sibench | 0.419597 | -0.975 | -1.241 | -1.530 | -2.292 | -3.633 | -0.875 |
+| benchbase-noop | 0.359289 | -0.077 | 0.217 | -0.652 | -0.398 | -2.782 | -2.692 |
+| GeoMean | — | -0.332 | 0.002 | -0.366 | 0.050 | -0.738 | -0.238 |
+
 <!-- active-seven-key:pdip-trigger-online-two-rounds-v2-20261005-154535:end -->

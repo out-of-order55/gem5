@@ -1,0 +1,56 @@
+{
+  "validated_at": "2026-10-05T21:46:03.532429+08:00",
+  "experiment_id": "pdip-trigger-online-two-rounds-v2-20261005-154535",
+  "formal": {
+    "expected_runs": 77,
+    "validated_runs": 77,
+    "per_arm": {
+      "baseline": 11,
+      "T0C": 11,
+      "T1a": 11,
+      "T1b": 11,
+      "T1": 11,
+      "T2": 11,
+      "T3": 11
+    },
+    "completion_marker": "end of SimPoint interval",
+    "marker_runs": 77,
+    "required_nonempty": {
+      "command.sh": 77,
+      "gem5.log": 77,
+      "config.json": 77,
+      "stats.txt": 77
+    },
+    "formal_complete_json": {
+      "status": "complete",
+      "end": "2026-10-05T20:33:17.909932+08:00",
+      "completed": 77,
+      "residual_processes": [],
+      "analysis": true
+    },
+    "analyzer_exit_code": 0,
+    "analyzer_summary": "validated_runs=77 workloads=11 variants=7"
+  },
+  "smoke": {
+    "expected_runs": 8,
+    "validated_runs": 8,
+    "smoke_complete_json": {
+      "status": "complete",
+      "end": "2026-10-05T15:50:10.950218+08:00",
+      "completed": 8,
+      "residual_processes": [],
+      "analysis": false
+    }
+  },
+  "failures": [],
+  "residual_processes": [],
+  "provenance": {
+    "launch_root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535",
+    "archive_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535",
+    "binary_sha256": "b83c1b8612a987f77c9156bb98f6799fa4e4c1bb19d4a6cb24d90b6114841ac4",
+    "runtime_files_checked": 18,
+    "input_records": 70,
+    "actual_config_and_closure_gate": "analyzer_passed"
+  },
+  "formal_sqlite_files": 0
+}

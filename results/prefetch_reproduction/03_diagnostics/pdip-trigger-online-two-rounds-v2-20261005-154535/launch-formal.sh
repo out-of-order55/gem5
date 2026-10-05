@@ -1,0 +1,2 @@
+#!/bin/sh
+env PDIP_REPO_ROOT=/data1/GB/gem5 python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/runtime/util/prefetch_reproduction/run_active_seven_key.py --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535 --binary /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/binary/gem5.fast --jobs 16 --timeout 24000 --phase formal

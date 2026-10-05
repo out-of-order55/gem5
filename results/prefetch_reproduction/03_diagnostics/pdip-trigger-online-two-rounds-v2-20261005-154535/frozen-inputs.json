@@ -1,0 +1,422 @@
+[
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64/simpoint-checkpoints/verilator/cpt.SimPoint0/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 15146584,
+    "mtime_ns": 1786868181836441470,
+    "sha256": "1f718770e7a5930c2a3742300473c0a38157fafd2857064e82877309fe428f02"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64/simpoint-checkpoints/verilator/cpt.SimPoint0/board.physmem.store0.pmem",
+    "size": 414246018,
+    "mtime_ns": 1786868254797202272,
+    "sha256": "9d7cdc96e2024b1df913e826c8e1b9e179391116ad4f14f84691180185b9b553"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64/simpoint-checkpoints/verilator/cpt.SimPoint0/m5.cpt",
+    "size": 17315296,
+    "mtime_ns": 1786868255085205231,
+    "sha256": "946889a888f22090850da1c832a196e6d989437104d6655edb2ddc4dafd798da"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64/simpoint-clusters/verilator/cluster.log",
+    "size": 5467,
+    "mtime_ns": 1786850631899368060,
+    "sha256": "717fbca5e83a24b03bd7b79499787ffbb57045e6b8beb9c48b2e851c9113ab3c"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64/simpoint-clusters/verilator/results.simpts",
+    "size": 33,
+    "mtime_ns": 1786850631899368060,
+    "sha256": "3f0938a827f8141e7178aa2fc0dc026f0df5a9424312f517afd749a58044df1d"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64/simpoint-clusters/verilator/results.weights",
+    "size": 58,
+    "mtime_ns": 1786850631899368060,
+    "sha256": "6c7cadcfcc0fd2d63e058f06e3c85ffa5e9ea459faa02abfbc19965359166069"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-noop/cpt.SimPoint0/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 20275864,
+    "mtime_ns": 1786855451720983133,
+    "sha256": "29b414939c3ad8f60feb27bd3787e951514aa0d3969cf1ad319872348c01df32"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-noop/cpt.SimPoint0/board.physmem.store0.pmem",
+    "size": 260856592,
+    "mtime_ns": 1786855492722230912,
+    "sha256": "dd2f5e087ae166ae73a25712c85a98eb321fee48e3733fe4be52370dfb9227d2"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-noop/cpt.SimPoint0/m5.cpt",
+    "size": 17331593,
+    "mtime_ns": 1786855492986238743,
+    "sha256": "44bcb2778bb5bba9f742e0b5df1f6d7f1833a911ac5523561128b1ff6a492354"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-sibench/cpt.SimPoint0/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 33554584,
+    "mtime_ns": 1786927834441276481,
+    "sha256": "b2066ac66b1089e0d7e189050802266c0e36f85e02da7c1b14a8cc87ba82211b"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-sibench/cpt.SimPoint0/board.physmem.store0.pmem",
+    "size": 265463844,
+    "mtime_ns": 1786927875009676232,
+    "sha256": "8732a54c72a29a4cbc86ef4150f3c48af34c46c77a31c39c022b49e0d9d9da6e"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-sibench/cpt.SimPoint0/m5.cpt",
+    "size": 17333580,
+    "mtime_ns": 1786927875253678646,
+    "sha256": "dc0ad6348acaa6030744eddb80277f5190bb3f881c4cba2ae3be2296e4e75f0f"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-smallbank/cpt.SimPoint1/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 386135384,
+    "mtime_ns": 1786781712482761528,
+    "sha256": "51289ff33a2e907ce772ba56dd79b888c54a00900232bf598b5175a6d78dbf29"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-smallbank/cpt.SimPoint1/board.physmem.store0.pmem",
+    "size": 300413709,
+    "mtime_ns": 1786781755478494849,
+    "sha256": "e1f0be484b5e5279471914b35d4cee0bb975d69e537b08df3bf978e4886ef24f"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-smallbank/cpt.SimPoint1/m5.cpt",
+    "size": 17332297,
+    "mtime_ns": 1786781755718493478,
+    "sha256": "f7601f2b0c847f3372bf1d313dd66a4fad4040ded98eda33974b9c43199b6a1a"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-tatp/cpt.SimPoint0/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 213570264,
+    "mtime_ns": 1787056820765828411,
+    "sha256": "d085a43738ec384ad6bbd611882f94b94c6020d59c662c4c0ae0baf46152c70f"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-tatp/cpt.SimPoint0/board.physmem.store0.pmem",
+    "size": 325349734,
+    "mtime_ns": 1787056870365673483,
+    "sha256": "872f8765833821d246d4fb6ee437cf9b02f1eee2db92156373ed7701012afe06"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-tatp/cpt.SimPoint0/m5.cpt",
+    "size": 17334129,
+    "mtime_ns": 1787056870625672768,
+    "sha256": "13d9a741e6798de92d82188e2c9c909f9399376005d7add1fc0fcae32cbc9eba"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-tpcc/cpt.SimPoint2/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 261152344,
+    "mtime_ns": 1786762391259940848,
+    "sha256": "df20b54a7dcc82335e664e8a6f66b209091afd72f816d41f40c1f8df46be065d"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-tpcc/cpt.SimPoint2/board.physmem.store0.pmem",
+    "size": 366561089,
+    "mtime_ns": 1786762438112315369,
+    "sha256": "a080c0c78628bc47d7e83054e4e19875f724b7961e585db183be788f3458fc18"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-tpcc/cpt.SimPoint2/m5.cpt",
+    "size": 17317383,
+    "mtime_ns": 1786762438352317283,
+    "sha256": "e05cb87428be04b79727ce4f16b7b16fc975080823b5e3d4ab8c61170312ccfc"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-twitter/cpt.SimPoint3/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 24107224,
+    "mtime_ns": 1786966859036569805,
+    "sha256": "c9f085ee7b9968ca16965235378fd99f9031e53a26cb53b15c4007a44a015cba"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-twitter/cpt.SimPoint3/board.physmem.store0.pmem",
+    "size": 311735914,
+    "mtime_ns": 1786966906140885220,
+    "sha256": "28860e5ad9e2e126dcfd753faf638a772530af786b816ba834fd9b0a1829f06b"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-twitter/cpt.SimPoint3/m5.cpt",
+    "size": 17329823,
+    "mtime_ns": 1786966906400886953,
+    "sha256": "2e1188121ba6763aa0de34ec31a0b97714748db8c400b51517d040ac89cc1a42"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-voter/cpt.SimPoint3/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 56222424,
+    "mtime_ns": 1786956951551974185,
+    "sha256": "7ad93430d70a969657944514ab2d1794520f1bbc37ce54d4081d393651c85912"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-voter/cpt.SimPoint3/board.physmem.store0.pmem",
+    "size": 282645528,
+    "mtime_ns": 1786956992732604272,
+    "sha256": "2183cad188973bed329832248637054108ee38b5ec73f4f3e81e2da9ce009703"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-voter/cpt.SimPoint3/m5.cpt",
+    "size": 17335736,
+    "mtime_ns": 1786956992976607959,
+    "sha256": "ab3b80cc5681cdf3f815801094789d80504bbc45ebf8323928360442d1d7ed86"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-ycsb/cpt.SimPoint3/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 46704344,
+    "mtime_ns": 1786969647505997504,
+    "sha256": "c2b6424d91d1367240617fa189e45887dc1799f6682de11b541c637cde0de80d"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-ycsb/cpt.SimPoint3/board.physmem.store0.pmem",
+    "size": 299773536,
+    "mtime_ns": 1786969687438154490,
+    "sha256": "47d6528d1d1d3a2e9211b8e47f9e6d1d02656b4d1a37366580a1013ed59fc26f"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-ycsb/cpt.SimPoint3/m5.cpt",
+    "size": 17341517,
+    "mtime_ns": 1786969687722155613,
+    "sha256": "c00d58d5563a789dfa6e27433e9a4e7ea5f6f888b27b78484980602c48a4d2cc"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/dacapo-kafka/cpt.SimPoint2/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 1416987544,
+    "mtime_ns": 1786698444816063668,
+    "sha256": "9ad802c886cdaa3bdcfde2ba19c6721b4a875d4c4cd2156caa995c9923a2069b"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/dacapo-kafka/cpt.SimPoint2/board.physmem.store0.pmem",
+    "size": 417129080,
+    "mtime_ns": 1786698491232641046,
+    "sha256": "7fa634c906d2a599d5194b4b995f539ce0ef76810c21a628482a363c06f2fae6"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/dacapo-kafka/cpt.SimPoint2/m5.cpt",
+    "size": 17316923,
+    "mtime_ns": 1786698491512644494,
+    "sha256": "99aae285ee77cb84f115691847476c76dbc89935d9d5bab8350813a18036f32f"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/dacapo-tomcat/cpt.SimPoint1/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 62978264,
+    "mtime_ns": 1786719229914725813,
+    "sha256": "0b10e734be6024fde06afae4334bad992a45ec31aebb896493b60dab0269c68b"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/dacapo-tomcat/cpt.SimPoint1/board.physmem.store0.pmem",
+    "size": 324311967,
+    "mtime_ns": 1786719273278977173,
+    "sha256": "5916ce834030d1a5f285225a60930074c7cd40f5ffbb2e36de99d352ab1077ae"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/dacapo-tomcat/cpt.SimPoint1/m5.cpt",
+    "size": 17315449,
+    "mtime_ns": 1786719273514978554,
+    "sha256": "e871434c376b74bcb7a02281d0b43cccdc3bc6b0ed2db599e49551620e22c0e9"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-noop/cluster.log",
+    "size": 5550,
+    "mtime_ns": 1786831759383960247,
+    "sha256": "d7dc4c218dca2f5a1cfe4f32521e091b612f615a3ef6920000b794153c2a1643"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-noop/results.simpts",
+    "size": 29,
+    "mtime_ns": 1786831759383960247,
+    "sha256": "5829d5d9376bae319b8a9da8b2230dbbeefdaf7a275087d68d45183b45f806b4"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-noop/results.weights",
+    "size": 57,
+    "mtime_ns": 1786831759383960247,
+    "sha256": "f6aad4a4a7d7cdc0d24c3eb2328f862b7ce1e9d614717647d8d421f953a9f6a9"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-sibench/cluster.log",
+    "size": 5545,
+    "mtime_ns": 1786872489322293173,
+    "sha256": "72acb8a354c1f0c68277b7176ce1e35622b917853418355a2e57398a4c7802dc"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-sibench/results.simpts",
+    "size": 29,
+    "mtime_ns": 1786872489322293173,
+    "sha256": "cec6a7f6b7568566be6c7b1b22eba16311537f04c6b72b11398678e731c61aeb"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-sibench/results.weights",
+    "size": 59,
+    "mtime_ns": 1786872489322293173,
+    "sha256": "e2ccfdff35c6dc752eb6384f25e9efc0e29dc509cdb0fca9688b60c8dd89abee"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-smallbank/cluster.log",
+    "size": 5392,
+    "mtime_ns": 1786775823766662829,
+    "sha256": "34a946efc9eaf6ab12ee9f7508f3e371c8af324a071292eb343f291a8d94d638"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-smallbank/results.simpts",
+    "size": 16,
+    "mtime_ns": 1786775823766662829,
+    "sha256": "bc8026ca42a771ccb12ba917eb9ed2a6d17453351377d5d5fc3271a0fa7ea872"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-smallbank/results.weights",
+    "size": 24,
+    "mtime_ns": 1786775823766662829,
+    "sha256": "042a758dddf8834c5a39f6a004e4dbee3da86b98f5795aefe0a116ef773b2d7b"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-tatp/cluster.log",
+    "size": 5521,
+    "mtime_ns": 1786973661210343462,
+    "sha256": "dcc24ae90a24c1922a81566130a109f9d7703099b2b99b0b872a1d2fe007b3e6"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-tatp/results.simpts",
+    "size": 30,
+    "mtime_ns": 1786973661210343462,
+    "sha256": "54e4adb7273dc933084d57750c4cd1ac566682c7bc7ca420f06ba5d8381ad5fe"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-tatp/results.weights",
+    "size": 61,
+    "mtime_ns": 1786973661210343462,
+    "sha256": "e97a668e24c50927b0cfde3aab0166ee48f673a622e0c5a75460d7c514f39abc"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-tpcc/cluster.log",
+    "size": 5461,
+    "mtime_ns": 1786713470300723831,
+    "sha256": "76ef081a80b5babcb6311b9a7c2c22ad4c74cc31367079216248c5ab066751bb"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-tpcc/results.simpts",
+    "size": 25,
+    "mtime_ns": 1786713470300723831,
+    "sha256": "0c3a7a68b34094812da219f1a8f1ac09c9d2cbcc64bcbbab28595969b7facfdd"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-tpcc/results.weights",
+    "size": 59,
+    "mtime_ns": 1786713470300723831,
+    "sha256": "9d6b53ad95a98cb64e22a3ad27843454ed5a8af27888a7ab6ca7110a98f1fc8f"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-twitter/cluster.log",
+    "size": 5495,
+    "mtime_ns": 1786871460937666671,
+    "sha256": "3cbe89b85367af3e39ee62adc2f085a22747b500900781cf5819d208935024a8"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-twitter/results.simpts",
+    "size": 28,
+    "mtime_ns": 1786871460937666671,
+    "sha256": "6ffbcdc73de738c0dfb5f954e3d6cfa053f4063e04629317d6d4c70dbe386576"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-twitter/results.weights",
+    "size": 54,
+    "mtime_ns": 1786871460937666671,
+    "sha256": "1ecd0f913a115d0c02b6cd8eb24242149576e92d00590635f26d2329d756615a"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-voter/cluster.log",
+    "size": 5548,
+    "mtime_ns": 1786863876434292896,
+    "sha256": "96fdd10a4c692aaaf17c35d052eebc8117bc08a5c23549c972d2a027559e3948"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-voter/results.simpts",
+    "size": 28,
+    "mtime_ns": 1786863876434292896,
+    "sha256": "35d45a099b03ca130089869cf33b055f7c19502ca45e9f72c5d213b83f5d5fb7"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-voter/results.weights",
+    "size": 57,
+    "mtime_ns": 1786863876434292896,
+    "sha256": "014e558f8e70588ee8bb2b91fe974cd42ca59d44ce7e68f5ea88739514af4f01"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-ycsb/cluster.log",
+    "size": 5545,
+    "mtime_ns": 1786874314472432133,
+    "sha256": "8209b122b40ccd93776cde67565e2561fad96788bb52a5ee2263b08b5dc7f252"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-ycsb/results.simpts",
+    "size": 30,
+    "mtime_ns": 1786874314472432133,
+    "sha256": "c119a97934c263f4e98b4b1e693605844b8c2c1e1599efdd11a86b95a2ec9583"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/benchbase-ycsb/results.weights",
+    "size": 56,
+    "mtime_ns": 1786874314472432133,
+    "sha256": "a59287c4f6c47b621beb1965d96b932da2f5f5c7ea88aadb15755abe4c54f322"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/dacapo-kafka/cluster.log",
+    "size": 5467,
+    "mtime_ns": 1786693960224139020,
+    "sha256": "26a1e3921f310ca0858c81dcf713ec15dcbd3848625f5d7ff2ac8e586cad5202"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/dacapo-kafka/results.simpts",
+    "size": 26,
+    "mtime_ns": 1786693960224139020,
+    "sha256": "1e9de71d00150884d16ee1ba68c27dfc0fe8b430df9d47c3058cdce8d24d2f96"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/dacapo-kafka/results.weights",
+    "size": 39,
+    "mtime_ns": 1786693960224139020,
+    "sha256": "f5df07fbaac2aa7ee31ef465d7c4e3d4e53f8e96a3ab2fb19039e1f819bc2a79"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/dacapo-tomcat/cluster.log",
+    "size": 5503,
+    "mtime_ns": 1786693969876258507,
+    "sha256": "124c8cb270c20d0d902a0bde4c883a00ef66b4c94add8b69961a4d689c1fee68"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/dacapo-tomcat/results.simpts",
+    "size": 29,
+    "mtime_ns": 1786693969876258507,
+    "sha256": "92202d32881a0232a15ffd74ad3f9c2a27595374c83fbf4b03dc1c3f4e0f0e81"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters/dacapo-tomcat/results.weights",
+    "size": 58,
+    "mtime_ns": 1786693969876258507,
+    "sha256": "d1d4ff39a601870b5a500fa8539d4d076458a0d712d05f6f7213761b50e48ad1"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/wkdir/amd64/disk.img",
+    "size": 16106127360,
+    "mtime_ns": 1786456952611315323,
+    "sha256": "2934eebe4ae4a01f403908614320c4235d5fcbd2ccb3d38d6855468f37d980eb"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/wkdir/amd64/kernel",
+    "size": 35355504,
+    "mtime_ns": 1786429183441424380,
+    "sha256": "3e989b054d68789aae2bf91b209b95ab1e35984fe59f9a64e1f392cb221dcb33"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+    "size": 67645734912,
+    "mtime_ns": 1786438968694168657,
+    "sha256": "6c05b509941703962b90f9f7dd24a44510130d242cc45fb68772d5aa1fa1b1e5"
+  },
+  {
+    "path": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+    "size": 35355504,
+    "mtime_ns": 1786432643968980109,
+    "sha256": "3e989b054d68789aae2bf91b209b95ab1e35984fe59f9a64e1f392cb221dcb33"
+  }
+]
