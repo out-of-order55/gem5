@@ -3,7 +3,7 @@
 ## Identity and timing
 
 - Experiment ID: pdip-trigger-online-two-rounds-v2-20261005-154535
-- Status: `smoke`
+- Status: `running`
 - Purpose: 统一 FDIP+PDIP baseline；两批在线比较六种 trigger 扩展 key。
 - Hypothesis or question: FTQ 插入时可用上下文字段是否提高性能、预取窗口内准确率或改变 table pressure；观测标签不等于因果解释。
 - Start time (ISO 8601 with timezone): 2026-10-05T15:48:22.913419+08:00
@@ -13,7 +13,7 @@
 ## Source and binary
 
 - Repository branch: pdip
-- Source commit: 844f6bb0f07311031992ad36ee3d5ecdc5116c15; coordinator working changes are captured by scheduler-validation.log and frozen runtime/. Simulator source was built and verified at 3beeeb18b1; source-built.patch base is recorded in provenance.json.
+- Source commit: 837ae469e1e51270a66b52c4c42767c1b407068b; coordinator working changes are captured by scheduler-validation.log and frozen runtime/. Simulator source was built and verified at 3beeeb18b1; source-built.patch base is recorded in provenance.json.
 - Binary path: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/binary/gem5.fast
 - Binary SHA256: b83c1b8612a987f77c9156bb98f6799fa4e4c1bb19d4a6cb24d90b6114841ac4
 - Configuration file and relevant parameters: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/configuration/svr-simpoint-run-x86.py and frozen configuration/util/*.py.
@@ -106,3 +106,10 @@ All PDIP fields are emitted/read from `board.cache_hierarchy.l1icaches1.prefetch
 - Python scheduling/analyzer: 8 tests passed (scheduler-validation.log), including first-round four concurrent arms, second-round three concurrent arms and failure pausing round2.
 - Fresh smoke: 8/8 passed, no residual smoke processes; smoke-complete.json and smoke/smoke-validation.csv retain evidence.
 - Simulator: unchanged verified binary and source hashes; 70 input SHA256s reverified. Prior 16 completed runs pass actual warmup/reset counter closure checks (prior-reset-validation.json), solely as semantic validation; no old measurements enter this matrix.
+
+## Formal launch
+
+- Coordinator commit: 837ae469e1e51270a66b52c4c42767c1b407068b.
+- Formal start (ISO 8601 with timezone): 2026-10-05T15:52:19.539409+08:00.
+- Round1: baseline/T0C/T1a/T1b concurrently, 44 runs; round2: T1/T2/T3 concurrently, 33 runs. Exactly two rounds.
+- 8/8 fresh smoke passed; binary/input/config/measurement scope pinned; no prior partial result reused.
