@@ -1,0 +1,21 @@
+{
+  "time": "2026-10-05T21:50:47+08:00",
+  "argv": [
+    "python3",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-c-v4-20261005-213020/runtime/util/prefetch_reproduction/plots/04_btb_fec_btb/finish_ideal_fec_btb.py",
+    "--c-only",
+    "--out",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-c-v4-20261005-213020",
+    "--runner",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-c-v4-20261005-213020/runtime/util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py"
+  ],
+  "env": {
+    "IDEAL_FEC_BTB_ROOT": "/data1/GB/gem5"
+  },
+  "instrumentation_commit": "24b12aecdae760c087b059a4c126e0f1456ccf53",
+  "workflow_commit": "342828f2b8667ccd9bd37f1e9957487164faa744",
+  "source_inputs_verified": true,
+  "tasks": 11,
+  "only_C": true,
+  "global_cap": 11
+}

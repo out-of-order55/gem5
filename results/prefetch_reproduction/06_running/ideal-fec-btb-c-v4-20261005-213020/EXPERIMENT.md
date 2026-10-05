@@ -7,7 +7,7 @@ experiment artifacts or its final report.
 ## Identity and timing
 
 - Experiment ID: ideal-fec-btb-c-v4-20261005-213020
-- Status: `smoke`
+- Status: `running`
 - Purpose: 仅实现并运行 C：在线 ideal FEC-BTB，not-taken conditional 保持在同一 FT；修复多 history 回滚、hit 生命周期、VA 身份和 main-BTB promotion。
 - Hypothesis or question: 恢复 direct metadata 并避免额外 FT 切分能否改善真实前端 cycles/FEC stall；收益正负由实际运行决定。
 - Start time (ISO 8601 with timezone): 2026-10-05T21:31:09.885252+08:00
@@ -158,3 +158,11 @@ IDEAL_FEC_BTB_ROOT=/data1/GB/gem5 python3 /data1/GB/gem5/results/prefetch_reprod
 
 - Instrumentation verified commit: 24b12aecdae760c087b059a4c126e0f1456ccf53; build/smoke/negative acceptance checks passed before commit. Built source file hashes still match frozen source-tree.tar.gz exactly after commit; no rebuild needed for commit-only change.
 - Formal preflight hashes every frozen workload input against the validated registry; actual runtime checks input size/mtime and all frozen configuration-file SHA256s.
+
+## Formal launch evidence
+
+- Formal start: 2026-10-05T21:50:47+08:00; 11 tasks planned, 10M/100M, timeout86400, global cap11; all frozen-input SHA256s and baseline config-reference gates passed.
+- Source instrumentation 24b12aecda; workflow commit 342828f2b8667ccd9bd37f1e9957487164faa744. Native binary unchanged from passed smoke. Only C tasks launch.
+- Exact argv/environment: launch-command.json and launch.sh; supervisor.pid and formal/run-status.json retain process/completion state.
+
+- Launch confirmation 2026-10-05T21:53:41+08:00: supervisor and C runner alive; 9 active, 2 queued, 0/11 completed; global gem5=11; first 9 generated config.json instances checked and pass T0+ideal parameters; no failure.json/pipeline-failure.json.
