@@ -215,7 +215,7 @@ void
 FTQ::squash(ThreadID tid)
 {
     for (auto ft : ftq[tid]) {
-        assert(ft->bpuHistory == nullptr);
+        assert(!ft->hasBpuHistories());
         ppFTQSquash->notify(ft);
         ppFTQRemove->notify(ft);
     }
@@ -228,7 +228,7 @@ void
 FTQ::squashSanityCheck(ThreadID tid)
 {
     for (auto ft : ftq[tid]) {
-        assert(ft->bpuHistory == nullptr);
+        assert(!ft->hasBpuHistories());
     }
 }
 
@@ -255,7 +255,7 @@ bool
 FTQ::popHead(ThreadID tid)
 {
     assert(!ftq[tid].empty());
-    if (ftq[tid].front()->bpuHistory != nullptr) {
+    if (ftq[tid].front()->hasBpuHistories()) {
         DPRINTF(FTQ, "Pop FT:[fn%llu] failed. Still contains BP history.\n",
                 ftq[tid].front()->ftNum());
         ftqStatus[tid] = Invalid;

@@ -40,6 +40,7 @@
 #define __CPU_O3_FTQ_HH__
 
 #include <list>
+#include <vector>
 #include <string>
 
 #include "arch/generic/pcstate.hh"
@@ -115,8 +116,13 @@ class FetchTarget
     bool fecBtbHit = false;
 
   public:
-    /** Anchor point to attach a branch predictor history.
-     * Will carry information while FT is waiting in th FTQ. */
+    /** Branch predictor histories carried while the FT waits in the FTQ.
+     * Ideal FEC-BTB coalescing can discover multiple not-taken branches in
+     * one FT, so histories are keyed by branch PC and consumed independently
+     * by predecode. Prediction order is retained for reverse squash. */
+    std::vector<branch_prediction::BPredUnit::PredictorHistory *> bpuHistories;
+    // Compatibility alias used by existing FTQ probes; points to the oldest
+    // still pending history in bpuHistories.
     branch_prediction::BPredUnit::PredictorHistory *bpuHistory;
     bool callCondLookupValid = false;
     int callCondDirection = -1, callCondConfidence = -1;
@@ -160,6 +166,36 @@ class FetchTarget
     {
         return (addr == endAddress()) && is_branch;
     }
+
+    void addBpuHistory(branch_prediction::BPredUnit::PredictorHistory *hist)
+    {
+        bpuHistories.push_back(hist);
+        if (!bpuHistory)
+            bpuHistory = hist;
+    }
+
+    branch_prediction::BPredUnit::PredictorHistory *takeBpuHistory(Addr pc)
+    {
+        for (auto it = bpuHistories.begin(); it != bpuHistories.end(); ++it) {
+            if ((*it)->pc == pc) {
+                auto *hist = *it;
+                bpuHistories.erase(it);
+                bpuHistory = bpuHistories.empty() ? nullptr : bpuHistories.front();
+                return hist;
+            }
+        }
+        return nullptr;
+    }
+
+    bool hasBpuHistory(Addr pc) const
+    {
+        for (const auto *hist : bpuHistories)
+            if (hist->pc == pc)
+                return true;
+        return false;
+    }
+
+    bool hasBpuHistories() const { return !bpuHistories.empty(); }
 
     bool
     hasExceeded(Addr addr)

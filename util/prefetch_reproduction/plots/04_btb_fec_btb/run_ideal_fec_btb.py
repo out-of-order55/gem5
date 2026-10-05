@@ -20,7 +20,10 @@ import sys
 import time
 
 ROOT = Path(os.environ.get("IDEAL_FEC_BTB_ROOT", Path(__file__).resolve().parents[4]))
-BASELINE = ROOT / "results/prefetch_reproduction/01_baseline/eval-pdip-baseline"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from pdip_baseline import BASELINE_KEY, BASELINE_PARAMS
+
+BASELINE = ROOT / "results/prefetch_reproduction/03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535/formal/baseline"
 POINTS = (("verilator", 0), ("kafka.final", 2),
           ("benchbase-tpcc2.no_security_features", 2), ("tomcat.dacapo-new", 1),
           ("benchbase-ycsb", 3), ("benchbase-twitter", 3), ("benchbase-voter", 3),
@@ -32,7 +35,9 @@ FIELDS = ("selections selectionUnmapped boundaryUnknown readFailures codeVersion
           "maskOnly baseAndMask unknownSource metadataHits predictedTaken "
           "predictedNotTaken takenRecovered counterfactualMetadataTaken "
           "uncoveredIndirect uncoveredReturn uncoveredUnknown demandVisits "
-          "demandEvents demandUnmatched metadataMismatch").split()
+          "demandEvents demandUnmatched metadataMismatch predTakenActualTaken "
+          "predTakenActualNotTaken predNotTakenActualTaken predNotTakenActualNotTaken "
+          "squashedMetadataHits unresolvedMetadataHits coalescedNotTaken mainBtbPromotions").split()
 
 def now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
@@ -86,10 +91,32 @@ def instances(path, ideal):
         if cfg[pdip].get(k) != v: raise ValueError(f"Wrong PDIP {k}: {cfg[pdip].get(k)}")
     for k in ("source_relative_target_encoding", "target_dictionary", "timely_trigger"):
         if cfg[pdip].get(k, "false") != "false": raise ValueError(f"Unexpected {k}")
-    if cfg[pdip].get("pdip_key_mode", "baseline") != "baseline":
+    if cfg[pdip].get("pdip_key_mode") != BASELINE_KEY:
         raise ValueError("Unexpected PDIP key")
     if cfg[core + ".branchPred"].get("enableFecBtb") != "false":
         raise ValueError("Finite FEC-BTB enabled")
+    if cfg[core + ".branchPred.btb"].get("victimBtb") != "Null":
+        raise ValueError("Victim BTB enabled")
+    # Validate generated JSON using the same baseline definition as the PDIP
+    # matrix. Directory/profile names and an INI file alone are insufficient.
+    objects = {}
+    def walk(value):
+        if isinstance(value, dict):
+            if "path" in value: objects[value["path"]] = value
+            for item in value.values(): walk(item)
+        elif isinstance(value, list):
+            for item in value: walk(item)
+    walk(json.loads((Path(path) / "config.json").read_text()))
+    actual = objects.get(pdip, {})
+    for key, expected in {**BASELINE_PARAMS, "pdip_key_mode": BASELINE_KEY,
+                           "target_mask_bits": 4, "target_dictionary": False}.items():
+        if actual.get(key) != expected:
+            raise ValueError(f"JSON PDIP mismatch {pdip}.{key}: {actual.get(key)!r}")
+    if (objects.get(core, {}).get("decoupledFrontEnd") is not True or
+        objects.get(core + ".branchPred", {}).get("enableIdealFecBtb") != ideal or
+        objects.get(core + ".branchPred", {}).get("enableFecBtb") is not False or
+        objects.get(core + ".branchPred.btb", {}).get("numEntries") != 8192):
+        raise ValueError("JSON configured instance mismatch")
     return cfg, core, pdip, cache
 
 def validate(path, ideal=True, require_activity=True):
@@ -103,7 +130,7 @@ def validate(path, ideal=True, require_activity=True):
             raise ValueError(f"Missing/invalid field {name} in {path}")
         return data[name]
     out = {"cycles": need(core + ".numCycles"), "ipc": need(core + ".ipc"),
-           "fec_stall": need(pdip + ".decodeStallEvents"),
+           "fec_stall": need(pdip + ".fecDecodeStallCycles"),
            "icache_miss": need(cache + ".demandMisses::total")}
     out["instructions"] = need(core + ".commitStats0.numInsts")
     if out["cycles"] <= 0 or out["ipc"] <= 0: raise ValueError("Empty ROI")
@@ -121,11 +148,19 @@ def validate(path, ideal=True, require_activity=True):
         raise ValueError("Source closure failed")
     if c["predictedTaken"] + c["predictedNotTaken"] != c["metadataHits"]:
         raise ValueError("Predicted direction closure failed")
+    quadrants = ("predTakenActualTaken", "predTakenActualNotTaken",
+                 "predNotTakenActualTaken", "predNotTakenActualNotTaken")
+    if sum(c[k] for k in (*quadrants, "squashedMetadataHits", "unresolvedMetadataHits")) != c["metadataHits"]:
+        raise ValueError("Metadata lifecycle closure failed")
+    if (c["takenRecovered"] != c["predTakenActualTaken"] or
+        c["counterfactualMetadataTaken"] != c["predTakenActualTaken"] + c["predNotTakenActualTaken"] or
+        c["coalescedNotTaken"] != c["predictedNotTaken"]):
+        raise ValueError("Recovery/coalesce closure failed")
     if c["metadataMismatch"] or c["btbMissEvents"] < c["btbMissVisits"]:
         raise ValueError("Invalid branch events")
     if c["metadataHits"] + c["uncoveredIndirect"] + c["uncoveredReturn"] + c["uncoveredUnknown"] != c["btbMissEvents"]:
         raise ValueError("Branch coverage closure failed")
-    if require_activity and any(c[k] <= 0 for k in ("selections", "fecVisits", "metadataHits", "demandVisits")):
+    if require_activity and any(c[k] <= 0 for k in ("selections", "fecVisits", "metadataHits", "demandVisits", "coalescedNotTaken", "mainBtbPromotions")):
         raise ValueError(f"No oracle activity: {c}")
     db = sqlite3.connect(f"file:{path / 'ideal-fec-btb.sqlite'}?mode=ro", uri=True)
     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok": raise ValueError("Bad SQLite")
@@ -140,10 +175,24 @@ def validate(path, ideal=True, require_activity=True):
                         "FROM branches b JOIN visits v ON v.id=b.visit WHERE v.epoch=?", (epoch,)).fetchone()
     if tuple(c[k] for k in ("btbMissEvents", "metadataHits", "counterfactualMetadataTaken", "takenRecovered")) != events:
         raise ValueError(f"Branch database/stat closure: {events} vs {c}")
+    lifecycle = db.execute("SELECT coalesce(sum(b.pred_taken=1 AND b.actual_taken=1),0),"
+                           "coalesce(sum(b.pred_taken=1 AND b.actual_taken=0),0),"
+                           "coalesce(sum(b.pred_taken=0 AND b.actual_taken=1),0),"
+                           "coalesce(sum(b.pred_taken=0 AND b.actual_taken=0),0),"
+                           "coalesce(sum(b.actual_taken=-2),0),coalesce(sum(b.actual_taken=-1),0) "
+                           "FROM branches b JOIN visits v ON v.id=b.visit WHERE b.metadata=1 AND v.epoch=?", (epoch,)).fetchone()
+    if tuple(c[k] for k in (*quadrants, "squashedMetadataHits", "unresolvedMetadataHits")) != lifecycle:
+        raise ValueError(f"Lifecycle database/stat closure: {lifecycle}")
     bad = db.execute("SELECT count(*) FROM branches b JOIN visits v ON v.id=b.visit WHERE v.epoch=? "
                      "AND ((b.metadata=1 AND b.ready_tick>b.query_tick) OR "
-                     "(b.commit_tick>0 AND b.decode_tick>b.commit_tick))", (epoch,)).fetchone()[0]
+                     "(b.decode_tick>0 AND b.query_tick>b.decode_tick) OR "
+                     "(b.commit_tick>0 AND (b.decode_tick=0 OR b.decode_tick>b.commit_tick)) OR "
+                     "(b.actual_taken=-2 AND (b.squash_tick<b.query_tick OR b.commit_tick>0)))", (epoch,)).fetchone()[0]
     if bad: raise ValueError(f"Invalid metadata/commit time ordering: {bad}")
+    selections_bad = db.execute("SELECT count(*) FROM visits WHERE epoch=? AND selection_tick>query_tick", (epoch,)).fetchone()[0]
+    demands = db.execute("SELECT count(*) FROM demands d JOIN visits v ON v.id=d.visit WHERE d.epoch=? AND v.epoch=?", (epoch, epoch)).fetchone()[0]
+    if selections_bad or demands != c["demandEvents"]:
+        raise ValueError("Selection timing/demand database closure failed")
     db.close()
     return {**out, **c, "stat_instance": prefix, "epoch": epoch}
 
@@ -217,15 +266,30 @@ def prepare(args):
     data = {"created": now(), "branch": subprocess.check_output(["git", "branch", "--show-current"], cwd=ROOT, text=True).strip(),
             "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
             "binary": str(binpath), "binary_sha256": sha(binpath), "config": str(cfg),
-            "config_sha256": sha(cfg), "baseline": str(BASELINE), "points": points,
+            "config_sha256": sha(cfg), "baseline": str(args.baseline.resolve()), "points": points,
             "warmup": 100000 if args.smoke else 10000000,
             "measurement": 500000 if args.smoke else 100000000,
             "timeout": 3600 if args.smoke else 86400, "jobs": 1 if args.smoke else args.jobs,
             "admission_scope": args.admission_scope,
             "smoke": args.smoke, "smoke_certificate": str(args.smoke_certificate.resolve()) if args.smoke_certificate else None,
             "tasks": []}
+    registry = json.loads(args.baseline_registry.read_text())
+    if registry["status"] != "validated" or registry["params"]["pdip_key_mode"] != BASELINE_KEY:
+        raise ValueError("Reference baseline registry is not validated T0")
+    data["baseline_registry"] = str(args.baseline_registry.resolve())
+    data["baseline_binary_sha256"] = registry["binary_sha256"]
+    data["performance_comparison_valid"] = registry["binary_sha256"] == data["binary_sha256"]
+    # Source changes require a new baseline measurement. User authorized only
+    # C: retain the old T0 commands/config as inputs, and block normalization.
+    data["baseline_role"] = "matching measurement" if data["performance_comparison_valid"] else "configuration reference only; different binary"
+    for item in registry["inputs"]:
+        inp = Path(item["path"])
+        if not inp.is_file() or inp.stat().st_size != item["size"] or sha(inp) != item["sha256"]:
+            raise ValueError(f"Frozen workload input changed: {inp}")
+    data["frozen_inputs"] = registry["inputs"]
+    data["configuration_hashes"] = {str(x): sha(x) for x in cfg.parent.rglob("*.py")}
     for name, sid in points:
-        b = BASELINE / name / "pdip" / f"simpoint-{sid}"
+        b = Path(data["baseline"]) / name / "pdip" / f"simpoint-{sid}"
         validate(b, False)
         argv = shlex.split((b / "command.sh").read_text().strip())
         if len(argv) < 3 or not argv[1].startswith("--outdir="):
@@ -239,6 +303,8 @@ def prepare(args):
                               "baseline_stats_sha256": sha(b / "stats.txt"), "baseline_config_sha256": sha(b / "config.ini")})
     (path / "manifest.json").write_text(json.dumps(data, indent=2) + "\n")
     record(path, data, "planned")
+    with (path / "EXPERIMENT.md").open("a") as f:
+        f.write(f"\n- C implementation: ideal not-taken direct conditionals share one FT; predictor histories consumed by branch PC, squash reverses prediction order. Metadata hit lifecycle = four committed direction quadrants + squashed + unresolved-at-dump gauge. Schema2 actual_taken: -1 pending, -2 squashed, 0/1 committed.\n- Common baseline key: `{BASELINE_KEY}`; registry: `{data['baseline_registry']}`; baseline role: {data['baseline_role']}. Only C launches; historical binary cannot normalize this arm. Analysis rejects speedup unless binary SHA256 matches the registered measurement.\n- FEC stall metric: target PDIP `fecDecodeStallCycles` (cycles), never `decodeStallEvents`.\n")
     print(path)
 
 def run(args):
@@ -248,6 +314,12 @@ def run(args):
         raise ValueError("Invalid saved concurrency/admission policy")
     if sha(p["binary"]) != p["binary_sha256"] or sha(p["config"]) != p["config_sha256"]:
         raise ValueError("Frozen executable/config changed")
+    for name, expected in p["configuration_hashes"].items():
+        if sha(name) != expected: raise ValueError(f"Frozen configuration changed: {name}")
+    for item in p["frozen_inputs"]:
+        st = Path(item["path"]).stat()
+        if st.st_size != item["size"] or st.st_mtime_ns != item["mtime_ns"]:
+            raise ValueError(f"Workload input changed since hashing: {item['path']}")
     if not p["smoke"]:
         if not p["smoke_certificate"]:
             raise ValueError("Formal run requires a smoke certificate")
@@ -292,8 +364,8 @@ def run(args):
                 if proc.poll() is not None:
                     del active[pid]
                     if proc.returncode: raise RuntimeError(f"Exit {proc.returncode}: {task['workload']}")
-                    validate(task["out"])
-                    b = BASELINE / task["workload"] / "pdip" / f"simpoint-{task['sid']}"
+                    validate(task["out"], require_activity=p["smoke"])
+                    b = Path(p["baseline"]) / task["workload"] / "pdip" / f"simpoint-{task['sid']}"
                     check_matching(b, task["out"])
                     finished.append(task["workload"])
             (path / "run-status.json").write_text(json.dumps({"updated": now(), "completed": finished,
@@ -310,11 +382,11 @@ def validate_all(path):
     p = json.loads((path / "manifest.json").read_text())
     rows = []
     for task in p["tasks"]:
-        metrics = validate(task["out"])
+        metrics = validate(task["out"], require_activity=p["smoke"])
         if abs(metrics["instructions"] - p["measurement"]) > 12:
             raise ValueError(f"Wrong ROI instruction count: {metrics['instructions']}")
         rows.append({"workload": task["workload"], **metrics})
-        check_matching(BASELINE / task["workload"] / "pdip" / f"simpoint-{task['sid']}", task["out"])
+        check_matching(Path(p["baseline"]) / task["workload"] / "pdip" / f"simpoint-{task['sid']}", task["out"])
     residual = []
     for proc in Path("/proc").iterdir():
         if proc.name.isdigit() and int(proc.name) != os.getpid():
@@ -328,6 +400,7 @@ def validate_all(path):
     if residual: raise ValueError(f"Residual processes: {residual}")
     cert = {"valid": True, "completed": len(rows), "total": len(p["tasks"]), "end": now(),
             "binary_sha256": p["binary_sha256"], "metrics": rows, "residual_processes": residual}
+    cert["performance_comparison_valid"] = p["performance_comparison_valid"]
     (path / "validation.json").write_text(json.dumps(cert, indent=2) + "\n")
     with (path / "EXPERIMENT.md").open("a") as f:
         f.write(f"\n## Acceptance evidence\n\n- End: {cert['end']}\n- Completed/total: {len(rows)}/{len(rows)}\n- Marker, config, stats and SQLite gates: passed\n- Failures/retries: 0\n- Residual workload/runner processes: none (excluding current validator)\n")
@@ -338,9 +411,11 @@ def analyze(path):
     p = json.loads((path / "manifest.json").read_text())
     if p["smoke"] or len(p["tasks"]) != 11: raise ValueError("Performance analysis requires formal 11-workload scope")
     cert = validate_all(path)
+    if not p["performance_comparison_valid"]:
+        raise ValueError("Performance comparison requires T0 baseline measured with identical binary SHA256")
     rows = []
     for task, ideal in zip(p["tasks"], cert["metrics"]):
-        base = validate(BASELINE / task["workload"] / "pdip" / f"simpoint-{task['sid']}", False)
+        base = validate(Path(p["baseline"]) / task["workload"] / "pdip" / f"simpoint-{task['sid']}", False)
         row = {"workload": task["workload"], "sid": task["sid"]}
         for k in ("cycles", "ipc", "fec_stall", "icache_miss"):
             row["baseline_" + k] = base[k]; row["ideal_" + k] = ideal[k]
@@ -391,14 +466,55 @@ def analyze(path):
     for suffix in ("png", "pdf"): fig.savefig(out / ("metadata-coverage." + suffix))
     plt.close(fig)
 
+def raw(path):
+    """Report the measured C arm without incompatible baseline normalization."""
+    p = json.loads((path / "manifest.json").read_text())
+    if p["smoke"] or len(p["tasks"]) != 11:
+        raise ValueError("Raw formal report requires all 11 workloads")
+    cert = validate_all(path)
+    out = path / "analysis"; out.mkdir(exist_ok=True)
+    rows = [{"workload": t["workload"], "sid": t["sid"],
+             **{k: m[k] for k in ("cycles", "ipc", "fec_stall", "icache_miss", "instructions", *FIELDS)}}
+            for t, m in zip(p["tasks"], cert["metrics"])]
+    with (out / "per-workload-raw.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader(); writer.writerows(rows)
+    (out / "raw-sums.json").write_text(json.dumps({
+        "completed": 11, "normalized_performance": None,
+        "baseline_role": p["baseline_role"],
+        "raw_sums": {k: sum(r[k] for r in rows) for k in ("cycles", "fec_stall", "icache_miss", *FIELDS)}}, indent=2) + "\n")
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    labels = [r["workload"].replace("benchbase-", "") for r in rows]
+    fig, axes = plt.subplots(4, 1, figsize=(12, 12))
+    for ax, key in zip(axes, ("cycles", "ipc", "fec_stall", "icache_miss")):
+        ax.bar(labels, [r[key] for r in rows]); ax.set_ylabel(key)
+        ax.tick_params(axis="x", labelrotation=45)
+    fig.tight_layout()
+    for extension in ("png", "pdf"): fig.savefig(out / ("cycles-fec-stall." + extension))
+    plt.close(fig)
+    fig, ax = plt.subplots(figsize=(12, 5)); bottom = [0] * 11
+    for key in ("predTakenActualTaken", "predTakenActualNotTaken", "predNotTakenActualTaken",
+                "predNotTakenActualNotTaken", "squashedMetadataHits", "unresolvedMetadataHits"):
+        values = [r[key] for r in rows]
+        ax.bar(labels, values, bottom=bottom, label=key)
+        bottom = [a + b for a, b in zip(bottom, values)]
+    ax.set_ylabel("ideal metadata hits"); ax.legend(fontsize=8)
+    ax.tick_params(axis="x", labelrotation=45); fig.tight_layout()
+    for extension in ("png", "pdf"): fig.savefig(out / ("hit-lifecycle." + extension))
+    plt.close(fig)
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("action", choices=("prepare", "run", "validate", "analyze"))
+    ap.add_argument("action", choices=("prepare", "run", "validate", "analyze", "raw"))
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--binary", type=Path, default=ROOT / "build/X86/gem5.fast")
     ap.add_argument("--config", type=Path, default=ROOT / "gem5-configs/svr-simpoint-run-x86.py")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--smoke-certificate", type=Path)
+    ap.add_argument("--baseline", type=Path, default=BASELINE)
+    ap.add_argument("--baseline-registry", type=Path, default=ROOT / "results/prefetch_reproduction/01_baseline/registry/pdip-trigger-online-two-rounds-v2-20261005-154535.json")
     ap.add_argument("--jobs", type=int, default=11)
     ap.add_argument("--admission-scope", choices=("global", "experiment"), default="global",
                     help="Saved at prepare: global waits for host slots; experiment caps only this arm")
@@ -406,6 +522,7 @@ def main():
     if args.action == "prepare": prepare(args)
     elif args.action == "run": run(args)
     elif args.action == "validate": validate_all(args.out.resolve())
+    elif args.action == "raw": raw(args.out.resolve())
     else: analyze(args.out.resolve())
 
 if __name__ == "__main__": main()

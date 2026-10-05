@@ -52,7 +52,15 @@ IdealFecBtb::Stats::Stats(statistics::Group *parent)
       FEC_STAT(demandVisits, "FEC visits associated with real L1-I demand access"),
       FEC_STAT(demandEvents, "Real L1-I demand access events associated with FEC visits"),
       FEC_STAT(demandUnmatched, "Demand accesses lacking a matching FEC visit"),
-      FEC_STAT(metadataMismatch, "Metadata disagreement with live instruction predecode")
+      FEC_STAT(metadataMismatch, "Metadata disagreement with live instruction predecode"),
+      FEC_STAT(predTakenActualTaken, "Metadata hits predicted taken and committed taken"),
+      FEC_STAT(predTakenActualNotTaken, "Metadata hits predicted taken and committed not taken"),
+      FEC_STAT(predNotTakenActualTaken, "Metadata hits predicted not-taken and committed taken"),
+      FEC_STAT(predNotTakenActualNotTaken, "Metadata hits predicted not-taken and committed not taken"),
+      FEC_STAT(squashedMetadataHits, "Metadata hits removed by a squash before commit"),
+      FEC_STAT(unresolvedMetadataHits, "Metadata hits still awaiting commit or squash at this dump"),
+      FEC_STAT(coalescedNotTaken, "Ideal not-taken conditional predictions merged into an FT"),
+      FEC_STAT(mainBtbPromotions, "Ideal taken direct branches promoted into the main BTB")
 #undef FEC_STAT
 {}
 
@@ -90,7 +98,7 @@ IdealFecBtb::IdealFecBtb(statistics::Group *parent, InstDecoder *dec)
              "Cannot open ideal FEC database %s", path);
     sql("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;"
         "CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);"
-        "INSERT INTO metadata VALUES('schema','1'),"
+        "INSERT INTO metadata VALUES('schema','2'),"
         "('identity','thread,CR3 including PCID,execution mode,CS base,VA,exact byte version'),"
         "('visits','speculative BAC source line; first conditional miss class per visit'),"
         "('history','actual committed direction only; retained across ROI reset'),"
@@ -104,7 +112,7 @@ IdealFecBtb::IdealFecBtb(statistics::Group *parent, InstDecoder *dec)
         "conditional INTEGER,demand INTEGER,closed INTEGER);"
         "CREATE TABLE branches(visit INTEGER,pc INTEGER,type INTEGER,miss INTEGER,metadata INTEGER,"
         "pred_taken INTEGER,history INTEGER,target INTEGER,query_tick INTEGER,ready_tick INTEGER,"
-        "decode_tick INTEGER,commit_tick INTEGER,actual_taken INTEGER,PRIMARY KEY(visit,pc));"
+        "decode_tick INTEGER,commit_tick INTEGER,actual_taken INTEGER,squash_tick INTEGER,PRIMARY KEY(visit,pc));"
         "CREATE TABLE demands(id INTEGER PRIMARY KEY,visit INTEGER,vline INTEGER,pline INTEGER,"
         "miss INTEGER,tick INTEGER,epoch INTEGER);"
         "CREATE TABLE epochs(epoch INTEGER PRIMARY KEY,tick INTEGER); BEGIN;");
@@ -342,8 +350,10 @@ void IdealFecBtb::prediction(ThreadID tid, uint64_t ftq, Addr pc, bool taken)
     branch(v, pc, getBranchType(meta->inst), true);
     b.metadata = true; b.predicted = taken;
     b.target = meta->target->instAddr(); b.ready = meta->ready;
+    openHits[{v.id, pc}] = i->second;
     if (v.epoch == epoch) {
         ++stats.metadataHits;
+        ++stats.unresolvedMetadataHits;
         if (taken) ++stats.predictedTaken; else ++stats.predictedNotTaken;
     }
 }
@@ -372,27 +382,71 @@ void IdealFecBtb::decoded(ThreadContext *tc, uint64_t ftq, uint64_t seq,
         bool mismatch = getBranchType(inst) != metadataType || !target || target->instAddr() != b.target;
         if (mismatch) { ++stats.metadataMismatch; fatal("Ideal metadata disagrees with live predecode at %#x", addr); }
     }
-    pending[{tc->threadId(), seq}] = i->second;
+    pending[{tc->threadId(), seq}] = {i->second, addr};
 }
 
-void IdealFecBtb::committed(ThreadContext *tc, uint64_t seq, const PCStateBase &pc,
+void IdealFecBtb::committed(ThreadID tid, uint64_t seq, Addr pc,
                            const StaticInstPtr &inst, bool actual)
 {
-    auto i = pending.find({tc->threadId(), seq});
+    auto context_it = contexts.find(tid);
+    if (context_it == contexts.end()) return;
+    ThreadContext *tc = context_it->second;
+    auto i = pending.find({tid, seq});
     if (i != pending.end()) {
-        auto &v = *i->second;
-        auto &b = v.branches[pc.instAddr()]; b.commit = curTick(); b.actual = actual;
-        if (v.epoch == epoch && b.metadata && actual) {
-            ++stats.counterfactualMetadataTaken;
-            if (b.predicted) ++stats.takenRecovered;
+        fatal_if(i->second.pc != pc, "Ideal commit sequence/PC association mismatch");
+        auto &v = *i->second.visit;
+        auto &b = v.branches.at(pc);
+        fatal_if(b.metadata && b.actual != -1, "Ideal hit committed after terminal closure");
+        b.commit = curTick(); b.actual = actual;
+        if (v.epoch == epoch && b.metadata) {
+            --stats.unresolvedMetadataHits;
+            if (b.predicted && actual) ++stats.predTakenActualTaken;
+            else if (b.predicted && !actual) ++stats.predTakenActualNotTaken;
+            else if (!b.predicted && actual) ++stats.predNotTakenActualTaken;
+            else ++stats.predNotTakenActualNotTaken;
+            if (actual) {
+                ++stats.counterfactualMetadataTaken;
+                if (b.predicted) ++stats.takenRecovered;
+            }
         }
+        openHits.erase({v.id, pc});
         writeVisit(v); writeBranch(v, b); pending.erase(i);
     }
     if (getBranchType(inst) == BranchType::DirectCond) {
-        auto &line = lines[{context(tc), pc.instAddr() & ~Addr(63)}];
-        if (refresh(tc, pc.instAddr() & ~Addr(63), line))
-            history[{context(tc), pc.instAddr(), line.version}] = actual;
+        auto &line = lines[{context(tc), pc & ~Addr(63)}];
+        if (refresh(tc, pc & ~Addr(63), line))
+            history[{context(tc), pc, line.version}] = actual;
     }
+}
+
+void IdealFecBtb::squashed(ThreadID tid, uint64_t seq, Addr pc)
+{
+    auto i = pending.find({tid, seq});
+    if (i == pending.end() || i->second.pc != pc) return;
+    auto &v = *i->second.visit;
+    auto b = v.branches.find(pc);
+    if (b != v.branches.end()) squashBranch(v, b->second);
+    pending.erase(i);
+}
+
+void IdealFecBtb::discarded(ThreadID tid, uint64_t seq)
+{
+    auto i = pending.find({tid, seq});
+    if (i == pending.end()) return;
+    squashed(tid, seq, i->second.pc);
+}
+
+void IdealFecBtb::squashBranch(Visit &v, Branch &b)
+{
+    if (!b.metadata || b.actual != -1) return;
+    b.actual = -2;
+    b.squash = curTick();
+    if (v.epoch == epoch) {
+        ++stats.squashedMetadataHits;
+        --stats.unresolvedMetadataHits;
+    }
+    openHits.erase({v.id, b.pc});
+    writeBranch(v, b);
 }
 
 void IdealFecBtb::demand(ThreadID tid, uint64_t ftq, Addr va, Addr pa, bool miss)
@@ -420,31 +474,42 @@ void IdealFecBtb::writeBranch(const Visit &v, const Branch &b)
 {
     row("branches", {int64_t(v.id), int64_t(b.pc), int64_t(b.type), b.miss, b.metadata,
         b.predicted, b.history, int64_t(b.target), int64_t(b.query), int64_t(b.ready),
-        int64_t(b.decode), int64_t(b.commit), b.actual});
+        int64_t(b.decode), int64_t(b.commit), b.actual, int64_t(b.squash)});
 }
 void IdealFecBtb::close(ThreadID tid, uint64_t ftq)
 {
     for (auto i = visits.begin(); i != visits.end();) {
         if (std::get<0>(i->first) == tid && std::get<1>(i->first) == ftq) {
-            auto &v = *i->second; v.closed = true; writeVisit(v);
+            auto &v = *i->second;
+            v.closed = true;
             for (const auto &[pc, b] : v.branches) writeBranch(v, b);
+            writeVisit(v);
             i = visits.erase(i);
         } else ++i;
     }
 }
 void IdealFecBtb::squash(ThreadID tid, uint64_t ftq)
 {
-    close(tid, ftq);
-    for (auto i = pending.begin(); i != pending.end();) {
-        if (i->first.first == tid && i->second->ftq >= ftq) i = pending.erase(i);
-        else ++i;
+    // FTQ squash cancels early predictions that have not reached predecode.
+    // Decoded instructions have distinct dynamic sequence numbers and close
+    // through BPU/CPU squash probes; the redirecting branch can still commit.
+    for (const auto &[key, ptr] : visits) {
+        if (std::get<0>(key) == tid && std::get<1>(key) == ftq) {
+            for (auto &[pc, b] : ptr->branches)
+                if (!b.decode) squashBranch(*ptr, b);
+        }
     }
+    close(tid, ftq);
 }
 void IdealFecBtb::flush()
 {
     for (const auto &[key, ptr] : visits) {
         writeVisit(*ptr);
         for (const auto &[pc, b] : ptr->branches) writeBranch(*ptr, b);
+    }
+    for (const auto &[key, ptr] : openHits) {
+        writeVisit(*ptr);
+        writeBranch(*ptr, ptr->branches.at(key.second));
     }
     sql("COMMIT; BEGIN;");
 }
@@ -484,7 +549,8 @@ void IdealFecBtb::directedTest(ThreadContext *tc, Addr base)
                  "Committed-only cold/history classification failed");
         prediction(0, 100 + n, base, n != 0);
         decoded(tc, 100 + n, n + 1, *m->pc, m->inst);
-        committed(tc, n + 1, *m->pc, m->inst, n != 0);
+        committed(tc->threadId(), n + 1, m->pc->instAddr(), m->inst,
+                  n != 0);
         close(0, 100 + n);
     }
     fatal_if(query(tc, 103, base, true, false) || query(tc, 103, base, false, true),
@@ -498,6 +564,31 @@ void IdealFecBtb::directedTest(ThreadContext *tc, Addr base)
              "Repeat miss visit/source union failed");
     demand(0, 104, base, base, false); demand(0, 104, base, base, true);
     close(0, 104);
+    const auto unclosed = stats.unresolvedMetadataHits.value();
+    const auto canceled = stats.squashedMetadataHits.value();
+    // An early wrong-path hit can be squashed without ever being decoded.
+    query(tc, 110, base, false, false); prediction(0, 110, base, false);
+    squash(0, 110); squash(0, 110);
+    fatal_if(stats.squashedMetadataHits.value() != canceled + 1 ||
+             stats.unresolvedMetadataHits.value() != unclosed,
+             "Undecoded hit squash did not close exactly once");
+    // FTQ removal precedes architectural retirement and is not a squash.
+    query(tc, 111, base, false, false); prediction(0, 111, base, false);
+    decoded(tc, 111, 11, *m->pc, m->inst); close(0, 111);
+    fatal_if(stats.unresolvedMetadataHits.value() != unclosed + 1,
+             "FTQ removal prematurely closed a hit");
+    committed(0, 11, base, m->inst, false);
+    fatal_if(stats.unresolvedMetadataHits.value() != unclosed,
+             "Post-FTQ commit left an unresolved hit");
+    // A decoded hit also closes once if both CPU and BPU report its squash.
+    query(tc, 112, base, false, false); prediction(0, 112, base, false);
+    decoded(tc, 112, 12, *m->pc, m->inst); close(0, 112);
+    discarded(0, 12); squashed(0, 12, base);
+    fatal_if(stats.squashedMetadataHits.value() != canceled + 2 ||
+             stats.unresolvedMetadataHits.value() != unclosed,
+             "Decoded hit squash did not close exactly once");
+    // Restore the committed taken history expected at the ROI boundary.
+    committed(0, 13, base, m->inst, true);
     query(tc, 105, base, false, false); prediction(0, 105, base, true);
     decoded(tc, 105, 5, *m->pc, m->inst);
     const auto old_epoch = epoch;
@@ -505,7 +596,8 @@ void IdealFecBtb::directedTest(ThreadContext *tc, Addr base)
     reset();
     fatal_if(epoch != old_epoch + 1 || history.at({context(tc), base, v->version}) != true,
              "ROI reset discarded learned committed direction");
-    committed(tc, 5, *m->pc, m->inst, true); close(0, 105);
+    committed(tc->threadId(), 5, m->pc->instAddr(), m->inst, true);
+    close(0, 105);
     fatal_if(stats.takenRecovered.value() != recovered,
              "Pre-ROI lookup incorrectly counted as measurement recovery");
 #if USE_X86_ISA

@@ -1,5 +1,6 @@
 """Negative tests for acceptance gates: absent fields never become zero."""
 import tempfile
+import json
 import unittest
 from pathlib import Path
 import run_ideal_fec_btb as experiment
@@ -14,6 +15,8 @@ class AcceptanceTests(unittest.TestCase):
         self.core = "board.processor.cores1.core"
         self.cfg[self.core + ".branchPred"]["enableIdealFecBtb"] = "true"
         self.data = experiment.stats(base / "stats.txt")
+        self.json_config = json.loads((base / "config.json").read_text())
+        self.json_config["board"]["processor"]["cores"][1]["core"]["branchPred"]["enableIdealFecBtb"] = True
         self.prefix = self.core + ".branchPred.idealFecBtb."
         self.data.update({self.prefix + k: 0 for k in experiment.FIELDS})
         (self.out / "gem5.log").write_text("end of SimPoint interval\n")
@@ -24,6 +27,7 @@ class AcceptanceTests(unittest.TestCase):
     def write(self):
         with (self.out / "config.ini").open("w") as f:
             self.cfg.write(f)
+        (self.out / "config.json").write_text(json.dumps(self.json_config))
         (self.out / "stats.txt").write_text(
             "---------- Begin Simulation Statistics ----------\n" +
             "\n".join(f"{k} {v}" for k, v in self.data.items()) +
@@ -79,6 +83,19 @@ class AcceptanceTests(unittest.TestCase):
                      "Begin Simulation Statistics\ncycles 90\nEnd Simulation Statistics\n"
                      "Begin Simulation Statistics\ncycles 999\n")
         self.assertEqual(experiment.stats(p)["cycles"], 90)
+
+    def test_unaccounted_metadata_hit_is_invalid(self):
+        for key in ("fecVisits", "branchVisits", "btbMissVisits", "btbMissEvents", "baseOnly", "metadataHits", "predictedTaken"):
+            self.data[self.prefix + key] = 1
+        self.write()
+        with self.assertRaisesRegex(ValueError, "Metadata lifecycle closure"):
+            experiment.validate(self.out, require_activity=False)
+
+    def test_json_wrong_key_is_invalid(self):
+        self.json_config["board"]["cache_hierarchy"]["l1icaches"][1]["prefetcher"]["prefetchers"][1]["pdip_key_mode"] = "baseline"
+        self.write()
+        with self.assertRaisesRegex(ValueError, "JSON PDIP mismatch"):
+            experiment.validate(self.out, require_activity=False)
 
 
 if __name__ == "__main__":

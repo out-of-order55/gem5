@@ -43,7 +43,8 @@ class IdealFecBtb
         BranchType type = BranchType::NoBranch;
         bool miss = false, metadata = false, predicted = false;
         int history = -2; // -2: nonconditional; -1: cold; 0/1: committed
-        Tick query = 0, ready = 0, decode = 0, commit = 0;
+        Tick query = 0, ready = 0, decode = 0, commit = 0, squash = 0;
+        // -1: no architectural closure yet, -2: squashed before commit.
         int actual = -1;
     };
     struct Visit {
@@ -68,6 +69,10 @@ class IdealFecBtb
         statistics::Scalar counterfactualMetadataTaken, uncoveredIndirect;
         statistics::Scalar uncoveredReturn, uncoveredUnknown, demandVisits;
         statistics::Scalar demandEvents, demandUnmatched, metadataMismatch;
+        statistics::Scalar predTakenActualTaken, predTakenActualNotTaken;
+        statistics::Scalar predNotTakenActualTaken, predNotTakenActualNotTaken;
+        statistics::Scalar squashedMetadataHits, unresolvedMetadataHits;
+        statistics::Scalar coalescedNotTaken, mainBtbPromotions;
         explicit Stats(statistics::Group *parent);
     } stats;
 
@@ -83,12 +88,25 @@ class IdealFecBtb
     void prediction(ThreadID tid, uint64_t ftq, Addr pc, bool taken);
     void decoded(ThreadContext *tc, uint64_t ftq, uint64_t seq,
                  const PCStateBase &pc, const StaticInstPtr &inst);
-    void committed(ThreadContext *tc, uint64_t seq, const PCStateBase &pc,
+    void committed(ThreadID tid, uint64_t seq, Addr pc,
                    const StaticInstPtr &inst, bool actual);
+    void committed(ThreadID tid, uint64_t seq, const PCStateBase &pc,
+                   const StaticInstPtr &inst, bool actual)
+    {
+        committed(tid, seq, pc.instAddr(), inst, actual);
+    }
+    void committed(ThreadContext *tc, uint64_t seq, const PCStateBase &pc,
+                   const StaticInstPtr &inst, bool actual)
+    {
+        committed(tc->threadId(), seq, pc.instAddr(), inst, actual);
+    }
     void demand(ThreadID tid, uint64_t ftq, Addr va, Addr pa, bool miss);
     void close(ThreadID tid, uint64_t ftq);
     void squash(ThreadID tid, uint64_t ftq);
-    void discarded(ThreadID tid, uint64_t seq) { pending.erase({tid, seq}); }
+    void squashed(ThreadID tid, uint64_t seq, Addr pc);
+    void promoted() { ++stats.mainBtbPromotions; }
+    void noteCoalesced() { ++stats.coalescedNotTaken; }
+    void discarded(ThreadID tid, uint64_t seq);
     void selectionUnmapped() { ++stats.selectionUnmapped; }
     void reset();
     void flush();
@@ -104,7 +122,11 @@ class IdealFecBtb
     std::map<HistoryKey, bool> history;
     using VisitKey = std::tuple<ThreadID, uint64_t, Addr>;
     std::map<VisitKey, std::shared_ptr<Visit>> visits;
-    std::map<std::pair<ThreadID, uint64_t>, std::shared_ptr<Visit>> pending;
+    struct Pending { std::shared_ptr<Visit> visit; Addr pc; };
+    std::map<std::pair<ThreadID, uint64_t>, Pending> pending;
+    // Keep every metadata hit alive until commit/squash, including after
+    // fetch removes the visit from the FTQ. The unresolved stat is a gauge.
+    std::map<std::pair<uint64_t, Addr>, std::shared_ptr<Visit>> openHits;
     uint64_t epoch = 0, nextVisit = 0, nextVersion = 0, rows = 0;
     uint64_t nextSelection = 0, nextDemand = 0;
     Context context(ThreadContext *tc) const;
@@ -113,6 +135,7 @@ class IdealFecBtb
     void branch(Visit &v, Addr pc, BranchType type, bool miss);
     void writeVisit(const Visit &v);
     void writeBranch(const Visit &v, const Branch &b);
+    void squashBranch(Visit &v, Branch &b);
     void sql(const char *text);
     void row(const char *table, std::initializer_list<int64_t> values);
 };

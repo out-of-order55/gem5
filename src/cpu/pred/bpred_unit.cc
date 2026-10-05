@@ -340,6 +340,7 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
                    idealFecBtb->predictionMetadata(tid, seqNum, pc.instAddr()) : nullptr) {
         hist->btbHit = true;
         hist->fecBtbHit = true;
+        hist->idealFecBtbHit = true;
         idealFecBtb->prediction(tid, seqNum, pc.instAddr(), hist->predTaken);
         if (hist->predTaken) {
             hist->targetProvider = TargetProvider::FecBTB;
@@ -559,6 +560,9 @@ BPredUnit::commitBranch(ThreadID tid, PredictorHistory* &hist)
     // was covered by an FEC-BTB hit is not a BTB miss and is left intact.
     const bool actual_taken = hist->mispredict ? hist->actuallyTaken :
                                                 hist->predTaken;
+    if (idealFecBtb)
+        idealFecBtb->committed(tid, hist->seqNum, hist->pc,
+                               hist->inst, actual_taken);
     if (actual_taken && !hist->btbHit && fecBtb &&
         (hist->type == BranchType::DirectCond ||
          hist->type == BranchType::DirectUncond ||
@@ -591,7 +595,14 @@ BPredUnit::commitBranch(ThreadID tid, PredictorHistory* &hist)
 
     // Correct BTB (at commit) -------------------------------------
     // Update the BTB for all committed taken branches.
-    if (hist->actuallyTaken && !updateBTBAtSquash) { updateBTB(tid, hist); }
+    if (hist->actuallyTaken &&
+        (!updateBTBAtSquash || (hist->idealFecBtbHit && !hist->mispredict))) {
+        // Ideal recovery removes the redirect that would normally allocate
+        // a missing direct branch at squash. Preserve its main-BTB promotion
+        // at commit instead; an already mispredicted branch was updated at
+        // squash and must not be inserted a second time here.
+        updateBTB(tid, hist);
+    }
 }
 
 
@@ -626,6 +637,8 @@ BPredUnit::squashHistory(ThreadID tid, PredictorHistory* &history)
 {
 
     stats.squashes[tid][history->type]++;
+    if (idealFecBtb && history->idealFecBtbDecoded)
+        idealFecBtb->squashed(tid, history->seqNum, history->pc);
     DPRINTF(Branch, "[tid:%i] [squash sn:%llu] Incorrect: %s\n",
                 tid, history->seqNum,
                 toString(history->type));
@@ -808,6 +821,11 @@ BPredUnit::updateBTB(ThreadID tid, PredictorHistory *&hist)
 
     stats.BTBUpdates++;
     btb->update(tid, hist->pc, *hist->target, hist->type, hist->inst);
+    if (idealFecBtb && hist->idealFecBtbHit &&
+        (hist->type == BranchType::DirectCond ||
+         hist->type == BranchType::DirectUncond ||
+         hist->type == BranchType::CallDirect))
+        idealFecBtb->promoted();
     btb->incorrectTarget(hist->pc, hist->type);
 }
 

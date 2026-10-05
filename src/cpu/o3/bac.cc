@@ -491,11 +491,15 @@ BAC::squashBpuHistories(ThreadID tid)
     // Iterate over the FTQ in reverse order to
     // revert all predictions made.
     ftq->forAllBackward(tid, [this, tid](FetchTargetPtr &ft) {
-        if (ft->bpuHistory) {
-            bpu->squashHistory(tid, ft->bpuHistory);
-            assert(ft->bpuHistory == nullptr);
-            ft->bpuHistory = nullptr;
+        if (bpu->idealFecBtb)
+            bpu->idealFecBtb->squash(tid, ft->ftNum());
+        for (auto it = ft->bpuHistories.rbegin();
+             it != ft->bpuHistories.rend(); ++it) {
+            auto *hist = *it;
+            bpu->squashHistory(tid, hist);
         }
+        ft->bpuHistories.clear();
+        ft->bpuHistory = nullptr;
     });
 }
 
@@ -513,6 +517,14 @@ BAC::squash(const PCStateBase &new_pc, ThreadID tid)
 
     // Set the new PC
     set(bacPC[tid], new_pc);
+
+    ftq->forAllForward(tid, [this, tid](FetchTargetPtr &ft) {
+        if (bpu->idealFecBtb)
+            bpu->idealFecBtb->squash(tid, ft->ftNum());
+    });
+
+    // Revert all predictor histories before clearing their FTQ anchors.
+    squashBpuHistories(tid);
 
     // Then squash all fetch targets
     ftq->squash(tid);
@@ -593,8 +605,9 @@ BAC::predict(ThreadID tid, const StaticInstPtr &inst, const FetchTargetPtr &ft,
      * The postFetch() function will move the history from the FT to the
      * main history of the BPU and insert these missing histories.
      */
-    assert(ft->bpuHistory == nullptr);
-    bool taken = bpu->predict(inst, ft->ftNum(), pc, tid, ft->bpuHistory);
+    BPredUnit::PredictorHistory *hist = nullptr;
+    bool taken = bpu->predict(inst, ft->ftNum(), pc, tid, hist);
+    ft->addBpuHistory(hist);
 
     DPRINTF(Branch, "[tid:%i, ftn:%llu] History added.\n", tid, ft->ftNum());
     return taken;
@@ -649,6 +662,10 @@ BAC::generateFetchTargets(ThreadID tid, bool &status_change)
 
         bool branch_found = false;
         bool predict_taken = false;
+        bool ideal_exit = false;
+        unsigned ideal_exit_length = 0;
+        std::unique_ptr<PCStateBase> next_pc;
+        StaticInstPtr staticInst = nullptr;
 
         // Scan through the instruction stream and search for branches.
         // The BTB contains only branches where taken at least once.
@@ -660,16 +677,61 @@ BAC::generateFetchTargets(ThreadID tid, bool &status_change)
 
             // Check if the current search address can be found in the BTB
             // indicating the end of the branch.
+            const bool primary_hit = bpu->BTBPrimaryValid(tid, search_addr);
+            const bool victim_hit = bpu->BTBVictimValid(tid, search_addr);
             if (bpu->idealFecBtb) {
                 bpu->idealFecBtb->query(cpu->getContext(tid), curFT->ftNum(),
-                    search_addr, bpu->BTBPrimaryValid(tid, search_addr),
-                    bpu->BTBVictimValid(tid, search_addr));
+                    search_addr, primary_hit, victim_hit);
             }
             branch_found = bpu->BTBValid(tid, search_addr);
 
             // If its a branch stop searching
             if (branch_found) {
-                break;
+                cur_pc.set(search_addr);
+                staticInst = bpu->BTBGetInst(tid, search_addr);
+                assert(staticInst);
+                ideal_exit = bpu->idealFecBtb && !primary_hit && !victim_hit;
+                const auto *meta = ideal_exit ?
+                    bpu->idealFecBtb->lookup(tid, search_addr) : nullptr;
+                if (meta)
+                    set(next_pc, meta->pc.get());
+                else
+                    next_pc.reset(cur_pc.clone());
+
+                predict_taken = predict(tid, staticInst, curFT, *next_pc);
+                stats.branches++;
+                if (predict_taken) {
+                    stats.predTakenBranches++;
+                    num_taken++;
+                }
+
+                // An ideal direct conditional which the normal direction
+                // predictor calls not-taken remains in this FT. Continue the
+                // early scan past its real instruction length so the FT does
+                // not get split at every recovered not-taken branch.
+                const bool coalesce = ideal_exit && meta &&
+                    staticInst->isCondCtrl() && !predict_taken;
+                if (!coalesce) {
+                    branch_found = true;
+                    ideal_exit_length = meta ? meta->length : 0;
+                    break;
+                }
+                bpu->idealFecBtb->noteCoalesced();
+
+                const Addr next_addr = search_addr +
+                    (meta->length ? meta->length : staticInst->size());
+                if (next_addr <= search_addr ||
+                    (next_addr - start_addr) >= fetchTargetWidth) {
+                    // End at the actual branch, and start the next FT at its
+                    // exact fallthrough. An extra byte would split/skip the
+                    // first instruction past this FT's scan boundary.
+                    branch_found = true;
+                    ideal_exit_length = meta->length;
+                    break;
+                }
+                cur_pc.set(next_addr);
+                search_addr = next_addr;
+                continue;
             }
 
             // If its not a branch check if the maximum search width is
@@ -680,55 +742,27 @@ BAC::generateFetchTargets(ThreadID tid, bool &status_change)
 
             // Continue searching.
             search_addr += minInstSize;
+            cur_pc.set(search_addr);
         }
 
-        // Update the current PC to point to the last instruction
-        // in the fetch target
-        cur_pc.set(search_addr);
+        if (!next_pc)
+            next_pc.reset(cur_pc.clone());
 
-        // Make a copy of the current PC since the BPU will update it.
-        std::unique_ptr<PCStateBase> next_pc(cur_pc.clone());
-        StaticInstPtr staticInst = nullptr;
-
-        if (branch_found) {
-            // Branch found in instruction stream. As the current
-            // BPU implementation required the static instruction we need to
-            // look it up from the BTB.
-            staticInst = bpu->BTBGetInst(tid, cur_pc.instAddr());
-            assert(staticInst);
-            if (bpu->idealFecBtb &&
-                !bpu->BTBPrimaryValid(tid, cur_pc.instAddr()) &&
-                !bpu->BTBVictimValid(tid, cur_pc.instAddr())) {
-                const auto *meta = bpu->idealFecBtb->lookup(tid, cur_pc.instAddr());
-                if (meta) set(next_pc, meta->pc.get());
-            }
-
-            // Now make the actual prediction. Note the BPU will advance
-            // the PC to the next instruction.
-            predict_taken = predict(tid, staticInst, curFT, *next_pc);
-
-            DPRINTF(BAC,
-                    "[tid:%i, ftn:%llu] Branch found at PC %#x "
-                    "taken?:%i, target:%#x\n",
-                    tid, curFT->ftNum(), cur_pc.instAddr(), predict_taken,
-                    next_pc->instAddr());
-
-            stats.branches++;
-            if (predict_taken) {
-                stats.predTakenBranches++;
-                num_taken++;
-            }
-        }
+        DPRINTF(BAC,
+                "[tid:%i, ftn:%llu] Branch found at PC %#x "
+                "taken?:%i, target:%#x\n",
+                tid, curFT->ftNum(), cur_pc.instAddr(), predict_taken,
+                next_pc->instAddr());
 
         if (!predict_taken) {
             // Not predicted taken. Start the next FT at the next address.
             next_pc->set(cur_pc.instAddr() + minInstSize);
-            if (bpu->idealFecBtb && branch_found &&
-                !bpu->BTBPrimaryValid(tid, cur_pc.instAddr()) &&
-                !bpu->BTBVictimValid(tid, cur_pc.instAddr())) {
-                const auto *meta = bpu->idealFecBtb->lookup(tid, cur_pc.instAddr());
-                if (meta) next_pc->set(cur_pc.instAddr() + meta->length);
+            if (bpu->idealFecBtb && branch_found && ideal_exit &&
+                ideal_exit_length) {
+                next_pc->set(cur_pc.instAddr() + ideal_exit_length);
             }
+            if (!branch_found)
+                next_pc->set(cur_pc.instAddr() + minInstSize);
         }
 
         // x86 has some complex instruction like string copy where the branch
@@ -747,7 +781,7 @@ BAC::generateFetchTargets(ThreadID tid, bool &status_change)
         // not set the `IsLastMicroop` flag which misleads the decoupling for
         // Arm. Therefore, we check if an instruction is micro coded in the
         // first place.
-        if (staticInst && staticInst->isMicroop() &&
+        if (branch_found && staticInst && staticInst->isMicroop() &&
             !staticInst->isLastMicroop()) {
             stats.branchesNotLastuOp++;
             // The target is always to itself no matter if its taken or not.
@@ -821,14 +855,14 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
     ft->callCondDirection = ft->callCondConfidence = -1;
     ft->callCondEarlyDetected = false;
 
-    // The fetch stage will call this function after pre-decoding an
-    // instruction finds a branch instruction. Check if this is the exit
-    // branch.
-    if (ft->isExitBranch(pc.instAddr()) && ft->bpuHistory != nullptr) {
+    // The fetch stage will call this function after pre-decoding a control
+    // instruction. Coalesced ideal not-taken branches are not necessarily
+    // the FT exit, so match the history by branch VA.
+    if (ft->hasBpuHistory(pc.instAddr())) {
 
         // Pop the history from the FTQ to move it later to the
         // history buffer.
-        std::swap(hist, ft->bpuHistory);
+        hist = ft->takeBpuHistory(pc.instAddr());
         ft->callCondEarlyDetected = true;
         ft->callCondLookupValid = true;
         ft->callCondDirection = hist->condPred;
@@ -859,9 +893,10 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
         DPRINTF(Branch, "Branch types dont match. Delete history\n", tid);
         stats.typeMissmatch++;
 
-        // Push the history back to the FTQ to allow it to be sqaushed
-        // in correct order. Then squash all histories right away.
-        std::swap(ft->bpuHistory, hist);
+        // Push the history back to the FTQ to allow it to be squashed in
+        // correct order. Then squash all histories right away.
+        ft->addBpuHistory(hist);
+        hist = nullptr;
         squashBpuHistories(tid);
 
         // Lock the FTQ. The complex instruction needs to
@@ -935,6 +970,7 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
     // Assign the branch instruction instance its sequence number
     // and push the history to the main history buffer.
     hist->seqNum = seqNum;
+    hist->idealFecBtbDecoded = hist->idealFecBtbHit;
     bpu->insertPredictorHistory(tid, hist);
 
     // Finally update the current fetch PC if not already done.

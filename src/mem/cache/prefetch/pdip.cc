@@ -2228,6 +2228,49 @@ PriorityDirectedPrefetcher::closePdipLineWindows(Addr line)
 }
 
 void
+PriorityDirectedPrefetcher::selectIdealFecLine(ThreadID tid, Addr paddr,
+                                                unsigned offset)
+{
+    if (!fecBtbOwner || !fecBtbOwner->idealFecBtb ||
+        tid == InvalidThreadID || tid >= cpu->numContexts())
+        return;
+
+    Addr va = paddr;
+    if (!sourceRelativeTargetEncoding) {
+        const auto mapping = fetchPaddrToPc[tid].find(blockAddress(paddr));
+        if (mapping == fetchPaddrToPc[tid].end()) {
+            pendingIdealFecLines[tid][blockAddress(paddr)] |= 1U << offset;
+            fecBtbOwner->idealFecBtb->selectionUnmapped();
+            return;
+        }
+        va = mapping->second;
+    }
+    fecBtbOwner->idealFecBtb->select(cpu->getContext(tid), va, offset);
+}
+
+void
+PriorityDirectedPrefetcher::resolvePendingIdealFecLines(ThreadID tid,
+                                                         Addr paddr)
+{
+    if (!fecBtbOwner || !fecBtbOwner->idealFecBtb ||
+        tid == InvalidThreadID || tid >= cpu->numContexts())
+        return;
+    const Addr line = blockAddress(paddr);
+    const auto pending = pendingIdealFecLines[tid].find(line);
+    if (pending == pendingIdealFecLines[tid].end())
+        return;
+    const auto mapping = fetchPaddrToPc[tid].find(line);
+    if (mapping == fetchPaddrToPc[tid].end())
+        return;
+    for (unsigned offset = 0; offset < targetMaskBits + 1; ++offset) {
+        if (pending->second & (1U << offset))
+            fecBtbOwner->idealFecBtb->select(cpu->getContext(tid),
+                                              mapping->second, offset);
+    }
+    pendingIdealFecLines[tid].erase(pending);
+}
+
+void
 PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
                                          o3::FTSeqNum ftn)
 {
@@ -2310,19 +2353,15 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
     bool window_pending = window_token != 0;
     for (const auto *target : selected_targets) {
         const Addr address = targetAddress(*entry, *target, trigger);
-        if (fecBtbOwner && fecBtbOwner->idealFecBtb &&
-            tid != InvalidThreadID && tid < cpu->numContexts())
-            fecBtbOwner->idealFecBtb->select(cpu->getContext(tid), address, 0);
+        selectIdealFecLine(tid, address, 0);
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,
                     window_pending ? window_token : 0))
             window_pending = false;
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
             if (target->mask & (Addr(1) << bit)) {
-                if (fecBtbOwner && fecBtbOwner->idealFecBtb &&
-                    tid != InvalidThreadID && tid < cpu->numContexts())
-                    fecBtbOwner->idealFecBtb->select(cpu->getContext(tid),
-                        address + (bit + 1) * blkSize, bit + 1);
+                selectIdealFecLine(tid, address + (bit + 1) * blkSize,
+                                   bit + 1);
                 stats.candidates++;
                 if (enqueue(address + (bit + 1) * blkSize,
                             trigger, address, tid, ftn,
@@ -3037,6 +3076,8 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
         fetchPcToPaddr[tid][block] = paddr;
     if (tid != InvalidThreadID && req->hasPaddr())
         fetchPaddrToPc[tid][paddr] = block;
+    if (tid != InvalidThreadID && req->hasPaddr())
+        resolvePendingIdealFecLines(tid, paddr);
     FTQState *matched_state = nullptr;
     const auto line_evidence = req->getExtension<FecLineEvidence>();
     if (fecBtbOwner && fecBtbOwner->idealFecBtb && tid != InvalidThreadID) {
@@ -3224,6 +3265,8 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
     if (tid != InvalidThreadID)
         fetchPaddrToPc[tid][blockAddress(req->getPaddr())] =
             blockAddress(req->getPC());
+    if (tid != InvalidThreadID)
+        resolvePendingIdealFecLines(tid, req->getPaddr());
 }
 
 void

@@ -315,7 +315,7 @@ class BPredUnit : public SimObject
               predTaken(false), actuallyTaken(false), condPred(false),
               confidence(ConditionalPredictor::PredictionConfidence::High),
               btbHit(false), primaryBtbHit(false), victimBtbHit(false),
-              fecBtbHit(false),
+              fecBtbHit(false), idealFecBtbHit(false),
               targetProvider(TargetProvider::NoTarget),
               resteered(false), mispredict(false), target(nullptr),
               bpHistory(nullptr),
@@ -378,6 +378,10 @@ class BPredUnit : public SimObject
         bool primaryBtbHit;
         bool victimBtbHit;
         bool fecBtbHit;
+        bool idealFecBtbHit;
+        // Before predecode seqNum is an FTQ number, afterwards a dynamic
+        // instruction number. Never join those two namespaces for squash.
+        bool idealFecBtbDecoded = false;
 
         /** Which component provided the target */
         TargetProvider targetProvider;

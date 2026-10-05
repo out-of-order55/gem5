@@ -434,6 +434,12 @@ class PriorityDirectedPrefetcher : public Base
     static const char *controlRegionName(ControlRegion region);
     void rollFecEpoch();
     void notifyBackendStall(const RequestPtr &req);
+
+    // Attach an ideal FEC-BTB source line only after a physical PDIP target
+    // has an observed virtual-line identity. Direct-target PDIP requests are
+    // physical after the T0 request-lifecycle fix.
+    void selectIdealFecLine(ThreadID tid, Addr paddr, unsigned offset);
+    void resolvePendingIdealFecLines(ThreadID tid, Addr paddr);
     void predecodeFilledFecLine(ThreadID tid, Addr vaddr,
                                  const uint8_t *data, size_t size,
                                  uint8_t targetOffset);
@@ -712,6 +718,8 @@ class PriorityDirectedPrefetcher : public Base
         fetchPcToPaddr;
     std::array<std::unordered_map<Addr, Addr>, o3::MaxThreads>
         fetchPaddrToPc;
+    std::array<std::unordered_map<Addr, unsigned>, o3::MaxThreads>
+        pendingIdealFecLines;
     struct PrefetchedLineInfo {
         RequestPtr request;
         ThreadID tid = InvalidThreadID;

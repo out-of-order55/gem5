@@ -10,6 +10,71 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import signal
+
+
+def finish_c(args):
+    """C-only measured results; incompatible historical baselines stay out."""
+    experiment = args.out.resolve(); runner = args.runner.resolve()
+    formal = experiment / "formal"
+    env = dict(os.environ, IDEAL_FEC_BTB_ROOT=str(ROOT))
+    child = None
+    def stop(signum, _frame):
+        if child is not None and child.poll() is None:
+            child.terminate()
+            try: child.wait(timeout=60)
+            except subprocess.TimeoutExpired: child.kill(); child.wait()
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, stop); signal.signal(signal.SIGINT, stop)
+    try:
+        for action, logfile in (("run", "runner.log"), ("raw", "analysis.log")):
+            with (experiment / logfile).open("wb") as log:
+                child = subprocess.Popen([sys.executable, str(runner), action, "--out", str(formal)],
+                                         cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+                code = child.wait()
+            if code: raise subprocess.CalledProcessError(code, child.args)
+    except subprocess.CalledProcessError as error:
+        (experiment / "pipeline-failure.json").write_text(json.dumps({
+            "time": datetime.now().astimezone().isoformat(), "command": error.cmd,
+            "exit": error.returncode}, indent=2) + "\n")
+        entry(experiment.name, f"## 未完成：{experiment.name}\n\n- C-only 运行/验收失败，保留在 `06_running/{experiment.name}`。见 runner.log、formal/failure.json、pipeline-failure.json；未发布任何 speedup/GeoMean。统计修复后须新 ID 和新 smoke。")
+        return 1
+    cert = json.loads((formal / "validation.json").read_text())
+    if cert["completed"] != 11 or cert["residual_processes"]:
+        raise ValueError("C matrix has not passed all completion gates")
+    timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    rows = list(csv.DictReader((formal / "analysis/per-workload-raw.csv").open()))
+    with (experiment / "EXPERIMENT.md").open("a") as doc:
+        doc.write(f"\n## C-only acceptance\n\n- End: {timestamp}; 11/11 marker/config/ROI/SQLite/lifecycle gates passed; failures/retries=0; no own runner/gem5 remains.\n- Final status: complete C-only measurement. Raw tables/plots generated. Historical baseline binary differs; normalized speedup and GeoMean withheld.\n")
+    final = ROOT / "results/prefetch_reproduction/04_btb_fec_btb" / experiment.name
+    if final.exists(): raise FileExistsError(final)
+    shutil.move(str(experiment), str(final))
+    # Preserve the original commands as launch evidence, but rebase current
+    # manifest paths and docs so post-archive validation remains copyable.
+    for name in ("smoke", "formal"):
+        manifest = final / name / "manifest.json"
+        data = json.loads(manifest.read_text())
+        (manifest.parent / "manifest-at-launch.json").write_text(json.dumps(data, indent=2) + "\n")
+        def rebase(value):
+            if isinstance(value, str): return value.replace(str(experiment), str(final))
+            if isinstance(value, list): return [rebase(v) for v in value]
+            if isinstance(value, dict): return {rebase(k): rebase(v) for k, v in value.items()}
+            return value
+        data = rebase(data); data["original_launch_output"] = str(experiment / name)
+        manifest.write_text(json.dumps(data, indent=2) + "\n")
+    for doc in (final / "EXPERIMENT.md", final / "smoke/EXPERIMENT.md", final / "formal/EXPERIMENT.md"):
+        doc.write_text(doc.read_text().replace(str(experiment), str(final)))
+    relative = "04_btb_fec_btb/" + final.name
+    text = f"## 已完成 C-only：{final.name}\n\n- {timestamp}，11/11，全部完成标记/真实配置/ROI/SQLite/生命周期闭合通过，无本组 runner/gem5 残留。\n- 仅运行 C：ideal not-taken conditional 在一个 FT 中继续扫描，direct metadata 在线获得，原方向预测器决定方向；未重跑 baseline。\n- [实验记录]({relative}/EXPERIMENT.md)、[逐 workload 原始 CSV]({relative}/formal/analysis/per-workload-raw.csv)、[cycles/IPC/FEC stall/I-cache PNG]({relative}/formal/analysis/cycles-fec-stall.png)、[hit lifecycle PNG]({relative}/formal/analysis/hit-lifecycle.png)；相应 PDF 同目录。\n- T0 历史 binary 与 C SHA256 不同，不能归一化；不发布 speedup/GeoMean 或正提升结论。\n\n"
+    columns = ("workload", "cycles", "ipc", "fec_stall", "icache_miss", "metadataHits", "takenRecovered", "coldCond", "squashedMetadataHits", "unresolvedMetadataHits")
+    text += "| " + " | ".join(columns) + " |\n| " + " | ".join(["---"] * len(columns)) + " |\n"
+    for row in rows: text += "| " + " | ".join(row[k] for k in columns) + " |\n"
+    final_runner = Path(str(runner).replace(str(experiment), str(final)))
+    text += f"\n```bash\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {final_runner} validate --out {final}/formal\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {final_runner} raw --out {final}/formal\n```\n"
+    entry(final.name, text)
+    (ROOT / ".ideal-fec-btb-formal-current").write_text(str(final) + "\n")
+    print(f"C-only complete: {final}", flush=True)
+    return 0
 
 ROOT = Path(os.environ.get("IDEAL_FEC_BTB_ROOT", Path(__file__).resolve().parents[4]))
 
@@ -42,7 +107,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--runner", required=True, type=Path)
+    ap.add_argument("--c-only", action="store_true", help="out is the experiment root; raw C-only report and archive")
     args = ap.parse_args()
+    if args.c_only: return finish_c(args)
     out = args.out.resolve(); runner = args.runner.resolve()
     env = dict(os.environ, IDEAL_FEC_BTB_ROOT=str(ROOT))
     try:
