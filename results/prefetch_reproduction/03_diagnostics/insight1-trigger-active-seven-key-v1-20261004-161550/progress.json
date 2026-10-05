@@ -1,0 +1,892 @@
+{
+  "checked_at": "2026-10-05T10:21:47.439111+08:00",
+  "experiment_id": "insight1-trigger-active-seven-key-v1-20261004-161550",
+  "status": "complete",
+  "completed": 88,
+  "total": 88,
+  "launched": 88,
+  "errors": [],
+  "residual_processes": [],
+  "rows": [
+    {
+      "mode": "baseline",
+      "workload": "verilator",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/verilator/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "kafka.final",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/kafka.final/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/tomcat.dacapo-new/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/benchbase-ycsb/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/benchbase-twitter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/benchbase-voter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "benchbase-smallbank",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/benchbase-smallbank/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "benchbase-tatp",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/benchbase-tatp/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "benchbase-sibench",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/benchbase-sibench/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "baseline",
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/baseline/benchbase-noop/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "verilator",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/verilator/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "kafka.final",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/kafka.final/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/tomcat.dacapo-new/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/benchbase-ycsb/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/benchbase-twitter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/benchbase-voter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "benchbase-smallbank",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/benchbase-smallbank/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "benchbase-tatp",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/benchbase-tatp/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "benchbase-sibench",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/benchbase-sibench/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "unified-trigger",
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/unified-trigger/benchbase-noop/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "verilator",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/verilator/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "kafka.final",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/kafka.final/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/tomcat.dacapo-new/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/benchbase-ycsb/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/benchbase-twitter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/benchbase-voter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "benchbase-smallbank",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/benchbase-smallbank/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "benchbase-tatp",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/benchbase-tatp/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "benchbase-sibench",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/benchbase-sibench/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t0c-context",
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t0c-context/benchbase-noop/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "verilator",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/verilator/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "kafka.final",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/kafka.final/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/tomcat.dacapo-new/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/benchbase-ycsb/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/benchbase-twitter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/benchbase-voter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "benchbase-smallbank",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/benchbase-smallbank/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "benchbase-tatp",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/benchbase-tatp/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "benchbase-sibench",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/benchbase-sibench/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1a-context",
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1a-context/benchbase-noop/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "verilator",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/verilator/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "kafka.final",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/kafka.final/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/tomcat.dacapo-new/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/benchbase-ycsb/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/benchbase-twitter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/benchbase-voter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "benchbase-smallbank",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/benchbase-smallbank/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "benchbase-tatp",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/benchbase-tatp/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "benchbase-sibench",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/benchbase-sibench/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1b-context",
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1b-context/benchbase-noop/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "verilator",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/verilator/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "kafka.final",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/kafka.final/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/tomcat.dacapo-new/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/benchbase-ycsb/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/benchbase-twitter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/benchbase-voter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "benchbase-smallbank",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/benchbase-smallbank/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "benchbase-tatp",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/benchbase-tatp/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "benchbase-sibench",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/benchbase-sibench/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t1-context",
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t1-context/benchbase-noop/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "verilator",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/verilator/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "kafka.final",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/kafka.final/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/tomcat.dacapo-new/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/benchbase-ycsb/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/benchbase-twitter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/benchbase-voter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "benchbase-smallbank",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/benchbase-smallbank/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "benchbase-tatp",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/benchbase-tatp/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "benchbase-sibench",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/benchbase-sibench/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t2-context",
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t2-context/benchbase-noop/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "verilator",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/verilator/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "kafka.final",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/kafka.final/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/tomcat.dacapo-new/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/benchbase-ycsb/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/benchbase-twitter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/benchbase-voter/pdip/simpoint-3",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "benchbase-smallbank",
+      "sid": 1,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/benchbase-smallbank/pdip/simpoint-1",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "benchbase-tatp",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/benchbase-tatp/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "benchbase-sibench",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/benchbase-sibench/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    },
+    {
+      "mode": "t3-context",
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "path": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/insight1-trigger-active-seven-key-v1-20261004-161550/formal/t3-context/benchbase-noop/pdip/simpoint-0",
+      "launched": true,
+      "completion_marker": true,
+      "validated": true,
+      "failures": []
+    }
+  ]
+}

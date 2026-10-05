@@ -1,0 +1,11 @@
+{
+  "phase": "smoke",
+  "key_mode": "unified-trigger",
+  "start": "2026-10-04T16:41:09.840602+08:00",
+  "completed": 1,
+  "total": 1,
+  "return_code": 0,
+  "failures": [],
+  "end": "2026-10-04T16:42:01.550917+08:00",
+  "status": "passed"
+}

@@ -1,0 +1,217 @@
+ M gem5-configs/svr-simpoint-run-x86.py
+ M gem5-configs/util/arguments.py
+ M results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v1-20261003-234055/EXPERIMENT.md
+ M results/prefetch_reproduction/06_running/insight1-trigger-active-seven-key-v1-20261004-154246/EXPERIMENT.md
+ M results/prefetch_reproduction/EXPERIMENT_RESULTS.md
+ M results/prefetch_reproduction/PDIP_HANDOFF.md
+ M results/prefetch_reproduction/PDIP_RESEARCH_INSIGHTS_AND_PREEXPERIMENTS.md
+ M results/prefetch_reproduction/RESULTS_LAYOUT.md
+ M src/arch/x86/tlb.cc
+ M src/arch/x86/tlb.hh
+ M src/cpu/o3/bac.cc
+ M src/cpu/o3/cpu.hh
+ M src/cpu/o3/decode.cc
+ M src/cpu/o3/dyn_inst.hh
+ M src/cpu/o3/fetch.cc
+ M src/cpu/o3/fetch.hh
+ M src/cpu/pred/BranchPredictor.py
+ M src/cpu/pred/SConscript
+ M src/cpu/pred/bpred_unit.cc
+ M src/cpu/pred/bpred_unit.hh
+ M src/mem/cache/base.cc
+ M src/mem/cache/base.hh
+ M src/mem/cache/cache.cc
+ M src/mem/cache/cache_probe_arg.hh
+ M src/mem/cache/mshr.cc
+ M src/mem/cache/mshr.hh
+ M src/mem/cache/noncoherent_cache.cc
+ M src/mem/cache/prefetch/SConscript
+ M src/mem/cache/prefetch/pdip.cc
+ M util/prefetch_reproduction/common.py
+ M util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py
+ M util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_intervention.py
+ M util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py
+ M util/prefetch_reproduction/plots/03_diagnostics/test_pdip_key_modes.py
+ M util/prefetch_reproduction/plots/03_diagnostics/validate_active_key_smoke.py
+ M util/prefetch_reproduction/run_active_seven_key.py
+ M util/prefetch_reproduction/run_insight1_matrix.py
+?? $DB
+?? .call-cond-altpath-current
+?? .call-cond-altpath-formal-current
+?? .call-cond-altpath-smoke-current
+?? .fec-global-local-analysis-current
+?? .ideal-fec-btb-implementation-current
+?? The_Last-Level_Branch_Predictor_Revisited.pdf
+?? compile-fix.log
+?? compile.log
+?? prefetcher/
+?? primary-btb-8704-rerun.log
+?? results/all-prefetch-10m-100m-func/
+?? results/djolt-combo-compat-smoke/
+?? results/eip-aligned-quick-fec-stall/
+?? results/fig12-quick-fec-stall-commit-eip-new/
+?? results/func-fdip-100m-no-warm/
+?? results/func-fdip-10m-100m/
+?? results/other-workload-func-fdip-10m-100m/
+?? results/prefetch_reproduction/01_baseline/
+?? results/prefetch_reproduction/02_final_pdip_bloom/
+?? results/prefetch_reproduction/03_diagnostics/dynamic-fec-state/
+?? results/prefetch_reproduction/03_diagnostics/eval-fdip-fec/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-analysis.csv
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-analysis.pdf
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-analysis.png
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-bounded/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-final/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-fp-detail.pdf
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-fp-detail.png
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-rerun/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-sibench/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow-tatp/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-bloom-8hash-shadow/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-exact-25pct/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-compact-gap/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-bloom/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-capacity-only-25pct/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-capacity-only/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-no-aging-8/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-no-aging/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-tiered-bloom-100pct/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-tiered-bloom-8hash-100pct/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-tiered-bloom/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary-victim-bloom/
+?? results/prefetch_reproduction/03_diagnostics/eval-pdip-summary/
+?? results/prefetch_reproduction/03_diagnostics/fdip-fec-line-gap-v1/
+?? results/prefetch_reproduction/03_diagnostics/fdip-quick-candidate-breakdown/
+?? results/prefetch_reproduction/03_diagnostics/fdip-quick-fec-breakdown-v4/
+?? results/prefetch_reproduction/03_diagnostics/fdip-quick-fec-event-buckets-v5/
+?? results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600/
+?? results/prefetch_reproduction/03_diagnostics/fec-global-local-line-analysis-v1-20261003-125850/
+?? results/prefetch_reproduction/03_diagnostics/fec-global-local-n248-20261003-133845/
+?? results/prefetch_reproduction/03_diagnostics/pdip-admission-shadow-2048-v1/
+?? results/prefetch_reproduction/03_diagnostics/pdip-fdip-window-demand-v2/
+?? results/prefetch_reproduction/03_diagnostics/pdip-fdip-window-demand-v3/
+?? results/prefetch_reproduction/03_diagnostics/pdip-fec-cause-breakdown/
+?? results/prefetch_reproduction/03_diagnostics/pdip-fec-cause-quick/
+?? results/prefetch_reproduction/03_diagnostics/pdip-position-explicit-1target-v1/
+?? results/prefetch_reproduction/03_diagnostics/pdip-target-dictionary-v1-quick-v1/
+?? results/prefetch_reproduction/03_diagnostics/prefetchers/
+?? results/prefetch_reproduction/04_btb_fec_btb/
+?? results/prefetch_reproduction/05_smoke_setup/
+?? results/prefetch_reproduction/06_running/call-cond-altpath-implementation-v1-20261003-163647/
+?? results/prefetch_reproduction/06_running/call-cond-altpath-passive-retry-v2-20261004-111106/
+?? results/prefetch_reproduction/06_running/call-cond-altpath-passive-v1-20261003-172844/
+?? results/prefetch_reproduction/06_running/call-cond-altpath-smoke-v1-20261003-165430/
+?? results/prefetch_reproduction/06_running/call-cond-altpath-smoke-v1-20261003-170000/
+?? results/prefetch_reproduction/06_running/call-cond-altpath-smoke-v1-20261003-170139/
+?? results/prefetch_reproduction/06_running/fdip-fec-target-mask-quick-v1/
+?? results/prefetch_reproduction/06_running/fec-attribution-instrumentation-smoke-v1/
+?? results/prefetch_reproduction/06_running/fec-attribution-instrumentation-smoke-v2/
+?? results/prefetch_reproduction/06_running/fec-call-region-v1/
+?? results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/
+?? results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/
+?? results/prefetch_reproduction/06_running/five-prefetchers-functional-current-v1/
+?? results/prefetch_reproduction/06_running/ideal-fec-btb-implementation-v1-20261004-160822/
+?? results/prefetch_reproduction/06_running/insight1-matrix-v1/
+?? results/prefetch_reproduction/06_running/insight1-matrix-v2/
+?? results/prefetch_reproduction/06_running/insight1-refill-probe-fix-v1/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v1-20261003-234055/A0-baseline/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v1-20261003-234055/A1-unified-trigger/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v1-20261003-234055/A2-t1-context/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v1-20261003-234055/smoke-100k/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v1-20261003-234055/smoke-500k/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v1-20261003-234055/smoke-check/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v2-20261004-064723/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v3-20261004-102939/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-intervention-v4-20261004-125704/
+?? results/prefetch_reproduction/06_running/insight1-trigger-active-seven-key-v1-20261004-161550/
+?? results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/
+?? results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-smoke-100k-v2/
+?? results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-smoke-500k/
+?? results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1/
+?? results/prefetch_reproduction/06_running/insight1-trigger-key-ablation-v1-20261003-202503/analysis-formal/
+?? results/prefetch_reproduction/06_running/insight1-trigger-key-ablation-v1-20261003-202503/analysis-smoke-streamed/
+?? results/prefetch_reproduction/06_running/insight1-trigger-key-ablation-v1-20261003-202503/analysis-smoke/
+?? results/prefetch_reproduction/06_running/pdip-btb-cohort-quick/
+?? results/prefetch_reproduction/06_running/pdip-btb-recovery-quick/
+?? results/prefetch_reproduction/06_running/pdip-btb-target-fetch-smoke-v2/
+?? results/prefetch_reproduction/06_running/pdip-btb-target-fetch-smoke-v3/
+?? results/prefetch_reproduction/06_running/pdip-btb-target-fetch-smoke-v4/
+?? results/prefetch_reproduction/06_running/pdip-btb-target-fetch-smoke/
+?? results/prefetch_reproduction/06_running/pdip-confidence-admission-100-v1/
+?? results/prefetch_reproduction/06_running/pdip-confidence-admission-v1/
+?? results/prefetch_reproduction/06_running/pdip-fdip-window-demand-formal-v4-20261004-143100/
+?? results/prefetch_reproduction/06_running/pdip-fdip-window-demand-smoke-v3/
+?? results/prefetch_reproduction/06_running/pdip-fdip-window-demand-smoke-v4/
+?? results/prefetch_reproduction/06_running/pdip-fdip-window-demand-v1/
+?? results/prefetch_reproduction/06_running/pdip-fdip-window-smoke-v2/
+?? results/prefetch_reproduction/06_running/pdip-fdip-window-smoke/
+?? results/prefetch_reproduction/06_running/pdip-fdip-window-v1/
+?? results/prefetch_reproduction/06_running/pdip-nru-old-confidence-100-v1/
+?? results/prefetch_reproduction/06_running/pdip-nru-old-confidence-target-breakdown/
+?? results/prefetch_reproduction/06_running/pdip-nru-usefulness-gated-100-v1/
+?? results/prefetch_reproduction/06_running/pdip-nru-usefulness-gated-v1/
+?? results/prefetch_reproduction/06_running/pdip-position-explicit-1target-v1.launch.log
+?? results/prefetch_reproduction/06_running/pdip-query-xor-max-confidence-coverage-v1/
+?? results/prefetch_reproduction/06_running/pdip-query-xor-normalized-all-confidence-v1/
+?? results/prefetch_reproduction/06_running/pdip-query-xor-sum-confidence-v1/
+?? results/prefetch_reproduction/06_running/pdip-query-xor-targets-v1/
+?? results/prefetch_reproduction/06_running/pdip-source-relative-targets-v1/
+?? results/prefetch_reproduction/06_running/pdip-source-relative-targets-v2-baseline/
+?? results/prefetch_reproduction/06_running/pdip-source-relative-targets-v2/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-4way-maxweight-full/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-8way-maxweight-full/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-8way-quickpoint-full/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-8way-smoke/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-indexing-comparison/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-v1-debug-sqlite-full/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-v1-debug-sqlite/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-xor-full/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-xor-maxweight-full/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-xor-quickpoint-full/
+?? results/prefetch_reproduction/06_running/pdip-target-dictionary-xor-smoke/
+?? results/prefetch_reproduction/06_running/pdip-timely-trigger-v1/
+?? results/prefetch_reproduction/06_running/pdip-trigger-paper-v1/
+?? results/prefetch_reproduction/06_running/pdip-trigger-timely-v1/
+?? results/prefetch_reproduction/06_running/pdip-va-source-relative-targets-v3/
+?? results/prefetch_reproduction/06_running/refill-probe-fix-smoke/
+?? results/prefetch_reproduction/PDIP_RESEARCH_FRAMEWORK_AND_DESIGN_DIRECTIONS.md
+?? results/prefetch_reproduction/eval-pdip-baseline
+?? results/quick-djolt-commit/
+?? results/quick-max-speedup-warm10m-measure100m/
+?? results/quick-pure-djolt-10m-100m/
+?? src/cpu/pred/ideal_fec_btb.cc
+?? src/cpu/pred/ideal_fec_btb.hh
+?? src/mem/cache/prefetch/fec_coarse_cause.hh
+?? src/mem/cache/prefetch/fec_line_monitor.cc
+?? src/mem/cache/prefetch/fec_line_monitor.hh
+?? src/mem/fec_line_evidence.hh
+?? src/mem/fec_translation_evidence.hh
+?? util/prefetch_reproduction/analyze_fec_control_region.py
+?? util/prefetch_reproduction/plots/03_diagnostics/active_seven_key_common.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_call_distance.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_cause_requirements.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_coarse_comparison.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_function_body.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_global_local_control.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_remaining_scope.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_upstream_cause.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_lifecycle.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_relation_chain.py
+?? util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_target_sharing_bound.py
+?? util/prefetch_reproduction/plots/03_diagnostics/finalize_active_seven_key.py
+?? util/prefetch_reproduction/plots/03_diagnostics/plot_fec_call_distance_detailed.py
+?? util/prefetch_reproduction/plots/03_diagnostics/plot_fec_call_workload_breakdown.py
+?? util/prefetch_reproduction/plots/03_diagnostics/plot_fec_function_body_workload.py
+?? util/prefetch_reproduction/plots/03_diagnostics/plot_insight1_context_coverage.py
+?? util/prefetch_reproduction/plots/03_diagnostics/run_fec_coarse_cause.py
+?? util/prefetch_reproduction/plots/03_diagnostics/test_active_seven_key.py
+?? util/prefetch_reproduction/plots/03_diagnostics/test_fec_coarse_cause.py
+?? util/prefetch_reproduction/plots/03_diagnostics/test_insight1_active_lifecycle.py
+?? util/prefetch_reproduction/plots/03_diagnostics/test_insight1_relation_chain.py
+?? util/prefetch_reproduction/plots/03_diagnostics/validate_insight1_smoke.py
+?? util/prefetch_reproduction/plots/04_btb_fec_btb/ideal_fec_btb_fixture.S
+?? util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py
+?? util/prefetch_reproduction/plots/04_btb_fec_btb/test_ideal_fec_btb.py
+?? util/prefetch_reproduction/plots/04_btb_fec_btb/test_ideal_fec_validation.py
+?? x86-fast-build.log
+?? x86-fast-python312-build.log

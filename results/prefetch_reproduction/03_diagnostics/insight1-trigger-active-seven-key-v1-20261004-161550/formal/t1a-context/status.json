@@ -1,0 +1,11 @@
+{
+  "phase": "formal",
+  "key_mode": "t1a-context",
+  "start": "2026-10-04T21:25:51.611993+08:00",
+  "completed": 11,
+  "total": 11,
+  "return_code": 0,
+  "failures": [],
+  "end": "2026-10-05T00:20:58.748825+08:00",
+  "status": "passed"
+}

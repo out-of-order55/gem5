@@ -1,0 +1,22 @@
+{
+  "pid": 2403386,
+  "start": "2026-10-04T16:41:09.533966+08:00",
+  "command": [
+    "python3",
+    "/data1/GB/gem5/util/prefetch_reproduction/run_active_seven_key.py",
+    "--phase",
+    "smoke",
+    "--out",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/insight1-trigger-active-seven-key-v1-20261004-161550",
+    "--binary",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/insight1-trigger-active-seven-key-v1-20261004-161550/binary/gem5.fast",
+    "--jobs",
+    "16",
+    "--timeout",
+    "24000",
+    "--warmup-insts",
+    "10000000",
+    "--measurement-insts",
+    "100000000"
+  ]
+}

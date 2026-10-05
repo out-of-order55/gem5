@@ -1,0 +1,136 @@
+{
+  "experiment_id": "insight1-trigger-active-seven-key-v1-20261004-161550",
+  "reviewed_at": "2026-10-05T10:26:27.569775+08:00",
+  "status": "passed",
+  "formal_runs": 88,
+  "smoke_runs": 8,
+  "validation": "active_seven_key_common.validate_run, all expected core1/config/mode/sid/instruction/block/closure/error checks",
+  "residual_processes": [],
+  "csv_rows": {
+    "per-workload": 88,
+    "comparison": 96,
+    "table-pressure": 88,
+    "outcomes": 88,
+    "increments": 96,
+    "counter-totals": 8,
+    "lifecycle": 88
+  },
+  "figures": [
+    "analysis/active-seven-key-fec-stall.png",
+    "analysis/active-seven-key-hit-issued-table-pressure.png",
+    "analysis/active-seven-key-ipc.png",
+    "analysis/active-seven-key-trigger-key-gains.png",
+    "analysis/active-seven-key-fec-stall.pdf",
+    "analysis/active-seven-key-hit-issued-table-pressure.pdf",
+    "analysis/active-seven-key-ipc.pdf",
+    "analysis/active-seven-key-trigger-key-gains.pdf"
+  ],
+  "reproduction_hashes_verified": {
+    "binary/gem5.fast": "1e9b4087c3e19c8e11482fb19b456040efbfc47263b363e9deec621e31172195",
+    "quick-points.csv": "845463eeda24b25016a80141dd2ff541ac7d3fa3690c5cf2ea510bc89b0d3dca",
+    "source-tree.tar.gz": "90dfa70bea51129d1f9d1e8c5d426d621b00b2d0847ceb32d5eb21d4d3e8a581",
+    "configuration/pdip-legacy-restore-x86.py": "94ae9960a19cf03354edd4926b4dcfb5ff79638ada4104c178d8eb36b5f2fa65",
+    "configuration/svr-simpoint-run-x86.py": "41407a4f534abc59e0ae36669b2e3363a9d982d358db54334fd064dc34634954",
+    "configuration/util/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "configuration/util/arguments.py": "0933001105c4a339ff1bd8aa9f36a4ea571e28e085c8ea48688d17ff68efc626",
+    "configuration/util/arguments_spec.py": "50fba87c2288f2c310cafbf6c2f471164995fe284e233cf2ee62b4122fdc7ed5",
+    "configuration/util/cache_configs.py": "41d26dd480b014104529cfaa836651793760436683ddf4ef17d5a182e8b55a3f",
+    "configuration/util/cpu_configs.py": "1d0a183846626ba8de05b12daffbaf4fa72c1dca38055fee80ecdfd7c84c23e8",
+    "configuration/util/specbms.py": "4cf9ce15091f8f254a4143618059123c2710e6880e9621a42473e91a2eebb8dc",
+    "configuration/util/workloads.py": "0795a1c6cea8e605dc10a345042a450aeb1e7b40ff5c40320e32ce58e5f3a7d8"
+  },
+  "independent_numerical_checks": [
+    "all raw-counter totals",
+    "all per-workload IPC baseline ratios",
+    "all 8 IPC baseline GeoMeans",
+    "all 8 prescribed incremental GeoMeans"
+  ],
+  "offline_scope": [
+    {
+      "workload": "verilator",
+      "active_sid": 0,
+      "passive_replay_sid": 0,
+      "same_sid": true,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/verilator/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "kafka.final",
+      "active_sid": 2,
+      "passive_replay_sid": 0,
+      "same_sid": false,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/kafka.final/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "benchbase-tpcc2.no_security_features",
+      "active_sid": 2,
+      "passive_replay_sid": 0,
+      "same_sid": false,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/benchbase-tpcc2.no_security_features/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "tomcat.dacapo-new",
+      "active_sid": 1,
+      "passive_replay_sid": 0,
+      "same_sid": false,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/tomcat.dacapo-new/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "benchbase-ycsb",
+      "active_sid": 3,
+      "passive_replay_sid": 0,
+      "same_sid": false,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/benchbase-ycsb/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "benchbase-twitter",
+      "active_sid": 3,
+      "passive_replay_sid": 0,
+      "same_sid": false,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/benchbase-twitter/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "benchbase-voter",
+      "active_sid": 3,
+      "passive_replay_sid": 0,
+      "same_sid": false,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/benchbase-voter/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "active_sid": 1,
+      "passive_replay_sid": 0,
+      "same_sid": false,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/benchbase-smallbank/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "benchbase-tatp",
+      "active_sid": 0,
+      "passive_replay_sid": 0,
+      "same_sid": true,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/benchbase-tatp/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "benchbase-sibench",
+      "active_sid": 0,
+      "passive_replay_sid": 0,
+      "same_sid": true,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/benchbase-sibench/pdip-monitor/simpoint-0/command.sh"
+    },
+    {
+      "workload": "benchbase-noop",
+      "active_sid": 0,
+      "passive_replay_sid": 0,
+      "same_sid": true,
+      "passive_command": "results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/benchbase-noop/pdip-monitor/simpoint-0/command.sh"
+    }
+  ],
+  "offline_scope_matches": 4,
+  "useful_and_late_all_zero": true,
+  "limits": [
+    "One quick SimPoint and no repetitions per workload",
+    "Old passive replay and this active matrix differ in seven SimPoint IDs",
+    "Exact-tuple held-out replay accuracy is not finite-tag active IPC",
+    "No formal per-event SQLite or paired lifecycle causality",
+    "Zero useful/late counters are an observation limit, not zero benefit"
+  ]
+}

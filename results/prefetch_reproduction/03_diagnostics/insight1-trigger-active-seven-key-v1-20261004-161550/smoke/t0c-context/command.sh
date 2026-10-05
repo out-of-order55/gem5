@@ -1,0 +1,1 @@
+/usr/bin/python3 /data1/GB/gem5/util/prefetch_reproduction/run_prefetchers.py --checkpoint-kind simpoint --config pdip --pdip-profile baseline --pdip-key-mode t0c-context --jobs 16 --timeout 24000 --out /data1/GB/gem5/results/prefetch_reproduction/06_running/insight1-trigger-active-seven-key-v1-20261004-161550/smoke/t0c-context --workload benchbase-noop --test-insts 500000

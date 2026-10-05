@@ -1,0 +1,11 @@
+{
+  "phase": "smoke",
+  "key_mode": "baseline",
+  "start": "2026-10-04T16:41:09.837626+08:00",
+  "completed": 1,
+  "total": 1,
+  "return_code": 0,
+  "failures": [],
+  "end": "2026-10-04T16:42:03.650753+08:00",
+  "status": "passed"
+}

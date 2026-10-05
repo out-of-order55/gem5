@@ -1,0 +1,23 @@
+selected 11 quick SimPoints
+[verilator/pdip] START
+[benchbase-tpcc2.no_security_features/pdip] START
+[kafka.final/pdip] START
+[benchbase-ycsb/pdip] START
+[tomcat.dacapo-new/pdip] START
+[benchbase-twitter/pdip] START
+[benchbase-smallbank/pdip] START
+[benchbase-tatp/pdip] START
+[benchbase-noop/pdip] START
+[benchbase-sibench/pdip] START
+[benchbase-voter/pdip] START
+[tomcat.dacapo-new/pdip] DONE
+[benchbase-tpcc2.no_security_features/pdip] DONE
+[kafka.final/pdip] DONE
+[benchbase-ycsb/pdip] DONE
+[benchbase-twitter/pdip] DONE
+[benchbase-voter/pdip] DONE
+[verilator/pdip] DONE
+[benchbase-noop/pdip] DONE
+[benchbase-tatp/pdip] DONE
+[benchbase-sibench/pdip] DONE
+[benchbase-smallbank/pdip] DONE

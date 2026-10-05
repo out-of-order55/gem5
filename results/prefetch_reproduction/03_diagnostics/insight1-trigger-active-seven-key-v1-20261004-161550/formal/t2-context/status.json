@@ -1,0 +1,11 @@
+{
+  "phase": "formal",
+  "key_mode": "t2-context",
+  "start": "2026-10-05T02:45:45.261329+08:00",
+  "completed": 11,
+  "total": 11,
+  "return_code": 0,
+  "failures": [],
+  "end": "2026-10-05T05:04:17.908651+08:00",
+  "status": "passed"
+}

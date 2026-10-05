@@ -1,0 +1,11 @@
+{
+  "phase": "formal",
+  "key_mode": "unified-trigger",
+  "start": "2026-10-04T16:57:55.358195+08:00",
+  "completed": 11,
+  "total": 11,
+  "return_code": 0,
+  "failures": [],
+  "end": "2026-10-04T21:25:51.607509+08:00",
+  "status": "passed"
+}
