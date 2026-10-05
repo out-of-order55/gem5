@@ -11,8 +11,72 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import TwoSlopeNorm
+from matplotlib.ticker import PercentFormatter
 
 from active_seven_key_common import LABELS, WORKLOADS
+
+
+def speedup_bars(gains):
+    """One figure with seven labeled panels; baseline is only a reference."""
+    names = ("Verilator", "Kafka", "TPCC", "Tomcat", "YCSB", "Twitter",
+             "Voter", "Smallbank", "TATP", "Sibench", "Noop", "GeoMean")
+    definitions = ("trigger", "trigger + cause", "trigger + cfi_type",
+                   "trigger + predicted successor",
+                   "trigger + cfi_type + predicted successor",
+                   "T1 + previous CFI 1", "T2 + previous CFI 2")
+    colors = ("#f28e2b", "#59a14f", "#e15759", "#b07aa1",
+              "#9c755f", "#edc948", "#4e79a7")
+    active = gains[1:]
+    low = min(value for row in active for value in row)
+    high = max(value for row in active for value in row)
+    lower = min(-2, 2 * math.floor((low - 0.7) / 2))
+    upper = max(2, 2 * math.ceil((high + 1.0) / 2))
+    fig, axes = plt.subplots(4, 2, figsize=(18, 14), sharey=True)
+    for axis, label, definition, color, row in zip(
+            axes.flat, LABELS[1:], definitions, colors, active):
+        bars = axis.bar(range(len(names)), row, color=color, width=0.70)
+        bars[-1].set_edgecolor("#111827")
+        bars[-1].set_linewidth(1.6)
+        bars[-1].set_hatch("//")
+        axis.axvspan(10.5, 11.5, color="#e5e7eb", alpha=0.4, zorder=0)
+        axis.axhline(0, color="#111827", linewidth=1.0)
+        for index, value in enumerate(row):
+            axis.annotate(f"{value:+.4f}%" if index == 11 else f"{value:+.2f}%",
+                          (index, value), xytext=(0, 4 if value >= 0 else -4),
+                          textcoords="offset points", ha="center",
+                          va="bottom" if value >= 0 else "top", fontsize=8.5,
+                          fontweight="bold" if index == 11 else "normal")
+        axis.set_title(f"{label}: {definition}", loc="left", fontsize=11,
+                       fontweight="bold", color="#243b53")
+        axis.set_xticks(range(len(names)), names, rotation=35, ha="right", fontsize=8.5)
+        axis.get_xticklabels()[-1].set_weight("bold")
+        axis.set_ylim(lower, upper)
+        axis.set_yticks(range(lower, upper + 1, 2))
+        axis.yaxis.set_major_formatter(PercentFormatter(xmax=100, decimals=0))
+        axis.set_ylabel("IPC speedup (%)", fontsize=9)
+        axis.grid(axis="y", alpha=0.22)
+        axis.set_axisbelow(True)
+        axis.spines[["top", "right"]].set_visible(False)
+    note = axes.flat[-1]
+    note.set_axis_off()
+    note.text(0.03, 0.95, "How to read this figure", transform=note.transAxes,
+              fontsize=13, fontweight="bold", va="top")
+    note.text(0.03, 0.80,
+              "Speedup (%) = 100 x (IPC_key / IPC_baseline - 1)\n"
+              "0%: equal IPC; positive: faster; negative: slower.\n\n"
+              "GeoMean: geometric mean of 11 IPC ratios, then subtract 1.\n"
+              "Hatched bars: GeoMean; baseline is the reference only.\n\n"
+              "cause: trigger selection reason at FTQ insertion.\n"
+              "cfi_type: 0 = no exit branch, 1 = predicted taken,\n"
+              "                2 = predicted not taken.\n"
+              "successor: predicted next instruction block.\n"
+              "previous CFI 1/2: previous one/two CFI block addresses.",
+              transform=note.transAxes, fontsize=10, linespacing=1.5, va="top")
+    fig.suptitle("PDIP IPC speedup per workload and GeoMean\n"
+                 "11 quick SimPoints | 10M warmup + 100M measurement",
+                 fontsize=16, y=0.997)
+    fig.tight_layout(rect=(0, 0, 1, 0.96), h_pad=2.3, w_pad=2.0)
+    return fig
 
 
 def main():
@@ -20,6 +84,8 @@ def main():
     parser.add_argument("--comparison", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True,
                         help="Output filename stem for PNG and PDF.")
+    parser.add_argument("--style", choices=("heatmap", "speedup-bars"),
+                        default="heatmap")
     args = parser.parse_args()
     with args.comparison.open(newline="") as handle:
         rows = list(csv.DictReader(handle))
@@ -44,6 +110,15 @@ def main():
                             rel_tol=1e-12):
             raise ValueError(f"Incorrect GeoMean for {label}")
         gains.append([100 * (ratio - 1) for ratio in (*ratios, geo)])
+
+    if args.style == "speedup-bars":
+        fig = speedup_bars(gains)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        for extension in ("png", "pdf"):
+            fig.savefig(args.out.with_suffix("." + extension), dpi=200)
+        plt.close(fig)
+        print("Validated 88 workload ratios and 8 GeoMeans; wrote seven-key speedup PNG/PDF")
+        return
 
     fig, axis = plt.subplots(figsize=(16, 6.1))
     limit = max(1, max(abs(value) for row in gains for value in row))
