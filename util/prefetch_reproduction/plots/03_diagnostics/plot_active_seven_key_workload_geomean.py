@@ -16,6 +16,47 @@ from matplotlib.ticker import PercentFormatter
 from active_seven_key_common import LABELS, WORKLOADS
 
 
+def grouped_speedup(gains):
+    """Compact original grouped layout with short field definitions."""
+    names = ("Verilator", "Kafka", "TPCC", "Tomcat", "YCSB", "Twitter",
+             "Voter", "Smallbank", "TATP", "Sibench", "Noop", "GeoMean")
+    definitions = ("T0: trigger", "T0C: trigger + cause", "T1a: trigger + type",
+                   "T1b: trigger + successor", "T1: trigger + type + successor",
+                   "T2: T1 + previous CFI 1", "T3: T2 + previous CFI 2")
+    colors = ("#f28e2b", "#59a14f", "#e15759", "#b07aa1",
+              "#9c755f", "#edc948", "#4e79a7")
+    positions = [*range(11), 11.35]
+    fig, axis = plt.subplots(figsize=(16.5, 6.4))
+    width = 0.11
+    for index, (definition, color, row) in enumerate(zip(definitions, colors, gains[1:])):
+        locations = [position + (index - 3) * width for position in positions]
+        axis.bar(locations, row, width=width, color=color, label=definition)
+        axis.annotate(f"{row[-1]:+.4f}%", (locations[-1], row[-1]),
+                      xytext=(0, 4), textcoords="offset points", rotation=90,
+                      ha="center", va="bottom", fontsize=8, color="#374151")
+    axis.axhline(0, color="#111827", linewidth=1)
+    axis.axvspan(10.8, 11.9, color="#e5e7eb", alpha=0.35, zorder=0)
+    axis.set_xticks(positions, names, rotation=30, ha="right", fontsize=10)
+    axis.get_xticklabels()[-1].set_weight("bold")
+    axis.set_xlim(-0.65, 12)
+    low = min(value for row in gains[1:] for value in row)
+    high = max(value for row in gains[1:] for value in row)
+    lower = min(-2, 2 * math.floor((low - 0.5) / 2))
+    upper = max(6, 2 * math.ceil((high + 0.5) / 2))
+    axis.set_ylim(lower, upper)
+    axis.set_yticks(range(lower, upper + 1, 2))
+    axis.yaxis.set_major_formatter(PercentFormatter(xmax=100, decimals=0))
+    axis.set_ylabel("IPC speedup vs baseline (%)", fontsize=11)
+    axis.grid(axis="y", alpha=0.22)
+    axis.set_axisbelow(True)
+    axis.spines[["top", "right"]].set_visible(False)
+    fig.suptitle("PDIP IPC speedup per workload", fontsize=15, y=0.99)
+    fig.legend(*axis.get_legend_handles_labels(), loc="upper center",
+               bbox_to_anchor=(0.5, 0.945), ncol=4, frameon=False, fontsize=9.5)
+    fig.subplots_adjust(left=0.065, right=0.995, bottom=0.16, top=0.82)
+    return fig
+
+
 def speedup_bars(gains):
     """One figure with seven labeled panels; baseline is only a reference."""
     names = ("Verilator", "Kafka", "TPCC", "Tomcat", "YCSB", "Twitter",
@@ -84,7 +125,7 @@ def main():
     parser.add_argument("--comparison", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True,
                         help="Output filename stem for PNG and PDF.")
-    parser.add_argument("--style", choices=("heatmap", "speedup-bars"),
+    parser.add_argument("--style", choices=("heatmap", "speedup-bars", "grouped-speedup"),
                         default="heatmap")
     args = parser.parse_args()
     with args.comparison.open(newline="") as handle:
@@ -111,8 +152,8 @@ def main():
             raise ValueError(f"Incorrect GeoMean for {label}")
         gains.append([100 * (ratio - 1) for ratio in (*ratios, geo)])
 
-    if args.style == "speedup-bars":
-        fig = speedup_bars(gains)
+    if args.style in ("speedup-bars", "grouped-speedup"):
+        fig = speedup_bars(gains) if args.style == "speedup-bars" else grouped_speedup(gains)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         for extension in ("png", "pdf"):
             fig.savefig(args.out.with_suffix("." + extension), dpi=200)
