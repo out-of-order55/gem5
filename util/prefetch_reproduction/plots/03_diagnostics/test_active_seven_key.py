@@ -2,13 +2,16 @@
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 
 from active_seven_key_common import CORE, PREFIX, COUNTERS, MODES, WORKLOADS, validate_run
 from pdip_baseline import ARMS
 from active_seven_key_common import check_closure
 from pdip_baseline import BATCHES
 import analyze_insight1_active_intervention as analysis
+import run_active_seven_key as runner
 
 
 def stats_text(instructions=100_000_000, ipc=1.0, warmup=True):
@@ -47,9 +50,46 @@ def fixture(root, mode='t0c-context', sid=2):
 
 class AcceptanceTest(unittest.TestCase):
     def test_batches_have_exact_77_run_scope_and_single_t0(self):
-        self.assertEqual([len(b) for b in BATCHES], [2, 2, 2, 1])
+        self.assertEqual([len(b) for b in BATCHES], [4, 3])
         self.assertEqual(ARMS[0], ('baseline', 'baseline', 'unified-trigger'))
         self.assertEqual(len({arm[2] for arm in ARMS}), 7)
+
+    def test_runner_starts_four_then_three_configs_concurrently(self):
+        barriers = (threading.Barrier(4), threading.Barrier(3))
+        finished = set()
+        lock = threading.Lock()
+
+        def arm(args, directory, label, mode, smoke):
+            index = 0 if directory in {a[0] for a in BATCHES[0]} else 1
+            with lock:
+                if index == 1:
+                    self.assertTrue({a[0] for a in BATCHES[0]}.issubset(finished))
+            # A pool with only two workers cannot pass either barrier.
+            barriers[index].wait(timeout=3)
+            with lock:
+                finished.add(directory)
+            return True
+
+        argv = ['runner', '--out', '/tmp/unused-two-round-test', '--binary', '/tmp/unused-gem5.fast',
+                '--phase', 'formal', '--dry-run']
+        with patch.object(runner, 'preflight'), patch.object(runner, 'run_arm', side_effect=arm), \
+                patch.object(runner.signal, 'signal'), patch('sys.argv', argv):
+            self.assertEqual(runner.main(), 0)
+        self.assertEqual(finished, {a[0] for a in ARMS})
+
+    def test_runner_pauses_second_round_after_first_round_failure(self):
+        launched = []
+
+        def arm(args, directory, label, mode, smoke):
+            launched.append(directory)
+            return directory != 'baseline'
+
+        argv = ['runner', '--out', '/tmp/unused-two-round-test', '--binary', '/tmp/unused-gem5.fast',
+                '--phase', 'formal', '--dry-run']
+        with patch.object(runner, 'preflight'), patch.object(runner, 'run_arm', side_effect=arm), \
+                patch.object(runner.signal, 'signal'), patch('sys.argv', argv):
+            self.assertEqual(runner.main(), 2)
+        self.assertEqual(set(launched), {a[0] for a in BATCHES[0]})
 
     def test_identity_lifecycle_and_config_gates(self):
         with tempfile.TemporaryDirectory() as tmp:

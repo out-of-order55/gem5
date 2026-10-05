@@ -28,7 +28,7 @@ ARMS = (
     ('t2-context', 'T2', 't2-context'),
     ('t3-context', 'T3', 't3-context'),
 )
-BATCHES = (ARMS[:2], ARMS[2:4], ARMS[4:6], ARMS[6:])
+BATCHES = (ARMS[:4], ARMS[4:])
 KEY_DEFINITIONS = {
     'baseline': 'T0: trigger', 'T0C': 'trigger + cause',
     'T1a': 'trigger + CFI type', 'T1b': 'trigger + predicted successor',

@@ -1,0 +1,37 @@
+{
+  "status": "paused_by_user",
+  "time": "2026-10-05T15:26:26.582214+08:00",
+  "reason": "User requested stop and total two rounds; no automatic relaunch authorized.",
+  "formal_completed_markers": 16,
+  "formal_total": 77,
+  "completed_paths": [
+    "formal/baseline/benchbase-voter/pdip/simpoint-3",
+    "formal/baseline/benchbase-noop/pdip/simpoint-0",
+    "formal/baseline/tomcat.dacapo-new/pdip/simpoint-1",
+    "formal/baseline/kafka.final/pdip/simpoint-2",
+    "formal/baseline/benchbase-twitter/pdip/simpoint-3",
+    "formal/baseline/verilator/pdip/simpoint-0",
+    "formal/baseline/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+    "formal/baseline/benchbase-ycsb/pdip/simpoint-3",
+    "formal/t0c-context/benchbase-voter/pdip/simpoint-3",
+    "formal/t0c-context/benchbase-noop/pdip/simpoint-0",
+    "formal/t0c-context/tomcat.dacapo-new/pdip/simpoint-1",
+    "formal/t0c-context/kafka.final/pdip/simpoint-2",
+    "formal/t0c-context/benchbase-twitter/pdip/simpoint-3",
+    "formal/t0c-context/verilator/pdip/simpoint-0",
+    "formal/t0c-context/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+    "formal/t0c-context/benchbase-ycsb/pdip/simpoint-3"
+  ],
+  "residual_processes": [],
+  "terminated_by_SIGKILL": [
+    {
+      "pid": 3474671,
+      "pgid": 3474671
+    },
+    {
+      "pid": 3474682,
+      "pgid": 3474682
+    }
+  ],
+  "next_schedule": "two rounds requested; concurrency and restart pending clarification"
+}

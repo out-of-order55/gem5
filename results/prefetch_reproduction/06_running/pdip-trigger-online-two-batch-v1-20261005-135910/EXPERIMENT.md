@@ -3,7 +3,7 @@
 ## Identity and timing
 
 - Experiment ID: pdip-trigger-online-two-batch-v1-20261005-135910
-- Status: `running`
+- Status: `paused_by_user`
 - Purpose: 统一 FDIP+PDIP baseline；两批在线比较六种 trigger 扩展 key。
 - Hypothesis or question: FTQ 插入时可用上下文字段是否提高性能、预取窗口内准确率或改变 table pressure；观测标签不等于因果解释。
 - Start time (ISO 8601 with timezone): 2026-10-05T14:01:39.815510+08:00
@@ -113,3 +113,15 @@ All PDIP fields are emitted/read from `board.cache_hierarchy.l1icaches1.prefetch
 - Verified source commit: 3beeeb18b1c9ddcb7ac8f1c152500664381b4cd7; build base/source-built.patch base: aec0f8146d476d46aed371b6758ed4f5ebcefded. Preserved unrelated source diff is in verified-source.patch. Source-file SHA256s unchanged after commit.
 - Formal start: 2026-10-05T14:07:08.609002+08:00; smoke-complete.json and all 8 smoke runs pass using the identical pinned binary.
 - Formal completed/total at launch: 0/77. Performance results withheld until 77/77.
+
+## User-requested stop
+
+- Time: 2026-10-05T15:26:26.582214+08:00.
+- Status: paused_by_user; no automatic restart. User requests two rounds total.
+- Formal completion markers at stop: 16/77; partial output preserved, not accepted as a complete matrix or reusable baseline.
+- Residual experiment orchestrator/runner/gem5: none. Detail: user-stop-status.json.
+
+## Resume with replacement schedule
+
+- User resumed after specifying exactly two rounds. This old four-pair directory remains stopped; its partial output is preserved.
+- Replacement: pdip-trigger-online-two-rounds-v2-20261005-154535. All formal runs restart there with first four and then three configurations concurrent.

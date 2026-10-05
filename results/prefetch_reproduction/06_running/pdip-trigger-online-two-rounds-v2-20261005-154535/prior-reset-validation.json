@@ -1,0 +1,24 @@
+{
+  "purpose": "Verify warmup/reset accounting in already completed old runs; do not reuse measurements",
+  "validated": 16,
+  "paths": [
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/baseline/benchbase-voter/pdip/simpoint-3",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/baseline/benchbase-noop/pdip/simpoint-0",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/baseline/tomcat.dacapo-new/pdip/simpoint-1",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/baseline/kafka.final/pdip/simpoint-2",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/baseline/benchbase-twitter/pdip/simpoint-3",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/baseline/verilator/pdip/simpoint-0",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/baseline/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/baseline/benchbase-ycsb/pdip/simpoint-3",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/t0c-context/benchbase-voter/pdip/simpoint-3",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/t0c-context/benchbase-noop/pdip/simpoint-0",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/t0c-context/tomcat.dacapo-new/pdip/simpoint-1",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/t0c-context/kafka.final/pdip/simpoint-2",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/t0c-context/benchbase-twitter/pdip/simpoint-3",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/t0c-context/verilator/pdip/simpoint-0",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/t0c-context/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+    "results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal/t0c-context/benchbase-ycsb/pdip/simpoint-3"
+  ],
+  "failures": [],
+  "formal_data_reused": false
+}

@@ -1,0 +1,17 @@
+test_accuracy_with_pending_and_undefined_denominators (test_active_seven_key.AcceptanceTest) ... ok
+test_batches_have_exact_77_run_scope_and_single_t0 (test_active_seven_key.AcceptanceTest) ... ok
+test_full_matrix_csv_and_pair_ratios (test_active_seven_key.AcceptanceTest) ... ok
+test_identity_lifecycle_and_config_gates (test_active_seven_key.AcceptanceTest) ... ok
+test_missing_stats_wrong_instance_and_wrong_sid_are_rejected (test_active_seven_key.AcceptanceTest) ... ok
+test_runner_pauses_second_round_after_first_round_failure (test_active_seven_key.AcceptanceTest) ... [formal/B0] start 2026-10-05T15:46:26.185964+08:00
+B0 failed; later batches stopped
+ok
+test_runner_starts_four_then_three_configs_concurrently (test_active_seven_key.AcceptanceTest) ... [formal/B0] start 2026-10-05T15:46:26.188287+08:00
+[formal/B1] start 2026-10-05T15:46:26.189488+08:00
+ok
+test_uses_complete_measurement_block_and_core_cycles (test_active_seven_key.AcceptanceTest) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.138s
+
+OK

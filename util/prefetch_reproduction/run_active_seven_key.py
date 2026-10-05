@@ -202,7 +202,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, terminate)
     for index, batch in enumerate(BATCHES):
         print(f'[{args.phase}/B{index}] start {now()}', flush=True)
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=len(batch)) as pool:
             futures = [pool.submit(run_arm, args, directory, label, mode, args.phase == 'smoke')
                        for directory, label, mode in batch]
             results = [future.result() for future in futures]
@@ -213,7 +213,7 @@ def main() -> int:
                      'later_batches': 'paused', 'reason': 'see per-arm status.json'}, indent=2))
             print(f'B{index} failed; later batches stopped', flush=True)
             return 2
-        if not args.dry_run and args.phase == 'formal' and index == 1:
+        if not args.dry_run and args.phase == 'formal' and index == 0:
             import csv
             rows = []
             for directory, label, mode in ARMS[:4]:

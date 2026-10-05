@@ -1429,9 +1429,22 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.
 <!-- active-seven-key:pdip-trigger-online-two-batch-v1-20261005-135910:start -->
 ## 进行中：统一 baseline 与两批 trigger 在线测试（pdip-trigger-online-two-batch-v1-20261005-135910）
 
-- 状态：formal running；新 binary SHA256 `b83c1b8612a987f77c9156bb98f6799fa4e4c1bb19d4a6cb24d90b6114841ac4`；先验回归通过，替代已拒绝的首轮验证。代码提交 `3beeeb18b1`，8/8 smoke及11项回归通过；正式后台启动baseline/T0C，不发布部分speedup/GeoMean。
+- 状态：paused_by_user；新 binary SHA256 `b83c1b8612a987f77c9156bb98f6799fa4e4c1bb19d4a6cb24d90b6114841ac4`；先验回归通过，替代已拒绝的首轮验证。代码提交 `3beeeb18b1`，8/8 smoke及11项回归通过；正式后台启动baseline/T0C，不发布部分speedup/GeoMean。
 - baseline=T0/unified-trigger，FDIP+PDIP512x8/tag10/train25%/BTB8192，四项扩展关闭；七配置77 runs，顺序baseline+T0C、T1a+T1b、T1+T2、T3，--jobs16/配置，timeout24000，10M+100M，原11点清单冻结。
 - [实验记录](06_running/pdip-trigger-online-two-batch-v1-20261005-135910/EXPERIMENT.md)、[输入清单](06_running/pdip-trigger-online-two-batch-v1-20261005-135910/quick-points.csv)、[provenance](06_running/pdip-trigger-online-two-batch-v1-20261005-135910/provenance.json)。指标来自measurement-core PDIP以及core1的最后stats block；请求/window闭合及真实config必须全部通过。
 - 后台smoke：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/launch-smoke.sh`；后台formal：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/launch-formal.sh`；各自重定向独立launch.log并记录PID。完成检查、CSV及PNG/PDF：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_intervention.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/formal --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/analysis --quick-points /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-batch-v1-20261005-135910/quick-points.csv`。
 - 第一批44 runs结束只报告进度和逐workload原始数据；77/77含完成marker、stats/config/command非空、统计闭合及无runner/gem5残留后自动归档03_diagnostics、更新本条并登记可复用baseline版本。
+
+- 用户停止（2026-10-05T15:26:26.582214+08:00）：要求总共两轮。已停止此实验所有调度器/runner/gem5，残留0；完成标记16/77，全部已有输出保留，不发布部分归一化结果，未登记可复用baseline。无自动重启。
 <!-- active-seven-key:pdip-trigger-online-two-batch-v1-20261005-135910:end -->
+
+
+<!-- active-seven-key:pdip-trigger-online-two-rounds-v2-20261005-154535:start -->
+## 进行中：严格两轮 trigger 在线测试（pdip-trigger-online-two-rounds-v2-20261005-154535）
+
+- 状态：8/8 smoke passed，formal待启动；按用户继续授权重新启动，**第一轮 baseline/T0C/T1a/T1b 同时运行44 runs，第二轮 T1/T2/T3 同时运行33 runs**；不再拆成四个配置对。每配置--jobs16、timeout24000，10M warmup+100M measurement，原11个quick workload/SimPoint。
+- 暂停版本的16/77及原始输出保留，全部新77 runs在本目录重新运行；不混入旧partial baseline。统一baseline/配置、统计口径、binary SHA256均不变；真实config及所有闭合门槛不变。
+- [实验记录](06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/EXPERIMENT.md)、[provenance](06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/provenance.json)、[输入清单](06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/quick-points.csv)；smoke结束前formal不启动。
+- smoke后台命令：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/launch-smoke.sh`；formal后台命令：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/launch-formal.sh`；各自独立launch.log/PID/command/完成status。验收/CSV/PNG/PDF：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_intervention.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/formal --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/analysis --quick-points /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-trigger-online-two-rounds-v2-20261005-154535/quick-points.csv`。
+- 指标来源：measurement-core PDIP及core1最后stats block。第一轮全部44 runs通过后才启动第二轮；任一配置失败暂停后续轮。只在77/77统计、完成标记、config及无残留进程全部通过后发布整体speedup/GeoMean，自动图表/归档并登记可复用baseline。
+<!-- active-seven-key:pdip-trigger-online-two-rounds-v2-20261005-154535:end -->
