@@ -15,6 +15,24 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
 - Keep source changes, build/static checks, and end-to-end experiment execution
   as separate acceptance steps.
 
+## Unified PDIP baseline
+
+- The common baseline for all subsequent experiments is FDIP+PDIP with
+  `pdip_key_mode=unified-trigger` (T0): lookup and training use the same FTQ
+  insertion snapshot. PDIP is 512 sets x 8 ways, 10-bit tag, 25% training;
+  primary BTB is 8192 entries. Source-relative encoding, timely-trigger,
+  FEC-BTB, ideal FEC-BTB and victim-BTB are disabled.
+- Runner and analyzer share `util/prefetch_reproduction/pdip_baseline.py`.
+  Validate actual `config.json`; a profile/directory name is not evidence.
+  Extra comparison arms do not replace this normalization baseline.
+- The baseline definition is fixed but measurements are versioned. Rerun it
+  when source, binary, workload/SimPoint, or measurement intervals change.
+  Reuse only fully validated baseline data with identical binary SHA256,
+  frozen inputs, actual configuration and measurement scope. Historical
+  baseline data must not be mixed into the online two-batch matrix.
+- Register a reusable measurement version only after the complete experiment
+  passes all gates, under `results/prefetch_reproduction/01_baseline/registry/`.
+
 ## Experiment preflight is mandatory
 
 Every experiment must have a unique, timestamped directory below

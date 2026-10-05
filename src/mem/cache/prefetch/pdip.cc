@@ -988,6 +988,7 @@ PriorityDirectedPrefetcher::resetStats()
 {
     Base::resetStats();
     requestStatsEpoch = curTick();
+    requestLifecycle.reset();
     if (callCondMonitor)
         callCondMonitor->reset();
     if (lineMonitor)
@@ -1021,10 +1022,7 @@ PriorityDirectedPrefetcher::resetStats()
     admissionTargetTriggers.clear();
     admissionPendingFirstLookup.clear();
     activeFirstLookupTick.clear();
-    previousCfi1.fill(MaxAddr);
-    previousCfi2.fill(MaxAddr);
-    previousCfiType.fill(0);
-    contextPathHash.fill(0);
+    // FTQ key history is functional predictor state and survives reset.
     callStacks.fill({});
     controlContexts.fill(ControlContext{});
     committedInsts.fill(0);
@@ -1072,6 +1070,18 @@ PriorityDirectedPrefetcher::preDumpStats()
         callCondMonitor->dump();
     if (lineMonitor)
         lineMonitor->dump();
+    const auto requests = requestLifecycle.snapshot();
+    stats.pdipQueueIssued = requests.issued;
+    stats.pdipAccepted = requests.accepted;
+    stats.pdipDropped = requests.dropped;
+    stats.pdipAcceptedRefills = requests.fills;
+    stats.admissionTimelyUsefulPrefetches = requests.timely;
+    stats.admissionLatePrefetches = requests.late;
+    stats.admissionUnusedPrefetches = requests.unused;
+    stats.pdipOutstandingInflight = requests.inflight;
+    stats.pdipResidentUnconsumed = requests.resident;
+    stats.pdipOtherClosedInvalidated = requests.invalidated;
+    stats.pdipOtherClosedNoAllocation = requests.noAllocation;
     stats.pdipWindowsUnclosed = stats.pdipWindowHits.value() -
         stats.pdipWindowsClosed.value();
 
@@ -2385,10 +2395,11 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     state.cause = cause;
     state.triggerMetadata = resteer_path ? resteerMetadata[tid] :
         lastTakenMetadata[tid];
-    state.cfiType = branch_lookup ? (ft->predTaken() ? 1 : 2) : 0;
-    state.predictedSuccessor = branch_lookup && ft->predTaken() ?
-        blockAddress(ft->readPredTarg().instAddr()) :
-        (branch_lookup ? blockAddress(ft->endAddress() + 1) : MaxAddr);
+    state.cfiType = branch_lookup && ft->bpuHistory ?
+        static_cast<uint8_t>(ft->bpuHistory->type) :
+        static_cast<uint8_t>(branch_prediction::BranchType::NoBranch);
+    state.predictedSuccessor = branch_lookup ?
+        blockAddress(ft->readPredTarg().instAddr()) : MaxAddr;
     state.previousCfi1 = previousCfi1[tid];
     state.previousCfi2 = previousCfi2[tid];
     state.pathHash = contextPathHash[tid];
@@ -2987,6 +2998,12 @@ PriorityDirectedPrefetcher::notifyPrefetchIssued(const PacketPtr &pkt)
 {
     if (!enabled || !pkt || !pkt->req || pkt->isSecure() || monitorOnly)
         return;
+    if (pkt->req->requestorId() == requestorId) {
+        const auto id = reinterpret_cast<uintptr_t>(pkt->req.get());
+        panic_if(!requestLifecycle.accept(id), "PDIP acceptance without queued identity");
+        pdipIssuedLines[blockAddress(pkt->getAddr())] =
+            requestLifecycle.entries.at(id).info;
+    }
     auto &history = coarseLineHistory[blockAddress(pkt->getAddr())];
     history.issue = curTick();
     history.arrival = MaxTick;
@@ -3016,15 +3033,6 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
     const Addr block = blockAddress(req->hasVaddr() ? req->getVaddr() : req->getPC());
     const Addr paddr = req->hasPaddr() ?
         blockAddress(req->getPaddr()) : MaxAddr;
-    if (req->hasPaddr()) {
-        if (auto issued = pdipIssuedLines.find(paddr);
-            issued != pdipIssuedLines.end() &&
-            issued->second.countOutcomes && !issued->second.lateSeen) {
-            issued->second.lateSeen = true;
-            stats.admissionLatePrefetches++;
-            recordCorrelationOutcome(issued->second.correlation, 1);
-        }
-    }
     if (tid != InvalidThreadID && req->hasPaddr())
         fetchPcToPaddr[tid][block] = paddr;
     if (tid != InvalidThreadID && req->hasPaddr())
@@ -3149,7 +3157,10 @@ PriorityDirectedPrefetcher::notifyDemandAccess(
         arg.pkt->req->isPrefetch() || !arg.pkt->req->hasPaddr())
         return;
 
+    if (arg.pkt->isSecure())
+        return;
     const Addr line = blockAddress(arg.pkt->getAddr());
+    recordRequestOutcomes(requestLifecycle.demand(line, miss));
     auto close = [this](uint64_t &token) {
         if (token) {
             closePdipWindow(token);
@@ -3205,15 +3216,8 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
             history.use = curTick();
     }
     if (auto prefetched = pdipPrefetchedLines.find(line);
-        prefetched != pdipPrefetchedLines.end() &&
-        prefetched->second.countOutcomes && !prefetched->second.usefulSeen &&
-        arg.cache.hasBeenPrefetched(req->getPaddr(), arg.pkt->isSecure(),
-                                    requestorId)) {
+        prefetched != pdipPrefetchedLines.end())
         prefetched->second.usefulSeen = true;
-        stats.admissionTimelyUsefulPrefetches++;
-        recordCorrelationOutcome(prefetched->second.correlation, 0);
-        updateTargetConfidence(prefetched->second.correlation, 1);
-    }
     if (tid != InvalidThreadID)
         fetchPcToPaddr[tid][blockAddress(req->getPC())] =
             blockAddress(req->getPaddr());
@@ -3239,7 +3243,20 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
         if (history.issue != MaxTick && history.arrival == MaxTick)
             history.arrival = curTick();
     }
-    auto record_refill = [this](PacketPtr target) {
+    uintptr_t accepted_id = 0;
+    bool demand_serviced = false;
+    auto record_refill = [this, &accepted_id, &demand_serviced](PacketPtr target) {
+        if (target && target->req &&
+            target->req->requestorId() == requestorId) {
+            const auto id = reinterpret_cast<uintptr_t>(target->req.get());
+            const auto found = requestLifecycle.entries.find(id);
+            if (found != requestLifecycle.entries.end() &&
+                found->second.state == RequestLifecycle::State::Inflight)
+                accepted_id = id;
+        }
+        if (target && target->req && target->req->isInstFetch() &&
+            !target->req->isPrefetch() && !target->isSecure())
+            demand_serviced = true;
         if (!target || !target->req || !target->req->isInstFetch() ||
             target->req->isPrefetch()) {
             return;
@@ -3290,11 +3307,25 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
             pdipWindowIssuedRequests.erase(arg.pkt->req.get());
     }
 
+    if (arg.pkt->isSecure())
+        return;
+    if (!accepted_id && arg.pkt->req &&
+        arg.pkt->req->requestorId() == requestorId) {
+        const auto id = reinterpret_cast<uintptr_t>(arg.pkt->req.get());
+        if (requestLifecycle.entries.count(id))
+            accepted_id = id;
+    }
+    if (!accepted_id)
+        return;
     const Addr line = blockAddress(arg.pkt->getAddr());
+    recordRequestOutcomes(requestLifecycle.fill(accepted_id, demand_serviced,
+                                                arg.cache.inCache(line, false)));
     auto issued = pdipIssuedLines.find(line);
     if (issued == pdipIssuedLines.end())
         return;
-    const PrefetchedLineInfo info = issued->second;
+    PrefetchedLineInfo info = issued->second;
+    info.usefulSeen = demand_serviced;
+    info.lateSeen = demand_serviced;
     pdipIssuedLines.erase(issued);
     pdipIcacheHitLines.erase(line);
     pdipPrefetchedLines[line] = info;
@@ -3481,6 +3512,26 @@ PriorityDirectedPrefetcher::predecodeFilledFecLine(
 }
 
 void
+PriorityDirectedPrefetcher::recordRequestOutcomes(
+    const std::vector<RequestLifecycle::Event> &events)
+{
+    for (const auto &event : events) {
+        if (!event.measured)
+            continue;
+        using Outcome = RequestLifecycle::Outcome;
+        if (event.outcome == Outcome::Timely) {
+            recordCorrelationOutcome(event.info.correlation, 0);
+            updateTargetConfidence(event.info.correlation, 1);
+        } else if (event.outcome == Outcome::Late) {
+            recordCorrelationOutcome(event.info.correlation, 1);
+        } else if (event.outcome == Outcome::Unused) {
+            recordCorrelationOutcome(event.info.correlation, 2);
+            updateTargetConfidence(event.info.correlation, -1);
+        }
+    }
+}
+
+void
 PriorityDirectedPrefetcher::notifyEvict(const CacheDataUpdateProbeArg &arg)
 {
     const Addr line = blockAddress(arg.addr);
@@ -3493,17 +3544,12 @@ PriorityDirectedPrefetcher::notifyEvict(const CacheDataUpdateProbeArg &arg)
         if (history.arrival != MaxTick)
             history.prefetchRemoval = curTick();
     }
+    // Data-update probes also fire for fills. Only removals end a residency.
+    if (arg.isSecure || arg.oldData.empty() || !arg.newData.empty())
+        return;
     closePdipLineWindows(line);
-    if (auto prefetched = pdipPrefetchedLines.find(line);
-        prefetched != pdipPrefetchedLines.end()) {
-        if (prefetched->second.countOutcomes &&
-            !prefetched->second.usefulSeen) {
-            stats.admissionUnusedPrefetches++;
-            recordCorrelationOutcome(prefetched->second.correlation, 2);
-            updateTargetConfidence(prefetched->second.correlation, -1);
-        }
-        pdipPrefetchedLines.erase(prefetched);
-    }
+    recordRequestOutcomes(requestLifecycle.remove(line, arg.eviction));
+    pdipPrefetchedLines.erase(line);
     pdipIcacheHitLines.erase(line);
 }
 
@@ -4020,6 +4066,7 @@ PriorityDirectedPrefetcher::getPacket()
     const FecCorrelation correlation = pfq.front().correlation;
     pfq.pop_front();
     PrefetchedLineInfo info;
+    info.request = packet->req;
     info.tid = tid;
     info.targetOffset = target_offset;
     info.btbMissTrigger = btb_miss_trigger;
@@ -4030,7 +4077,8 @@ PriorityDirectedPrefetcher::getPacket()
         pdipWindowIssuedRequests.emplace(packet->req.get(),
                                          std::make_pair(line, window_token));
     }
-    pdipIssuedLines[blockAddress(packet->getAddr())] = info;
+    requestLifecycle.queue(reinterpret_cast<uintptr_t>(packet->req.get()),
+                           blockAddress(packet->getAddr()), info);
     stats.issued++;
     prefetchStats.pfIssued++;
     return packet;
@@ -4039,9 +4087,10 @@ PriorityDirectedPrefetcher::getPacket()
 void
 PriorityDirectedPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
 {
-    if (!pkt)
+    if (!pkt || !pkt->req || pkt->req->requestorId() != requestorId)
         return;
-    const Addr line = blockAddress(pkt->getAddr());
+    panic_if(!requestLifecycle.drop(reinterpret_cast<uintptr_t>(pkt->req.get())),
+             "PDIP drop without queued identity");
     if (auto issued = pdipWindowIssuedRequests.find(pkt->req.get());
         issued != pdipWindowIssuedRequests.end()) {
         closePdipWindow(issued->second.second);
@@ -4055,7 +4104,6 @@ PriorityDirectedPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
         }
         pdipWindowIssuedRequests.erase(issued);
     }
-    pdipIssuedLines.erase(line);
 }
 
 PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
@@ -4401,11 +4449,27 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Epochs from victim eviction to its first subsequent reinsertion"),
       ADD_STAT(admissionTimelyUsefulPrefetches,
                statistics::units::Count::get(),
-               "PDIP-filled lines subsequently hit by demand before eviction"),
+               "Measured accepted PDIP requests first used by a resident demand hit"),
       ADD_STAT(admissionLatePrefetches, statistics::units::Count::get(),
-               "Demand misses matching an in-flight PDIP request"),
+               "Measured accepted PDIP refills servicing the first demand use"),
       ADD_STAT(admissionUnusedPrefetches, statistics::units::Count::get(),
-               "PDIP-filled lines evicted without a demand hit"),
+               "Measured accepted PDIP residencies evicted without any demand use"),
+      ADD_STAT(pdipQueueIssued, statistics::units::Count::get(),
+               "PDIP packets dequeued in this measurement window"),
+      ADD_STAT(pdipAccepted, statistics::units::Count::get(),
+               "PDIP requests accepted by this L1I with exact request identity"),
+      ADD_STAT(pdipDropped, statistics::units::Count::get(),
+               "Dequeued PDIP requests rejected by this L1I"),
+      ADD_STAT(pdipAcceptedRefills, statistics::units::Count::get(),
+               "Refills for measured accepted PDIP identities"),
+      ADD_STAT(pdipOutstandingInflight, statistics::units::Count::get(),
+               "Measured accepted identities still awaiting refill"),
+      ADD_STAT(pdipResidentUnconsumed, statistics::units::Count::get(),
+               "Measured accepted identities resident without first demand use"),
+      ADD_STAT(pdipOtherClosedInvalidated, statistics::units::Count::get(),
+               "Unconsumed accepted residencies closed by invalidation"),
+      ADD_STAT(pdipOtherClosedNoAllocation, statistics::units::Count::get(),
+               "Unconsumed accepted requests filled without cache allocation"),
       ADD_STAT(admissionOutcomesWithoutMeasuredCorrelation,
                statistics::units::Count::get(),
                "Outcomes originating before the measured correlation window"),

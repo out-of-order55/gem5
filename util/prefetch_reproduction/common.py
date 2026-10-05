@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Iterable
 
 
-GEM5_ROOT = Path(__file__).resolve().parents[2]
+GEM5_ROOT = Path(os.environ.get('PDIP_REPO_ROOT', Path(__file__).resolve().parents[2]))
 SVR_BENCH_ROOT = Path(os.environ.get(
     "PDIP_BENCH_ROOT", "/data1/GB/gem5-svr-bench"
 ))

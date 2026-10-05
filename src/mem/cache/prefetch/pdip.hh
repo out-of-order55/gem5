@@ -27,6 +27,7 @@
 #include "mem/cache/base.hh"
 #include "mem/cache/prefetch/base.hh"
 #include "mem/cache/prefetch/pdip_v1.hh"
+#include "mem/cache/prefetch/pdip_request_lifecycle.hh"
 
 struct sqlite3;
 
@@ -712,6 +713,7 @@ class PriorityDirectedPrefetcher : public Base
     std::array<std::unordered_map<Addr, Addr>, o3::MaxThreads>
         fetchPaddrToPc;
     struct PrefetchedLineInfo {
+        RequestPtr request;
         ThreadID tid = InvalidThreadID;
         uint8_t targetOffset = 0;
         bool btbMissTrigger = false;
@@ -726,6 +728,9 @@ class PriorityDirectedPrefetcher : public Base
     // from the BtbTargetMiss FEC-resteer path.
     std::unordered_map<Addr, PrefetchedLineInfo> pdipPrefetchedLines;
     std::unordered_map<Addr, PrefetchedLineInfo> pdipIssuedLines;
+    using RequestLifecycle = PdipRequestLifecycle<PrefetchedLineInfo>;
+    RequestLifecycle requestLifecycle;
+    void recordRequestOutcomes(const std::vector<RequestLifecycle::Event> &events);
     std::unordered_map<Addr, std::vector<uint64_t>> pdipWindowTokensByLine;
     std::unordered_map<const Request *, std::pair<Addr, uint64_t>>
         pdipWindowIssuedRequests;
@@ -871,6 +876,14 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar admissionTimelyUsefulPrefetches;
         statistics::Scalar admissionLatePrefetches;
         statistics::Scalar admissionUnusedPrefetches;
+        statistics::Scalar pdipQueueIssued;
+        statistics::Scalar pdipAccepted;
+        statistics::Scalar pdipDropped;
+        statistics::Scalar pdipAcceptedRefills;
+        statistics::Scalar pdipOutstandingInflight;
+        statistics::Scalar pdipResidentUnconsumed;
+        statistics::Scalar pdipOtherClosedInvalidated;
+        statistics::Scalar pdipOtherClosedNoAllocation;
         statistics::Scalar admissionOutcomesWithoutMeasuredCorrelation;
         statistics::Vector admissionOutcomesByCorrelationCount;
         statistics::Scalar instCacheMisses;

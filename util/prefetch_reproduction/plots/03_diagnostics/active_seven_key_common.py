@@ -7,10 +7,12 @@ import shlex
 from pathlib import Path
 import re
 import sqlite3
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from pdip_baseline import ARMS, BASELINE_PARAMS, sha256_file
 
-MODES = ('baseline', 'unified-trigger', 't0c-context', 't1a-context',
-         't1b-context', 't1-context', 't2-context', 't3-context')
-LABELS = ('baseline', 'T0', 'T0C', 'T1a', 'T1b', 'T1', 'T2', 'T3')
+MODES = tuple(arm[2] for arm in ARMS)
+LABELS = tuple(arm[1] for arm in ARMS)
 WORKLOADS = ('verilator', 'kafka.final', 'benchbase-tpcc2.no_security_features',
              'tomcat.dacapo-new', 'benchbase-ycsb', 'benchbase-twitter',
              'benchbase-voter', 'benchbase-smallbank', 'benchbase-tatp',
@@ -24,7 +26,11 @@ COUNTERS = ('finalizedFECs', 'fecDecodeStallCycles', 'criticalBlocks',
             'admissionUnusedPrefetches', 'admissionLiveDuplicateTargetReferences',
             'admissionUniqueLiveTargets', 'admissionLiveTargetsWithMultipleTriggers',
             'admissionMaxTriggersPerLiveTarget', 'pdipWindowHits',
-            'pdipWindowsClosed', 'pdipWindowsUnclosed')
+            'pdipWindowsClosed', 'pdipWindowsUnclosed', 'pdipQueueIssued',
+            'pdipAccepted', 'pdipDropped', 'pdipAcceptedRefills',
+            'pdipOutstandingInflight', 'pdipResidentUnconsumed',
+            'pdipOtherClosedInvalidated', 'pdipOtherClosedNoAllocation',
+            'pfUseful', 'pfIssued')
 ERROR = re.compile(r'\b(?:fatal|panic)\s*:|Assertion .*failed|assertion failed|TIMEOUT', re.I)
 
 
@@ -79,6 +85,8 @@ def read_stats(path: Path, formal: bool = False) -> dict[str, float]:
     values = {counter: last[PREFIX + counter] for counter in COUNTERS}
     values.update(ipc=last[CORE + '.ipc'], numCycles=last[CORE + '.numCycles'],
                   committedInstructions=last[CORE + '.commitStats0.numInsts'])
+    values['statsReportedIPC'] = values['ipc']
+    values['ipc'] = values['committedInstructions'] / values['numCycles'] if values['numCycles'] else 0
     if any(not math.isfinite(v) or v < 0 for v in values.values()):
         raise ValueError(f'{path}: invalid or negative metric')
     return values
@@ -86,6 +94,13 @@ def read_stats(path: Path, formal: bool = False) -> dict[str, float]:
 
 def check_closure(values: dict[str, float]) -> None:
     relations = (
+        ('queue-issued = accepted + dropped', values['pdipQueueIssued'] == values['pdipAccepted'] + values['pdipDropped']),
+        ('accepted lifecycle closure', values['pdipAccepted'] == sum(values[k] for k in (
+            'admissionTimelyUsefulPrefetches', 'admissionLatePrefetches',
+            'admissionUnusedPrefetches', 'pdipOutstandingInflight',
+            'pdipResidentUnconsumed', 'pdipOtherClosedInvalidated', 'pdipOtherClosedNoAllocation'))),
+        ('accepted = refills + inflight', values['pdipAccepted'] == values['pdipAcceptedRefills'] + values['pdipOutstandingInflight']),
+        ('issued = queue-issued', values['issued'] == values['pdipQueueIssued']),
         ('hits + misses = lookups', values['predictorHits'] + values['predictorMisses'] == values['tableLookups']),
         ('window hits = predictor hits', values['pdipWindowHits'] == values['predictorHits']),
         ('closed + unclosed = window hits', values['pdipWindowsClosed'] + values['pdipWindowsUnclosed'] == values['pdipWindowHits']),
@@ -126,11 +141,7 @@ def validate_run(run: Path, mode: str, sid: int, test_insts: int = 0,
     pdip = by_path.get(PREFIX[:-1], {})
     if not (pdip.get('type') == 'PriorityDirectedPrefetcher' and pdip.get('cpu') == CORE):
         raise ValueError(f'{run}: wrong configured measurement-core PDIP instance')
-    expected_params = {'pdip_key_mode': mode, 'monitor_only': False, 'enabled': True,
-                       'table_sets': 512, 'table_assoc': 8, 'tag_bits': 10,
-                       'training_probability': 25, 'targets_per_entry': 2,
-                       'source_relative_target_encoding': False, 'timely_trigger': False,
-                       'pdip_debug_db': ''}
+    expected_params = {**BASELINE_PARAMS, 'pdip_key_mode': mode}
     for key, value in expected_params.items():
         if pdip.get(key) != value:
             raise ValueError(f'{run}: configured {key}={pdip.get(key)}, expected {value}')
@@ -140,6 +151,9 @@ def validate_run(run: Path, mode: str, sid: int, test_insts: int = 0,
     branch = by_path.get(CORE + '.branchPred', {})
     if branch.get('enableIdealFecBtb', False) or branch.get('enableFecBtb', False):
         raise ValueError(f'{run}: baseline companion must not enable FEC-BTB/oracle')
+    btb = by_path.get(CORE + '.branchPred.btb', {})
+    if btb.get('numEntries') != 8192 or btb.get('associativity') != 8 or btb.get('victimBtb') is not None:
+        raise ValueError(f'{run}: requires BTB8192/8 and disabled victim-BTB')
     values = read_stats(run / 'stats.txt', formal=not test_insts)
     try:
         check_closure(values)
@@ -154,3 +168,23 @@ def validate_run(run: Path, mode: str, sid: int, test_insts: int = 0,
                 if conn.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                     raise ValueError(f'{db}: SQLite integrity failed')
     return values
+
+
+def validate_provenance(root: Path) -> None:
+    """Validate a frozen matrix's binary, configuration and command identities."""
+    manifest = json.loads((root / 'provenance.json').read_text())
+    for item in manifest['runtime_files']:
+        if sha256_file(root / item['path']) != item['sha256']:
+            raise ValueError(f'changed runtime file: {item["path"]}')
+    binary = root / 'binary/gem5.fast'
+    if sha256_file(binary) != manifest['binary_sha256']:
+        raise ValueError('matrix binary differs from provenance')
+    for item in manifest['inputs']:
+        stat = Path(item['path']).stat()
+        if (stat.st_size, stat.st_mtime_ns) != (item['size'], item['mtime_ns']):
+            raise ValueError(f'changed frozen input: {item["path"]}')
+    launch_root = Path(manifest['launch_root'])
+    for command_path in (root / 'formal').glob('*/*/pdip/simpoint-*/command.sh'):
+        command = shlex.split(command_path.read_text())
+        if command[0] != str(launch_root / 'binary/gem5.fast') or command[2] != str(launch_root / 'configuration/svr-simpoint-run-x86.py'):
+            raise ValueError(f'run did not use pinned binary/config: {command_path}')

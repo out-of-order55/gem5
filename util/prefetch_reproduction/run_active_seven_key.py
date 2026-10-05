@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run and validate eight active PDIP arms, preserving smoke and formal evidence."""
+"""Run and validate seven active PDIP arms, preserving smoke and formal evidence."""
 from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -14,13 +14,14 @@ import subprocess
 import sys
 import threading
 
-ROOT = Path(__file__).resolve().parents[2]
-RUNNER = ROOT / 'util/prefetch_reproduction/run_prefetchers.py'
-DIAGNOSTICS = ROOT / 'util/prefetch_reproduction/plots/03_diagnostics'
+SOURCE_ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(os.environ.get('PDIP_REPO_ROOT', SOURCE_ROOT))
+RUNNER = SOURCE_ROOT / 'util/prefetch_reproduction/run_prefetchers.py'
+DIAGNOSTICS = SOURCE_ROOT / 'util/prefetch_reproduction/plots/03_diagnostics'
 sys.path.insert(0, str(DIAGNOSTICS))
-from active_seven_key_common import MODES, LABELS, WORKLOADS, load_points, validate_run
+from active_seven_key_common import WORKLOADS, load_points, validate_run
+from pdip_baseline import ARMS, BATCHES, BASELINE_VERSION, sha256_file
 
-BATCHES = tuple(tuple(zip(MODES[i:i+2], LABELS[i:i+2])) for i in range(0, 8, 2))
 ACTIVE = {}
 LOCK = threading.Lock()
 STOP = threading.Event()
@@ -61,11 +62,11 @@ def command_for(output: Path, mode: str, workloads: list[str], jobs: int = 16,
     return command
 
 
-def run_arm(args, mode: str, label: str, smoke: bool) -> bool:
+def run_arm(args, directory: str, label: str, mode: str, smoke: bool) -> bool:
     phase = 'smoke' if smoke else 'formal'
-    output = args.out / phase / mode
-    workloads = ['benchbase-noop'] if smoke else list(WORKLOADS)
-    points = {'benchbase-noop': 0} if smoke else load_points(args.out / 'quick-points.csv')
+    output = args.out / phase / directory
+    workloads = (['benchbase-noop', 'benchbase-sibench'] if directory == 'baseline' else ['benchbase-noop']) if smoke else list(WORKLOADS)
+    points = {'benchbase-noop': 0, 'benchbase-sibench': 0} if smoke else load_points(args.out / 'quick-points.csv')
     command = command_for(output, mode, workloads, args.jobs, args.timeout,
                           args.warmup_insts, args.measurement_insts,
                           500_000 if smoke else 0, args.out / 'quick-points.csv')
@@ -78,10 +79,12 @@ def run_arm(args, mode: str, label: str, smoke: bool) -> bool:
     (output / 'command.sh').write_text(shlex.join(command) + '\n')
     env = os.environ.copy()
     env['PDIP_GEM5_BIN'] = str(args.binary)
+    env['PDIP_REPO_ROOT'] = str(ROOT)
     env['PDIP_GEM5_CONFIG'] = str(args.out / 'configuration/svr-simpoint-run-x86.py')
     status = {'phase': phase, 'key_mode': mode, 'start': now(), 'completed': 0,
               'total': len(workloads), 'return_code': None, 'failures': []}
     try:
+        verify_manifest(args.out)
         with (output / 'launch.log').open('w') as log:
             with LOCK:
                 if STOP.is_set():
@@ -130,6 +133,20 @@ def check_processes(root: Path):
         raise ValueError(f'experiment residual processes: {residual}')
 
 
+def verify_manifest(root):
+    manifest = json.loads((root / 'provenance.json').read_text())
+    for item in manifest['inputs']:
+        path = Path(item['path'])
+        stat = path.stat()
+        if stat.st_size != item['size'] or stat.st_mtime_ns != item['mtime_ns']:
+            raise ValueError(f'frozen input changed: {path}')
+    for item in manifest['runtime_files']:
+        path = root / item['path']
+        digest = sha256_file(path)
+        if digest != item['sha256']:
+            raise ValueError(f'frozen runtime changed: {path}')
+
+
 def preflight(args):
     args.out = args.out.resolve()
     args.binary = args.binary.resolve()
@@ -137,13 +154,16 @@ def preflight(args):
     if not record.is_file():
         raise ValueError('EXPERIMENT.md must exist before launch')
     text = record.read_text()
-    for field in ('Experiment ID:', 'Binary SHA256:', 'Smoke command:', 'Concurrency:',
-                  'Validation relation', 'Required completed/total count:'):
-        if field not in text:
+    for field in ('Experiment ID:', 'Purpose:', 'Hypothesis or question:', 'Start time (ISO 8601 with timezone):',
+                  'Source commit:', 'Binary path:', 'Binary SHA256:', 'Smoke command:', 'Concurrency:',
+                  'Warmup instructions:', 'Measurement instructions:', 'Validation relation',
+                  'Required completed/total count:'):
+        if field not in text or (field.endswith(':') and not text.split(field, 1)[1].splitlines()[0].strip()):
             raise ValueError(f'incomplete experiment record: {field}')
-    digest = hashlib.sha256(args.binary.read_bytes()).hexdigest()
+    digest = sha256_file(args.binary)
     if digest not in text:
         raise ValueError('binary SHA256 differs from EXPERIMENT.md')
+    verify_manifest(args.out)
     points = load_points(args.out / 'quick-points.csv')
     sys.path.insert(0, str(ROOT / 'util/prefetch_reproduction'))
     import common
@@ -154,8 +174,8 @@ def preflight(args):
     if args.phase == 'formal':
         from validate_active_key_smoke import validate
         validate(args.out / 'smoke')
-        for mode in MODES:
-            command = (args.out / 'smoke' / mode / 'benchbase-noop/pdip/simpoint-0/command.sh').read_text()
+        for directory, label, mode in ARMS:
+            command = (args.out / 'smoke' / directory / 'benchbase-noop/pdip/simpoint-0/command.sh').read_text()
             if str(args.binary) not in command:
                 raise ValueError('smoke did not use the pinned formal binary')
     if not args.dry_run:
@@ -183,12 +203,29 @@ def main() -> int:
     for index, batch in enumerate(BATCHES):
         print(f'[{args.phase}/B{index}] start {now()}', flush=True)
         with ThreadPoolExecutor(max_workers=2) as pool:
-            futures = [pool.submit(run_arm, args, mode, label, args.phase == 'smoke')
-                       for mode, label in batch]
+            futures = [pool.submit(run_arm, args, directory, label, mode, args.phase == 'smoke')
+                       for directory, label, mode in batch]
             results = [future.result() for future in futures]
         if not all(results):
+            if not args.dry_run:
+                (args.out / f'{args.phase}-failed.json').write_text(json.dumps(
+                    {'status': 'failed', 'end': now(), 'batch': index,
+                     'later_batches': 'paused', 'reason': 'see per-arm status.json'}, indent=2))
             print(f'B{index} failed; later batches stopped', flush=True)
             return 2
+        if not args.dry_run and args.phase == 'formal' and index == 1:
+            import csv
+            rows = []
+            for directory, label, mode in ARMS[:4]:
+                for workload, sid in load_points(args.out / 'quick-points.csv').items():
+                    run = args.out / 'formal' / directory / workload / 'pdip' / f'simpoint-{sid}'
+                    rows.append({'variant': label, 'workload': workload, **validate_run(run, mode, sid)})
+            with (args.out / 'batch-one-raw.csv').open('w') as handle:
+                writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+                writer.writeheader(); writer.writerows(rows)
+            (args.out / 'batch-one-complete.json').write_text(json.dumps(
+                {'completed': 44, 'status': 'passed', 'end': now(),
+                 'normalized_metrics': 'withheld until 77/77'}, indent=2))
     if not args.dry_run:
         check_processes(args.out)
         if args.phase == 'formal':
@@ -200,7 +237,7 @@ def main() -> int:
             subprocess.run([sys.executable, str(DIAGNOSTICS / 'validate_active_key_smoke.py'),
                             '--root', str(args.out / 'smoke')], cwd=ROOT, check=True)
         (args.out / f'{args.phase}-complete.json').write_text(json.dumps(
-            {'status': 'complete', 'end': now(), 'completed': 88 if args.phase == 'formal' else 8,
+            {'status': 'complete', 'end': now(), 'completed': 77 if args.phase == 'formal' else 8,
              'residual_processes': [], 'analysis': args.phase == 'formal'}, indent=2) + '\n')
     if not args.dry_run and args.phase == 'formal':
         with (args.out / 'finalization.log').open('w') as log:

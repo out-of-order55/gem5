@@ -14,6 +14,7 @@ from pathlib import Path
 
 from common import (CHECKPOINT_KINDS, NONPAPER_WORKLOADS, RUNNER_WORKLOADS,
                     WORKLOADS, run_configs)
+from pdip_baseline import BASELINE_KEY, BASELINE_PROFILE
 
 
 CONFIGS = ("fdip", "pdip", "pdip-monitor", "d-jolt", "eip", "udp")
@@ -21,7 +22,7 @@ EXTRA_CONFIGS = ("pure-d-jolt",)
 FEC_BTB_CONFIG = "pdip-fec-btb"
 
 PDIP_PROFILES = {
-    "baseline": (512, 8, ("--pdip-training-probability", "25")),
+    "baseline": BASELINE_PROFILE,
     "timely-trigger": (
         512,
         8,
@@ -242,7 +243,7 @@ def main() -> int:
         "--pdip-key-mode",
         choices=("baseline", "unified-trigger", "t0c-context", "t1a-context",
                  "t1b-context", "t1-context", "t2-context", "t3-context"),
-        default="unified-trigger",
+        default=BASELINE_KEY,
         help="PDIP key; default T0 uses the same FTQ trigger for lookup/training.",
     )
     parser.add_argument(
