@@ -64,6 +64,8 @@ def finish_c(args):
         manifest.write_text(json.dumps(data, indent=2) + "\n")
     for doc in (final / "EXPERIMENT.md", final / "smoke/EXPERIMENT.md", final / "formal/EXPERIMENT.md"):
         doc.write_text(doc.read_text().replace(str(experiment), str(final)))
+    doc = final / "EXPERIMENT.md"
+    doc.write_text(doc.read_text().replace("- Status: `running`", "- Status: `complete`"))
     relative = "04_btb_fec_btb/" + final.name
     text = f"## 已完成 C-only：{final.name}\n\n- {timestamp}，11/11，全部完成标记/真实配置/ROI/SQLite/生命周期闭合通过，无本组 runner/gem5 残留。\n- 仅运行 C：ideal not-taken conditional 在一个 FT 中继续扫描，direct metadata 在线获得，原方向预测器决定方向；未重跑 baseline。\n- [实验记录]({relative}/EXPERIMENT.md)、[逐 workload 原始 CSV]({relative}/formal/analysis/per-workload-raw.csv)、[cycles/IPC/FEC stall/I-cache PNG]({relative}/formal/analysis/cycles-fec-stall.png)、[hit lifecycle PNG]({relative}/formal/analysis/hit-lifecycle.png)；相应 PDF 同目录。\n- T0 历史 binary 与 C SHA256 不同，不能归一化；不发布 speedup/GeoMean 或正提升结论。\n\n"
     columns = ("workload", "cycles", "ipc", "fec_stall", "icache_miss", "metadataHits", "takenRecovered", "coldCond", "squashedMetadataHits", "unresolvedMetadataHits")
@@ -72,7 +74,10 @@ def finish_c(args):
     final_runner = Path(str(runner).replace(str(experiment), str(final)))
     text += f"\n```bash\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {final_runner} validate --out {final}/formal\nIDEAL_FEC_BTB_ROOT={ROOT} python3 {final_runner} raw --out {final}/formal\n```\n"
     entry(final.name, text)
-    (ROOT / ".ideal-fec-btb-formal-current").write_text(str(final) + "\n")
+    for name in (".ideal-fec-btb-formal-current", ".ideal-fec-btb-smoke-current", ".ideal-fec-btb-implementation-current"):
+        pointer = ROOT / name
+        if pointer.exists() and pointer.read_text().strip().startswith(str(experiment)):
+            pointer.write_text(pointer.read_text().replace(str(experiment), str(final)))
     print(f"C-only complete: {final}", flush=True)
     return 0
 

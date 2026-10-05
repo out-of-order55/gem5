@@ -155,3 +155,6 @@ IDEAL_FEC_BTB_ROOT=/data1/GB/gem5 python3 /data1/GB/gem5/results/prefetch_reprod
 ```
 
 - Supervisor generates C-only raw tables/figures after 11/11 acceptance, then archives this root to 04_btb_fec_btb/ideal-fec-btb-c-v4-20261005-213020; ledger/current pointer and manifest paths are updated. No incompatible baseline normalization.
+
+- Instrumentation verified commit: 24b12aecdae760c087b059a4c126e0f1456ccf53; build/smoke/negative acceptance checks passed before commit. Built source file hashes still match frozen source-tree.tar.gz exactly after commit; no rebuild needed for commit-only change.
+- Formal preflight hashes every frozen workload input against the validated registry; actual runtime checks input size/mtime and all frozen configuration-file SHA256s.

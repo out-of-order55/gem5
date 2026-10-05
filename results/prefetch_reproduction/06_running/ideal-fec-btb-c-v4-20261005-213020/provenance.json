@@ -1,0 +1,17 @@
+{
+  "created": "2026-10-05T21:31:09.885252+08:00",
+  "commit": "55ba6e8f9d06afd6006e8b44a2ae16eb42ccd660",
+  "branch": "pdip",
+  "binary": "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-c-v4-20261005-213020/binary/gem5.fast",
+  "binary_sha256": "7585a60cf1049f6b57aa2fcd50ff882c9e3b727141d1f746cbc0db49f8322bb3",
+  "source_patch_sha256": "b6a7cc24fa9589a3856e4d09d16bc4f233ec1024e45ec4bfb2e62f982cb35051",
+  "reference_baseline": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-trigger-online-two-rounds-v2-20261005-154535",
+  "scope": "C only; historical baseline configuration reference; no baseline replay or launch",
+  "instrumentation_commit": "24b12aecdae760c087b059a4c126e0f1456ccf53",
+  "post_commit_built_sources_match": true,
+  "runtime_hashes": {
+    "runtime/util/prefetch_reproduction/pdip_baseline.py": "21d6d2f611130cdf24b3b89b83dcabe360bbb9aea1c8da714ab4241c5e3c2b32",
+    "runtime/util/prefetch_reproduction/plots/04_btb_fec_btb/finish_ideal_fec_btb.py": "ef5dbd4428846ec2d93cdca37a3e6de283c637adbff217b320f7249c1006e6e1",
+    "runtime/util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py": "5e9ba8fc7a53a5df101e0ade5bf1f3d5f92eadb49915e85647f69c0c887fd211"
+  }
+}
