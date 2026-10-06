@@ -1491,3 +1491,18 @@ python3 util/prefetch_reproduction/plots/04_btb_fec_btb/plot_fec_btb_bim_validat
 
 - Launch 命令为原始记录；已完成目录不得重复启动，应使用新实验 ID。性能分析暂不适用，图为设置验收状态图。保留原始路径以保持冻结 binary/config/argv 可解析。
 <!-- fec-btb-bim:fec-btb-bim-setup-v1-20261006-224833:end -->
+
+<!-- fec-btb-bim-formal:ideal-fec-btb-bim-v1-20261006-233111:begin -->
+## 运行中：FEC BTB+BIM 正式11-workload组（ideal-fec-btb-bim-v1-20261006-233111）
+
+- 类别：04_btb_fec_btb；运行输出：[EXPERIMENT.md](06_running/ideal-fec-btb-bim-v1-20261006-233111/EXPERIMENT.md)。
+- 用户已授权仅新 ideal BTB+BIM 一组；11个固定workload/SimPoint，10M warmup/100M measurement，jobs11，timeout86400秒，admission_scope=experiment，不等待其他实验。
+- 配置：FDIP+PDIP unified-trigger512x8/tag10/train25%，BTB8192，2bases/4mask；两个ideal开关；TAGE_SC_L_64KB。
+- Binary SHA256：05593d3e681fa7b0560ac85998c212254e989ce900e70a77503969caebc753a9；冻结独立build，same-binary BIM smoke1/1、directed6/6、acceptance19/19已通过。
+- 指标：实际生成core/PDIP实例的cycles、IPC、FEC stall cycles、L1-I demand misses；全部metadata/BIM stats与schema3 SQL闭合。
+- 启动：2026-10-06T23:39:57+08:00，runner PID 1080508；当前0/11完成；完成需11/11 end of SimPoint interval、完整stats/实际配置/SQLite闭合及无owned进程。失败停止本组并保留证据。
+- 大体积原始任务数据放在/home/gb515897968/gem5-experiment-artifacts/ideal-fec-btb-bim-v1-20261006-233111，从标准实验路径的workload symlink访问；manifest/命令使用原输出路径。
+- Launch：nohup bash /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111/launch.sh > /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111/runner.log 2>&1 &；check/CSV/plot：frozen runner的validate/raw --out /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111；完整命令和source fields见EXPERIMENT。
+- 当前baseline binary不同，不发布对旧baseline的speedup/IPC增幅/GeoMean；本组测实际原始性能，不重跑baseline。
+- 启动核对：2026-10-06T23:41:20+08:00，11/11任务活跃、queued0、completed0/11；实际配置INI+JSON全部通过，两个ideal开关均在目标core开启，无启动fatal。证据：[launch-validation.json](06_running/ideal-fec-btb-bim-v1-20261006-233111/launch-validation.json)。
+<!-- fec-btb-bim-formal:ideal-fec-btb-bim-v1-20261006-233111:end -->

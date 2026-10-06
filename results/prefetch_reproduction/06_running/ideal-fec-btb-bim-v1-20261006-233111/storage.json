@@ -1,0 +1,6 @@
+{
+  "logical_root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111",
+  "workload_storage": "/home/gb515897968/gem5-experiment-artifacts/ideal-fec-btb-bim-v1-20261006-233111",
+  "reason": "smoke SQLite82 MiB per500K instructions; data1 free176 GiB vs home free317 GiB; keep full event evidence",
+  "layout": "workload parent symlinks only; original logical task outdirs unchanged"
+}

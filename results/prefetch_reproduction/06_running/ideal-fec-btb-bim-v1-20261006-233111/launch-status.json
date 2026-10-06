@@ -1,0 +1,7 @@
+{
+  "started": "2026-10-06T23:39:57+08:00",
+  "runner_pid": 1080508,
+  "experiment": "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111",
+  "requested_tasks": 11,
+  "jobs": 11
+}

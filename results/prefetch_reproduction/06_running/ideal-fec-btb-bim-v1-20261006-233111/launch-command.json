@@ -1,0 +1,11 @@
+{
+  "argv": [
+    "bash",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111/launch.sh"
+  ],
+  "cwd": "/data1/GB/gem5",
+  "stdout": "/data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111/runner.log",
+  "env": {
+    "IDEAL_FEC_BTB_ROOT": "/data1/GB/gem5"
+  }
+}

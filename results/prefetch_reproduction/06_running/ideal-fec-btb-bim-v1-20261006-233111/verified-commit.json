@@ -1,0 +1,7 @@
+{
+  "commit": "638d9a2a710d3b572e4cf94a50ec3a26b1b4b9b8",
+  "verified": "2026-10-06T23:25:28+08:00",
+  "source_binary_provenance": "c2ee5503a24e8c7c8a62c118b5d58c46dd38ffdc + source-built.patch + frozen source tree",
+  "residual_processes": [],
+  "formal_matrix_launched": false
+}
