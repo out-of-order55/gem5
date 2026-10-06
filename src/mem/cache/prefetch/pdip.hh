@@ -401,6 +401,7 @@ class PriorityDirectedPrefetcher : public Base
         unsigned dataIssued = 0;
         unsigned targetIssued = 0;
         unsigned totalIssued = 0;
+        unsigned pendingRequests = 0;
         unsigned requestBudget = 0;
     };
 
@@ -471,6 +472,7 @@ class PriorityDirectedPrefetcher : public Base
     void crftCallTrigger(const o3::FetchTargetPtr &ft);
     void crftCommit(const o3::DynInstPtr &inst);
     void crftTrain(const MissState &miss, ThreadID tid);
+    void crftRequestCompleted(uint64_t invocation_id);
     bool enqueueVirtual(Addr address, Addr trigger, ThreadID tid,
                         o3::FTSeqNum ftn, uint8_t target_offset,
                         uint64_t invocation_id);

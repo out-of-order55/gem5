@@ -2453,6 +2453,7 @@ PriorityDirectedPrefetcher::crftCallTrigger(const o3::FetchTargetPtr &ft)
                                state.id)) {
                 ++state.dataIssued;
                 ++state.totalIssued;
+                ++state.pendingRequests;
                 stats.crftDataPrefetches++;
             } else if (state.totalIssued >= state.requestBudget) {
                 stats.crftBudgetDrops++;
@@ -2568,6 +2569,20 @@ PriorityDirectedPrefetcher::crftTrain(const MissState &miss, ThreadID tid)
     // later invocation of the same code line.
     if (branch_it != crftLineBranches[tid].end())
         crftLineBranches[tid].erase(branch_it);
+}
+
+void
+PriorityDirectedPrefetcher::crftRequestCompleted(uint64_t invocation_id)
+{
+    if (!invocation_id)
+        return;
+    auto it = crftInvocations.find(invocation_id);
+    if (it == crftInvocations.end())
+        return;
+    if (it->second.pendingRequests > 0)
+        --it->second.pendingRequests;
+    if (it->second.pendingRequests == 0)
+        crftInvocations.erase(it);
 }
 
 void
@@ -3575,6 +3590,10 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
     if (issued == pdipIssuedLines.end())
         return;
     PrefetchedLineInfo info = issued->second;
+    const auto complete_crft = [this, &info]() {
+        if (info.crft)
+            crftRequestCompleted(info.crftInvocation);
+    };
     info.usefulSeen = demand_serviced;
     info.lateSeen = demand_serviced;
     pdipIssuedLines.erase(issued);
@@ -3586,8 +3605,10 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
     stats.pdipPrefetchFillsByOffset[offset]++;
     if (info.btbMissTrigger)
         stats.btbMissTriggeredPdipFillsByOffset[offset]++;
-    if (!fecBtbOwner || !fecBtbOwner->fecBtbEnabled())
+    if (!fecBtbOwner || !fecBtbOwner->fecBtbEnabled()) {
+        complete_crft();
         return;
+    }
 
     // Every line issued for a FEC, including mask successors, is a candidate.
     // Successor lines may contain a later BTB-miss branch.
@@ -3596,22 +3617,26 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
     if (info.tid == InvalidThreadID || info.tid >= o3::MaxThreads) {
         stats.fecBtbNoVirtualAddress++;
         stats.fecBtbNoVirtualAddressByOffset[offset]++;
+        complete_crft();
         return;
     }
     const auto mapping = fetchPaddrToPc[info.tid].find(line);
     if (mapping == fetchPaddrToPc[info.tid].end()) {
         stats.fecBtbNoVirtualAddress++;
         stats.fecBtbNoVirtualAddressByOffset[offset]++;
+        complete_crft();
         return;
     }
     if (!arg.pkt->hasData() || arg.pkt->getSize() < blkSize) {
         stats.fecBtbCrossLineStops++;
         stats.fecBtbCrossLineStopsByOffset[offset]++;
+        complete_crft();
         return;
     }
     predecodeFilledFecLine(info.tid, mapping->second,
                             arg.pkt->getConstPtr<uint8_t>(), blkSize, offset,
                             info.crft ? info.crftInvocation : 0);
+    complete_crft();
 }
 
 void
@@ -3830,6 +3855,7 @@ PriorityDirectedPrefetcher::predecodeFilledFecLine(
                                    state.ftn, 0, state.id)) {
                     ++state.targetIssued;
                     ++state.totalIssued;
+                    ++state.pendingRequests;
                     stats.crftTargetPrefetches++;
                 } else if (state.totalIssued >= state.requestBudget) {
                     stats.crftBudgetDrops++;
@@ -4435,8 +4461,14 @@ PriorityDirectedPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
 {
     if (!pkt || !pkt->req || pkt->req->requestorId() != requestorId)
         return;
+    const auto lifecycle_id = reinterpret_cast<uintptr_t>(pkt->req.get());
+    const auto lifecycle_entry = requestLifecycle.entries.find(lifecycle_id);
+    const uint64_t crft_invocation = lifecycle_entry ==
+        requestLifecycle.entries.end() ? 0 :
+        lifecycle_entry->second.info.crftInvocation;
     panic_if(!requestLifecycle.drop(reinterpret_cast<uintptr_t>(pkt->req.get())),
              "PDIP drop without queued identity");
+    crftRequestCompleted(crft_invocation);
     if (auto issued = pdipWindowIssuedRequests.find(pkt->req.get());
         issued != pdipWindowIssuedRequests.end()) {
         closePdipWindow(issued->second.second);
@@ -4546,8 +4578,11 @@ PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
         }
     }
     const uint64_t window_token = it->windowToken;
-    if (!queued)
+    const uint64_t crft_invocation = it->crftInvocation;
+    if (!queued) {
+        crftRequestCompleted(crft_invocation);
         closePdipWindow(window_token);
+    }
     translationq.erase(it);
 }
 
