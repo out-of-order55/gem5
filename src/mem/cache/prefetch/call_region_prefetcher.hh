@@ -1,108 +1,187 @@
 /*
- * Call-conditioned region footprint table.
- *
- * The table deliberately stores only line positions and the byte positions
- * of taken direct conditional branches.  Addresses are reconstructed from
- * the predicted callee region at lookup time.
+ * Independent call-conditioned region footprint instruction prefetcher.
  */
 #ifndef __MEM_CACHE_PREFETCH_CALL_REGION_PREFETCHER_HH__
 #define __MEM_CACHE_PREFETCH_CALL_REGION_PREFETCHER_HH__
 
 #include <array>
-#include <cstdint>
-#include <optional>
+#include <list>
+#include <unordered_map>
 #include <vector>
 
-#include "base/types.hh"
+#include "arch/generic/mmu.hh"
+#include "arch/generic/decoder.hh"
+#include "cpu/base.hh"
+#include "cpu/o3/dyn_inst.hh"
+#include "cpu/o3/ftq.hh"
+#include "mem/cache/base.hh"
+#include "mem/cache/prefetch/base.hh"
+#include "mem/cache/prefetch/call_region_footprint_table.hh"
 
-namespace gem5::prefetch
+namespace gem5
 {
 
-class CallRegionPrefetcher
+struct CallRegionPrefetcherParams;
+
+namespace branch_prediction
+{
+class BPredUnit;
+}
+
+namespace prefetch
+{
+
+class CallRegionPrefetcher : public Base
 {
   public:
-    static constexpr unsigned RegionBytes = 1024;
-    static constexpr unsigned LineBytes = 64;
-    static constexpr unsigned LinesPerRegion = RegionBytes / LineBytes;
-    static constexpr unsigned DataSlots = 4;
-    static constexpr unsigned ConditionalPositions = 2;
+    CallRegionPrefetcher(const CallRegionPrefetcherParams &p);
 
-    struct Slot
-    {
-        bool valid = false;
-        bool segment = false;
-        uint8_t dataPos = 0;
-        uint8_t conditionalCount = 0;
-        std::array<uint8_t, ConditionalPositions> conditionalPos{};
-        bool overflow = false;
-        uint8_t confidence = 0;
-    };
+    void regProbeListeners() override;
+    void notify(const CacheAccessProbeArg &acc,
+                const PrefetchInfo &pfi) override;
+    void notifyFill(const CacheAccessProbeArg &acc) override;
+    void notifyPrefetchDropped(const PacketPtr &pkt) override;
+    void notifyPrefetchIssued(const PacketPtr &pkt) override;
+    PacketPtr getPacket() override;
+    Tick nextPrefetchReadyTime() const override;
 
-    struct LookupResult
-    {
-        Addr callPc = MaxAddr;
-        Addr regionBase = MaxAddr;
-        std::array<Slot, DataSlots> slots{};
-    };
+    void setCache(BaseCache *value) { cache = value; }
 
-    struct Stats
-    {
-        uint64_t lookups = 0;
-        uint64_t hits = 0;
-        uint64_t misses = 0;
-        uint64_t allocations = 0;
-        uint64_t replacements = 0;
-        uint64_t trainEvents = 0;
-        uint64_t trainAccepted = 0;
-        uint64_t trainOverflow = 0;
-    };
-
-    CallRegionPrefetcher(unsigned sets = 512, unsigned assoc = 8,
-                         unsigned slots = DataSlots,
-                         unsigned cond_positions = ConditionalPositions);
-
-    std::optional<LookupResult> lookup(Addr call_pc, Addr predicted_callee);
-
-    bool train(Addr call_pc, Addr callee, Addr data_line,
-               const std::vector<uint8_t> &conditional_positions);
-
-    void reset();
-
-    static Addr regionBase(Addr address)
-    {
-        return address & ~(Addr(RegionBytes) - 1);
-    }
-
-    const Stats &stats() const { return counters; }
-    unsigned sets() const { return numSets; }
-    unsigned associativity() const { return numWays; }
+    static constexpr unsigned RegionBytes =
+        CallRegionFootprintTable::RegionBytes;
+    static constexpr unsigned LineBytes = CallRegionFootprintTable::LineBytes;
 
   private:
-    struct Entry
-    {
-        bool valid = false;
+    struct CallFrame {
         Addr callPc = MaxAddr;
-        Addr regionBase = MaxAddr;
-        uint64_t keyTag = 0;
-        uint8_t confidence = 0;
-        std::array<Slot, DataSlots> slots{};
+        Addr callee = MaxAddr;
     };
 
-    unsigned numSets;
-    unsigned numWays;
-    unsigned numSlots;
-    unsigned numConditionalPositions;
-    std::vector<std::vector<Entry>> table;
-    Stats counters;
+    struct BranchLine {
+        std::array<uint8_t, CallRegionFootprintTable::ConditionalPositions>
+            positions{};
+        unsigned count = 0;
+        Addr callPc = MaxAddr;
+    };
 
-    static uint64_t mix(uint64_t value);
-    size_t setIndex(Addr call_pc, Addr region_base) const;
-    uint64_t keyTag(Addr call_pc, Addr region_base) const;
-    Entry *find(Addr call_pc, Addr region_base);
-    const Entry *find(Addr call_pc, Addr region_base) const;
-    Entry *allocate(Addr call_pc, Addr region_base);
+    struct Miss {
+        RequestPtr request;
+        Addr vline = MaxAddr;
+        Addr pline = MaxAddr;
+        Tick refill = MaxTick;
+        unsigned decodeStallCycles = 0;
+        bool backendStalled = false;
+        bool finalized = false;
+        bool hasStallContext = false;
+        Addr callPc = MaxAddr;
+        Addr callee = MaxAddr;
+    };
+
+    struct Invocation {
+        uint64_t id = 0;
+        ThreadID tid = InvalidThreadID;
+        o3::FTSeqNum ftn = 0;
+        Addr callPc = MaxAddr;
+        Addr regionBase = MaxAddr;
+        std::array<CallRegionFootprintTable::Slot,
+                   CallRegionFootprintTable::DataSlots> slots{};
+        unsigned dataIssued = 0;
+        unsigned targetIssued = 0;
+        unsigned totalIssued = 0;
+        unsigned pendingRequests = 0;
+        unsigned requestBudget = 0;
+    };
+
+    struct IssuedInfo {
+        ThreadID tid = InvalidThreadID;
+        bool crft = false;
+        uint64_t invocation = 0;
+        Addr vaddr = MaxAddr;
+    };
+
+    struct PrefetchRequest : public BaseMMU::Translation {
+        PrefetchRequest(CallRegionPrefetcher &owner, Addr address,
+                        ThreadID tid, o3::FTSeqNum ftn,
+                        uint64_t invocation);
+        CallRegionPrefetcher &owner;
+        const Addr address;
+        const ThreadID tid;
+        const o3::FTSeqNum ftn;
+        const uint64_t invocation;
+        RequestPtr req;
+        PacketPtr pkt = nullptr;
+        Tick readyTime = MaxTick;
+        bool canceled = false;
+
+        void createPkt();
+        void startTranslation();
+        void finish(const Fault &, const RequestPtr &, ThreadContext *,
+                    BaseMMU::Mode) override;
+        void markDelayed() override {}
+    };
+
+    struct Stats : public statistics::Group {
+        Stats(statistics::Group *parent);
+        statistics::Scalar lookups;
+        statistics::Scalar hits;
+        statistics::Scalar misses;
+        statistics::Scalar trainEvents;
+        statistics::Scalar trainAccepted;
+        statistics::Scalar dataPrefetches;
+        statistics::Scalar targetPrefetches;
+        statistics::Scalar btbUpdates;
+        statistics::Scalar budgetDrops;
+        statistics::Scalar translationRequests;
+        statistics::Scalar translationSuccess;
+        statistics::Scalar translationFailures;
+    } stats;
+
+    BaseCPU *cpu;
+    BaseCache *cache = nullptr;
+    branch_prediction::BPredUnit *fecBtbOwner;
+    InstDecoder *fecBtbDecoder;
+    const bool enabled;
+    const bool markReqAsPrefetch;
+    const bool squashPrefetches;
+    const bool cacheSnoop;
+    const Tick latency;
+    const unsigned pfqSize;
+    const unsigned tqSize;
+    const unsigned dataPrefetchLimit;
+    const unsigned targetPrefetchLimit;
+    const unsigned requestBudgetLimit;
+    const unsigned highCostCycles;
+    std::unique_ptr<CallRegionFootprintTable> table;
+
+    std::list<PrefetchRequest> pfq;
+    std::list<PrefetchRequest> translationq;
+    std::unordered_map<uint64_t, Invocation> invocations;
+    std::unordered_map<const Request *, IssuedInfo> issued;
+    std::array<std::vector<CallFrame>, o3::MaxThreads> callStacks;
+    std::array<std::unordered_map<Addr, BranchLine>, o3::MaxThreads>
+        branchLines;
+    std::array<std::unordered_map<const Request *, Miss>, o3::MaxThreads>
+        pendingMisses;
+    std::array<std::unordered_map<Addr, Addr>, o3::MaxThreads> paToVa;
+    uint64_t nextInvocation = 1;
+
+    std::vector<ProbeListenerPtr<>> listeners;
+
+    void ftqInsert(const o3::FetchTargetPtr &ft);
+    void ftqSquash(const o3::FetchTargetPtr &ft);
+    void commit(const o3::DynInstPtr &inst);
+    void decodeStall(const RequestPtr &request);
+    void backendStall(const RequestPtr &request);
+    void trainMiss(Miss &miss, ThreadID tid);
+    void requestCompleted(uint64_t invocation);
+    void translationComplete(PrefetchRequest *request, bool failed);
+    bool enqueueVirtual(Addr address, ThreadID tid, o3::FTSeqNum ftn,
+                        uint64_t invocation);
+    void predecodeLine(ThreadID tid, Addr vaddr, const uint8_t *data,
+                       size_t size, uint64_t invocation);
 };
 
-} // namespace gem5::prefetch
+} // namespace prefetch
+} // namespace gem5
 
 #endif // __MEM_CACHE_PREFETCH_CALL_REGION_PREFETCHER_HH__

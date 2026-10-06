@@ -774,6 +774,66 @@ class FetchDirectedPrefetcher(BasePrefetcher):
     )
 
 
+class CallRegionPrefetcher(BasePrefetcher):
+    """Independent call-conditioned region-footprint instruction prefetcher."""
+
+    type = "CallRegionPrefetcher"
+    cxx_class = "gem5::prefetch::CallRegionPrefetcher"
+    cxx_header = "mem/cache/prefetch/call_region_prefetcher.hh"
+    cxx_exports = [PyBindMethod("setCache")]
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._cache = None
+
+    def regProbeListeners(self):
+        if self._cache:
+            self.getCCObject().setCache(self._cache.getCCObject())
+        super().regProbeListeners()
+
+    def registerCache(self, simObj):
+        if not isinstance(simObj, SimObject):
+            raise TypeError("argument must be a SimObject type")
+        self._cache = simObj
+
+    cpu = Param.BaseCPU(Parent.any, "The CPU supplying FTQ and commit probes")
+    fec_btb_owner = Param.BranchPredictor(
+        NULL, "Branch predictor receiving CRFT FEC-BTB entries"
+    )
+    fec_btb_decoder = Param.InstDecoder(
+        NULL, "Independent decoder used for CRFT-filled lines"
+    )
+    crft_enable = Param.Bool(True, "Enable CRFT lookup, training and issuance")
+    crft_sets = Param.Unsigned(512, "CRFT sets")
+    crft_assoc = Param.Unsigned(8, "CRFT associativity")
+    data_slots = Param.Unsigned(4, "Data-line slots per CRFT entry")
+    conditional_positions = Param.Unsigned(
+        2, "Taken direct conditional positions per data line"
+    )
+    data_prefetch_limit = Param.Unsigned(
+        2, "Maximum data-line prefetches per call invocation"
+    )
+    target_prefetch_limit = Param.Unsigned(
+        2, "Maximum conditional target prefetches per call invocation"
+    )
+    request_budget = Param.Unsigned(
+        4, "Maximum total CRFT requests per call invocation"
+    )
+    high_cost_cycles = Param.Unsigned(
+        10, "Minimum decode-stall cycles for CRFT training"
+    )
+    latency = Param.Cycles(1, "Latency for generated prefetches")
+    pfq_size = Param.Unsigned(64, "Maximum queued CRFT prefetches")
+    tq_size = Param.Unsigned(64, "Maximum outstanding CRFT translations")
+    mark_req_as_prefetch = Param.Bool(True, "Mark generated requests as prefetches")
+    squash_prefetches = Param.Bool(True, "Squash requests on FTQ squash")
+    cache_snoop = Param.Bool(True, "Avoid cache and MSHR duplicates")
+    on_miss = Param.Bool(True, "Observe instruction cache misses")
+    on_data = Param.Bool(False, "CRFT observes instruction accesses only")
+    on_inst = Param.Bool(True, "CRFT observes instruction accesses")
+    prefetch_on_access = Param.Bool(False, "CRFT is driven by misses and FTQ probes")
+
+
 class PriorityDirectedPrefetcher(BasePrefetcher):
     type = "PriorityDirectedPrefetcher"
     cxx_class = "gem5::prefetch::PriorityDirectedPrefetcher"
@@ -870,20 +930,6 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "PDIP row replacement: max-confidence, max-confidence-coverage, sum-confidence, or nru",
     )
     call_cond_monitor = Param.Bool(False, "Observe call first-taken conditional alt-path misses")
-    crft_enable = Param.Bool(
-        False, "Enable the call-conditioned 1KB region footprint prefetcher"
-    )
-    crft_sets = Param.Unsigned(512, "CRFT set count")
-    crft_assoc = Param.Unsigned(8, "CRFT associativity")
-    crft_data_prefetches = Param.Unsigned(
-        2, "Maximum CRFT data-line prefetches per call"
-    )
-    crft_target_prefetches = Param.Unsigned(
-        2, "Maximum CRFT conditional-target prefetches per call"
-    )
-    crft_request_budget = Param.Unsigned(
-        4, "Maximum total CRFT I-cache requests per call"
-    )
     pdip_debug_db = Param.String(
         "", "SQLite database for full PDIP target-dictionary debug tracing"
     )
