@@ -200,6 +200,13 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--crft",
+    action="store_true",
+    default=False,
+    help="Enable CRFT alone, or combine it with FDIP using --fdp.",
+)
+
+parser.add_argument(
     "--pdip",
     action="store_true",
     default=False,

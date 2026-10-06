@@ -30,6 +30,7 @@ from util.arguments import args
 from m5.objects import (
     MultiPrefetcher,
     FetchDirectedPrefetcher,
+    CallRegionPrefetcher,
     EntanglingPrefetcher,
     PriorityDirectedPrefetcher,
     UtilityDirectedPrefetcher,
@@ -130,6 +131,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
     def __init__(
         self,
         fdp=False,
+        crft=False,
         pdip=False,
         pdip_monitor_only=False,
         pdip_table_sets=512,
@@ -163,10 +165,12 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         eip_entries=0,
         eip_merge_distance=6,
         use_tagged_prefetcher=True,
+        crft_core=None,
         useL15D=False,
     ):
         super().__init__("", "", "")
         self._fdp = fdp
+        self._crft = crft
         self._pdip = pdip
         self._pdip_monitor_only = pdip_monitor_only
         self._pdip_table_sets = pdip_table_sets
@@ -208,6 +212,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._eip_entries = eip_entries
         self._eip_merge_distance = eip_merge_distance
         self._use_tagged_prefetcher = use_tagged_prefetcher
+        self._crft_core = crft_core
         self._useL15D = useL15D
 
 
@@ -231,8 +236,55 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         fec_monitors = []
         for i, cpu in enumerate(board.get_processor().cores):
 
-            self.l1icaches[i].prefetcher = MultiPrefetcher()
-            if self._eip_entries:
+            if self._crft and (
+                self._crft_core is None or i == self._crft_core
+            ):
+                # CRFT runs alone unless an FDIP stream is requested.
+                cpu.core.branchPred.enableFecBtb = True
+                crft = CallRegionPrefetcher(
+                    use_virtual_addresses=True,
+                    cpu=cpu.core,
+                    fec_btb_owner=cpu.core.branchPred,
+                    fec_btb_decoder=X86Decoder(isa=cpu.core.isa[0]),
+                    crft_sets=512,
+                    crft_assoc=8,
+                    data_slots=4,
+                    conditional_positions=2,
+                    data_prefetch_limit=2,
+                    target_prefetch_limit=2,
+                    request_budget=4,
+                    high_cost_cycles=10,
+                    pfq_size=PREFETCH_QUEUE_SIZE,
+                    tq_size=PREFETCH_QUEUE_SIZE,
+                )
+                crft.registerCache(self.l1icaches[i])
+                if self._fdp:
+                    fdp = FetchDirectedPrefetcher(
+                        use_virtual_addresses=True,
+                        cpu=cpu.core,
+                        pfq_size=PREFETCH_QUEUE_SIZE,
+                    )
+                    fdp.registerCache(self.l1icaches[i])
+                    self.l1icaches[i].prefetcher = MultiPrefetcher(
+                        prefetchers=[crft, fdp]
+                    )
+                else:
+                    self.l1icaches[i].prefetcher = crft
+            else:
+                self.l1icaches[i].prefetcher = MultiPrefetcher()
+            if self._crft and self._fdp and not (
+                self._crft_core is None or i == self._crft_core
+            ):
+                fdp = FetchDirectedPrefetcher(
+                    use_virtual_addresses=True,
+                    cpu=cpu.core,
+                    pfq_size=PREFETCH_QUEUE_SIZE,
+                )
+                fdp.registerCache(self.l1icaches[i])
+                self.l1icaches[i].prefetcher.prefetchers.append(fdp)
+            elif self._crft:
+                pass
+            elif self._eip_entries:
                 # EIP is an entangling extension of the fetch-directed
                 # instruction prefetch path.  Keep FDIP first in the shared
                 # L1I prefetch queue so EIP augments, rather than replaces,
@@ -364,7 +416,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                             queue_size=PREFETCH_QUEUE_SIZE,
                         )
                     )
-            if args.fec_monitor and not self._pdip_monitor_only:
+            if args.fec_monitor and not self._pdip_monitor_only and not self._crft:
                 monitor = PriorityDirectedPrefetcher(
                     use_virtual_addresses=False,
                     cpu=cpu.core,
@@ -378,7 +430,12 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 self.l1icaches[i].prefetcher.prefetchers.append(monitor)
                 fec_monitors.append((i, monitor))
 
-            for pf in self.l1icaches[i].prefetcher.prefetchers:
+            active_prefetchers = (
+                self.l1icaches[i].prefetcher.prefetchers
+                if isinstance(self.l1icaches[i].prefetcher, MultiPrefetcher)
+                else [self.l1icaches[i].prefetcher]
+            )
+            for pf in active_prefetchers:
                 pf.registerMMU(cpu.core.mmu)
 
 

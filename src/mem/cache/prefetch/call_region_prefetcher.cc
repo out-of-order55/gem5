@@ -163,6 +163,14 @@ CallRegionPrefetcher::commit(const o3::DynInstPtr &inst)
             pending->second.finalized = true;
             trainMiss(pending->second, tid);
         }
+        auto line = pendingMissLines[tid].find(pending->second.vline);
+        if (line != pendingMissLines[tid].end()) {
+            auto &requests = line->second;
+            requests.erase(std::remove(requests.begin(), requests.end(),
+                                       request.get()), requests.end());
+            if (requests.empty())
+                pendingMissLines[tid].erase(line);
+        }
         pendingMisses[tid].erase(pending);
     }
 
@@ -170,18 +178,21 @@ CallRegionPrefetcher::commit(const o3::DynInstPtr &inst)
     // pointer into the committed instruction. Match the committed PC line
     // as a fallback so training does not depend on that metadata.
     const Addr committedLine = blockAddress(inst->pcState().instAddr());
-    for (auto it = pendingMisses[tid].begin();
-         it != pendingMisses[tid].end();) {
-        if (it->second.vline != committedLine) {
-            ++it;
-            continue;
+    auto pendingLine = pendingMissLines[tid].find(committedLine);
+    if (pendingLine != pendingMissLines[tid].end()) {
+        auto requests = std::move(pendingLine->second);
+        pendingMissLines[tid].erase(pendingLine);
+        for (const auto *request : requests) {
+            auto pending = pendingMisses[tid].find(request);
+            if (pending == pendingMisses[tid].end())
+                continue;
+            if (!pending->second.finalized) {
+                ++stats.commitMatches;
+                pending->second.finalized = true;
+                trainMiss(pending->second, tid);
+            }
+            pendingMisses[tid].erase(pending);
         }
-        if (!it->second.finalized) {
-            ++stats.commitMatches;
-            it->second.finalized = true;
-            trainMiss(it->second, tid);
-        }
-        it = pendingMisses[tid].erase(it);
     }
 
     auto &stack = callStacks[tid];
@@ -339,6 +350,8 @@ CallRegionPrefetcher::notify(const CacheAccessProbeArg &arg,
         }
     }
     pendingMisses[tid][request.get()] = std::move(miss);
+    pendingMissLines[tid][pendingMisses[tid][request.get()].vline].push_back(
+        request.get());
 }
 
 void
@@ -527,8 +540,12 @@ CallRegionPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
 }
 
 void
-CallRegionPrefetcher::notifyPrefetchIssued(const PacketPtr &)
+CallRegionPrefetcher::notifyPrefetchIssued(const PacketPtr &pkt)
 {
+    if (!pkt || !pkt->req || pkt->req->requestorId() != requestorId)
+        return;
+    prefetchStats.pfIssued++;
+    issuedPrefetches++;
 }
 
 void
@@ -679,6 +696,9 @@ CallRegionPrefetcher::predecodeLine(ThreadID tid, Addr vaddr,
 void
 CallRegionPrefetcher::regProbeListeners()
 {
+    // Multi and SimObject initialization can both register a child.
+    if (!cacheListeners.empty())
+        return;
     fatal_if(!probeManager,
              "CallRegionPrefetcher must be attached to an instruction cache");
     using CacheListener = ProbeListenerArgFunc<CacheAccessProbeArg>;
@@ -697,6 +717,8 @@ CallRegionPrefetcher::regProbeListeners()
         }));
     cacheListeners.push_back(probeManager->connect<CacheListener>("Fill",
         [this](const auto &arg) { notifyFill(arg); }));
+    cacheListeners.push_back(probeManager->connect<CacheListener>("Hit",
+        [this](const auto &arg) { probeNotify(arg, false); }));
     if (!cpu)
         return;
     using FTListener = ProbeListenerArgFunc<o3::FetchTargetPtr>;

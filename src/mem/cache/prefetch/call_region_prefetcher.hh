@@ -175,6 +175,9 @@ class CallRegionPrefetcher : public Base
         branchLines;
     std::array<std::unordered_map<const Request *, Miss>, o3::MaxThreads>
         pendingMisses;
+    // Fast fallback lookup by committed instruction cacheline.
+    std::array<std::unordered_map<Addr, std::vector<const Request *>>,
+               o3::MaxThreads> pendingMissLines;
     std::array<std::unordered_map<Addr, Addr>, o3::MaxThreads> paToVa;
     uint64_t nextInvocation = 1;
 
