@@ -54,6 +54,11 @@ CallRegionPrefetcher::ftqInsert(const o3::FetchTargetPtr &ft)
 
         const Addr call_pc = history->pc;
         const Addr callee = history->target->instAddr();
+        auto &triggers = triggerCalls[ft->getTid()];
+        triggers.push_back({call_pc, callee, ft->ftNum()});
+        constexpr size_t maxTriggerCalls = 256;
+        if (triggers.size() > maxTriggerCalls)
+            triggers.erase(triggers.begin());
         const auto result = table->lookup(call_pc, callee);
         stats.lookups++;
         if (!result) {
@@ -112,6 +117,11 @@ CallRegionPrefetcher::ftqSquash(const o3::FetchTargetPtr &ft)
         else
             ++it;
     }
+    for (auto &triggers : triggerCalls) {
+        triggers.erase(std::remove_if(triggers.begin(), triggers.end(),
+            [ft](const auto &trigger) { return trigger.ftn == ft->ftNum(); }),
+            triggers.end());
+    }
     if (!squashPrefetches)
         return;
 
@@ -148,11 +158,30 @@ CallRegionPrefetcher::commit(const o3::DynInstPtr &inst)
         auto pending = pendingMisses[tid].find(request.get());
         if (pending == pendingMisses[tid].end())
             continue;
+        ++stats.commitMatches;
         if (!pending->second.finalized) {
             pending->second.finalized = true;
             trainMiss(pending->second, tid);
         }
         pendingMisses[tid].erase(pending);
+    }
+
+    // Ordinary demand I-cache misses do not always carry the FEC request
+    // pointer into the committed instruction. Match the committed PC line
+    // as a fallback so training does not depend on that metadata.
+    const Addr committedLine = blockAddress(inst->pcState().instAddr());
+    for (auto it = pendingMisses[tid].begin();
+         it != pendingMisses[tid].end();) {
+        if (it->second.vline != committedLine) {
+            ++it;
+            continue;
+        }
+        if (!it->second.finalized) {
+            ++stats.commitMatches;
+            it->second.finalized = true;
+            trainMiss(it->second, tid);
+        }
+        it = pendingMisses[tid].erase(it);
     }
 
     auto &stack = callStacks[tid];
@@ -209,9 +238,13 @@ CallRegionPrefetcher::commit(const o3::DynInstPtr &inst)
 void
 CallRegionPrefetcher::trainMiss(Miss &miss, ThreadID tid)
 {
-    if (!miss.hasStallContext || !miss.backendStalled ||
-        miss.decodeStallCycles <= highCostCycles)
+    if (!miss.hasStallContext) {
+        ++stats.contextMisses;
         return;
+    }
+    if (miss.decodeStallCycles <= highCostCycles)
+        return;
+    ++stats.highCostCandidates;
     if (miss.callPc == MaxAddr || miss.callee == MaxAddr ||
         miss.vline == MaxAddr)
         return;
@@ -237,8 +270,10 @@ CallRegionPrefetcher::decodeStall(const RequestPtr &request)
     if (tid >= o3::MaxThreads)
         return;
     auto it = pendingMisses[tid].find(request.get());
-    if (it != pendingMisses[tid].end())
+    if (it != pendingMisses[tid].end()) {
         ++it->second.decodeStallCycles;
+        ++stats.decodeStallEvents;
+    }
 }
 
 void
@@ -250,8 +285,10 @@ CallRegionPrefetcher::backendStall(const RequestPtr &request)
     if (tid >= o3::MaxThreads)
         return;
     auto it = pendingMisses[tid].find(request.get());
-    if (it != pendingMisses[tid].end())
+    if (it != pendingMisses[tid].end()) {
         it->second.backendStalled = true;
+        ++stats.backendStallEvents;
+    }
 }
 
 void
@@ -267,17 +304,39 @@ CallRegionPrefetcher::notify(const CacheAccessProbeArg &arg,
     const ThreadID tid = cpu->contextToThread(request->contextId());
     if (tid >= o3::MaxThreads)
         return;
+    ++stats.icacheMissesObserved;
     Miss miss;
     miss.request = request;
     miss.vline = blockAddress(request->hasVaddr() ? request->getVaddr() :
                               request->getPC());
     miss.pline = request->hasPaddr() ? blockAddress(request->getPaddr()) :
                                       MaxAddr;
-    if (!callStacks[tid].empty()) {
+    const auto belongsToRegion = [this, &miss](Addr callee) {
+        if (callee == MaxAddr)
+            return false;
+        const Addr region = CallRegionFootprintTable::regionBase(callee);
+        return miss.vline >= region &&
+            miss.vline - region < RegionBytes * 2;
+    };
+    // The first miss in a callee can be observed before the call commits.
+    // Prefer the speculative FTQ call trigger for that case; fall back to
+    // the committed stack for misses observed later in the invocation.
+    for (auto it = triggerCalls[tid].rbegin();
+         it != triggerCalls[tid].rend(); ++it) {
+        if (!belongsToRegion(it->callee))
+            continue;
+        miss.callPc = it->callPc;
+        miss.callee = it->callee;
+        miss.hasStallContext = true;
+        break;
+    }
+    if (!miss.hasStallContext && !callStacks[tid].empty()) {
         const auto &frame = callStacks[tid].back();
-        miss.callPc = frame.callPc;
-        miss.callee = frame.callee;
-        miss.hasStallContext = frame.callee != MaxAddr;
+        if (belongsToRegion(frame.callee)) {
+            miss.callPc = frame.callPc;
+            miss.callee = frame.callee;
+            miss.hasStallContext = true;
+        }
     }
     pendingMisses[tid][request.get()] = std::move(miss);
 }
@@ -620,7 +679,24 @@ CallRegionPrefetcher::predecodeLine(ThreadID tid, Addr vaddr,
 void
 CallRegionPrefetcher::regProbeListeners()
 {
-    Base::regProbeListeners();
+    fatal_if(!probeManager,
+             "CallRegionPrefetcher must be attached to an instruction cache");
+    using CacheListener = ProbeListenerArgFunc<CacheAccessProbeArg>;
+    cacheListeners.push_back(probeManager->connect<CacheListener>("Miss",
+        [this](const auto &arg) {
+            if (!arg.pkt || !arg.pkt->req ||
+                arg.pkt->req->isPrefetch() ||
+                !arg.pkt->req->isInstFetch() ||
+                !arg.pkt->req->hasPaddr())
+                return;
+            const Addr address = useVirtualAddresses &&
+                arg.pkt->req->hasVaddr() ? arg.pkt->req->getVaddr() :
+                arg.pkt->req->getPaddr();
+            PrefetchInfo pfi(arg.pkt, address, true);
+            notify(arg, pfi);
+        }));
+    cacheListeners.push_back(probeManager->connect<CacheListener>("Fill",
+        [this](const auto &arg) { notifyFill(arg); }));
     if (!cpu)
         return;
     using FTListener = ProbeListenerArgFunc<o3::FetchTargetPtr>;
@@ -664,7 +740,19 @@ CallRegionPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(translationSuccess, statistics::units::Count::get(),
                "CRFT successful translations"),
       ADD_STAT(translationFailures, statistics::units::Count::get(),
-               "CRFT failed translations")
+               "CRFT failed translations"),
+      ADD_STAT(icacheMissesObserved, statistics::units::Count::get(),
+               "Instruction cache misses observed by CRFT"),
+      ADD_STAT(decodeStallEvents, statistics::units::Count::get(),
+               "Decode stall notifications matched to CRFT misses"),
+      ADD_STAT(backendStallEvents, statistics::units::Count::get(),
+               "Backend stall notifications matched to CRFT misses"),
+      ADD_STAT(commitMatches, statistics::units::Count::get(),
+               "CRFT misses matched while committing"),
+      ADD_STAT(contextMisses, statistics::units::Count::get(),
+               "CRFT commit matches without a call context"),
+      ADD_STAT(highCostCandidates, statistics::units::Count::get(),
+               "CRFT misses exceeding the high-cost decode threshold")
 {}
 
 } // namespace gem5::prefetch

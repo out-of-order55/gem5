@@ -62,6 +62,15 @@ Multi::setParentInfo(System *sys, ProbeManager *pm, unsigned blk_size)
 }
 
 void
+Multi::regProbeListeners()
+{
+    // Each child owns its cache/CPU probe lifecycle. The Multi wrapper only
+    // arbitrates packets and must not leave child cache probes unregistered.
+    for (auto pf : prefetchers)
+        pf->regProbeListeners();
+}
+
+void
 Multi::setPdipWindowTracker(PdipWindowTracker *tracker)
 {
     for (auto pf : prefetchers)

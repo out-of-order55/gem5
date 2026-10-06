@@ -57,6 +57,12 @@ class CallRegionPrefetcher : public Base
         Addr callee = MaxAddr;
     };
 
+    struct TriggerCall {
+        Addr callPc = MaxAddr;
+        Addr callee = MaxAddr;
+        o3::FTSeqNum ftn = 0;
+    };
+
     struct BranchLine {
         std::array<uint8_t, CallRegionFootprintTable::ConditionalPositions>
             positions{};
@@ -134,6 +140,12 @@ class CallRegionPrefetcher : public Base
         statistics::Scalar translationRequests;
         statistics::Scalar translationSuccess;
         statistics::Scalar translationFailures;
+        statistics::Scalar icacheMissesObserved;
+        statistics::Scalar decodeStallEvents;
+        statistics::Scalar backendStallEvents;
+        statistics::Scalar commitMatches;
+        statistics::Scalar contextMisses;
+        statistics::Scalar highCostCandidates;
     } stats;
 
     BaseCPU *cpu;
@@ -158,6 +170,7 @@ class CallRegionPrefetcher : public Base
     std::unordered_map<uint64_t, Invocation> invocations;
     std::unordered_map<const Request *, IssuedInfo> issued;
     std::array<std::vector<CallFrame>, o3::MaxThreads> callStacks;
+    std::array<std::vector<TriggerCall>, o3::MaxThreads> triggerCalls;
     std::array<std::unordered_map<Addr, BranchLine>, o3::MaxThreads>
         branchLines;
     std::array<std::unordered_map<const Request *, Miss>, o3::MaxThreads>
@@ -166,6 +179,7 @@ class CallRegionPrefetcher : public Base
     uint64_t nextInvocation = 1;
 
     std::vector<ProbeListenerPtr<>> listeners;
+    std::vector<ProbeListenerPtr<>> cacheListeners;
 
     void ftqInsert(const o3::FetchTargetPtr &ft);
     void ftqSquash(const o3::FetchTargetPtr &ft);
