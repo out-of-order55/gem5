@@ -136,6 +136,10 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       ignoreReturns(p.ignore_returns), markReqAsPrefetch(p.mark_req_as_prefetch),
       squashPrefetches(p.squash_prefetches), cacheSnoop(p.cache_snoop),
       latency(cyclesToTicks(p.latency)), pfqSize(p.pfq_size), tqSize(p.tq_size),
+      crftEnabled(p.crft_enable), crftSets(p.crft_sets),
+      crftAssoc(p.crft_assoc), crftDataPrefetches(p.crft_data_prefetches),
+      crftTargetPrefetches(p.crft_target_prefetches),
+      crftRequestBudget(p.crft_request_budget),
       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
       stats(this)
 {
@@ -189,6 +193,10 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP fec_promotion_denominator must be non-zero");
     fatal_if(fecFilterConfirmation && fecFilterEntries == 0,
              "PDIP fec_filter_entries must be non-zero when confirmation is enabled");
+    fatal_if(crftEnabled && (crftSets == 0 || crftAssoc == 0 ||
+             crftDataPrefetches == 0 || crftTargetPrefetches == 0 ||
+             crftRequestBudget == 0),
+             "CRFT dimensions and budgets must be non-zero");
     fatal_if(fecBtbOwner && fecBtbOwner->fecBtbEnabled() && !fecBtbDecoder,
              "FEC-BTB requires an independent instruction decoder");
     if (targetDictionaryEnabled) {
@@ -197,6 +205,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
             targetDictionaryXorIndex);
         targetDictionaryPeakOccupancy = targetDictionary->occupancy();
     }
+    if (crftEnabled)
+        crft = std::make_unique<CallRegionPrefetcher>(crftSets, crftAssoc);
     initDebugDb();
     resteerTriggers.fill(MaxAddr);
     resteerTriggerPaddrs.fill(MaxAddr);
@@ -216,6 +226,10 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     callStacks.fill({});
     controlContexts.fill(ControlContext{});
     committedInsts.fill(0);
+    crftCallStacks.fill({});
+    for (auto &branches : crftLineBranches)
+        branches.clear();
+    crftInvocations.clear();
 }
 
 PriorityDirectedPrefetcher::~PriorityDirectedPrefetcher()
@@ -2144,9 +2158,10 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
 bool
 PriorityDirectedPrefetcher::enqueue(
     Addr address, Addr trigger, Addr origin_target, ThreadID tid,
-    o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token)
+    o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token,
+    bool force_translation, uint64_t crft_invocation)
 {
-    if (sourceRelativeTargetEncoding) {
+    if (sourceRelativeTargetEncoding || force_translation) {
         if (std::any_of(translationq.begin(), translationq.end(),
                 [address, tid](const auto &request) {
                     return request.addr == address && request.tid == tid;
@@ -2161,7 +2176,8 @@ PriorityDirectedPrefetcher::enqueue(
             state->cause == TriggerCause::BtbTargetMiss;
         translationq.emplace_back(*this, address, trigger, origin_target,
                                   tid, ftn, target_offset, btb_miss_trigger,
-                                  window_token);
+                                  window_token, force_translation,
+                                  crft_invocation);
         stats.targetTranslationRequests++;
         translationq.back().startTranslation();
         return true;
@@ -2197,7 +2213,8 @@ PriorityDirectedPrefetcher::enqueue(
         state->cause == TriggerCause::BtbTargetMiss;
     pfq.emplace_back(*this, address, trigger, origin_target, tid, ftn,
                      target_offset,
-                     btb_miss_trigger, window_token);
+                     btb_miss_trigger, window_token, force_translation,
+                     crft_invocation);
     pfq.back().createPkt();
     pfq.back().readyTime = curTick() + latency;
     if (state) {
@@ -2207,6 +2224,16 @@ PriorityDirectedPrefetcher::enqueue(
             stats.issuedLastTakenTargets++;
     }
     return true;
+}
+
+bool
+PriorityDirectedPrefetcher::enqueueVirtual(Addr address, Addr trigger,
+                                            ThreadID tid, o3::FTSeqNum ftn,
+                                            uint8_t target_offset,
+                                            uint64_t invocation_id)
+{
+    return enqueue(address, trigger, address, tid, ftn, target_offset, 0,
+                   true, invocation_id);
 }
 
 void
@@ -2376,12 +2403,181 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
 }
 
 void
+PriorityDirectedPrefetcher::crftCallTrigger(const o3::FetchTargetPtr &ft)
+{
+    if (!crftEnabled || !crft || !ft)
+        return;
+    // A fetch target may carry more than one predictor history (for example,
+    // coalesced not-taken branches).  The compatibility bpuHistory pointer
+    // names only the oldest one, so inspect the complete history vector.
+    for (const auto *history : ft->bpuHistories) {
+        if (!history || !history->call || !history->target)
+            continue;
+        const Addr call_pc = history->pc;
+        const Addr callee = history->target->instAddr();
+        const auto result = crft->lookup(call_pc, callee);
+        stats.crftLookups++;
+        if (!result) {
+            stats.crftMisses++;
+            continue;
+        }
+        stats.crftHits++;
+        CrftInvocation invocation;
+        invocation.id = nextCrftInvocation++;
+        invocation.tid = ft->getTid();
+        invocation.ftn = ft->ftNum();
+        invocation.callPc = call_pc;
+        invocation.regionBase = result->regionBase;
+        invocation.slots = result->slots;
+        const size_t pending_requests = pfq.size() + translationq.size();
+        if (pending_requests < 16)
+            invocation.requestBudget = std::min<unsigned>(4, crftRequestBudget);
+        else if (pending_requests < 32)
+            invocation.requestBudget = std::min<unsigned>(2, crftRequestBudget);
+        else if (pending_requests < 48)
+            invocation.requestBudget = std::min<unsigned>(1, crftRequestBudget);
+        else
+            invocation.requestBudget = 0;
+        auto [it, inserted] = crftInvocations.emplace(invocation.id,
+                                                       invocation);
+        (void)inserted;
+        auto &state = it->second;
+        for (const auto &slot : state.slots) {
+            if (!slot.valid || state.dataIssued >= crftDataPrefetches ||
+                state.totalIssued >= state.requestBudget)
+                continue;
+            const Addr address = state.regionBase +
+                (slot.segment ? CallRegionPrefetcher::RegionBytes : 0) +
+                slot.dataPos * CallRegionPrefetcher::LineBytes;
+            if (enqueueVirtual(address, call_pc, state.tid, state.ftn, 0,
+                               state.id)) {
+                ++state.dataIssued;
+                ++state.totalIssued;
+                stats.crftDataPrefetches++;
+            } else if (state.totalIssued >= state.requestBudget) {
+                stats.crftBudgetDrops++;
+            }
+        }
+        if (state.requestBudget == 0 || state.totalIssued == 0)
+            crftInvocations.erase(state.id);
+    }
+}
+
+void
+PriorityDirectedPrefetcher::crftCommit(const o3::DynInstPtr &inst)
+{
+    if (!crftEnabled || !crft || !inst)
+        return;
+    const ThreadID tid = inst->threadNumber;
+    if (tid == InvalidThreadID || tid >= o3::MaxThreads)
+        return;
+    auto &stack = crftCallStacks[tid];
+    const Addr pc = inst->pcState().instAddr();
+    if (inst->isSyscall()) {
+        stack.clear();
+        crftLineBranches[tid].clear();
+        return;
+    }
+    if (inst->isCall()) {
+        Addr callee = inst->readPredTaken() ? inst->readPredTarg().instAddr() :
+            MaxAddr;
+        if (inst->isDirectCtrl()) {
+            auto target = inst->staticInst->branchTarget(inst->pcState());
+            if (target)
+                callee = target->instAddr();
+        }
+        stack.push_back({pc, callee, pc + inst->staticInst->size(),
+                         nextCrftInvocation});
+        return;
+    }
+    if (inst->isReturn()) {
+        if (!stack.empty())
+            stack.pop_back();
+        return;
+    }
+    if (!inst->isCondCtrl() || !inst->isDirectCtrl() ||
+        !inst->pcState().branching() || stack.empty())
+        return;
+    const auto &frame = stack.back();
+    if (frame.callee == MaxAddr)
+        return;
+    const Addr region = CallRegionPrefetcher::regionBase(frame.callee);
+    const Addr line = blockAddress(pc);
+    const Addr distance = line >= region ? line - region : MaxAddr;
+    if (distance >= CallRegionPrefetcher::RegionBytes * 2)
+        return;
+    auto &branches = crftLineBranches[tid][line];
+    if (branches.callPc != frame.callPc) {
+        branches = CrftLineBranches{};
+        branches.callPc = frame.callPc;
+    }
+    const auto position = static_cast<uint8_t>(pc & 0x3f);
+    if (std::find(branches.takenConditionalPositions.begin(),
+                  branches.takenConditionalPositions.begin() + branches.count,
+                  position) != branches.takenConditionalPositions.begin() +
+                  branches.count)
+        return;
+    if (branches.count < CallRegionPrefetcher::ConditionalPositions)
+        branches.takenConditionalPositions[branches.count++] = position;
+    // A pathological workload can execute many code lines while a call is
+    // active. Keep this transient observation map bounded; CRFT retains the
+    // learned footprint, so evicting an old observation only loses a future
+    // training refinement.
+    constexpr size_t max_line_observations = 2048;
+    if (crftLineBranches[tid].size() > max_line_observations)
+        crftLineBranches[tid].erase(crftLineBranches[tid].begin());
+}
+
+void
+PriorityDirectedPrefetcher::crftTrain(const MissState &miss, ThreadID tid)
+{
+    if (!crftEnabled || !crft || tid == InvalidThreadID ||
+        tid >= o3::MaxThreads || !miss.backendStalled)
+        return;
+    const auto &context = miss.hasStallControl ? miss.stallControl :
+        miss.demandControl;
+    if (!context.valid || context.currentCallPc == MaxAddr ||
+        context.currentCallTarget == MaxAddr)
+        return;
+    // Keep the lookup key stable: a call whose committed direct target does
+    // not match the predicted callee is discarded instead of training an
+    // alias under the wrong region.
+    if (!crftCallStacks[tid].empty()) {
+        const auto frame = std::find_if(crftCallStacks[tid].rbegin(),
+            crftCallStacks[tid].rend(), [&context](const CrftFrame &candidate) {
+                return candidate.callPc == context.currentCallPc;
+            });
+        if (frame != crftCallStacks[tid].rend() &&
+            frame->callee != MaxAddr && frame->callee != context.currentCallTarget)
+            return;
+    }
+    const auto branch_it = crftLineBranches[tid].find(blockAddress(miss.pc));
+    std::vector<uint8_t> positions;
+    if (branch_it != crftLineBranches[tid].end() &&
+        branch_it->second.callPc == context.currentCallPc) {
+        positions.assign(branch_it->second.takenConditionalPositions.begin(),
+                         branch_it->second.takenConditionalPositions.begin() +
+                         branch_it->second.count);
+    }
+    stats.crftTrainEvents++;
+    if (crft->train(context.currentCallPc, context.currentCallTarget,
+                    blockAddress(miss.pc), positions))
+        stats.crftTrainAccepted++;
+    // This line has now either contributed to CRFT or been observed as an
+    // empty footprint. Do not carry its dynamic branch positions into a
+    // later invocation of the same code line.
+    if (branch_it != crftLineBranches[tid].end())
+        crftLineBranches[tid].erase(branch_it);
+}
+
+void
 PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
 {
     if (!enabled)
         return;
     if (callCondMonitor)
         callCondMonitor->ftqInsert(ft);
+    crftCallTrigger(ft);
     const Addr start = blockAddress(ft->startAddress());
     const Addr end = blockAddress(ft->endAddress());
     const ThreadID tid = ft->getTid();
@@ -2839,6 +3035,8 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
                 record_fec_event(state.trigger, state.trigger != MaxAddr, false);
             continue;
         }
+        if (!monitorOnly)
+            crftTrain(miss, state.tid);
         Addr training_trigger = state.trigger;
         const bool timely_trigger = timelyTrigger &&
             selectTimelyTrigger(state, miss, training_trigger);
@@ -2935,6 +3133,16 @@ PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
         ftqs.erase(state);
         if (lastCommitFTQValid && lastCommitFTN == ft->ftNum())
             lastCommitFTQValid = false;
+    }
+    // CRFT metadata must never survive the corresponding path squash.  This
+    // is independent of squashPrefetches: when traffic is retained, its
+    // later fill is deliberately ignored instead of falling through to the
+    // generic FEC-BTB decoder.
+    for (auto it = crftInvocations.begin(); it != crftInvocations.end();) {
+        if (it->second.ftn == ft->ftNum())
+            it = crftInvocations.erase(it);
+        else
+            ++it;
     }
     if (!squashPrefetches)
         return;
@@ -3402,13 +3610,14 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
         return;
     }
     predecodeFilledFecLine(info.tid, mapping->second,
-                            arg.pkt->getConstPtr<uint8_t>(), blkSize, offset);
+                            arg.pkt->getConstPtr<uint8_t>(), blkSize, offset,
+                            info.crft ? info.crftInvocation : 0);
 }
 
 void
 PriorityDirectedPrefetcher::predecodeFilledFecLine(
     ThreadID tid, Addr vaddr, const uint8_t *data, size_t size,
-    uint8_t targetOffset)
+    uint8_t targetOffset, uint64_t crftInvocation)
 {
     if (!fecBtbDecoder || tid == InvalidThreadID || tid >= cpu->numContexts())
         return;
@@ -3541,6 +3750,94 @@ PriorityDirectedPrefetcher::predecodeFilledFecLine(
     // A single branch is safe to expose immediately. Multi-branch and
     // partially decoded lines start at zero and must gain commit confidence.
     const bool only_branch = !stopped_at_line_end && line_branch_count == 1;
+    if (crftInvocation) {
+        auto invocation = crftInvocations.find(crftInvocation);
+        if (invocation == crftInvocations.end())
+            return;
+        bool conditional_seen = false;
+        const auto line_base = blockAddress(vaddr);
+        {
+            const auto region_base = invocation->second.regionBase;
+            const bool segment = line_base >= region_base +
+                CallRegionPrefetcher::RegionBytes;
+            const auto distance = segment ?
+                line_base - region_base - CallRegionPrefetcher::RegionBytes :
+                (line_base >= region_base ? line_base - region_base : 0);
+            const auto line_pos = static_cast<unsigned>(
+                distance / CallRegionPrefetcher::LineBytes);
+            const CallRegionPrefetcher::Slot *slot = nullptr;
+            for (const auto &candidate : invocation->second.slots) {
+                if (candidate.valid && candidate.segment == segment &&
+                    candidate.dataPos == line_pos) {
+                    slot = &candidate;
+                    break;
+                }
+            }
+            for (const auto &branch : decoded_branches) {
+                const auto type = branch_prediction::getBranchType(branch.inst);
+                const auto branch_pc = branch.pc->instAddr();
+                if (branch_pc < vaddr || branch_pc >= vaddr + size)
+                    continue;
+                const auto position = static_cast<uint8_t>(branch_pc & 0x3f);
+                if (type == branch_prediction::BranchType::Return ||
+                    type == branch_prediction::BranchType::IndirectCond ||
+                    type == branch_prediction::BranchType::IndirectUncond ||
+                    type == branch_prediction::BranchType::CallIndirect)
+                    break;
+                if (type == branch_prediction::BranchType::DirectUncond ||
+                    type == branch_prediction::BranchType::CallDirect) {
+                    // A direct redirect before the recorded condition owns
+                    // the line.  It is the only BTB entry exposed here.
+                    const bool recorded_conditional_later = slot &&
+                        std::any_of(slot->conditionalPos.begin(),
+                                    slot->conditionalPos.begin() +
+                                        slot->conditionalCount,
+                                    [position](uint8_t cond_position) {
+                                        return cond_position > position;
+                                    });
+                    if (!conditional_seen && recorded_conditional_later) {
+                        if (fecBtbOwner->predecodeFecBtbBranch(
+                                tid, branch.inst, *branch.pc, true)) {
+                            stats.fecBtbBranchesInserted++;
+                            stats.crftBtbUpdates++;
+                        }
+                    }
+                    break;
+                }
+                if (type != branch_prediction::BranchType::DirectCond ||
+                    !slot)
+                    continue;
+                const bool recorded = std::find(
+                    slot->conditionalPos.begin(),
+                    slot->conditionalPos.begin() + slot->conditionalCount,
+                    position) != slot->conditionalPos.begin() +
+                    slot->conditionalCount;
+                if (!recorded)
+                    continue;
+                conditional_seen = true;
+                if (fecBtbOwner->predecodeFecBtbBranch(
+                        tid, branch.inst, *branch.pc, true)) {
+                    stats.fecBtbBranchesInserted++;
+                    stats.crftBtbUpdates++;
+                }
+                auto &state = invocation->second;
+                if (state.targetIssued >= crftTargetPrefetches ||
+                    state.totalIssued >= state.requestBudget)
+                    continue;
+                auto target = branch.inst->branchTarget(*branch.pc);
+                if (target && target->instAddr() != MaxAddr &&
+                    enqueueVirtual(target->instAddr(), state.callPc, tid,
+                                   state.ftn, 0, state.id)) {
+                    ++state.targetIssued;
+                    ++state.totalIssued;
+                    stats.crftTargetPrefetches++;
+                } else if (state.totalIssued >= state.requestBudget) {
+                    stats.crftBudgetDrops++;
+                }
+            }
+            return;
+        }
+    }
     for (const auto &branch : decoded_branches) {
         if (fecBtbOwner->predecodeFecBtbBranch(
                 tid, branch.inst, *branch.pc, only_branch)) {
@@ -3913,6 +4210,7 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     if (tid < o3::MaxThreads)
         ++committedInsts[tid];
     updateControlContext(inst);
+    crftCommit(inst);
     if (tid < o3::MaxThreads) {
         const auto committed_region = static_cast<size_t>(
             controlContexts[tid].region);
@@ -4106,6 +4404,9 @@ PriorityDirectedPrefetcher::getPacket()
     const uint8_t target_offset = pfq.front().targetOffset;
     const uint64_t window_token = pfq.front().windowToken;
     const bool btb_miss_trigger = pfq.front().btbMissTrigger;
+    const bool crft_request = pfq.front().forceTranslation &&
+        pfq.front().crftInvocation != 0;
+    const uint64_t crft_invocation = pfq.front().crftInvocation;
     const FecCorrelation correlation = pfq.front().correlation;
     pfq.pop_front();
     PrefetchedLineInfo info;
@@ -4114,6 +4415,8 @@ PriorityDirectedPrefetcher::getPacket()
     info.targetOffset = target_offset;
     info.btbMissTrigger = btb_miss_trigger;
     info.correlation = correlation;
+    info.crft = crft_request;
+    info.crftInvocation = crft_invocation;
     if (window_token) {
         const Addr line = blockAddress(packet->getAddr());
         pdipWindowTokensByLine[line].push_back(window_token);
@@ -4152,13 +4455,15 @@ PriorityDirectedPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
 PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     PriorityDirectedPrefetcher &_owner, Addr _addr, Addr _trigger,
     Addr _origin_target, ThreadID _tid, o3::FTSeqNum _ftn,
-    uint8_t _target_offset, bool _btb_miss_trigger, uint64_t _window_token)
+    uint8_t _target_offset, bool _btb_miss_trigger, uint64_t _window_token,
+    bool _force_translation, uint64_t _crft_invocation)
     : owner(_owner), addr(_addr), correlation{_trigger, _origin_target},
       tid(_tid), ftn(_ftn),
       targetOffset(_target_offset), btbMissTrigger(_btb_miss_trigger),
+      forceTranslation(_force_translation), crftInvocation(_crft_invocation),
       windowToken(_window_token)
 {
-    if (_owner.sourceRelativeTargetEncoding) {
+    if (_owner.sourceRelativeTargetEncoding || forceTranslation) {
         req = std::make_shared<Request>(addr, _owner.blkSize,
             Request::INST_FETCH, _owner.requestorId, addr,
             _owner.cpu->getContext(tid)->contextId());
@@ -4214,6 +4519,9 @@ PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
     } else {
         stats.targetTranslationSuccess++;
         const Addr paddr = blockAddress(it->req->getPaddr());
+        if (it->forceTranslation && it->tid != InvalidThreadID &&
+            it->tid < o3::MaxThreads)
+            fetchPaddrToPc[it->tid][paddr] = blockAddress(it->addr);
         if (!it->canceled && !it->req->isUncacheable() &&
             (!cacheSnoop || !cache ||
              (!cache->inCache(paddr, it->req->isSecure()) &&
@@ -4321,6 +4629,24 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "PDIP lookups keyed by a BTB-miss NIP block"),
       ADD_STAT(tableInsertions, statistics::units::Count::get(), "PDIP table allocations"),
       ADD_STAT(tableReplacements, statistics::units::Count::get(), "PDIP table replacements"),
+      ADD_STAT(crftLookups, statistics::units::Count::get(),
+               "CRFT call-trigger lookups"),
+      ADD_STAT(crftHits, statistics::units::Count::get(),
+               "CRFT call-trigger hits"),
+      ADD_STAT(crftMisses, statistics::units::Count::get(),
+               "CRFT call-trigger misses"),
+      ADD_STAT(crftTrainEvents, statistics::units::Count::get(),
+               "CRFT high-cost training events"),
+      ADD_STAT(crftTrainAccepted, statistics::units::Count::get(),
+               "CRFT accepted training events"),
+      ADD_STAT(crftDataPrefetches, statistics::units::Count::get(),
+               "CRFT data-line prefetches"),
+      ADD_STAT(crftTargetPrefetches, statistics::units::Count::get(),
+               "CRFT conditional-target prefetches"),
+      ADD_STAT(crftBtbUpdates, statistics::units::Count::get(),
+               "CRFT FEC-BTB updates"),
+      ADD_STAT(crftBudgetDrops, statistics::units::Count::get(),
+               "CRFT requests dropped by the per-call budget"),
       ADD_STAT(targetDictionaryLookups, statistics::units::Count::get(),
                "PDIP V1 target dictionary associative lookups"),
       ADD_STAT(targetDictionaryHits, statistics::units::Count::get(),

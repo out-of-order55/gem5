@@ -26,6 +26,7 @@
 #include "cpu/pred/branch_type.hh"
 #include "mem/cache/base.hh"
 #include "mem/cache/prefetch/base.hh"
+#include "mem/cache/prefetch/call_region_prefetcher.hh"
 #include "mem/cache/prefetch/pdip_v1.hh"
 #include "mem/cache/prefetch/pdip_request_lifecycle.hh"
 
@@ -374,6 +375,35 @@ class PriorityDirectedPrefetcher : public Base
         unsigned btbMissDistance = NoBtbMissDistance;
         std::vector<MissState> misses;
     };
+
+    struct CrftFrame {
+        Addr callPc = MaxAddr;
+        Addr callee = MaxAddr;
+        Addr returnPc = MaxAddr;
+        uint64_t id = 0;
+    };
+
+    struct CrftLineBranches {
+        std::array<uint8_t, CallRegionPrefetcher::ConditionalPositions>
+            takenConditionalPositions{};
+        unsigned count = 0;
+        Addr callPc = MaxAddr;
+    };
+
+    struct CrftInvocation {
+        uint64_t id = 0;
+        ThreadID tid = InvalidThreadID;
+        o3::FTSeqNum ftn = 0;
+        Addr callPc = MaxAddr;
+        Addr regionBase = MaxAddr;
+        std::array<CallRegionPrefetcher::Slot,
+                   CallRegionPrefetcher::DataSlots> slots{};
+        unsigned dataIssued = 0;
+        unsigned targetIssued = 0;
+        unsigned totalIssued = 0;
+        unsigned requestBudget = 0;
+    };
+
     Tick requestStatsEpoch = 0;
     struct TimelyTriggerHistory {
         o3::FTSeqNum ftn = 0;
@@ -385,8 +415,10 @@ class PriorityDirectedPrefetcher : public Base
     struct PrefetchRequest : public BaseMMU::Translation {
         PrefetchRequest(PriorityDirectedPrefetcher &owner, Addr addr,
                         Addr trigger, Addr originTarget, ThreadID requestTid,
-                        o3::FTSeqNum ftn, uint8_t targetOffset,
-                        bool btbMissTrigger, uint64_t windowToken);
+        o3::FTSeqNum ftn, uint8_t targetOffset,
+                        bool btbMissTrigger, uint64_t windowToken,
+                        bool forceTranslation = false,
+                        uint64_t crftInvocation = 0);
         PriorityDirectedPrefetcher &owner;
         const Addr addr;
         const FecCorrelation correlation;
@@ -394,6 +426,8 @@ class PriorityDirectedPrefetcher : public Base
         const o3::FTSeqNum ftn;
         const uint8_t targetOffset;
         const bool btbMissTrigger;
+        const bool forceTranslation;
+        const uint64_t crftInvocation;
         uint64_t windowToken;
         RequestPtr req;
         PacketPtr pkt = nullptr;
@@ -434,6 +468,12 @@ class PriorityDirectedPrefetcher : public Base
     static const char *controlRegionName(ControlRegion region);
     void rollFecEpoch();
     void notifyBackendStall(const RequestPtr &req);
+    void crftCallTrigger(const o3::FetchTargetPtr &ft);
+    void crftCommit(const o3::DynInstPtr &inst);
+    void crftTrain(const MissState &miss, ThreadID tid);
+    bool enqueueVirtual(Addr address, Addr trigger, ThreadID tid,
+                        o3::FTSeqNum ftn, uint8_t target_offset,
+                        uint64_t invocation_id);
 
     // Attach an ideal FEC-BTB source line only after a physical PDIP target
     // has an observed virtual-line identity. Direct-target PDIP requests are
@@ -442,7 +482,8 @@ class PriorityDirectedPrefetcher : public Base
     void resolvePendingIdealFecLines(ThreadID tid, Addr paddr);
     void predecodeFilledFecLine(ThreadID tid, Addr vaddr,
                                  const uint8_t *data, size_t size,
-                                 uint8_t targetOffset);
+                                 uint8_t targetOffset,
+                                 uint64_t crftInvocation = 0);
     void finalizeFEC(FTQState &state, Addr retiredPC,
                      const RequestPtr &retiredRequest = nullptr);
     TriggerCause classifyMispredict(const o3::DynInstPtr &inst) const;
@@ -456,7 +497,8 @@ class PriorityDirectedPrefetcher : public Base
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
     bool enqueue(Addr address, Addr trigger, Addr originTarget, ThreadID tid,
                  o3::FTSeqNum ftn, uint8_t targetOffset,
-                 uint64_t windowToken);
+                 uint64_t windowToken, bool forceTranslation = false,
+                 uint64_t crftInvocation = 0);
     void closePdipWindow(uint64_t windowToken);
     void closePdipLineWindows(Addr line);
     bool train(Addr trigger, Addr target, bool *sampled = nullptr,
@@ -581,6 +623,12 @@ class PriorityDirectedPrefetcher : public Base
     const Tick latency;
     const unsigned pfqSize;
     const unsigned tqSize;
+    const bool crftEnabled;
+    const unsigned crftSets;
+    const unsigned crftAssoc;
+    const unsigned crftDataPrefetches;
+    const unsigned crftTargetPrefetches;
+    const unsigned crftRequestBudget;
     Random::RandomPtr rng;
     std::vector<std::vector<Entry>> table;
     std::unique_ptr<PDIPV1TargetDictionary> targetDictionary;
@@ -730,6 +778,8 @@ class PriorityDirectedPrefetcher : public Base
         bool lateSeen = false;
         bool countOutcomes = true;
         FecCorrelation correlation;
+        bool crft = false;
+        uint64_t crftInvocation = 0;
     };
     // Resident L1I lines filled by this PDIP instance. Entries are removed
     // on eviction. The trigger bit preserves whether the request was issued
@@ -793,6 +843,12 @@ class PriorityDirectedPrefetcher : public Base
     uint64_t fecLineGapStatsFinalizedFecs = 0;
     std::list<PrefetchRequest> pfq;
     std::list<PrefetchRequest> translationq;
+    std::unique_ptr<CallRegionPrefetcher> crft;
+    std::array<std::vector<CrftFrame>, o3::MaxThreads> crftCallStacks;
+    std::array<std::unordered_map<Addr, CrftLineBranches>, o3::MaxThreads>
+        crftLineBranches;
+    std::unordered_map<uint64_t, CrftInvocation> crftInvocations;
+    uint64_t nextCrftInvocation = 1;
     std::unordered_map<uint64_t, unsigned> pdipWindowPending;
 
     struct Stats : public statistics::Group {
@@ -804,6 +860,15 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar nipLookups;
         statistics::Scalar tableInsertions;
         statistics::Scalar tableReplacements;
+        statistics::Scalar crftLookups;
+        statistics::Scalar crftHits;
+        statistics::Scalar crftMisses;
+        statistics::Scalar crftTrainEvents;
+        statistics::Scalar crftTrainAccepted;
+        statistics::Scalar crftDataPrefetches;
+        statistics::Scalar crftTargetPrefetches;
+        statistics::Scalar crftBtbUpdates;
+        statistics::Scalar crftBudgetDrops;
         statistics::Scalar targetDictionaryLookups;
         statistics::Scalar targetDictionaryHits;
         statistics::Scalar targetDictionaryMisses;

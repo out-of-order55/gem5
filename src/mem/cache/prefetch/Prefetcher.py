@@ -870,6 +870,20 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "PDIP row replacement: max-confidence, max-confidence-coverage, sum-confidence, or nru",
     )
     call_cond_monitor = Param.Bool(False, "Observe call first-taken conditional alt-path misses")
+    crft_enable = Param.Bool(
+        False, "Enable the call-conditioned 1KB region footprint prefetcher"
+    )
+    crft_sets = Param.Unsigned(512, "CRFT set count")
+    crft_assoc = Param.Unsigned(8, "CRFT associativity")
+    crft_data_prefetches = Param.Unsigned(
+        2, "Maximum CRFT data-line prefetches per call"
+    )
+    crft_target_prefetches = Param.Unsigned(
+        2, "Maximum CRFT conditional-target prefetches per call"
+    )
+    crft_request_budget = Param.Unsigned(
+        4, "Maximum total CRFT I-cache requests per call"
+    )
     pdip_debug_db = Param.String(
         "", "SQLite database for full PDIP target-dictionary debug tracing"
     )
