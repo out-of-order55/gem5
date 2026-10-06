@@ -373,8 +373,7 @@ TAGE_SC_L_TAGE::getBimodePred(Addr pc, TAGEBase::BranchInfo* tage_bi) const
     TAGE_SC_L_TAGE::BranchInfo *bi =
         static_cast<TAGE_SC_L_TAGE::BranchInfo *>(tage_bi);
 
-    int bim = (btablePrediction[bi->bimodalIndex] << 1)
-        + btableHysteresis[bi->bimodalIndex >> logRatioBiModalHystEntries];
+    int bim = getBimodalCounter(bi);
 
     bi->highConf = (bim == 0) || (bim == 3);
     bi->lowConf = ! bi->highConf;
@@ -402,7 +401,8 @@ TAGE_SC_L::branchPlaceholder(ThreadID tid, Addr pc, bool uncond,
 }
 
 bool
-TAGE_SC_L::predict(ThreadID tid, Addr pc, bool cond_branch, void* &b)
+TAGE_SC_L::predict(ThreadID tid, Addr pc, bool cond_branch, void* &b,
+                   const BimodalState *bim)
 {
     TageSCLBranchInfo *bi = new TageSCLBranchInfo(*tage,
                                                   *statisticalCorrector,
@@ -411,7 +411,7 @@ TAGE_SC_L::predict(ThreadID tid, Addr pc, bool cond_branch, void* &b)
     b = (void*)(bi);
 
     bool pred_taken = tage->tagePredict(tid, pc, cond_branch,
-                                        bi->tageBranchInfo);
+                                        bi->tageBranchInfo, bim);
     pred_taken = loopPredictor->loopPredict(tid, pc, cond_branch,
                                             bi->lpBranchInfo, pred_taken,
                                             instShiftAmt);

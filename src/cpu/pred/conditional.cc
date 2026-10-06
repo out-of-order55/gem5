@@ -40,12 +40,21 @@
  */
 
 #include "cpu/pred/conditional.hh"
+#include "base/logging.hh"
 
 namespace gem5
 {
 
 namespace branch_prediction
 {
+bool
+ConditionalPredictor::lookupWithBimodal(ThreadID tid, Addr pc,
+                                       const BimodalState &state,
+                                       void *&bp_history)
+{
+    panic("FEC BIM warmup is unsupported by conditional predictor %s", name());
+}
+
 
 ConditionalPredictor::ConditionalPredictor(const Params &params)
     : SimObject(params),

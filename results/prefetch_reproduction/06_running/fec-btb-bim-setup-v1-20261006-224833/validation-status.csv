@@ -1,0 +1,9 @@
+stage,workload,status,evidence
+TAGE-SC-L fallback,synthetic SE,passed,directed-scl-v2/validation.json
+TAGE fallback,synthetic SE,passed,directed-tage-v2/validation.json
+Main BTB precedence,synthetic SE,passed,directed-main-v3/validation.json
+Metadata regression,synthetic SE,passed,directed-metadata.log
+Unsupported rejection,synthetic SE,passed,directed-unsupported.log
+Full-system smoke,benchbase-noop SID0,passed,smoke/benchbase-noop/pdip/simpoint-0/bim-validation.json
+BIM evidence gates (9),evidence validation,passed,bim-evidence-tests-v2.log
+Metadata gates (10),evidence validation,passed,metadata-acceptance-tests.log

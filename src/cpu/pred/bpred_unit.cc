@@ -74,6 +74,31 @@ void BPredUnit::idealFecBtbDirectedTest(SimObject *object, Addr base)
     inform("Ideal FEC-BTB directed tests passed");
 }
 
+void BPredUnit::fecBimWarmupDirectedTest(SimObject *object, Addr base)
+{
+    auto *cpu = dynamic_cast<BaseCPU *>(object);
+    fatal_if(!cpu || !idealFecBtb, "Directed BIM test requires CPU and FEC metadata");
+    idealFecBtb->directedBimTest(cpu->getContext(0), base);
+    const auto *meta = idealFecBtb->lookup(0, base);
+    // The old metadata test populated the primary BTB at this branch. Exercise
+    // the real BPU entry point and ensure it does not consume warmed BIM.
+    auto pc = std::unique_ptr<PCStateBase>(meta->pc->clone());
+    const bool primary = BTBPrimaryValid(0, base);
+    idealFecBtb->query(cpu->getContext(0), 910, base, primary, false);
+    PredictorHistory *history = nullptr;
+    const auto before = idealFecBtb->stats.bimWarmupHits.value();
+    predict(meta->inst, 910, *pc, 0, history);
+    fatal_if(primary && (history->idealFecBtbHit ||
+        idealFecBtb->stats.bimWarmupHits.value() != before),
+        "FEC BIM altered a normal BTB hit");
+    fatal_if(!primary && (!history->idealFecBtbHit ||
+        idealFecBtb->stats.bimWarmupHits.value() != before + 1),
+        "Real BPU lookup did not consume warmed BIM");
+    squashHistory(0, history);
+    idealFecBtb->squash(0, 910);
+    inform("FEC BTB+BIM directed tests passed");
+}
+
 BPredUnit::BPredUnit(const Params &params)
     : SimObject(params), numThreads(params.numThreads),
       requiresBTBHit(params.requiresBTBHit),
@@ -88,8 +113,11 @@ BPredUnit::BPredUnit(const Params &params)
 {
     fatal_if(params.enableIdealFecBtb && enableFecBtb,
              "Ideal and finite FEC-BTB experiments must be separate");
+    fatal_if(params.enableIdealFecBim && !params.enableIdealFecBtb,
+             "Ideal FEC BIM requires ideal FEC-BTB line metadata");
     if (params.enableIdealFecBtb)
-        idealFecBtb = std::make_unique<IdealFecBtb>(this, params.idealFecBtbDecoder);
+        idealFecBtb = std::make_unique<IdealFecBtb>(
+            this, params.idealFecBtbDecoder, cPred, params.enableIdealFecBim);
     fatal_if(fecBtbBranchPolicy != "all-direct" &&
                  fecBtbBranchPolicy != "direct-uncond-call" &&
                  fecBtbBranchPolicy != "optimized" &&
@@ -269,6 +297,10 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
 
     BranchType brType = getBranchType(inst);
     hist = new PredictorHistory(tid, seqNum, pc.instAddr(), inst);
+    ConditionalPredictor::BimodalState fec_bim;
+    const bool warm_bim = !hist->uncond && idealFecBtb &&
+        !btb->valid(tid, pc.instAddr()) && !btb->victimValid(tid, pc.instAddr()) &&
+        idealFecBtb->predictionBimodal(tid, seqNum, pc.instAddr(), fec_bim);
 
     stats.lookups[tid][brType]++;
     ppBranches->notify(1);
@@ -288,7 +320,9 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
     } else {
         // Conditional branches -------
         ++stats.condPredicted;
-        hist->condPred = cPred->lookup(tid, pc.instAddr(), hist->bpHistory);
+        hist->condPred = warm_bim ?
+            cPred->lookupWithBimodal(tid, pc.instAddr(), fec_bim, hist->bpHistory) :
+            cPred->lookup(tid, pc.instAddr(), hist->bpHistory);
         hist->confidence = cPred->getConfidence(hist->bpHistory);
 
         if (hist->condPred) {
@@ -341,7 +375,8 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
         hist->btbHit = true;
         hist->fecBtbHit = true;
         hist->idealFecBtbHit = true;
-        idealFecBtb->prediction(tid, seqNum, pc.instAddr(), hist->predTaken);
+        idealFecBtb->prediction(tid, seqNum, pc.instAddr(), hist->predTaken,
+                                warm_bim ? &fec_bim : nullptr);
         if (hist->predTaken) {
             hist->targetProvider = TargetProvider::FecBTB;
             set(hist->target, meta->target.get());

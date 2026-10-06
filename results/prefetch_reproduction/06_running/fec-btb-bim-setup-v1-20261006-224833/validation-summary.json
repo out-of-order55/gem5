@@ -1,0 +1,116 @@
+{
+  "status": "validated setup",
+  "end": "2026-10-06T23:19:10+08:00",
+  "formal_matrix_launched": false,
+  "binary_sha256": "05593d3e681fa7b0560ac85998c212254e989ce900e70a77503969caebc753a9",
+  "stages": [
+    {
+      "stage": "TAGE-SC-L fallback",
+      "workload": "synthetic SE",
+      "status": "passed",
+      "evidence": "directed-scl-v2/validation.json"
+    },
+    {
+      "stage": "TAGE fallback",
+      "workload": "synthetic SE",
+      "status": "passed",
+      "evidence": "directed-tage-v2/validation.json"
+    },
+    {
+      "stage": "Main BTB precedence",
+      "workload": "synthetic SE",
+      "status": "passed",
+      "evidence": "directed-main-v3/validation.json"
+    },
+    {
+      "stage": "Metadata regression",
+      "workload": "synthetic SE",
+      "status": "passed",
+      "evidence": "directed-metadata.log"
+    },
+    {
+      "stage": "Unsupported rejection",
+      "workload": "synthetic SE",
+      "status": "passed",
+      "evidence": "directed-unsupported.log"
+    },
+    {
+      "stage": "Full-system smoke",
+      "workload": "benchbase-noop SID0",
+      "status": "passed",
+      "evidence": "smoke/benchbase-noop/pdip/simpoint-0/bim-validation.json"
+    },
+    {
+      "stage": "BIM evidence gates (9)",
+      "workload": "evidence validation",
+      "status": "passed",
+      "evidence": "bim-evidence-tests-v2.log"
+    },
+    {
+      "stage": "Metadata gates (10)",
+      "workload": "evidence validation",
+      "status": "passed",
+      "evidence": "metadata-acceptance-tests.log"
+    }
+  ],
+  "smoke": {
+    "status": "validated",
+    "directed": false,
+    "epoch": 2,
+    "stat_instance": "board.processor.cores1.core.branchPred.idealFecBtb.",
+    "predictor": "TAGE_SC_L_64KB",
+    "cycles": 1702597.0,
+    "ipc": 0.29367,
+    "fec_stall": 176302.0,
+    "icache_miss": 13458.0,
+    "instructions": 500002.0,
+    "selections": 303682.0,
+    "selectionUnmapped": 0.0,
+    "boundaryUnknown": 4816.0,
+    "readFailures": 0.0,
+    "codeVersions": 1743.0,
+    "decodedBranches": 1249.0,
+    "fecVisits": 58551.0,
+    "branchVisits": 36586.0,
+    "btbMissVisits": 18690.0,
+    "btbMissEvents": 23779.0,
+    "conditionalMissVisits": 16842.0,
+    "coldCond": 2224.0,
+    "historyTaken": 935.0,
+    "historyNotTaken": 13683.0,
+    "baseOnly": 17803.0,
+    "maskOnly": 781.0,
+    "baseAndMask": 106.0,
+    "unknownSource": 0.0,
+    "metadataHits": 23474.0,
+    "predictedTaken": 4631.0,
+    "predictedNotTaken": 18843.0,
+    "takenRecovered": 593.0,
+    "counterfactualMetadataTaken": 602.0,
+    "uncoveredIndirect": 62.0,
+    "uncoveredReturn": 212.0,
+    "uncoveredUnknown": 31.0,
+    "demandVisits": 17526.0,
+    "demandEvents": 17526.0,
+    "demandUnmatched": 199148.0,
+    "metadataMismatch": 0.0,
+    "predTakenActualTaken": 593.0,
+    "predTakenActualNotTaken": 41.0,
+    "predNotTakenActualTaken": 9.0,
+    "predNotTakenActualNotTaken": 3385.0,
+    "squashedMetadataHits": 19446.0,
+    "unresolvedMetadataHits": 0.0,
+    "coalescedNotTaken": 18843.0,
+    "mainBtbPromotions": 615.0,
+    "bimSnapshots": 275746,
+    "bimUnsupported": 0,
+    "bimWarmupHits": 21346,
+    "bimPredictedTaken": 1076,
+    "bimPredictedNotTaken": 20270,
+    "bimTrainingUpdates": 209384,
+    "bimColdHits": 2800,
+    "bimTrainedHits": 18546,
+    "bimFinalDisagreements": 1460
+  },
+  "residual_processes": []
+}

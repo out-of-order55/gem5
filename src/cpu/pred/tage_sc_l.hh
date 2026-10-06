@@ -172,7 +172,8 @@ class TAGE_SC_L: public LTAGE
     TAGE_SC_L(const TAGE_SC_LParams &params);
 
     bool predict(
-        ThreadID tid, Addr branch_pc, bool cond_branch, void* &b) override;
+        ThreadID tid, Addr branch_pc, bool cond_branch, void* &b,
+        const BimodalState *bim = nullptr) override;
     PredictionConfidence getConfidence(void *bp_history) const override;
     void squash(ThreadID tid, void * &bp_history) override;
     void update(ThreadID tid, Addr pc, bool taken, void * &bp_history,

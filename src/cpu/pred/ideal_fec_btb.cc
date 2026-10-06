@@ -60,7 +60,16 @@ IdealFecBtb::Stats::Stats(statistics::Group *parent)
       FEC_STAT(squashedMetadataHits, "Metadata hits removed by a squash before commit"),
       FEC_STAT(unresolvedMetadataHits, "Metadata hits still awaiting commit or squash at this dump"),
       FEC_STAT(coalescedNotTaken, "Ideal not-taken conditional predictions merged into an FT"),
-      FEC_STAT(mainBtbPromotions, "Ideal taken direct branches promoted into the main BTB")
+      FEC_STAT(mainBtbPromotions, "Ideal taken direct branches promoted into the main BTB"),
+      FEC_STAT(bimSnapshots, "FEC conditional branches with a captured BIM state"),
+      FEC_STAT(bimUnsupported, "FEC conditional branches without a BIM interface"),
+      FEC_STAT(bimWarmupHits, "FEC metadata hits using a side BIM state"),
+      FEC_STAT(bimPredictedTaken, "Consumed side BIM input has a taken prediction bit"),
+      FEC_STAT(bimPredictedNotTaken, "Consumed side BIM input has a not-taken prediction bit"),
+      FEC_STAT(bimTrainingUpdates, "Committed conditional outcomes trained in online BIM history"),
+      FEC_STAT(bimColdHits, "Consumed BIM states have no committed per-branch training"),
+      FEC_STAT(bimTrainedHits, "Consumed BIM states have committed per-branch training"),
+      FEC_STAT(bimFinalDisagreements, "Final direction differs from consumed BIM input")
 #undef FEC_STAT
 {}
 
@@ -89,8 +98,9 @@ void IdealFecBtb::row(const char *table, std::initializer_list<int64_t> values)
     if (++rows % 10000 == 0) sql("COMMIT; BEGIN;");
 }
 
-IdealFecBtb::IdealFecBtb(statistics::Group *parent, InstDecoder *dec)
-    : stats(parent), decoder(dec)
+IdealFecBtb::IdealFecBtb(statistics::Group *parent, InstDecoder *dec,
+                         ConditionalPredictor *predictor, bool bim_enabled)
+    : stats(parent), decoder(dec), cPred(predictor), enableBim(bim_enabled)
 {
     fatal_if(!decoder, "Ideal FEC-BTB requires an independent decoder");
     const std::string path = simout.resolve("ideal-fec-btb.sqlite");
@@ -98,10 +108,12 @@ IdealFecBtb::IdealFecBtb(statistics::Group *parent, InstDecoder *dec)
              "Cannot open ideal FEC database %s", path);
     sql("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;"
         "CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);"
-        "INSERT INTO metadata VALUES('schema','2'),"
+        "INSERT INTO metadata VALUES('schema','3'),"
         "('identity','thread,CR3 including PCID,execution mode,CS base,VA,exact byte version'),"
         "('visits','speculative BAC source line; first conditional miss class per visit'),"
         "('history','actual committed direction only; retained across ROI reset'),"
+        "('bim','real BIM indices; per-branch online 2-bit state, committed outcomes only, retained across ROI reset'),"
+        "('bim_selection','BIM input only; final TAGE alternate, SC and loop selection preserved'),"
         "('boundaries','online fetched instruction seeds; unknown is explicitly uncovered');"
         "CREATE TABLE selections(id INTEGER PRIMARY KEY,tid INTEGER,space INTEGER,mode INTEGER,"
         "cs INTEGER,vline INTEGER,version INTEGER,offset INTEGER,tick INTEGER,epoch INTEGER,"
@@ -112,7 +124,16 @@ IdealFecBtb::IdealFecBtb(statistics::Group *parent, InstDecoder *dec)
         "conditional INTEGER,demand INTEGER,closed INTEGER);"
         "CREATE TABLE branches(visit INTEGER,pc INTEGER,type INTEGER,miss INTEGER,metadata INTEGER,"
         "pred_taken INTEGER,history INTEGER,target INTEGER,query_tick INTEGER,ready_tick INTEGER,"
-        "decode_tick INTEGER,commit_tick INTEGER,actual_taken INTEGER,squash_tick INTEGER,PRIMARY KEY(visit,pc));"
+        "decode_tick INTEGER,commit_tick INTEGER,actual_taken INTEGER,squash_tick INTEGER,"
+        "bim_valid INTEGER,bim_index INTEGER,bim_hysteresis_index INTEGER,"
+        "bim_prediction INTEGER,bim_hysteresis INTEGER,bim_used INTEGER,bim_trained INTEGER,PRIMARY KEY(visit,pc));"
+        "CREATE TABLE warmup_branches(selection INTEGER,tid INTEGER,space INTEGER,mode INTEGER,cs INTEGER,"
+        "vline INTEGER,version INTEGER,pc INTEGER,type INTEGER,length INTEGER,target INTEGER,"
+        "bim_valid INTEGER,bim_index INTEGER,bim_hysteresis_index INTEGER,bim_prediction INTEGER,"
+        "bim_hysteresis INTEGER,bim_trained INTEGER,tick INTEGER,PRIMARY KEY(selection,pc));"
+        "CREATE TABLE bim_training(id INTEGER PRIMARY KEY,tid INTEGER,space INTEGER,mode INTEGER,cs INTEGER,"
+        "pc INTEGER,version INTEGER,actual_taken INTEGER,before_counter INTEGER,after_counter INTEGER,"
+        "tick INTEGER,epoch INTEGER);"
         "CREATE TABLE demands(id INTEGER PRIMARY KEY,visit INTEGER,vline INTEGER,pline INTEGER,"
         "miss INTEGER,tick INTEGER,epoch INTEGER);"
         "CREATE TABLE epochs(epoch INTEGER PRIMARY KEY,tick INTEGER); BEGIN;");
@@ -225,9 +246,11 @@ void IdealFecBtb::decode(ThreadContext *tc, Addr va, Line &line)
                         anchors[{context(tc), dest & ~Addr(63)}].insert(dest);
                         if (dest >= va && dest < va + 64) work.insert(dest);
                         if (!line.branches.count(addr)) ++stats.decodedBranches;
-                        line.branches[addr] = {control,
-                            std::unique_ptr<PCStateBase>(pc->clone()),
-                            std::move(target), unsigned(next - addr), curTick()};
+                        if (!line.branches.count(addr)) {
+                            line.branches[addr] = {control,
+                                std::unique_ptr<PCStateBase>(pc->clone()),
+                                std::move(target), unsigned(next - addr), curTick(), {}, false};
+                        }
                     }
                 }
                 stop = !control->isCondCtrl() && !control->isCall();
@@ -241,6 +264,97 @@ void IdealFecBtb::decode(ThreadContext *tc, Addr va, Line &line)
     }
 }
 
+bool
+IdealFecBtb::captureBim(ThreadContext *tc, Addr pc, uint64_t version,
+                        Metadata &metadata)
+{
+    ConditionalPredictor::BimodalState state;
+    if (!cPred || !cPred->getBimodalState(tc->threadId(), pc, state))
+        return false;
+
+    auto entry = bimHistory.try_emplace(
+        HistoryKey{context(tc), pc, version}, BimHistory{state, 0}).first;
+    // Preserve learned bits on repeated FEC selections. The hardware indices
+    // describe the destination BIM entry; unlimited side state is PC keyed.
+    metadata.bim = entry->second.state;
+    metadata.bimTrained = entry->second.updates != 0;
+    ++stats.bimSnapshots;
+    return true;
+}
+
+bool
+IdealFecBtb::predictionBimodal(ThreadID tid, uint64_t ftq, Addr pc,
+                              ConditionalPredictor::BimodalState &state) const
+{
+    if (!enableBim)
+        return false;
+    const auto visit = visits.find({tid, ftq, pc & ~Addr(63)});
+    if (visit == visits.end())
+        return false;
+    const auto &v = *visit->second;
+    const auto query = v.normalQueries.find(pc);
+    if (query == v.normalQueries.end() || query->second.first || query->second.second)
+        return false;
+    const auto line = lines.find({v.context, v.line});
+    if (line == lines.end() || line->second.version != v.version)
+        return false;
+    const auto metadata = line->second.branches.find(pc);
+    if (metadata == line->second.branches.end() || !metadata->second.bim.valid)
+        return false;
+    state = metadata->second.bim;
+    return true;
+}
+
+void
+IdealFecBtb::trainBim(ThreadContext *tc, const Context &ctx, Addr pc,
+                      uint64_t version, bool actual)
+{
+    auto entry = bimHistory.find({ctx, pc, version});
+    if (entry == bimHistory.end()) {
+        ConditionalPredictor::BimodalState state;
+        if (!cPred || !cPred->getBimodalState(tc->threadId(), pc, state))
+            return;
+        entry = bimHistory.emplace(HistoryKey{ctx, pc, version},
+                                    BimHistory{state, 0}).first;
+    }
+    auto &state = entry->second.state;
+    const unsigned before = (unsigned(state.prediction) << 1) |
+                            unsigned(state.hysteresis);
+    const unsigned after = actual ? std::min(3U, before + 1) :
+                                   (before ? before - 1 : 0);
+    state.prediction = after >> 1;
+    state.hysteresis = after & 1;
+    ++entry->second.updates;
+    const auto line = lines.find({ctx, pc & ~Addr(63)});
+    if (line != lines.end() && line->second.version == version) {
+        const auto metadata = line->second.branches.find(pc);
+        if (metadata != line->second.branches.end() && metadata->second.bim.valid) {
+            metadata->second.bim = state;
+            metadata->second.bimTrained = true;
+        }
+    }
+    ++stats.bimTrainingUpdates;
+    const auto &[tid, space, mode, cs] = ctx;
+    row("bim_training", {int64_t(++nextBimTraining), tid, int64_t(space),
+        int64_t(mode), int64_t(cs), int64_t(pc), int64_t(version), actual,
+        int64_t(before), int64_t(after), int64_t(curTick()), int64_t(epoch)});
+}
+
+void
+IdealFecBtb::writeWarmup(uint64_t selection, ThreadContext *tc, Addr line,
+                         uint64_t version, const Metadata &metadata)
+{
+    const auto &[tid, space, mode, cs] = context(tc);
+    const auto type = getBranchType(metadata.inst);
+    const auto target = metadata.target ? metadata.target->instAddr() : 0;
+    row("warmup_branches", {int64_t(selection), int64_t(tid), int64_t(space),
+        int64_t(mode), int64_t(cs), int64_t(line), int64_t(version),
+        int64_t(metadata.pc->instAddr()), int64_t(type), int64_t(metadata.length),
+        int64_t(target), metadata.bim.valid, int64_t(metadata.bim.index),
+        int64_t(metadata.bim.hysteresisIndex), metadata.bim.prediction,
+        metadata.bim.hysteresis, metadata.bimTrained, int64_t(curTick())});
+}
+
 void IdealFecBtb::select(ThreadContext *tc, Addr va, unsigned offset)
 {
     setContext(tc->threadId(), tc);
@@ -252,10 +366,19 @@ void IdealFecBtb::select(ThreadContext *tc, Addr va, unsigned offset)
     line.sources |= 1U << offset;
     line.selected = curTick();
     const auto &[tid, space, mode, cs] = context(tc);
-    static_cast<void>(tid);
-    row("selections", {int64_t(++nextSelection), tc->threadId(), int64_t(space),
+    const uint64_t selection = ++nextSelection;
+    row("selections", {int64_t(selection), tc->threadId(), int64_t(space),
         int64_t(mode), int64_t(cs), int64_t(va), int64_t(line.version), offset,
         int64_t(curTick()), int64_t(epoch), int64_t(line.branches.size()), known});
+    for (auto &[pc, metadata] : line.branches) {
+        if (getBranchType(metadata.inst) == BranchType::DirectCond) {
+            if (!captureBim(tc, pc, line.version, metadata)) {
+                ++stats.bimUnsupported;
+                fatal_if(enableBim, "FEC BIM warmup requires a supported BIM predictor");
+            }
+        }
+        writeWarmup(selection, tc, va, line.version, metadata);
+    }
 }
 
 const IdealFecBtb::Metadata *IdealFecBtb::lookup(ThreadID tid, Addr pc)
@@ -310,6 +433,14 @@ void IdealFecBtb::branch(Visit &v, Addr pc, BranchType type, bool missing)
 {
     if (!v.branch) { v.branch = true; if (v.epoch == epoch) ++stats.branchVisits; }
     auto &b = v.branches[pc]; b.pc = pc; b.type = type;
+    const auto line = lines.find({v.context, v.line});
+    if (line != lines.end()) {
+        const auto metadata = line->second.branches.find(pc);
+        if (!b.metadata && metadata != line->second.branches.end()) {
+            b.bim = metadata->second.bim;
+            b.bimTrained = metadata->second.bimTrained;
+        }
+    }
     if (b.query == 0) b.query = curTick();
     if (!missing || b.miss) return;
     b.miss = true;
@@ -338,23 +469,35 @@ void IdealFecBtb::branch(Visit &v, Addr pc, BranchType type, bool missing)
     else if (type == BranchType::NoBranch) ++stats.uncoveredUnknown;
 }
 
-void IdealFecBtb::prediction(ThreadID tid, uint64_t ftq, Addr pc, bool taken)
+void IdealFecBtb::prediction(ThreadID tid, uint64_t ftq, Addr pc, bool taken,
+                              const ConditionalPredictor::BimodalState *bim)
 {
     auto i = visits.find({tid, ftq, pc & ~Addr(63)});
-    if (i == visits.end()) return; // late predecode is not an early BAC hit
+    if (i == visits.end()) return;
     auto &v = *i->second;
     const auto *meta = lookup(tid, pc);
     if (!meta) return;
     auto &b = v.branches[pc];
     if (b.metadata) return;
     branch(v, pc, getBranchType(meta->inst), true);
-    b.metadata = true; b.predicted = taken;
+    b.metadata = true;
+    b.bimUsed = bim && bim->valid;
+    if (b.bimUsed) b.bim = *bim;
+    b.predicted = taken;
     b.target = meta->target->instAddr(); b.ready = meta->ready;
     openHits[{v.id, pc}] = i->second;
     if (v.epoch == epoch) {
         ++stats.metadataHits;
         ++stats.unresolvedMetadataHits;
         if (taken) ++stats.predictedTaken; else ++stats.predictedNotTaken;
+        if (b.bimUsed) {
+            ++stats.bimWarmupHits;
+            if (b.bim.prediction) ++stats.bimPredictedTaken;
+            else ++stats.bimPredictedNotTaken;
+            if (b.bimTrained) ++stats.bimTrainedHits;
+            else ++stats.bimColdHits;
+            if (taken != b.bim.prediction) ++stats.bimFinalDisagreements;
+        }
     }
 }
 
@@ -392,6 +535,7 @@ void IdealFecBtb::committed(ThreadID tid, uint64_t seq, Addr pc,
     if (context_it == contexts.end()) return;
     ThreadContext *tc = context_it->second;
     auto i = pending.find({tid, seq});
+    bool trained = false;
     if (i != pending.end()) {
         fatal_if(i->second.pc != pc, "Ideal commit sequence/PC association mismatch");
         auto &v = *i->second.visit;
@@ -409,13 +553,20 @@ void IdealFecBtb::committed(ThreadID tid, uint64_t seq, Addr pc,
                 if (b.predicted) ++stats.takenRecovered;
             }
         }
+
+        if (getBranchType(inst) == BranchType::DirectCond) {
+            trainBim(tc, v.context, pc, v.version, actual);
+            trained = true;
+        }
         openHits.erase({v.id, pc});
         writeVisit(v); writeBranch(v, b); pending.erase(i);
     }
     if (getBranchType(inst) == BranchType::DirectCond) {
         auto &line = lines[{context(tc), pc & ~Addr(63)}];
-        if (refresh(tc, pc & ~Addr(63), line))
+        if (refresh(tc, pc & ~Addr(63), line)) {
             history[{context(tc), pc, line.version}] = actual;
+            if (!trained) trainBim(tc, context(tc), pc, line.version, actual);
+        }
     }
 }
 
@@ -474,7 +625,10 @@ void IdealFecBtb::writeBranch(const Visit &v, const Branch &b)
 {
     row("branches", {int64_t(v.id), int64_t(b.pc), int64_t(b.type), b.miss, b.metadata,
         b.predicted, b.history, int64_t(b.target), int64_t(b.query), int64_t(b.ready),
-        int64_t(b.decode), int64_t(b.commit), b.actual, int64_t(b.squash)});
+        int64_t(b.decode), int64_t(b.commit), b.actual, int64_t(b.squash),
+        b.bim.valid, int64_t(b.bim.index),
+        int64_t(b.bim.hysteresisIndex), b.bim.prediction, b.bim.hysteresis,
+        b.bimUsed, b.bimTrained});
 }
 void IdealFecBtb::close(ThreadID tid, uint64_t ftq)
 {
@@ -518,6 +672,79 @@ void IdealFecBtb::reset()
     flush(); ++epoch; row("epochs", {int64_t(epoch), int64_t(curTick())});
     // Warmup metadata and committed direction survive. Pending visits keep
     // their original epoch, so no pre-ROI lookup becomes a measurement hit.
+}
+
+void IdealFecBtb::directedBimTest(ThreadContext *tc, Addr base)
+{
+    fatal_if(!enableBim, "Directed BIM test requires enableIdealFecBim");
+    auto pc = std::unique_ptr<PCStateBase>(tc->getIsaPtr()->newPCState(base));
+    observe(tc, *pc);
+    select(tc, base, 0);
+    const auto *metadata = lookup(tc->threadId(), base);
+    fatal_if(!metadata || !metadata->bim.valid,
+             "Missing FEC BIM snapshot");
+    ConditionalPredictor::BimodalState real_before;
+    fatal_if(!cPred->getBimodalState(tc->threadId(), base, real_before) ||
+             real_before.index != metadata->bim.index ||
+             real_before.hysteresisIndex != metadata->bim.hysteresisIndex,
+             "FEC BIM indices differ from configured hardware indices");
+    auto &line = lines.at({context(tc), base & ~Addr(63)});
+    query(tc, 899, base, false, false);
+    ConditionalPredictor::BimodalState initial;
+    fatal_if(!predictionBimodal(tc->threadId(), 899, base, initial),
+             "Cold FEC BIM snapshot unavailable");
+    void *initial_history = nullptr;
+    const bool initial_taken = cPred->lookupWithBimodal(
+        tc->threadId(), base, initial, initial_history);
+    cPred->updateHistories(tc->threadId(), base, false, initial_taken,
+        initial_taken ? metadata->target->instAddr() : base + metadata->length,
+        metadata->inst, initial_history);
+    cPred->squash(tc->threadId(), initial_history);
+    prediction(tc->threadId(), 899, base, initial_taken, &initial);
+    squash(tc->threadId(), 899);
+    unsigned counter = (unsigned(metadata->bim.prediction) << 1) |
+                       unsigned(metadata->bim.hysteresis);
+    const bool outcomes[] = {false, true, true, true, true,
+                             false, false, false, false};
+    for (bool actual : outcomes) {
+        const unsigned expected = actual ? std::min(3U, counter + 1) :
+                                           (counter ? counter - 1 : 0);
+        committed(tc->threadId(), 900, base, metadata->inst, actual);
+        select(tc, base, 1);
+        metadata = lookup(tc->threadId(), base);
+        counter = (unsigned(metadata->bim.prediction) << 1) |
+                  unsigned(metadata->bim.hysteresis);
+        fatal_if(counter != expected || !metadata->bimTrained,
+                 "FEC BIM 2-bit training or repeated selection failed");
+    }
+    const auto updates = bimHistory.at({context(tc), base, line.version}).updates;
+    query(tc, 901, base, false, false);
+    ConditionalPredictor::BimodalState warmed;
+    fatal_if(!predictionBimodal(tc->threadId(), 901, base, warmed),
+             "FEC BIM fallback data unavailable");
+    void *bp_history = nullptr;
+    const bool taken = cPred->lookupWithBimodal(tc->threadId(), base,
+                                               warmed, bp_history);
+    cPred->updateHistories(tc->threadId(), base, false, taken,
+        taken ? metadata->target->instAddr() : base + metadata->length,
+        metadata->inst, bp_history);
+    cPred->squash(tc->threadId(), bp_history);
+    prediction(tc->threadId(), 901, base, taken, &warmed);
+    squash(tc->threadId(), 901);
+    fatal_if(bimHistory.at({context(tc), base, line.version}).updates != updates,
+             "A squashed prediction trained FEC BIM");
+    for (auto hits : {std::pair<bool, bool>{true, false}, {false, true}}) {
+        query(tc, 902, base, hits.first, hits.second);
+        fatal_if(predictionBimodal(tc->threadId(), 902, base, warmed),
+                 "FEC BIM replaced main/victim hit direction");
+        close(tc->threadId(), 902);
+    }
+    ConditionalPredictor::BimodalState real_after;
+    cPred->getBimodalState(tc->threadId(), base, real_after);
+    fatal_if(real_before.prediction != real_after.prediction ||
+             real_before.hysteresis != real_after.hysteresis,
+             "Side BIM modified normal BIM storage");
+    flush();
 }
 
 void IdealFecBtb::directedTest(ThreadContext *tc, Addr base)

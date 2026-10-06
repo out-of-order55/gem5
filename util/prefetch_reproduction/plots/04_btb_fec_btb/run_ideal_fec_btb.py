@@ -196,6 +196,20 @@ def validate(path, ideal=True, require_activity=True):
     db.close()
     return {**out, **c, "stat_instance": prefix, "epoch": epoch}
 
+def validate_arm(path, manifest):
+    metrics = validate(path, require_activity=manifest["smoke"])
+    cfg = ini(Path(path) / "config.ini")
+    bp = metrics["stat_instance"].removesuffix(".idealFecBtb.")
+    expected_bim = manifest.get("ideal_fec_bim", False)
+    if (cfg[bp].get("enableIdealFecBim", "false") == "true") != expected_bim:
+        raise ValueError("Configured FEC BIM mode differs from frozen manifest")
+    if expected_bim:
+        from validate_fec_btb_bim import FIELDS as bim_fields, validate as validate_bim
+        # Normal completion/config/lifecycle gates already passed above.
+        checked = validate_bim(path, directed=True)
+        metrics.update({k: checked[k] for k in bim_fields})
+    return metrics
+
 def check_matching(base, run):
     b, bc, bp, bi = instances(base, False)
     r, rc, rp, ri = instances(run, True)
@@ -244,9 +258,15 @@ def record(path, manifest, status):
     text += "\n### Required statistics and source instance\n\n"
     text += "Generated config must identify exactly one decoupled core and one active PDIP. Expected core `board.processor.cores1.core`, PDIP `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`. Measurement uses the final complete stats block.\n\n"
     text += "| Statistic | Configured instance/source | Meaning and checks |\n| --- | --- | --- |\n"
-    for k in FIELDS:
+    fields = FIELDS
+    if p.get("ideal_fec_bim", False):
+        from validate_fec_btb_bim import FIELDS as bim_fields
+        fields = [*fields, *bim_fields]
+    for k in fields:
         text += f"| {k} | target `branchPred.idealFecBtb.{k}`, `src/cpu/pred/ideal_fec_btb.cc`; SQLite visits/branches/selections/demands | See C++ ADD_STAT meaning; required emitted finite nonnegative value; missing is invalid |\n"
     text += "\n- Closures: miss_visits <= branch_visits <= fec_visits; taken_recovered <= metadata_hits; cold+history_taken+history_not_taken = conditional_miss_visits; base+mask+both+unknown = miss_visits; pred_taken+pred_NT = metadata_hits. SQLite rows must match counters; ready <= query <= decode <= commit where present.\n"
+    if p.get("ideal_fec_bim", False):
+        text += "- BIM mode: online per-branch 2-bit state supplies only the TAGE BIM/alternate input; final TAGE/SC/loop selection stays active. schema3 warmup_branches and bim_training required. BIM taken+NT = warmup hits; cold+trained = warmup hits; consumption/snapshot/training DB counts equal counters; exported hardware index and all saturating training transitions validated.\n"
     text += "- Smoke: benchbase-noop SID0, 100K warmup + 500K measurement, one job; use separately prepared smoke directory. Expected completion marker, nonzero selection/visit/metadata/demand counts, zero metadataMismatch, all closures and DB integrity. Directed SE fixture covers cold/history/straddling/mask/repeats/ROI/code version. Formal run requires same-binary smoke validation certificate.\n"
     text += f"- Smoke command: `IDEAL_FEC_BTB_ROOT={ROOT} python3 {script} validate --out {path if p['smoke'] else Path(p['smoke_certificate']).parent}`; the archived smoke command.sh retains its original launch argv.\n"
     text += "- Completion: every requested log contains `end of SimPoint interval`; nonempty final stats, generated config match baseline, SQLite integrity and closures, zero processes owned by this runner. Timeout terminates all of the workload process group; failures stop further launches.\n"
@@ -271,7 +291,8 @@ def prepare(args):
             "measurement": 500000 if args.smoke else 100000000,
             "timeout": 3600 if args.smoke else 86400, "jobs": 1 if args.smoke else args.jobs,
             "admission_scope": args.admission_scope,
-            "smoke": args.smoke, "smoke_certificate": str(args.smoke_certificate.resolve()) if args.smoke_certificate else None,
+            "smoke": args.smoke, "ideal_fec_bim": args.bim,
+            "smoke_certificate": str(args.smoke_certificate.resolve()) if args.smoke_certificate else None,
             "tasks": []}
     registry = json.loads(args.baseline_registry.read_text())
     if registry["status"] != "validated" or registry["params"]["pdip_key_mode"] != BASELINE_KEY:
@@ -299,6 +320,8 @@ def prepare(args):
         for flag, value in (("--warmup-insts", data["warmup"]), ("--measurement-insts", data["measurement"])):
             argv[argv.index(flag) + 1] = str(value)
         argv.append("--ideal-fec-btb")
+        if args.bim:
+            argv.append("--ideal-fec-bim")
         data["tasks"].append({"workload": name, "sid": sid, "out": str(target), "argv": argv,
                               "baseline_stats_sha256": sha(b / "stats.txt"), "baseline_config_sha256": sha(b / "config.ini")})
     (path / "manifest.json").write_text(json.dumps(data, indent=2) + "\n")
@@ -326,6 +349,8 @@ def run(args):
         cert = json.loads(Path(p["smoke_certificate"]).read_text())
         if not cert.get("valid") or cert["binary_sha256"] != p["binary_sha256"]:
             raise ValueError("Formal run requires validated smoke with identical binary")
+        if cert.get("ideal_fec_bim", False) != p.get("ideal_fec_bim", False):
+            raise ValueError("Formal run requires smoke with the same FEC BIM mode")
     # Keep the precise statistic definitions and frozen-source provenance
     # added during preflight; regenerating the template discarded them.
     document = path / "EXPERIMENT.md"
@@ -364,7 +389,7 @@ def run(args):
                 if proc.poll() is not None:
                     del active[pid]
                     if proc.returncode: raise RuntimeError(f"Exit {proc.returncode}: {task['workload']}")
-                    validate(task["out"], require_activity=p["smoke"])
+                    validate_arm(task["out"], p)
                     b = Path(p["baseline"]) / task["workload"] / "pdip" / f"simpoint-{task['sid']}"
                     check_matching(b, task["out"])
                     finished.append(task["workload"])
@@ -382,7 +407,7 @@ def validate_all(path):
     p = json.loads((path / "manifest.json").read_text())
     rows = []
     for task in p["tasks"]:
-        metrics = validate(task["out"], require_activity=p["smoke"])
+        metrics = validate_arm(task["out"], p)
         if abs(metrics["instructions"] - p["measurement"]) > 12:
             raise ValueError(f"Wrong ROI instruction count: {metrics['instructions']}")
         rows.append({"workload": task["workload"], **metrics})
@@ -399,7 +424,8 @@ def validate_all(path):
             except OSError: pass
     if residual: raise ValueError(f"Residual processes: {residual}")
     cert = {"valid": True, "completed": len(rows), "total": len(p["tasks"]), "end": now(),
-            "binary_sha256": p["binary_sha256"], "metrics": rows, "residual_processes": residual}
+            "binary_sha256": p["binary_sha256"], "ideal_fec_bim": p.get("ideal_fec_bim", False),
+            "metrics": rows, "residual_processes": residual}
     cert["performance_comparison_valid"] = p["performance_comparison_valid"]
     (path / "validation.json").write_text(json.dumps(cert, indent=2) + "\n")
     with (path / "EXPERIMENT.md").open("a") as f:
@@ -512,6 +538,7 @@ def main():
     ap.add_argument("--binary", type=Path, default=ROOT / "build/X86/gem5.fast")
     ap.add_argument("--config", type=Path, default=ROOT / "gem5-configs/svr-simpoint-run-x86.py")
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--bim", action="store_true", help="Prepare BTB+BIM prewarming, rather than metadata only")
     ap.add_argument("--smoke-certificate", type=Path)
     ap.add_argument("--baseline", type=Path, default=BASELINE)
     ap.add_argument("--baseline-registry", type=Path, default=ROOT / "results/prefetch_reproduction/01_baseline/registry/pdip-trigger-online-two-rounds-v2-20261005-154535.json")

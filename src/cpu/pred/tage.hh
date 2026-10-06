@@ -96,11 +96,16 @@ class TAGE: public ConditionalPredictor
     };
 
     virtual bool predict(ThreadID tid, Addr branch_pc, bool cond_branch,
-                         void* &b);
+                         void* &b, const BimodalState *bim = nullptr);
 
   public:
 
     TAGE(const TAGEParams &params);
+
+    bool getBimodalState(ThreadID tid, Addr pc,
+                         BimodalState &state) const override;
+    bool lookupWithBimodal(ThreadID tid, Addr pc, const BimodalState &state,
+                           void *&bp_history) override;
 
     // Base class methods.
     bool lookup(ThreadID tid, Addr pc, void* &bp_history) override;

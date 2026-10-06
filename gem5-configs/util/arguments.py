@@ -417,6 +417,10 @@ parser.add_argument(
     "--ideal-fec-btb", action="store_true",
     help="Online unlimited FEC metadata fallback; normal direction predictor",
 )
+parser.add_argument(
+    "--ideal-fec-bim", action="store_true",
+    help="Supply online FEC BIM state to TAGE BIM/alternate; requires --ideal-fec-btb",
+)
 
 parser.add_argument(
     "--fec-btb-entries",

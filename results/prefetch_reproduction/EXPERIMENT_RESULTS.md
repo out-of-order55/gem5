@@ -1465,3 +1465,29 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.
 | GeoMean | — | -0.332 | 0.002 | -0.366 | 0.050 | -0.738 | -0.238 |
 
 <!-- active-seven-key:pdip-trigger-online-two-rounds-v2-20261005-154535:end -->
+
+<!-- fec-btb-bim:fec-btb-bim-setup-v1-20261006-224833:begin -->
+## 已完成：FEC 行 BTB+BIM 设置（fec-btb-bim-setup-v1-20261006-224833）
+
+- 范围：TAGE/TAGE_SC_L fallback、真实主 BTB 优先级、metadata 回归、unsupported 拒绝及 benchbase-noop SID0 短 FS smoke（100K/500K，jobs1，timeout3600）。6/6 模拟器验证、19/19 验收测试通过。正式 11-workload 矩阵未启动。
+- 结构：FEC base/mask 行包含分支 metadata 和 cond BIM 索引及 prediction/hysteresis 位；无别名 2-bit 侧表由已提交实际方向在线训练。BIM 输入接入 TAGE/alternate/SC/loop 完整流程；正常 BTB 命中不消费侧 BIM，正常 BIM 存储不被预热写入覆盖。
+- 输出：[EXPERIMENT.md](06_running/fec-btb-bim-setup-v1-20261006-224833/EXPERIMENT.md)，[validation JSON](06_running/fec-btb-bim-setup-v1-20261006-224833/validation-summary.json)，[BTB+BIM bundles CSV](06_running/fec-btb-bim-setup-v1-20261006-224833/fec-btb-bim-bundles.csv)，[状态 CSV](06_running/fec-btb-bim-setup-v1-20261006-224833/validation-status.csv)，[状态 PNG](06_running/fec-btb-bim-setup-v1-20261006-224833/validation-status.png)，[状态 PDF](06_running/fec-btb-bim-setup-v1-20261006-224833/validation-status.pdf)。
+- 验收：FS 标记 end of SimPoint interval，提交指令500002；实际实例 board.processor.cores1.core.branchPred.idealFecBtb；schema3、SQLite integrity、全部 metadata/BIM 闭合及配置检查通过；metadataMismatch=0、bimUnsupported=0、unresolvedMetadataHits=0，无 owned 进程。结束时间：2026-10-06T23:19:10+08:00。
+
+| Workload | BIM snapshot | BIM consumed | Cold | Trained | BIM taken | BIM NT | Commit updates | Final != BIM |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| benchbase-noop SID0 smoke | 275746 | 21346 | 2800 | 18546 | 1076 | 20270 | 209384 | 1460 |
+
+- 解释：证明在线 FEC 行 BTB+BIM 数据及训练/消费链路有效；最终预测器可选择不同于 BIM 的方向。1474 条最新 selection snapshot 可审查，其中844条 cond；后续 commit 状态看 training/consumption 表。此为设置验收，无 IPC 增长、speedup、GeoMean 或因果性能结论。
+- 失败/重试：build 初次冲突及 source snapshot 缺 util 已在 build 前修复；tick0 无统计只算功能诊断；验收测试复制 DB 漏 WAL 改用 SQLite backup。正式仿真代码/统计未在 smoke 后更改。
+
+```sh
+python3 util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py run --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/smoke
+python3 util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py validate --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/smoke
+python3 util/prefetch_reproduction/plots/04_btb_fec_btb/validate_fec_btb_bim.py --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/smoke/benchbase-noop/pdip/simpoint-0 --output /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/smoke/benchbase-noop/pdip/simpoint-0/bim-validation.json
+python3 util/prefetch_reproduction/plots/04_btb_fec_btb/export_fec_btb_bim.py --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/smoke/benchbase-noop/pdip/simpoint-0 --csv /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/fec-btb-bim-bundles.csv --latest
+python3 util/prefetch_reproduction/plots/04_btb_fec_btb/plot_fec_btb_bim_validation.py --summary /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/validation-summary.json --csv /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/validation-status.csv --figure /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/validation-status
+```
+
+- Launch 命令为原始记录；已完成目录不得重复启动，应使用新实验 ID。性能分析暂不适用，图为设置验收状态图。保留原始路径以保持冻结 binary/config/argv 可解析。
+<!-- fec-btb-bim:fec-btb-bim-setup-v1-20261006-224833:end -->

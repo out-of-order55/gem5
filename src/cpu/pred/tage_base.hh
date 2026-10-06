@@ -52,6 +52,7 @@
 #include <vector>
 
 #include "base/statistics.hh"
+#include "cpu/pred/conditional.hh"
 #include "cpu/null_static_inst.hh"
 #include "cpu/static_inst.hh"
 #include "params/TAGEBase.hh"
@@ -144,6 +145,7 @@ class TAGEBase : public SimObject
         int altBank;
         int altBankIndex;
         int bimodalIndex;
+        ConditionalPredictor::BimodalState bimodalWarmup;
 
         bool tagePred;
         bool altTaken;
@@ -270,6 +272,7 @@ class TAGEBase : public SimObject
      * prediction.
      */
     virtual bool getBimodePred(Addr pc, BranchInfo* bi) const;
+    unsigned getBimodalCounter(const BranchInfo *bi) const;
 
     /**
      * Updates the bimodal predictor.
@@ -397,7 +400,8 @@ class TAGEBase : public SimObject
      * @param bi Pointer to the BranchInfo
      */
     bool tagePredict(
-        ThreadID tid, Addr branch_pc, bool cond_branch, BranchInfo* bi);
+        ThreadID tid, Addr branch_pc, bool cond_branch, BranchInfo* bi,
+        const ConditionalPredictor::BimodalState *bim = nullptr);
 
     /**
      * Update the stats
@@ -472,6 +476,9 @@ class TAGEBase : public SimObject
     }
 
     unsigned getGHR(ThreadID tid) const;
+    bool getBimodalState(ThreadID tid, Addr pc, uint32_t &index,
+                         uint32_t &hysteresis_index, bool &prediction,
+                         bool &hysteresis) const;
     int8_t getCtr(int hitBank, int hitBankIndex) const;
     unsigned getTageCtrBits() const;
     int getPathHist(ThreadID tid, bool speculative=true) const;

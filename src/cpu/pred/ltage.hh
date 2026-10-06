@@ -128,7 +128,8 @@ class LTAGE : public TAGE
      * derived class prediction information in the base class.
      */
     bool predict(
-        ThreadID tid, Addr branch_pc, bool cond_branch, void* &b) override;
+        ThreadID tid, Addr branch_pc, bool cond_branch, void* &b,
+        const BimodalState *bim = nullptr) override;
 };
 
 } // namespace branch_prediction

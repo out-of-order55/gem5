@@ -58,6 +58,20 @@ class ConditionalPredictor : public SimObject
 {
   public:
 
+    /**
+     * A snapshot of the PC-indexed bimodal (BIM) state, when the concrete
+     * conditional predictor has such a table.  The FEC warmup path uses this
+     * as data: it never assumes that every conditional predictor is TAGE.
+     */
+    struct BimodalState
+    {
+        bool valid = false;
+        uint32_t index = 0;
+        uint32_t hysteresisIndex = 0;
+        bool prediction = false;
+        bool hysteresis = false;
+    };
+
     enum class PredictionConfidence : uint8_t
     {
         Low,
@@ -86,6 +100,24 @@ class ConditionalPredictor : public SimObject
     {
         return PredictionConfidence::Medium;
     }
+
+    /** Return the current BIM entry for a branch, if supported. */
+    virtual bool getBimodalState(ThreadID tid, Addr pc,
+                                 BimodalState &state) const
+    {
+        static_cast<void>(tid);
+        static_cast<void>(pc);
+        static_cast<void>(state);
+        return false;
+    }
+
+    /** Supply warmed BIM data to the predictor without replacing its
+     * provider/alternate/SC/loop selection or speculative history handling.
+     * Predictors without a BIM interface must reject this experiment.
+     */
+    virtual bool lookupWithBimodal(ThreadID tid, Addr pc,
+                                   const BimodalState &state,
+                                   void *&bp_history);
 
     /**
      * Ones done with the prediction this function updates the

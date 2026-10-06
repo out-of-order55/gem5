@@ -212,6 +212,7 @@ class BPredUnit : public SimObject
     bool fecBtbEnabled() const { return enableFecBtb; }
     std::unique_ptr<IdealFecBtb> idealFecBtb;
     void idealFecBtbDirectedTest(SimObject *cpu, Addr base);
+    void fecBimWarmupDirectedTest(SimObject *cpu, Addr base);
 
     /**
      * Special function for the decoupled front-end. In it there can be

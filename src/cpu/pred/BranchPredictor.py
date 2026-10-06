@@ -204,7 +204,8 @@ class BranchPredictor(SimObject):
     type = "BranchPredictor"
     cxx_class = "gem5::branch_prediction::BPredUnit"
     cxx_header = "cpu/pred/bpred_unit.hh"
-    cxx_exports = [PyBindMethod("idealFecBtbDirectedTest")]
+    cxx_exports = [PyBindMethod("idealFecBtbDirectedTest"),
+                   PyBindMethod("fecBimWarmupDirectedTest")]
 
     numThreads = Param.Unsigned(Parent.numThreads, "Number of threads")
     instShiftAmt = Param.Unsigned(
@@ -244,6 +245,11 @@ class BranchPredictor(SimObject):
     )
     enableIdealFecBtb = Param.Bool(
         False, "Online unlimited zero-latency FEC-selected direct metadata fallback"
+    )
+    enableIdealFecBim = Param.Bool(
+        False,
+        "Warm BIM data in the FEC line buffer; use it as TAGE BIM/alternate "
+        "input only on an ideal FEC-BTB fallback",
     )
     idealFecBtbDecoder = Param.InstDecoder(
         NULL, "Private instruction decoder for online ideal FEC metadata"

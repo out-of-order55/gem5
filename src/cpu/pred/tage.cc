@@ -68,6 +68,26 @@ TAGE::TAGE(const TAGEParams &params)
 {
 }
 
+bool
+TAGE::getBimodalState(ThreadID tid, Addr pc,
+                      ConditionalPredictor::BimodalState &state) const
+{
+    uint32_t index = 0;
+    uint32_t hysteresis_index = 0;
+    bool prediction = false;
+    bool hysteresis = false;
+    if (!tage->getBimodalState(tid, pc, index, hysteresis_index,
+                               prediction, hysteresis)) {
+        return false;
+    }
+    state.valid = true;
+    state.index = index;
+    state.hysteresisIndex = hysteresis_index;
+    state.prediction = prediction;
+    state.hysteresis = hysteresis;
+    return true;
+}
+
 // PREDICTOR UPDATE
 void
 TAGE::update(ThreadID tid, Addr pc, bool taken, void * &bp_history,
@@ -111,11 +131,19 @@ TAGE::squash(ThreadID tid, void * &bp_history)
 }
 
 bool
-TAGE::predict(ThreadID tid, Addr pc, bool cond_branch, void* &b)
+TAGE::predict(ThreadID tid, Addr pc, bool cond_branch, void* &b,
+              const BimodalState *bim)
 {
     TageBranchInfo *bi = new TageBranchInfo(*tage, pc, cond_branch);
     b = (void*)(bi);
-    return tage->tagePredict(tid, pc, cond_branch, bi->tageBranchInfo);
+    return tage->tagePredict(tid, pc, cond_branch, bi->tageBranchInfo, bim);
+}
+
+bool
+TAGE::lookupWithBimodal(ThreadID tid, Addr pc, const BimodalState &state,
+                        void *&bp_history)
+{
+    return predict(tid, pc, true, bp_history, &state);
 }
 
 bool

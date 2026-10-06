@@ -273,7 +273,36 @@ TAGEBase::unsignedCtrUpdate(uint8_t & ctr, bool up, unsigned nbits)
 bool
 TAGEBase::getBimodePred(Addr pc, BranchInfo* bi) const
 {
-    return btablePrediction[bi->bimodalIndex];
+    return getBimodalCounter(bi) >> 1;
+}
+
+unsigned
+TAGEBase::getBimodalCounter(const BranchInfo *bi) const
+{
+    if (bi->bimodalWarmup.valid) {
+        return (unsigned(bi->bimodalWarmup.prediction) << 1) |
+            unsigned(bi->bimodalWarmup.hysteresis);
+    }
+    return (unsigned(btablePrediction[bi->bimodalIndex]) << 1) |
+        unsigned(btableHysteresis[
+            bi->bimodalIndex >> logRatioBiModalHystEntries]);
+}
+
+bool
+TAGEBase::getBimodalState(ThreadID tid, Addr pc, uint32_t &index,
+                          uint32_t &hysteresis_index, bool &prediction,
+                          bool &hysteresis) const
+{
+    static_cast<void>(tid);
+    index = bindex(pc);
+    hysteresis_index = index >> logRatioBiModalHystEntries;
+    if (index >= btablePrediction.size() ||
+        hysteresis_index >= btableHysteresis.size()) {
+        return false;
+    }
+    prediction = btablePrediction[index];
+    hysteresis = btableHysteresis[hysteresis_index];
+    return true;
 }
 
 
@@ -369,7 +398,8 @@ TAGEBase::getUseAltIdx(BranchInfo* bi, Addr branch_pc)
 
 bool
 TAGEBase::tagePredict(ThreadID tid, Addr branch_pc,
-              bool cond_branch, BranchInfo* bi)
+              bool cond_branch, BranchInfo* bi,
+              const ConditionalPredictor::BimodalState *bim)
 {
     if (!cond_branch) {
         // Unconditional branch, predict taken
@@ -381,6 +411,13 @@ TAGEBase::tagePredict(ThreadID tid, Addr branch_pc,
 
     calculateIndicesAndTags(tid, branch_pc, bi);
     bi->bimodalIndex = bindex(branch_pc);
+    if (bim) {
+        fatal_if(!bim->valid || bim->index != bi->bimodalIndex ||
+            bim->hysteresisIndex !=
+                (unsigned(bi->bimodalIndex) >> logRatioBiModalHystEntries),
+            "FEC BIM snapshot index disagrees with the configured predictor");
+        bi->bimodalWarmup = *bim;
+    }
 
     bi->hitBank = 0;
     bi->altBank = 0;

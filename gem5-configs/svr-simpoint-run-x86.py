@@ -153,6 +153,10 @@ cpu.minInstSize = 1
 if args.ideal_fec_btb:
     cpu.branchPred.enableIdealFecBtb = True
     cpu.branchPred.idealFecBtbDecoder = X86Decoder(isa=cpu.isa[0])
+if args.ideal_fec_bim:
+    if not args.ideal_fec_btb:
+        raise ValueError("--ideal-fec-bim requires --ideal-fec-btb")
+    cpu.branchPred.enableIdealFecBim = True
 
 simpoint_info = SimpointDirectoryResource(
     local_path=Path(args.simpoint_dir) / args.workload,

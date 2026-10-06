@@ -83,14 +83,15 @@ LTAGE::branchPlaceholder(ThreadID tid, Addr pc,
 
 //prediction
 bool
-LTAGE::predict(ThreadID tid, Addr branch_pc, bool cond_branch, void* &b)
+LTAGE::predict(ThreadID tid, Addr branch_pc, bool cond_branch, void* &b,
+               const BimodalState *bim)
 {
     LTageBranchInfo *bi = new LTageBranchInfo(*tage, *loopPredictor,
                                               branch_pc, cond_branch);
     b = (void*)(bi);
 
     bool pred_taken = tage->tagePredict(tid, branch_pc, cond_branch,
-                                        bi->tageBranchInfo);
+                                        bi->tageBranchInfo, bim);
 
     pred_taken = loopPredictor->loopPredict(tid, branch_pc, cond_branch,
                                             bi->lpBranchInfo, pred_taken,
