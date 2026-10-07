@@ -1,8 +1,0 @@
-Traceback (most recent call last):
-  File "/data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/runtime/util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py", line 555, in <module>
-    if __name__ == "__main__": main()
-  File "/data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/runtime/util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py", line 550, in main
-    elif args.action == "run": run(args)
-  File "/data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setup-v1-20261006-224833/runtime/util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py", line 391, in run
-    if proc.returncode: raise RuntimeError(f"Exit {proc.returncode}: {task['workload']}")
-RuntimeError: Exit 1: benchbase-voter
