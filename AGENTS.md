@@ -28,13 +28,15 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
   `launcher.log`, `progress.log`, and `run-status.json` files. Use
   `util/prefetch_reproduction/run_experiment.sh status --out <dir> --follow`
   to monitor a detached run.
-- An agent may start the wrapper once the user has explicitly authorized the
-  experiment and the exact workload/SimPoint scope, output directory,
-  configuration, timeout, and concurrency are fixed. A discussion or plan is
-  not launch authorization. The wrapper is the required reviewable launch
-  record; a separate manual command handoff is not required.
-- Tests, smoke tests, builds, static checks, and read-only inspection are not
-  formal experiment launches and may be executed as otherwise authorized.
+- The wrapper, its runner/orchestrator, and every gem5 child process for a
+  formal or other non-test experiment must be started by the user. The agent
+  must prepare the completed `EXPERIMENT.md` and provide the exact, copyable
+  wrapper command with its output directory, workload/SimPoint scope,
+  configuration, timeout, and concurrency, then stop and wait for the user to
+  execute it. A discussion or plan does not authorize an agent-side launch.
+- Tests, smoke tests, builds, static checks, and read-only inspection do not
+  require this user-executed wrapper and may be run by the agent as otherwise
+  authorized.
   A command that launches a formal matrix or other non-test measurement must
   still go through the wrapper, even when it is called by another script.
 
