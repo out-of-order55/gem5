@@ -399,7 +399,16 @@ const IdealFecBtb::Metadata *IdealFecBtb::predictionMetadata(
     const auto q = v->second->normalQueries.find(pc);
     if (q == v->second->normalQueries.end() || q->second.first || q->second.second)
         return nullptr;
-    return lookup(tid, pc);
+    // The visit records the exact byte-verified code version observed when
+    // BAC queried the line.  Do not let a later refresh expose metadata from
+    // a different version to this speculative fetch target.
+    const auto line = lines.find({v->second->context, v->second->line});
+    if (line == lines.end() || !line->second.sources ||
+        line->second.version != v->second->version)
+        return nullptr;
+    const auto metadata = line->second.branches.find(pc);
+    return metadata == line->second.branches.end() ? nullptr :
+        &metadata->second;
 }
 
 bool IdealFecBtb::query(ThreadContext *tc, uint64_t ftq, Addr pc,
@@ -521,8 +530,17 @@ void IdealFecBtb::decoded(ThreadContext *tc, uint64_t ftq, uint64_t seq,
          b.type == BranchType::CallDirect) && v.epoch == epoch)
         ++stats.uncoveredUnknown;
     if (b.metadata) {
-        auto target = inst->branchTarget(pc);
-        bool mismatch = getBranchType(inst) != metadataType || !target || target->instAddr() != b.target;
+        // An x86 control micro-op inside a macro-op may describe only the
+        // microcode path. Its branchTarget() changes the micro-PC, while a
+        // later wrip micro-op produces the architectural direct target.
+        // Comparing that intermediate target against the online architectural
+        // target is a false mismatch. The independent decoder captured the
+        // target from the complete macro-op already.
+        bool mismatch = getBranchType(inst) != metadataType;
+        if (!inst->isMicroop()) {
+            auto target = inst->branchTarget(pc);
+            mismatch = mismatch || !target || target->instAddr() != b.target;
+        }
         if (mismatch) { ++stats.metadataMismatch; fatal("Ideal metadata disagrees with live predecode at %#x", addr); }
     }
     pending[{tc->threadId(), seq}] = {i->second, addr};
