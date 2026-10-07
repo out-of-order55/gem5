@@ -512,6 +512,12 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
     hist->actuallyTaken = hist->predTaken;
     set(pc, *hist->target);
 
+    // Capture the pre-branch context before the speculative history update
+    // below. FTQ consumers must use this snapshot rather than rereading the
+    // predictor at commit.
+    hist->contextPathHashValid = cPred->getContextPathHash(
+        tid, hist->contextPathHash);
+
     DPRINTF(Branch, "%s(tid:%i, sn:%i, PC:%#x, %s) -> taken:%i, target:%s "
             "provider:%s\n", __func__, tid, seqNum, hist->pc,
             toString(brType), hist->predTaken, *hist->target,

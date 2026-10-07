@@ -104,6 +104,7 @@ class TAGE: public ConditionalPredictor
 
     bool getBimodalState(ThreadID tid, Addr pc,
                          BimodalState &state) const override;
+    bool getContextPathHash(ThreadID tid, uint64_t &hash) const override;
     bool lookupWithBimodal(ThreadID tid, Addr pc, const BimodalState &state,
                            void *&bp_history) override;
 

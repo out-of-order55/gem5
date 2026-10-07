@@ -64,6 +64,8 @@ def validate(run: Path, smoke: bool, expected: int) -> tuple[dict, dict]:
                   "high_cost_cycles": 10, "crft_enable": True,
                   "pfq_size": 40, "tq_size": 40, "block_size": 64,
                   "use_virtual_addresses": True}
+    require(crft.get("use_phr_context") is True,
+            "PHR-context CRFT arm is not enabled in config")
     for key, value in parameters.items():
         require(crft[key] == value, f"unexpected CRFT {key}")
     core = board["processor"]["cores"][1]["core"]
@@ -97,7 +99,8 @@ def validate(run: Path, smoke: bool, expected: int) -> tuple[dict, dict]:
                  "dataPrefetches", "targetPrefetches", "btbUpdates", "budgetDrops",
                  "translationRequests", "translationSuccess", "translationFailures",
                  "icacheMissesObserved", "decodeStallEvents", "backendStallEvents",
-                 "commitMatches", "contextMisses", "highCostCandidates"):
+                 "commitMatches", "contextMisses", "phrSnapshots", "phrMissing",
+                 "phrLookupMisses", "phrTraining", "highCostCandidates"):
         row["crft_" + stat] = get(crft["path"] + "." + stat)
     row["crft_translation_boundary_residual"] = (
         row["crft_translationSuccess"] + row["crft_translationFailures"] -
@@ -118,6 +121,7 @@ def validate(run: Path, smoke: bool, expected: int) -> tuple[dict, dict]:
                      for key in ("pfHitInCache", "pfHitInMSHR", "pfHitInWB"))
     checks = {
         "lookup_closure": row["crft_lookups"] == row["crft_hits"] + row["crft_misses"],
+        "phr_snapshot_activity": row["crft_phrSnapshots"] > 0,
         "request_closure": row["crft_translationRequests"] ==
             row["crft_dataPrefetches"] + row["crft_targetPrefetches"],
         # Stats reset at the warmup boundary, while translations already in
@@ -142,7 +146,7 @@ def validate(run: Path, smoke: bool, expected: int) -> tuple[dict, dict]:
                      "Warmup-origin fills and ROI-boundary outstanding requests are not reconciled.",
                      "Child pfUnused is broadcast across requestors and is excluded.",
                      "Generic pfLate counts duplicate drops, not demand-before-fill timeliness.",
-                     "No same-binary baseline was run; no normalized performance claim."]}
+                     "The PHR arm is not a same-binary no-context baseline; no normalized performance claim."]}
 
 
 def main() -> None:

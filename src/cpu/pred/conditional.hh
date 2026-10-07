@@ -42,6 +42,8 @@
 #ifndef __CPU_PRED_CONDITIONAL_BASE_HH__
 #define __CPU_PRED_CONDITIONAL_BASE_HH__
 
+#include <cstdint>
+
 #include "arch/generic/pcstate.hh"
 #include "cpu/inst_seq.hh"
 #include "cpu/pred/branch_type.hh"
@@ -118,6 +120,15 @@ class ConditionalPredictor : public SimObject
     virtual bool lookupWithBimodal(ThreadID tid, Addr pc,
                                    const BimodalState &state,
                                    void *&bp_history);
+
+    /** Return the path-history context immediately before a speculative
+     * update. Predictors without such a history return false. */
+    virtual bool getContextPathHash(ThreadID tid, uint64_t &hash) const
+    {
+        static_cast<void>(tid);
+        static_cast<void>(hash);
+        return false;
+    }
 
     /**
      * Ones done with the prediction this function updates the

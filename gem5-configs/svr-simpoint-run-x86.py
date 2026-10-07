@@ -185,6 +185,7 @@ board = X86Board(
         # fetch-directed prefetcher in the EIP configuration.
         fdp=fdp_prefetcher_enabled,
         crft=args.crft,
+        crft_phr_context=args.crft_phr_context,
         crft_core=MEASUREMENT_CORE,
         pdip=args.pdip,
         pdip_monitor_only=args.pdip_monitor_only,

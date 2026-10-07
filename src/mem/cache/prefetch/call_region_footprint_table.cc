@@ -33,50 +33,59 @@ CallRegionFootprintTable::mix(uint64_t value)
 }
 
 size_t
-CallRegionFootprintTable::setIndex(Addr call_pc, Addr region_base) const
+CallRegionFootprintTable::setIndex(Addr call_pc, Addr region_base,
+                                   uint64_t context_hash) const
 {
     return mix(static_cast<uint64_t>(call_pc) ^
-               (static_cast<uint64_t>(region_base) >> 10)) & (numSets - 1);
+               (static_cast<uint64_t>(region_base) >> 10) ^
+               mix(context_hash)) & (numSets - 1);
 }
 
 uint64_t
-CallRegionFootprintTable::keyTag(Addr call_pc, Addr region_base) const
+CallRegionFootprintTable::keyTag(Addr call_pc, Addr region_base,
+                                 uint64_t context_hash) const
 {
     const unsigned index_bits = floorLog2(numSets);
     return mix(static_cast<uint64_t>(call_pc) ^
-               (static_cast<uint64_t>(region_base) >> 10)) >> index_bits;
+               (static_cast<uint64_t>(region_base) >> 10) ^
+               mix(context_hash)) >> index_bits;
 }
 
 CallRegionFootprintTable::Entry *
-CallRegionFootprintTable::find(Addr call_pc, Addr region_base)
+CallRegionFootprintTable::find(Addr call_pc, Addr region_base,
+                               uint64_t context_hash)
 {
-    const auto index = setIndex(call_pc, region_base);
-    const auto tag = keyTag(call_pc, region_base);
+    const auto index = setIndex(call_pc, region_base, context_hash);
+    const auto tag = keyTag(call_pc, region_base, context_hash);
     for (auto &entry : table[index]) {
         if (entry.valid && entry.keyTag == tag &&
-            entry.callPc == call_pc && entry.regionBase == region_base)
+            entry.callPc == call_pc && entry.regionBase == region_base &&
+            entry.contextHash == context_hash)
             return &entry;
     }
     return nullptr;
 }
 
 const CallRegionFootprintTable::Entry *
-CallRegionFootprintTable::find(Addr call_pc, Addr region_base) const
+CallRegionFootprintTable::find(Addr call_pc, Addr region_base,
+                               uint64_t context_hash) const
 {
-    const auto index = setIndex(call_pc, region_base);
-    const auto tag = keyTag(call_pc, region_base);
+    const auto index = setIndex(call_pc, region_base, context_hash);
+    const auto tag = keyTag(call_pc, region_base, context_hash);
     for (const auto &entry : table[index]) {
         if (entry.valid && entry.keyTag == tag &&
-            entry.callPc == call_pc && entry.regionBase == region_base)
+            entry.callPc == call_pc && entry.regionBase == region_base &&
+            entry.contextHash == context_hash)
             return &entry;
     }
     return nullptr;
 }
 
 CallRegionFootprintTable::Entry *
-CallRegionFootprintTable::allocate(Addr call_pc, Addr region_base)
+CallRegionFootprintTable::allocate(Addr call_pc, Addr region_base,
+                                   uint64_t context_hash)
 {
-    auto &set = table[setIndex(call_pc, region_base)];
+    auto &set = table[setIndex(call_pc, region_base, context_hash)];
     auto victim = std::find_if(set.begin(), set.end(),
         [](const Entry &entry) { return !entry.valid; });
     if (victim == set.end()) {
@@ -92,12 +101,14 @@ CallRegionFootprintTable::allocate(Addr call_pc, Addr region_base)
     victim->valid = true;
     victim->callPc = call_pc;
     victim->regionBase = region_base;
-    victim->keyTag = keyTag(call_pc, region_base);
+    victim->contextHash = context_hash;
+    victim->keyTag = keyTag(call_pc, region_base, context_hash);
     return &*victim;
 }
 
 std::optional<CallRegionFootprintTable::LookupResult>
-CallRegionFootprintTable::lookup(Addr call_pc, Addr predicted_callee)
+CallRegionFootprintTable::lookup(Addr call_pc, Addr predicted_callee,
+                                 uint64_t context_hash)
 {
     counters.lookups++;
     if (call_pc == MaxAddr || predicted_callee == MaxAddr) {
@@ -105,7 +116,7 @@ CallRegionFootprintTable::lookup(Addr call_pc, Addr predicted_callee)
         return std::nullopt;
     }
     const auto region_base = regionBase(predicted_callee);
-    const auto *entry = find(call_pc, region_base);
+    const auto *entry = find(call_pc, region_base, context_hash);
     if (!entry) {
         counters.misses++;
         return std::nullopt;
@@ -114,13 +125,15 @@ CallRegionFootprintTable::lookup(Addr call_pc, Addr predicted_callee)
     LookupResult result;
     result.callPc = call_pc;
     result.regionBase = region_base;
+    result.contextHash = context_hash;
     result.slots = entry->slots;
     return result;
 }
 
 bool
 CallRegionFootprintTable::train(Addr call_pc, Addr callee, Addr data_line,
-                            const std::vector<uint8_t> &conditional_positions)
+                            const std::vector<uint8_t> &conditional_positions,
+                            uint64_t context_hash)
 {
     counters.trainEvents++;
     if (call_pc == MaxAddr || callee == MaxAddr || data_line == MaxAddr)
@@ -140,9 +153,9 @@ CallRegionFootprintTable::train(Addr call_pc, Addr callee, Addr data_line,
         return false;
     }
 
-    auto *entry = find(call_pc, region_base);
+    auto *entry = find(call_pc, region_base, context_hash);
     if (!entry)
-        entry = allocate(call_pc, region_base);
+        entry = allocate(call_pc, region_base, context_hash);
 
     Slot *slot = nullptr;
     for (auto &candidate : entry->slots) {

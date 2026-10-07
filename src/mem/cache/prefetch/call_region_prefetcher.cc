@@ -23,6 +23,7 @@ namespace gem5::prefetch
 CallRegionPrefetcher::CallRegionPrefetcher(const CallRegionPrefetcherParams &p)
     : Base(p), stats(this), cpu(p.cpu), fecBtbOwner(p.fec_btb_owner),
       fecBtbDecoder(p.fec_btb_decoder), enabled(p.crft_enable),
+      usePhrContext(p.use_phr_context),
       markReqAsPrefetch(p.mark_req_as_prefetch),
       squashPrefetches(p.squash_prefetches), cacheSnoop(p.cache_snoop),
       latency(cyclesToTicks(p.latency)), pfqSize(p.pfq_size),
@@ -54,15 +55,28 @@ CallRegionPrefetcher::ftqInsert(const o3::FetchTargetPtr &ft)
 
         const Addr call_pc = history->pc;
         const Addr callee = history->target->instAddr();
+        const bool context_valid = history->contextPathHashValid;
+        const uint64_t context_hash = context_valid ?
+            history->contextPathHash : 0;
+        if (usePhrContext) {
+            if (context_valid)
+                ++stats.phrSnapshots;
+            else
+                ++stats.phrMissing;
+        }
         auto &triggers = triggerCalls[ft->getTid()];
-        triggers.push_back({call_pc, callee, ft->ftNum()});
+        triggers.push_back({call_pc, callee, context_hash, context_valid,
+                            ft->ftNum()});
         constexpr size_t maxTriggerCalls = 256;
         if (triggers.size() > maxTriggerCalls)
             triggers.erase(triggers.begin());
-        const auto result = table->lookup(call_pc, callee);
+        const auto result = table->lookup(call_pc, callee,
+                                           usePhrContext ? context_hash : 0);
         stats.lookups++;
         if (!result) {
             stats.misses++;
+            if (usePhrContext && context_valid)
+                ++stats.phrLookupMisses;
             continue;
         }
         stats.hits++;
@@ -73,6 +87,7 @@ CallRegionPrefetcher::ftqInsert(const o3::FetchTargetPtr &ft)
         invocation.ftn = ft->ftNum();
         invocation.callPc = call_pc;
         invocation.regionBase = result->regionBase;
+        invocation.contextHash = result->contextHash;
         invocation.slots = result->slots;
 
         const size_t pressure = pfq.size() + translationq.size();
@@ -259,6 +274,10 @@ CallRegionPrefetcher::trainMiss(Miss &miss, ThreadID tid)
     if (miss.callPc == MaxAddr || miss.callee == MaxAddr ||
         miss.vline == MaxAddr)
         return;
+    if (usePhrContext && !miss.contextValid) {
+        ++stats.phrMissing;
+        return;
+    }
 
     std::vector<uint8_t> positions;
     auto branch = branchLines[tid].find(miss.vline);
@@ -266,7 +285,10 @@ CallRegionPrefetcher::trainMiss(Miss &miss, ThreadID tid)
         positions.assign(branch->second.positions.begin(),
                          branch->second.positions.begin() + branch->second.count);
     stats.trainEvents++;
-    if (table->train(miss.callPc, miss.callee, miss.vline, positions))
+    if (usePhrContext)
+        ++stats.phrTraining;
+    if (table->train(miss.callPc, miss.callee, miss.vline, positions,
+                     usePhrContext ? miss.contextHash : 0))
         stats.trainAccepted++;
     if (branch != branchLines[tid].end())
         branchLines[tid].erase(branch);
@@ -338,6 +360,8 @@ CallRegionPrefetcher::notify(const CacheAccessProbeArg &arg,
             continue;
         miss.callPc = it->callPc;
         miss.callee = it->callee;
+        miss.contextHash = it->contextHash;
+        miss.contextValid = it->contextValid;
         miss.hasStallContext = true;
         break;
     }
@@ -773,6 +797,14 @@ CallRegionPrefetcher::Stats::Stats(statistics::Group *parent)
                "CRFT misses matched while committing"),
       ADD_STAT(contextMisses, statistics::units::Count::get(),
                "CRFT commit matches without a call context"),
+      ADD_STAT(phrSnapshots, statistics::units::Count::get(),
+               "CRFT calls with a valid PHR snapshot"),
+      ADD_STAT(phrMissing, statistics::units::Count::get(),
+               "CRFT calls or trainings without a PHR snapshot"),
+      ADD_STAT(phrLookupMisses, statistics::units::Count::get(),
+               "CRFT lookup misses with a valid PHR snapshot"),
+      ADD_STAT(phrTraining, statistics::units::Count::get(),
+               "CRFT trainings keyed by a PHR snapshot"),
       ADD_STAT(highCostCandidates, statistics::units::Count::get(),
                "CRFT misses exceeding the high-cost decode threshold")
 {}
