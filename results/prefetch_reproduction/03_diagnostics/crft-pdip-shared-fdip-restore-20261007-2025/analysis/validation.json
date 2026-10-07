@@ -1,0 +1,74 @@
+{
+  "status": "passed",
+  "completed": "3/3",
+  "mode": "formal",
+  "binary_sha256": "f62fcf7fe2c741f07d2ee4c9ee9c8db22fcaa405ff87c3c887f5b51711818f41",
+  "fdip_parameters_equal": true,
+  "arms": {
+    "legacy-crft": {
+      "status": "passed",
+      "checks": {
+        "lookup_closure": true,
+        "request_closure": true,
+        "translation_bound": true,
+        "single_miss_observation": true,
+        "crft_accepted_closure": true,
+        "accepted_requestor_closure": true,
+        "wrapper_request_closure": true,
+        "wrapper_drop_closure": true,
+        "accepted_requestor_sum": true,
+        "historical_fdip_candidate_pairs": true
+      },
+      "paths": {
+        "CallRegionPrefetcher": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "FetchDirectedPrefetcher": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      }
+    },
+    "crft": {
+      "status": "passed",
+      "checks": {
+        "lookup_closure": true,
+        "request_closure": true,
+        "translation_bound": true,
+        "single_miss_observation": true,
+        "crft_accepted_closure": true,
+        "accepted_requestor_closure": true,
+        "wrapper_request_closure": true,
+        "wrapper_drop_closure": true,
+        "accepted_requestor_sum": true,
+        "historical_fdip_candidate_pairs": true
+      },
+      "paths": {
+        "FetchDirectedPrefetcher": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "CallRegionPrefetcher": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      }
+    },
+    "pdip": {
+      "status": "passed",
+      "checks": {
+        "ipc_closure": true,
+        "pdip_miss_observation": true,
+        "pdip_ftq_lookup_closure": true,
+        "pdip_lifecycle_closure": true,
+        "pdip_issue_closure": true,
+        "pdip_fill_closure": true,
+        "accepted_requestor_sum": true,
+        "wrapper_request_closure": true,
+        "wrapper_drop_closure": true,
+        "pdip_cache_accepted_closure": true,
+        "historical_fdip_candidate_pairs": true
+      },
+      "paths": {
+        "FetchDirectedPrefetcher": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "PriorityDirectedPrefetcher": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      }
+    }
+  },
+  "limitations": [
+    "Repeated FDIP CPU probes intentionally reproduce historical behavior.",
+    "PDIP and CRFT stateful predictor/cache callbacks remain single registration.",
+    "pfUseful is a window-local observation, not strict accuracy.",
+    "Full-system timing can change the ROI user/kernel instruction population.",
+    "This diagnostic does not register a reusable baseline or matrix aggregate."
+  ]
+}

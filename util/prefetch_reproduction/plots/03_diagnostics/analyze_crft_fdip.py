@@ -51,10 +51,12 @@ def validate(run: Path, smoke: bool, expected: int) -> tuple[dict, dict]:
     wrapper = caches[1]["prefetcher"]
     require(wrapper["type"] == "MultiPrefetcher", "wrong core-1 wrapper")
     children = wrapper["prefetchers"]
-    require([child["type"] for child in children] ==
+    require(sorted(child["type"] for child in children) ==
             ["CallRegionPrefetcher", "FetchDirectedPrefetcher"],
             "expected exactly CRFT and FDIP on core 1")
-    crft, fdip = children
+    by_type = {child["type"]: child for child in children}
+    crft = by_type["CallRegionPrefetcher"]
+    fdip = by_type["FetchDirectedPrefetcher"]
     for index in (0, 2):
         require([child["type"] for child in caches[index]["prefetcher"]["prefetchers"]]
                 == ["FetchDirectedPrefetcher"], f"wrong children on core {index}")
@@ -156,7 +158,7 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "validation.json").write_text(json.dumps(validation, indent=2) + "\n")
     with (args.out / "crft-fdip.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(row))
+        writer = csv.DictWriter(handle, fieldnames=list(row), lineterminator="\n")
         writer.writeheader()
         writer.writerow(row)
 

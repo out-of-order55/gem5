@@ -491,10 +491,8 @@ FetchDirectedPrefetcher::PrefetchRequest::finish(const Fault &fault,
 void
 FetchDirectedPrefetcher::regProbeListeners()
 {
-    // MultiPrefetcher and Python SimObject initialization can both invoke
-    // child registration. Install the CPU listeners only once.
-    if (!listeners.empty())
-        return;
+    // Preserve historical FTQ subscriptions for both FDIP+PDIP and CRFT+FDIP.
+    // Base cache-probe registration remains idempotent.
     Base::regProbeListeners();
 
     if (cpu == nullptr) {

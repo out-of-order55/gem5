@@ -1,0 +1,11 @@
+diff --git a/src/mem/cache/prefetch/fdp.cc b/src/mem/cache/prefetch/fdp.cc
+index 1a82098ae8..3e43e0e72c 100644
+--- a/src/mem/cache/prefetch/fdp.cc
++++ b/src/mem/cache/prefetch/fdp.cc
+@@ -494,4 +494,2 @@ FetchDirectedPrefetcher::regProbeListeners()
+-    // MultiPrefetcher and Python SimObject initialization can both invoke
+-    // child registration. Install the CPU listeners only once.
+-    if (!listeners.empty())
+-        return;
++    // Preserve historical FTQ subscriptions for both FDIP+PDIP and CRFT+FDIP.
++    // Base cache-probe registration remains idempotent.

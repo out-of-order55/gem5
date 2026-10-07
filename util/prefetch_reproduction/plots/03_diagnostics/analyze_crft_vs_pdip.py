@@ -8,6 +8,7 @@ import csv
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -15,14 +16,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from pdip_baseline import BASELINE_KEY, BASELINE_PARAMS
+
 
 CORE = "board.processor.cores1.core"
 CACHE = "board.cache_hierarchy.l1icaches1"
-CRFT = CACHE + ".prefetcher.prefetchers0"
-FDIP = CACHE + ".prefetcher.prefetchers1"
-PDIP = FDIP
-
-
 def final_stats(path: Path) -> dict[str, float]:
     marker = "---------- Begin Simulation Statistics ----------"
     blocks = path.read_text(errors="replace").split(marker)
@@ -51,7 +50,8 @@ def get(values: dict[str, float], key: str, path: Path) -> float:
     return value
 
 
-def check_formal(run: Path, arm: str) -> tuple[dict[str, float], dict[str, bool]]:
+def check_formal(run: Path, arm: str, smoke: bool = False
+                 ) -> tuple[dict[str, float], dict[str, bool]]:
     log_path = run / "gem5.log"
     stats_path = run / "stats.txt"
     config_path = run / "config.json"
@@ -59,9 +59,10 @@ def check_formal(run: Path, arm: str) -> tuple[dict[str, float], dict[str, bool]
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f"{run}: missing or empty {path.name}")
     log = log_path.read_text(errors="replace")
-    if log.count("end of warmup, starting to simulate SimPoint") != 1:
+    if not smoke and log.count("end of warmup, starting to simulate SimPoint") != 1:
         raise ValueError(f"{run}: warmup completion marker count is not one")
-    if log.count("end of SimPoint interval") != 1:
+    marker = "end of short instruction test" if smoke else "end of SimPoint interval"
+    if log.count(marker) != 1:
         raise ValueError(f"{run}: SimPoint completion marker count is not one")
     if re.search(r"(?:fatal:|panic:|Assertion|Traceback)", log):
         raise ValueError(f"{run}: fatal/assertion/traceback in gem5.log")
@@ -73,23 +74,37 @@ def check_formal(run: Path, arm: str) -> tuple[dict[str, float], dict[str, bool]
     expected = (["CallRegionPrefetcher", "FetchDirectedPrefetcher"]
                 if arm == "crft" else
                 ["FetchDirectedPrefetcher", "PriorityDirectedPrefetcher"])
-    if types != expected:
+    if sorted(types) != sorted(expected):
         raise ValueError(f"{run}: configured child types {types}, expected {expected}")
+    by_type = {child["type"]: child for child in children}
+    fdip = by_type["FetchDirectedPrefetcher"]["path"]
+    predictor = board["processor"]["cores"][1]["core"]["branchPred"]
+    if predictor["btb"]["numEntries"] != 8192:
+        raise ValueError(f"{run}: unexpected primary BTB geometry")
+    if predictor["enableIdealFecBtb"] or predictor["enableIdealFecBim"]:
+        raise ValueError(f"{run}: unexpected ideal FEC configuration")
     if arm == "crft":
+        crft = by_type["CallRegionPrefetcher"]["path"]
         if not board["processor"]["cores"][1]["core"]["branchPred"]["enableFecBtb"]:
             raise ValueError(f"{run}: CRFT FEC-BTB is disabled")
     else:
-        pdip_config = children[1]
-        if pdip_config.get("pdip_key_mode") != "unified-trigger":
+        pdip_config = by_type["PriorityDirectedPrefetcher"]
+        pdip = pdip_config["path"]
+        if pdip_config.get("pdip_key_mode") != BASELINE_KEY:
             raise ValueError(f"{run}: wrong PDIP key mode")
-        if pdip_config.get("table_sets") != 512 or pdip_config.get("table_assoc") != 8:
-            raise ValueError(f"{run}: wrong PDIP table geometry")
-        if pdip_config.get("tag_bits") != 10 or pdip_config.get("training_probability") != 25:
-            raise ValueError(f"{run}: wrong PDIP tag/training configuration")
+        if pdip_config.get("tag_bits") != 10:
+            raise ValueError(f"{run}: wrong PDIP tag width")
+        for key, expected_value in BASELINE_PARAMS.items():
+            if pdip_config.get(key) != expected_value:
+                raise ValueError(f"{run}: wrong canonical PDIP {key}")
         if board["processor"]["cores"][1]["core"]["branchPred"]["enableFecBtb"]:
             raise ValueError(f"{run}: canonical PDIP FEC-BTB unexpectedly enabled")
 
-    values = final_stats(stats_path)
+    if smoke:
+        from analyze_crft_fdip import read_stats
+        values = read_stats(stats_path, True)
+    else:
+        values = final_stats(stats_path)
     instructions = get(values, CORE + ".thread_0.numInsts", stats_path)
     cycles = get(values, CORE + ".numCycles", stats_path)
     ipc = get(values, CORE + ".ipc", stats_path)
@@ -101,6 +116,9 @@ def check_formal(run: Path, arm: str) -> tuple[dict[str, float], dict[str, bool]
         "l1i_demand_misses": l1i_misses,
         "l1i_mpki": l1i_misses * 1000 / instructions,
     }
+    expected_instructions = 100000 if smoke else 1000000
+    if not expected_instructions <= instructions <= expected_instructions + 12:
+        raise ValueError(f"{run}: wrong instruction scope")
     checks = {
         "ipc_closure": abs(instructions / cycles - ipc) < 1e-6,
     }
@@ -111,20 +129,20 @@ def check_formal(run: Path, arm: str) -> tuple[dict[str, float], dict[str, bool]
                      "translationSuccess", "translationFailures",
                      "icacheMissesObserved", "decodeStallEvents",
                      "backendStallEvents", "commitMatches", "contextMisses"):
-            row["crft_" + name] = get(values, CRFT + "." + name, stats_path)
-        requestor = CRFT.removeprefix("board.")
+            row["crft_" + name] = get(values, crft + "." + name, stats_path)
+        requestor = crft.removeprefix("board.")
         row["crft_accepted"] = get(values, CACHE + ".HardPFReq.mshrMisses::" + requestor, stats_path)
-        fdip_requestor = FDIP.removeprefix("board.")
+        fdip_requestor = fdip.removeprefix("board.")
         row["fdip_accepted"] = get(values, CACHE + ".HardPFReq.mshrMisses::" + fdip_requestor, stats_path)
-        row["fdip_pfIssued"] = get(values, FDIP + ".pfIssued", stats_path)
-        row["fdip_pfUseful"] = get(values, FDIP + ".pfUseful", stats_path)
+        row["fdip_pfIssued"] = get(values, fdip + ".pfIssued", stats_path)
+        row["fdip_pfUseful"] = get(values, fdip + ".pfUseful", stats_path)
         checks.update({
             "crft_miss_observation": row["crft_icacheMissesObserved"] == l1i_misses,
             "crft_lookup_closure": row["crft_lookups"] == row["crft_hits"] + row["crft_misses"],
             "crft_request_closure": row["crft_translationRequests"] == row["crft_dataPrefetches"] + row["crft_targetPrefetches"],
             "crft_translation_boundary": (
                 row["crft_translationSuccess"] + row["crft_translationFailures"] - row["crft_translationRequests"]
-                <= children[0]["tq_size"]),
+                <= by_type["CallRegionPrefetcher"]["tq_size"]),
             "crft_requestor_closure": row["crft_pfIssued"] == row["crft_accepted"],
         })
     else:
@@ -136,7 +154,7 @@ def check_formal(run: Path, arm: str) -> tuple[dict[str, float], dict[str, bool]
                      "admissionTimelyUsefulPrefetches", "admissionLatePrefetches",
                      "admissionUnusedPrefetches", "refillProbeDemandTargets",
                      "refillProbeUnmatchedTargets"):
-            row["pdip_" + name] = get(values, PDIP + "." + name, stats_path)
+            row["pdip_" + name] = get(values, pdip + "." + name, stats_path)
         ftq = get(values, CORE + ".ftq.inserts", stats_path)
         row["core_ftq_inserts"] = ftq
         checks.update({
@@ -168,7 +186,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     fields = sorted({key for row in rows for key in row})
     with (out / "crft-vs-pdip.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
         writer.writeheader(); writer.writerows(rows)
     with (out / "crft-vs-pdip.md").open("w") as handle:
         handle.write("| arm | IPC | cycles | committed instructions | L1I demand misses |\n")
