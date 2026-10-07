@@ -1519,3 +1519,24 @@ python3 util/prefetch_reproduction/plots/04_btb_fec_btb/plot_fec_btb_bim_validat
 - 当前baseline binary不同，不发布对旧baseline的speedup/IPC增幅/GeoMean；本组测实际原始性能，不重跑baseline。
 - 启动核对：2026-10-06T23:41:20+08:00，11/11任务活跃、queued0、completed0/11；实际配置INI+JSON全部通过，两个ideal开关均在目标core开启，无启动fatal。证据：[launch-validation.json](06_running/ideal-fec-btb-bim-v1-20261006-233111/launch-validation.json)。
 <!-- fec-btb-bim-formal:ideal-fec-btb-bim-v1-20261006-233111:end -->
+
+<!-- crft-oldbinary:crft-oldbinary-provenance-20261007-1905:begin -->
+## 已完成：CRFT 旧 0.51 binary 复现（crft-oldbinary-provenance-20261007-1905）
+
+- 类别：03_diagnostics；1/1 TPCC2 SID2，1M warmup + 1M measurement；使用保存 binary SHA256 `504f1158f3136c014111c642bb0918152edb7caf0cf39d9d41cff33e5a167c38`，不重建主工作区。
+- 结果：IPC=0.518642，instructions=1,000,001，cycles=1,928,116，L1I demand misses=22,723；CRFT accepted/useful=13,661/2,083，FDIP accepted/useful=99,991/46,758。与历史原始测量块和 CSV 精确一致；此前认为 raw stats/CSV 不一致是误选 warmup 块，已纠正。
+- 门禁：exit0，两项 completion marker、实际 core1 配置、CRFT miss/lookup/translation/request/wrapper closures 全部通过；无 SQLite，无 owned 残留进程。结束时间 2026-10-07T19:13:59+08:00。
+- Binary 反汇编显示实际没有 FDIP/UDP 重复注册 guard，而 provenance commit 包含这些 guard；历史源码记录不能代表实际编译内容。该结果是旧 binary 复现，不是修复后 CRFT-vs-PDIP 的归一化基准。
+- 证据：[EXPERIMENT.md](03_diagnostics/crft-oldbinary-provenance-20261007-1905/EXPERIMENT.md)、[CSV](03_diagnostics/crft-oldbinary-provenance-20261007-1905/analysis/crft-fdip.csv)、[PNG](03_diagnostics/crft-oldbinary-provenance-20261007-1905/analysis/crft-fdip.png)、[validation](03_diagnostics/crft-oldbinary-provenance-20261007-1905/analysis/validation.json)。launch 完整命令、completion、CSV/figure 命令保存在 EXPERIMENT.md；单一 workload，concurrency1，不适用矩阵 jobs16。
+<!-- crft-oldbinary:crft-oldbinary-provenance-20261007-1905:end -->
+
+<!-- crft-listener:crft-fdip-listener-ablation-20261007-1950:begin -->
+## 已完成：FDIP listener guard 单变量对照（crft-fdip-listener-ablation-20261007-1950）
+
+- 目的：判断当前恢复旧 CRFT key 后的 IPC=0.387751 与旧 IPC=0.518642 差异是否由 FDIP 注册行为引起；主源码不作回退。
+- 隔离 f5d78b6b9c+冻结 source patch 构建；guard-on SHA256 `0a6e73682829a2998036a0f7ba1f3eba918dc5945d834f9d7228742a4e2266b0`；guard-off SHA256 `f8ec8dd0589e3a85a67a4936677a60fa5b3b52521fb8a1aa30ef3803cdcd72ad`，只撤掉 FDIP `regProbeListeners()` 的早退保护。两 arm 使用同一份冻结外部 config、workload/checkpoint；CRFT key=(callPc,regionBase)，PHR 不参与。
+- 100K smoke 2/2 通过；正式 1M+1M 2/2 通过，exit0，两个 `end of SimPoint interval`，实际 config 功能字段一致，analyzer closures 通过，无残留 owned 进程。无 SQLite，不复用旧 PDIP baseline，不发布 aggregate/GeoMean。
+- Guard-on 精确匹配回退版：IPC=0.387751，cycles=2,578,985，L1I misses=15,737，CRFT accepted/useful=4,697/441，FDIP accepted/useful=69,900/24,098，user instructions=944,740（94.47%）。Guard-off 精确匹配历史 0.51：IPC=0.518642，cycles=1,928,116，L1I misses=22,723，CRFT accepted/useful=13,661/2,083，FDIP accepted/useful=99,991/46,758，user instructions=551,509（55.15%）。comparison analyzer 两组 numeric metrics 均 zero differences。
+- 解释边界：仅撤掉 FDIP `regProbeListeners()` guard 就能恢复历史 binary 的全部测量数据，说明性能差距来自重复 FTQ listener 注册造成的额外 FDIP 回调/供给及后续时序变化；它是旧 binary 的注册 bug 行为，不是 CRFT `(callPc,regionBase)` key 的架构退化。当前 canonical 源码保留幂等保护；旧行为只在隔离 binary 中复现。
+- 记录：[EXPERIMENT.md](03_diagnostics/crft-fdip-listener-ablation-20261007-1950/EXPERIMENT.md)；comparison：[CSV](03_diagnostics/crft-fdip-listener-ablation-20261007-1950/analysis/comparison/comparison.csv)、[PNG](03_diagnostics/crft-fdip-listener-ablation-20261007-1950/analysis/comparison/comparison.png)、[validation](03_diagnostics/crft-fdip-listener-ablation-20261007-1950/analysis/comparison/comparison-validation.json)；launch/completion/analyzer/figure 完整命令在记录中。
+<!-- crft-listener:crft-fdip-listener-ablation-20261007-1950:end -->

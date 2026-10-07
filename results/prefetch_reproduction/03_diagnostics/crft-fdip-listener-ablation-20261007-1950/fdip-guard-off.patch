@@ -1,0 +1,9 @@
+diff --git a/src/mem/cache/prefetch/fdp.cc b/src/mem/cache/prefetch/fdp.cc
+index 1a82098ae8..564b3dbebf 100644
+--- a/src/mem/cache/prefetch/fdp.cc
++++ b/src/mem/cache/prefetch/fdp.cc
+@@ -494,4 +493,0 @@ FetchDirectedPrefetcher::regProbeListeners()
+-    // MultiPrefetcher and Python SimObject initialization can both invoke
+-    // child registration. Install the CPU listeners only once.
+-    if (!listeners.empty())
+-        return;

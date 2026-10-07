@@ -1,0 +1,26 @@
+{
+  "status": "passed",
+  "checks": {
+    "lookup_closure": true,
+    "request_closure": true,
+    "translation_bound": true,
+    "single_miss_observation": true,
+    "crft_accepted_closure": true,
+    "accepted_requestor_closure": true,
+    "wrapper_request_closure": true,
+    "wrapper_drop_closure": true
+  },
+  "configured_paths": {
+    "crft": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+    "fdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+    "core": "board.processor.cores1.core",
+    "cache": "board.cache_hierarchy.l1icaches1"
+  },
+  "limitations": [
+    "pfUseful/accepted is a window-local auxiliary ratio, not strict accuracy.",
+    "Warmup-origin fills and ROI-boundary outstanding requests are not reconciled.",
+    "Child pfUnused is broadcast across requestors and is excluded.",
+    "Generic pfLate counts duplicate drops, not demand-before-fill timeliness.",
+    "No same-binary baseline was run; no normalized performance claim."
+  ]
+}

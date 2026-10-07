@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "functional_configs_equal": true,
+  "complete_formal_arms": "2/2",
+  "comparisons": {
+    "guard_on_matches_rollback": {
+      "exact": true,
+      "differences": {}
+    },
+    "guard_off_matches_historical": {
+      "exact": true,
+      "differences": {}
+    }
+  },
+  "limitations": [
+    "Different binary arms are an intentional diagnostic ablation.",
+    "Timing changes alter user/kernel instruction composition in this FS ROI.",
+    "No architecture speedup, PDIP baseline normalization or GeoMean."
+  ]
+}
