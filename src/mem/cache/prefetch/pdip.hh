@@ -532,8 +532,12 @@ class PriorityDirectedPrefetcher : public Base
                               int64_t call_to_stall_exclusive_instructions,
                               int64_t call_to_stall_cycles,
                               int64_t call_to_finalize_instructions,
-                              int64_t call_to_finalize_cycles,
-                              const CoarseEvidence &coarse);
+        int64_t call_to_finalize_cycles,
+        const CoarseEvidence &coarse);
+    void debugPdipPrefetchBranchEvent(const o3::DynInstPtr &inst,
+                                      const char *branch_type,
+                                      const char *mispredict_cause,
+                                      bool mispredict);
     void flushPassiveFecEvents();
 
     std::vector<ProbeListenerPtr<>> listeners;
@@ -723,7 +727,11 @@ class PriorityDirectedPrefetcher : public Base
     struct PrefetchedLineInfo {
         RequestPtr request;
         ThreadID tid = InvalidThreadID;
+        uint64_t residencyId = 0;
+        Addr physicalLine = MaxAddr;
         uint8_t targetOffset = 0;
+        Tick issueTick = MaxTick;
+        Tick fillTick = MaxTick;
         bool btbMissTrigger = false;
         bool btbMissSeen = false;
         bool usefulSeen = false;
@@ -736,6 +744,7 @@ class PriorityDirectedPrefetcher : public Base
     // from the BtbTargetMiss FEC-resteer path.
     std::unordered_map<Addr, PrefetchedLineInfo> pdipPrefetchedLines;
     std::unordered_map<Addr, PrefetchedLineInfo> pdipIssuedLines;
+    uint64_t nextPdipResidencyId = 1;
     using RequestLifecycle = PdipRequestLifecycle<PrefetchedLineInfo>;
     RequestLifecycle requestLifecycle;
     void recordRequestOutcomes(const std::vector<RequestLifecycle::Event> &events);
@@ -985,6 +994,13 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar pdipPrefetchFills;
         statistics::Scalar pdipPrefetchFilledLines;
         statistics::Vector pdipPrefetchFillsByOffset;
+        statistics::Scalar pdipPrefetchBranchCommits;
+        statistics::Scalar pdipPrefetchBranchMispredicts;
+        statistics::Scalar pdipPrefetchBranchCorrect;
+        statistics::Vector pdipPrefetchBranchCommitsByOffset;
+        statistics::Vector pdipPrefetchBranchMispredictsByOffset;
+        statistics::Vector pdipPrefetchBranchMispredictsByBranchType;
+        statistics::Vector pdipPrefetchBranchMispredictsByCause;
         statistics::Scalar fecBtbPrefetchFills;
         statistics::Vector fecBtbPrefetchFillsByOffset;
         statistics::Scalar fecBtbDecodedLines;

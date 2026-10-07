@@ -123,6 +123,23 @@ class DynInst : public ExecContext, public RefCounted
     /** The sequence number of the instruction. */
     InstSeqNum seqNum = 0;
 
+    // Observation-only identity of the PDIP-filled instruction-cache
+    // residency which supplied this dynamic instruction.  These fields are
+    // populated at Fetch and deliberately remain on the DynInst after the
+    // cache line is evicted, so later mispredict/commit probes retain the
+    // original refill attribution.
+    bool pdipPrefetchAtFetch = false;
+    uint64_t pdipPrefetchResidencyId = 0;
+    Addr pdipPrefetchPhysicalLine = 0;
+    uint8_t pdipPrefetchTargetOffset = 0;
+    Tick pdipPrefetchIssueTick = 0;
+    Tick pdipPrefetchFillTick = 0;
+    Addr pdipPrefetchTrigger = 0;
+    Addr pdipPrefetchCorrelationTarget = 0;
+    bool pdipPrefetchMispredictObserved = false;
+    uint8_t pdipPrefetchMispredictCause = 0;
+    Tick pdipPrefetchMispredictTick = 0;
+
     // Observation-only prediction snapshot; dummy histories remain invalid.
     uint64_t callCondFtqId = 0;
     bool callCondLookupValid = false;

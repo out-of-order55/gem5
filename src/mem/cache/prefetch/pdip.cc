@@ -284,6 +284,43 @@ PriorityDirectedPrefetcher::debugCallFrameClose(
 }
 
 void
+PriorityDirectedPrefetcher::debugPdipPrefetchBranchEvent(
+    const o3::DynInstPtr &inst, const char *branch_type,
+    const char *mispredict_cause, bool mispredict)
+{
+    if (!debugDb || !inst || !inst->pdipPrefetchAtFetch)
+        return;
+
+    const char *lifecycle = mispredict ?
+        "committed_mispredict" : "committed_correct";
+    char *sql = sqlite3_mprintf(
+        "INSERT INTO pdip_prefetch_branch_events("
+        "residency_id,tid,seq_num,branch_pc,physical_line,target_offset,"
+        "branch_type,predicted_taken,actual_taken,mispredict,mispredict_cause,"
+        "fetch_tick,fill_tick,mispredict_tick,commit_tick,lifecycle) "
+        "VALUES(%llu,%u,%llu,%lld,%lld,%u,%Q,%d,%d,%d,%Q,%lld,%lld,%lld,%lld,%Q);",
+        (unsigned long long)inst->pdipPrefetchResidencyId,
+        static_cast<unsigned>(inst->threadNumber),
+        (unsigned long long)inst->seqNum,
+        (long long)inst->pcState().instAddr(),
+        (long long)inst->pdipPrefetchPhysicalLine,
+        static_cast<unsigned>(inst->pdipPrefetchTargetOffset),
+        branch_type ? branch_type : "unknown",
+        inst->readPredTaken() ? 1 : 0,
+        (inst->isUncondCtrl() || inst->pcState().branching()) ? 1 : 0,
+        mispredict ? 1 : 0,
+        mispredict_cause ? mispredict_cause : "none",
+        (long long)inst->fetchTick,
+        (long long)inst->pdipPrefetchFillTick,
+        (long long)inst->pdipPrefetchMispredictTick,
+        (long long)curTick(), lifecycle);
+    fatal_if(sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr) !=
+                 SQLITE_OK,
+             "PDIP branch event insert failed: %s", sqlite3_errmsg(debugDb));
+    sqlite3_free(sql);
+}
+
+void
 PriorityDirectedPrefetcher::updateControlContext(const o3::DynInstPtr &inst)
 {
     if (!inst)
@@ -488,6 +525,16 @@ PriorityDirectedPrefetcher::initDebugDb()
         "inclusive_instructions INTEGER NOT NULL DEFAULT -1,"
         "exclusive_instructions INTEGER NOT NULL DEFAULT -1,"
         "matched INTEGER NOT NULL DEFAULT 0);"
+        "CREATE TABLE IF NOT EXISTS pdip_prefetch_branch_events("
+        "id INTEGER PRIMARY KEY, residency_id INTEGER NOT NULL,"
+        "tid INTEGER NOT NULL, seq_num INTEGER NOT NULL,"
+        "branch_pc INTEGER NOT NULL, physical_line INTEGER NOT NULL,"
+        "target_offset INTEGER NOT NULL, branch_type TEXT NOT NULL,"
+        "predicted_taken INTEGER NOT NULL, actual_taken INTEGER NOT NULL,"
+        "mispredict INTEGER NOT NULL, mispredict_cause TEXT NOT NULL,"
+        "fetch_tick INTEGER NOT NULL, fill_tick INTEGER NOT NULL,"
+        "mispredict_tick INTEGER NOT NULL, commit_tick INTEGER NOT NULL,"
+        "lifecycle TEXT NOT NULL);"
         "CREATE TABLE IF NOT EXISTS active_lifecycle_events("
         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, action TEXT,"
         "trigger_addr INTEGER, target_addr INTEGER, target_physical_line INTEGER,"
@@ -996,7 +1043,8 @@ PriorityDirectedPrefetcher::resetStats()
     if (debugDb)
         sqlite3_exec(debugDb,
                      "DELETE FROM passive_fec_events;"
-                     "DELETE FROM passive_call_frames;",
+                     "DELETE FROM passive_call_frames;"
+                     "DELETE FROM pdip_prefetch_branch_events;",
                      nullptr, nullptr, nullptr);
     if (!monitorOnly && debugDb)
         sqlite3_exec(debugDb, "DELETE FROM active_lifecycle_events;",
@@ -3040,8 +3088,11 @@ PriorityDirectedPrefetcher::notifyPrefetchIssued(const PacketPtr &pkt)
     if (pkt->req->requestorId() == requestorId) {
         const auto id = reinterpret_cast<uintptr_t>(pkt->req.get());
         panic_if(!requestLifecycle.accept(id), "PDIP acceptance without queued identity");
-        pdipIssuedLines[blockAddress(pkt->getAddr())] =
-            requestLifecycle.entries.at(id).info;
+        const Addr line = blockAddress(pkt->getAddr());
+        auto info = requestLifecycle.entries.at(id).info;
+        info.physicalLine = line;
+        info.issueTick = curTick();
+        pdipIssuedLines[line] = info;
     }
     auto &history = coarseLineHistory[blockAddress(pkt->getAddr())];
     history.issue = curTick();
@@ -3371,6 +3422,9 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
     info.lateSeen = demand_serviced;
     pdipIssuedLines.erase(issued);
     pdipIcacheHitLines.erase(line);
+    info.physicalLine = line;
+    info.fillTick = curTick();
+    info.residencyId = nextPdipResidencyId++;
     pdipPrefetchedLines[line] = info;
     stats.pdipPrefetchFills++;
     stats.pdipPrefetchFilledLines++;
@@ -3719,10 +3773,19 @@ PriorityDirectedPrefetcher::notifyMispredict(const o3::DynInstPtr &inst)
     lastMispredictSeq[tid] = inst->seqNum;
 
     auto &target_fetches = pendingBtbTargetFetches[tid];
+    const auto cause = classifyMispredict(inst);
+    // Detection can happen before the instruction reaches commit.  Keep the
+    // observation on the DynInst and account for it only from notifyCommit,
+    // which excludes branches later squashed by an older redirect.
+    if (inst->pdipPrefetchAtFetch) {
+        inst->pdipPrefetchMispredictObserved = true;
+        inst->pdipPrefetchMispredictCause =
+            static_cast<uint8_t>(cause);
+        inst->pdipPrefetchMispredictTick = curTick();
+    }
     if (ignoreReturns && inst->isReturn())
         return;
 
-    const auto cause = classifyMispredict(inst);
     TriggerMetadata metadata;
     metadata.branchType = branch_prediction::getBranchType(inst->staticInst);
     metadata.predictedTaken = inst->readPredTaken() ? 1 : 0;
@@ -3871,6 +3934,63 @@ PriorityDirectedPrefetcher::notifyFetch(const o3::DynInstPtr &inst)
 {
     if (!enabled || !inst)
         return;
+
+    // Bind a control instruction to the exact physical line which supplied
+    // its bytes.  A macro-op may straddle two fetch lines; matching the
+    // branch PC to the request's virtual line selects the correct residency
+    // instead of attributing the branch to the first byte source.
+    if (inst->isControl()) {
+        const ThreadID tid = inst->threadNumber;
+        const Addr branch_vline = blockAddress(inst->pcState().instAddr());
+        for (const auto &req : inst->fecFetchRequests) {
+            if (!req || !req->hasPaddr())
+                continue;
+            const Addr request_vline = req->hasVaddr() ?
+                blockAddress(req->getVaddr()) :
+                (req->hasPC() ? blockAddress(req->getPC()) : MaxAddr);
+            if (request_vline != branch_vline)
+                continue;
+            const Addr physical_line = blockAddress(req->getPaddr());
+            const auto resident = pdipPrefetchedLines.find(physical_line);
+            if (resident == pdipPrefetchedLines.end() ||
+                !resident->second.countOutcomes ||
+                resident->second.residencyId == 0)
+                continue;
+            const auto &info = resident->second;
+            inst->pdipPrefetchAtFetch = true;
+            inst->pdipPrefetchResidencyId = info.residencyId;
+            inst->pdipPrefetchPhysicalLine = physical_line;
+            inst->pdipPrefetchTargetOffset = info.targetOffset;
+            inst->pdipPrefetchIssueTick = info.issueTick;
+            inst->pdipPrefetchFillTick = info.fillTick;
+            inst->pdipPrefetchTrigger = info.correlation.trigger;
+            inst->pdipPrefetchCorrelationTarget = info.correlation.target;
+            break;
+        }
+        // Older fetch paths can omit the Request from a DynInst.  The
+        // observed VA-to-PA map is still safe because it is keyed by the
+        // branch's actual virtual line and is populated by the L1I probe.
+        if (!inst->pdipPrefetchAtFetch && tid < o3::MaxThreads) {
+            const auto mapping = fetchPcToPaddr[tid].find(branch_vline);
+            if (mapping != fetchPcToPaddr[tid].end()) {
+                const auto resident = pdipPrefetchedLines.find(mapping->second);
+                if (resident != pdipPrefetchedLines.end() &&
+                    resident->second.countOutcomes &&
+                    resident->second.residencyId != 0) {
+                    const auto &info = resident->second;
+                    inst->pdipPrefetchAtFetch = true;
+                    inst->pdipPrefetchResidencyId = info.residencyId;
+                    inst->pdipPrefetchPhysicalLine = mapping->second;
+                    inst->pdipPrefetchTargetOffset = info.targetOffset;
+                    inst->pdipPrefetchIssueTick = info.issueTick;
+                    inst->pdipPrefetchFillTick = info.fillTick;
+                    inst->pdipPrefetchTrigger = info.correlation.trigger;
+                    inst->pdipPrefetchCorrelationTarget =
+                        info.correlation.target;
+                }
+            }
+        }
+    }
     if (fecBtbOwner && fecBtbOwner->idealFecBtb)
         fecBtbOwner->idealFecBtb->observe(cpu->getContext(inst->threadNumber),
                                          inst->pcState());
@@ -3909,6 +4029,49 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
         callCondMonitor->commit(inst);
     if (lineMonitor)
         lineMonitor->confirm(inst);
+
+    if (inst->pdipPrefetchAtFetch && inst->isControl()) {
+        const size_t offset = std::min<uint8_t>(
+            inst->pdipPrefetchTargetOffset, 4);
+        const size_t branch_type = static_cast<size_t>(
+            branch_prediction::getBranchType(inst->staticInst));
+        stats.pdipPrefetchBranchCommits++;
+        stats.pdipPrefetchBranchCommitsByOffset[offset]++;
+        const bool mispredict = inst->pdipPrefetchMispredictObserved;
+        const char *mispredict_cause = "none";
+        size_t cause = static_cast<size_t>(TriggerCause::Resteer);
+        if (mispredict) {
+            cause = std::min<size_t>(inst->pdipPrefetchMispredictCause,
+                                     static_cast<size_t>(
+                                         TriggerCause::NumCauses) - 1);
+            switch (static_cast<TriggerCause>(cause)) {
+              case TriggerCause::DirectionMispredict:
+                mispredict_cause = "DirectionMispredict";
+                break;
+              case TriggerCause::BtbTargetMiss:
+                mispredict_cause = "BtbTargetMiss";
+                break;
+              case TriggerCause::Resteer:
+                mispredict_cause = "Resteer";
+                break;
+              default:
+                mispredict_cause = "Other";
+                break;
+            }
+            stats.pdipPrefetchBranchMispredicts++;
+            stats.pdipPrefetchBranchMispredictsByOffset[offset]++;
+            if (branch_type < enums::Num_BranchType)
+                stats.pdipPrefetchBranchMispredictsByBranchType[branch_type]++;
+            stats.pdipPrefetchBranchMispredictsByCause[cause]++;
+        } else {
+            stats.pdipPrefetchBranchCorrect++;
+        }
+        const char *branch_name = branch_type < enums::Num_BranchType ?
+            enums::BranchTypeStrings[branch_type] : "Unknown";
+        debugPdipPrefetchBranchEvent(inst, branch_name, mispredict_cause,
+                                      mispredict);
+    }
+
     const ThreadID tid = inst->threadNumber;
     if (tid < o3::MaxThreads)
         ++committedInsts[tid];
@@ -4702,6 +4865,24 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "PDIP-prefetched line residency fills"),
       ADD_STAT(pdipPrefetchFillsByOffset, statistics::units::Count::get(),
                "PDIP L1I fills by base-FEC or mask-successor offset"),
+      ADD_STAT(pdipPrefetchBranchCommits, statistics::units::Count::get(),
+               "Committed control instructions fetched from PDIP-filled lines"),
+      ADD_STAT(pdipPrefetchBranchMispredicts, statistics::units::Count::get(),
+               "Committed mispredicted controls fetched from PDIP-filled lines"),
+      ADD_STAT(pdipPrefetchBranchCorrect, statistics::units::Count::get(),
+               "Committed correctly predicted controls fetched from PDIP-filled lines"),
+      ADD_STAT(pdipPrefetchBranchCommitsByOffset,
+               statistics::units::Count::get(),
+               "Committed PDIP-filled-line controls by target offset"),
+      ADD_STAT(pdipPrefetchBranchMispredictsByOffset,
+               statistics::units::Count::get(),
+               "Mispredicted PDIP-filled-line controls by target offset"),
+      ADD_STAT(pdipPrefetchBranchMispredictsByBranchType,
+               statistics::units::Count::get(),
+               "Mispredicted PDIP-filled-line controls by branch type"),
+      ADD_STAT(pdipPrefetchBranchMispredictsByCause,
+               statistics::units::Count::get(),
+               "Mispredicted PDIP-filled-line controls by cause"),
       ADD_STAT(fecBtbPrefetchFills, statistics::units::Count::get(),
                "All PDIP FEC-prefetch fills considered for FEC-BTB predecode"),
       ADD_STAT(fecBtbPrefetchFillsByOffset, statistics::units::Count::get(),
@@ -4990,6 +5171,11 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
     btbMissToHighCostIqEmptyFecDistance.init(d).flags(total | pdf);
     constexpr int o = 5;
     pdipPrefetchFillsByOffset.init(o).flags(total | pdf);
+    pdipPrefetchBranchCommitsByOffset.init(o).flags(total | pdf);
+    pdipPrefetchBranchMispredictsByOffset.init(o).flags(total | pdf);
+    pdipPrefetchBranchMispredictsByBranchType.init(
+        enums::Num_BranchType).flags(total | pdf);
+    pdipPrefetchBranchMispredictsByCause.init(n).flags(total | pdf);
     fecBtbPrefetchFillsByOffset.init(o).flags(total | pdf);
     fecBtbDecodedLinesByOffset.init(o).flags(total | pdf);
     fecBtbNoVirtualAddressByOffset.init(o).flags(total | pdf);
@@ -5041,6 +5227,8 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
     }
     for (int i = 0; i < o; ++i) {
         pdipPrefetchFillsByOffset.subname(i, targetOffsetNames[i]);
+        pdipPrefetchBranchCommitsByOffset.subname(i, targetOffsetNames[i]);
+        pdipPrefetchBranchMispredictsByOffset.subname(i, targetOffsetNames[i]);
         fecBtbPrefetchFillsByOffset.subname(i, targetOffsetNames[i]);
         fecBtbDecodedLinesByOffset.subname(i, targetOffsetNames[i]);
         fecBtbNoVirtualAddressByOffset.subname(i, targetOffsetNames[i]);
@@ -5057,6 +5245,11 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
         btbMissesOnBtbMissTriggeredPdipLinesByBranchType.subname(
             i, enums::BranchTypeStrings[i]);
     }
+    for (int i = 0; i < enums::Num_BranchType; ++i)
+        pdipPrefetchBranchMispredictsByBranchType.subname(
+            i, enums::BranchTypeStrings[i]);
+    for (int i = 0; i < n; ++i)
+        pdipPrefetchBranchMispredictsByCause.subname(i, causeNames[i]);
 }
 
 } // namespace prefetch
