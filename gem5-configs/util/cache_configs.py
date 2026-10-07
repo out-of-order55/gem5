@@ -132,7 +132,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self,
         fdp=False,
         crft=False,
-        crft_phr_context=False,
         pdip=False,
         pdip_monitor_only=False,
         pdip_table_sets=512,
@@ -172,7 +171,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         super().__init__("", "", "")
         self._fdp = fdp
         self._crft = crft
-        self._crft_phr_context = crft_phr_context
         self._pdip = pdip
         self._pdip_monitor_only = pdip_monitor_only
         self._pdip_table_sets = pdip_table_sets
@@ -256,7 +254,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     target_prefetch_limit=2,
                     request_budget=4,
                     high_cost_cycles=10,
-                    use_phr_context=self._crft_phr_context,
                     pfq_size=PREFETCH_QUEUE_SIZE,
                     tq_size=PREFETCH_QUEUE_SIZE,
                 )

@@ -207,13 +207,6 @@ parser.add_argument(
 )
 
 parser.add_argument(
-    "--crft-phr-context",
-    action="store_true",
-    default=False,
-    help="Include the TAGE path-history snapshot in the CRFT key.",
-)
-
-parser.add_argument(
     "--pdip",
     action="store_true",
     default=False,

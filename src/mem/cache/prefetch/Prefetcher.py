@@ -804,10 +804,6 @@ class CallRegionPrefetcher(BasePrefetcher):
         NULL, "Independent decoder used for CRFT-filled lines"
     )
     crft_enable = Param.Bool(True, "Enable CRFT lookup, training and issuance")
-    use_phr_context = Param.Bool(
-        False,
-        "Include the TAGE path-history snapshot in the CRFT key",
-    )
     crft_sets = Param.Unsigned(512, "CRFT sets")
     crft_assoc = Param.Unsigned(8, "CRFT associativity")
     data_slots = Param.Unsigned(4, "Data-line slots per CRFT entry")

@@ -88,16 +88,6 @@ TAGE::getBimodalState(ThreadID tid, Addr pc,
     return true;
 }
 
-bool
-TAGE::getContextPathHash(ThreadID tid, uint64_t &hash) const
-{
-    // BPredUnit samples this before updateHistories(), so this is the
-    // pre-branch speculative path context carried into the FTQ.
-    hash = static_cast<uint64_t>(static_cast<uint32_t>(
-        tage->getPathHist(tid, true)));
-    return true;
-}
-
 // PREDICTOR UPDATE
 void
 TAGE::update(ThreadID tid, Addr pc, bool taken, void * &bp_history,

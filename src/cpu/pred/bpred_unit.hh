@@ -396,10 +396,6 @@ class BPredUnit : public SimObject
         /** The predicted target */
         std::unique_ptr<PCStateBase> target;
 
-        /** Path-history context sampled before speculative update. */
-        uint64_t contextPathHash = 0;
-        bool contextPathHashValid = false;
-
         /**
          * Pointer to the history objects passed back from the branch
          * predictor subcomponents.

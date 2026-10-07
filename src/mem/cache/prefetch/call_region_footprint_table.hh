@@ -42,7 +42,6 @@ class CallRegionFootprintTable
     {
         Addr callPc = MaxAddr;
         Addr regionBase = MaxAddr;
-        uint64_t contextHash = 0;
         std::array<Slot, DataSlots> slots{};
     };
 
@@ -62,12 +61,10 @@ class CallRegionFootprintTable
                          unsigned slots = DataSlots,
                          unsigned cond_positions = ConditionalPositions);
 
-    std::optional<LookupResult> lookup(Addr call_pc, Addr predicted_callee,
-                                       uint64_t context_hash = 0);
+    std::optional<LookupResult> lookup(Addr call_pc, Addr predicted_callee);
 
     bool train(Addr call_pc, Addr callee, Addr data_line,
-               const std::vector<uint8_t> &conditional_positions,
-               uint64_t context_hash = 0);
+               const std::vector<uint8_t> &conditional_positions);
 
     void reset();
 
@@ -86,7 +83,6 @@ class CallRegionFootprintTable
         bool valid = false;
         Addr callPc = MaxAddr;
         Addr regionBase = MaxAddr;
-        uint64_t contextHash = 0;
         uint64_t keyTag = 0;
         uint8_t confidence = 0;
         std::array<Slot, DataSlots> slots{};
@@ -100,14 +96,11 @@ class CallRegionFootprintTable
     Stats counters;
 
     static uint64_t mix(uint64_t value);
-    size_t setIndex(Addr call_pc, Addr region_base,
-                    uint64_t context_hash) const;
-    uint64_t keyTag(Addr call_pc, Addr region_base,
-                    uint64_t context_hash) const;
-    Entry *find(Addr call_pc, Addr region_base, uint64_t context_hash);
-    const Entry *find(Addr call_pc, Addr region_base,
-                      uint64_t context_hash) const;
-    Entry *allocate(Addr call_pc, Addr region_base, uint64_t context_hash);
+    size_t setIndex(Addr call_pc, Addr region_base) const;
+    uint64_t keyTag(Addr call_pc, Addr region_base) const;
+    Entry *find(Addr call_pc, Addr region_base);
+    const Entry *find(Addr call_pc, Addr region_base) const;
+    Entry *allocate(Addr call_pc, Addr region_base);
 };
 
 } // namespace gem5::prefetch

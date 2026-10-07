@@ -60,8 +60,6 @@ class CallRegionPrefetcher : public Base
     struct TriggerCall {
         Addr callPc = MaxAddr;
         Addr callee = MaxAddr;
-        uint64_t contextHash = 0;
-        bool contextValid = false;
         o3::FTSeqNum ftn = 0;
     };
 
@@ -83,8 +81,6 @@ class CallRegionPrefetcher : public Base
         bool hasStallContext = false;
         Addr callPc = MaxAddr;
         Addr callee = MaxAddr;
-        uint64_t contextHash = 0;
-        bool contextValid = false;
     };
 
     struct Invocation {
@@ -93,7 +89,6 @@ class CallRegionPrefetcher : public Base
         o3::FTSeqNum ftn = 0;
         Addr callPc = MaxAddr;
         Addr regionBase = MaxAddr;
-        uint64_t contextHash = 0;
         std::array<CallRegionFootprintTable::Slot,
                    CallRegionFootprintTable::DataSlots> slots{};
         unsigned dataIssued = 0;
@@ -150,10 +145,6 @@ class CallRegionPrefetcher : public Base
         statistics::Scalar backendStallEvents;
         statistics::Scalar commitMatches;
         statistics::Scalar contextMisses;
-        statistics::Scalar phrSnapshots;
-        statistics::Scalar phrMissing;
-        statistics::Scalar phrLookupMisses;
-        statistics::Scalar phrTraining;
         statistics::Scalar highCostCandidates;
     } stats;
 
@@ -162,7 +153,6 @@ class CallRegionPrefetcher : public Base
     branch_prediction::BPredUnit *fecBtbOwner;
     InstDecoder *fecBtbDecoder;
     const bool enabled;
-    const bool usePhrContext;
     const bool markReqAsPrefetch;
     const bool squashPrefetches;
     const bool cacheSnoop;
