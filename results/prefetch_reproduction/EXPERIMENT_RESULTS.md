@@ -1,5 +1,18 @@
 # 当前实验结果整理
 
+## 已拒绝：CRFT/PDIP probe guard 轮中的 PDIP formal（crft-vs-pdip-tpcc2-1m1m-probe-fix-20261007-084151）
+
+- 状态：已拒绝，不纳入任何性能汇总。该轮使用二进制 `fa6d7503ee91ee4e787673ef2c8e0f6f00cf2a89e447e3d8ac4df6325ba37b65`；CRFT formal 可以闭合，但 PDIP 的 `instCacheMisses=0`、`trainingEvents=0`、`issued=0`，而同一 L1I 有 demand miss，说明幂等 guard 在 `MultiPrefetcher` 直接调用子类 C++ 注册后，阻止了后续 Python `registerCache` 路径补注册 PDIP 的自定义 Hit/Miss listener。
+- 替代实验为 [`03_diagnostics/crft-vs-pdip-tpcc2-1m1m-pdip-miss-listener-fix-20261007-085924/`](03_diagnostics/crft-vs-pdip-tpcc2-1m1m-pdip-miss-listener-fix-20261007-085924/)，修复后重新 build、smoke 和 formal；旧目录不作为结果来源。
+
+## 已完成：PDIP cache probe listener ordering 修复后的 CRFT/PDIP TPCC2 1M+1M（crft-vs-pdip-tpcc2-1m1m-pdip-miss-listener-fix-20261007-085924）
+
+- 修复提交为 `f5d78b6b9c`：PDIP `PriorityDirectedPrefetcher::regProbeListeners()` 使用父 cache 的 `probeManager` 注册 Hit/Miss；该 manager 在 `setParentInfo` 阶段已存在，不依赖 Python `registerCache` 的时序。build 成功，binary SHA256 为 `504f1158f3136c014111c642bb0918152edb7caf0cf39d9d41cff33e5a167c38`。
+- 100K smoke 通过：PDIP `instCacheMisses=3256` 等于 L1I demand miss `3256`，`missesMatchedFTQ=3201`，`trainingEvents=105`，`issued=292`，且 `pdipQueueIssued=292=pdipAccepted(226)+pdipDropped(66)`；无残留进程。
+- 正式 CRFT 与 PDIP 均 `1M warmup + 1M measurement` 完成，2/2，退出状态 0，均有 `end of warmup, starting to simulate SimPoint` 和 `end of SimPoint interval`，stats/config/time 非空，无残留 gem5。CRFT+FDIP：`IPC=0.518642`、cycles `1,928,116`、L1I demand miss `22,723`；FDIP+PDIP：`IPC=0.529218`、cycles `1,889,580`、L1I demand miss `19,239`。PDIP 相对 CRFT 为 `+2.039%` IPC、`-1.999%` cycles、`-15.332%` L1I demand misses。
+- CRFT 计数：accepted `13,661`、useful `2,083`、training `5,409`；PDIP 计数：queue-issued `6,162`、accepted `5,026`、dropped `1,136`、fills `5,026`、training `456`、timely useful `2,771`。修复后的 PDIP miss/FTQ 闭合为 `instCacheMisses=19,239=L1I demand miss`，`core.ftq.inserts=1,262,788=PDIP.ftqInsertions=tableLookups`。
+- 解释限制：CRFT 开启 FEC-BTB、canonical PDIP 关闭 FEC-BTB，因此这里只能作为 bug 修复后的诊断比较，不能作为公平的 CRFT/PDIP 硬件收益结论；`pfUseful`/admission 统计是窗口局部值，ROI 边界在途请求保留为 `unknown_or_overlap`。原始结果、CSV 和图见 [实验记录](03_diagnostics/crft-vs-pdip-tpcc2-1m1m-pdip-miss-listener-fix-20261007-085924/EXPERIMENT.md)、[CSV](03_diagnostics/crft-vs-pdip-tpcc2-1m1m-pdip-miss-listener-fix-20261007-085924/analysis/crft-vs-pdip.csv)、[PNG](03_diagnostics/crft-vs-pdip-tpcc2-1m1m-pdip-miss-listener-fix-20261007-085924/analysis/crft-vs-pdip.png)。
+
 <!-- pdip-request-fix:pdip-physical-request-t0-fix-v1-20261005-124825:start -->
 ## 已完成修复验证：PDIP 物理请求与默认 T0（pdip-physical-request-t0-fix-v1-20261005-124825）
 

@@ -99,6 +99,9 @@ def validate(run: Path, smoke: bool, expected: int) -> tuple[dict, dict]:
                  "icacheMissesObserved", "decodeStallEvents", "backendStallEvents",
                  "commitMatches", "contextMisses", "highCostCandidates"):
         row["crft_" + stat] = get(crft["path"] + "." + stat)
+    row["crft_translation_boundary_residual"] = (
+        row["crft_translationSuccess"] + row["crft_translationFailures"] -
+        row["crft_translationRequests"])
     for label, child in (("crft", crft), ("fdip", fdip)):
         requestor = child["path"].removeprefix("board.")
         row[label + "_accepted"] = get(cache_path + ".HardPFReq.mshrMisses::" + requestor)
@@ -117,8 +120,11 @@ def validate(run: Path, smoke: bool, expected: int) -> tuple[dict, dict]:
         "lookup_closure": row["crft_lookups"] == row["crft_hits"] + row["crft_misses"],
         "request_closure": row["crft_translationRequests"] ==
             row["crft_dataPrefetches"] + row["crft_targetPrefetches"],
-        "translation_bound": row["crft_translationSuccess"] +
-            row["crft_translationFailures"] <= row["crft_translationRequests"],
+        # Stats reset at the warmup boundary, while translations already in
+        # flight may complete in the measurement window.  Bound that
+        # boundary residual by the configured translation queue capacity.
+        "translation_bound": row["crft_translation_boundary_residual"] <=
+            crft["tq_size"],
         "single_miss_observation": row["crft_icacheMissesObserved"] == row["l1i_demand_misses"],
         "crft_accepted_closure": row["crft_pfIssued"] == row["crft_accepted"],
         "accepted_requestor_closure": row["accepted_total"] ==
