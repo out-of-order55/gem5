@@ -4295,8 +4295,12 @@ PriorityDirectedPrefetcher::regProbeListeners()
             notifyFetchRedirect(redirect);
         }));
     using CacheListener = ProbeListenerArgFunc<CacheAccessProbeArg>;
-    if (cache) {
-        listeners.push_back(cache->getProbeManager()->connect<CacheListener>(
+    // The parent cache's probe manager is installed by setParentInfo before
+    // MultiPrefetcher invokes child registration.  The Python registerCache
+    // callback may run later, so do not make listener installation depend on
+    // the derived cache pointer already being populated.
+    if (probeManager) {
+        listeners.push_back(probeManager->connect<CacheListener>(
             "Hit", [this](const auto &arg) { notifyCacheHit(arg); }));
     }
     using BackendStallListener = ProbeListenerArgFunc<RequestPtr>;
@@ -4307,9 +4311,9 @@ PriorityDirectedPrefetcher::regProbeListeners()
         "DecodeIcacheStall", [this](const auto &req) {
             notifyDecodeIcacheStall(req);
         }));
-    if (cache) {
+    if (probeManager) {
         using CacheListener = ProbeListenerArgFunc<CacheAccessProbeArg>;
-        listeners.push_back(cache->getProbeManager()->connect<CacheListener>("Miss",
+        listeners.push_back(probeManager->connect<CacheListener>("Miss",
             [this](const auto &arg) { notifyCacheMiss(arg); }));
     }
 }
