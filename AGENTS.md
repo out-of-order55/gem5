@@ -15,6 +15,19 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
 - Keep source changes, build/static checks, and end-to-end experiment execution
   as separate acceptance steps.
 
+## User-run experiment launch gate
+
+- This is a hard requirement for every formal or other non-test experiment
+  run: before any launch, provide the user with the exact, copyable command(s),
+  output directory, workload scope, and relevant timeout/concurrency details.
+  Do not launch the experiment, start its runner/orchestrator, or start any
+  gem5 child process on the user's behalf. Stop after presenting the command
+  and wait for the user to run it.
+- Tests, smoke tests, builds, static checks, and read-only inspection are not
+  experiment runs for this gate and may be executed as otherwise authorized.
+  A command that launches a formal matrix or other non-test measurement remains
+  subject to the gate even if it is wrapped by a test or validation script.
+
 ## Unified PDIP baseline
 
 - The common baseline for all subsequent experiments is FDIP+PDIP with
