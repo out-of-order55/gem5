@@ -86,7 +86,7 @@ class IdealFecBtb
     } stats;
 
     IdealFecBtb(statistics::Group *parent, InstDecoder *decoder,
-                ConditionalPredictor *cPred, bool enableBim);
+                ConditionalPredictor *cPred, bool enableBim, bool enableSql);
     ~IdealFecBtb();
     void setContext(ThreadID tid, ThreadContext *tc) { contexts[tid] = tc; }
     void observe(ThreadContext *tc, const PCStateBase &pc);
@@ -130,6 +130,7 @@ class IdealFecBtb
     InstDecoder *decoder;
     ConditionalPredictor *cPred;
     const bool enableBim;
+    const bool enableSql;
     sqlite3 *db = nullptr;
     std::map<std::string, sqlite3_stmt *> statements;
     std::map<ThreadID, ThreadContext *> contexts;

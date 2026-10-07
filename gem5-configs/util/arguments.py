@@ -428,6 +428,10 @@ parser.add_argument(
     "--ideal-fec-bim", action="store_true",
     help="Supply online FEC BIM state to TAGE BIM/alternate; requires --ideal-fec-btb",
 )
+parser.add_argument(
+    "--ideal-fec-btb-no-sql", action="store_true",
+    help="Disable per-event SQLite persistence for online ideal FEC-BTB",
+)
 
 parser.add_argument(
     "--fec-btb-entries",

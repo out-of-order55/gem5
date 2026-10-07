@@ -75,12 +75,16 @@ IdealFecBtb::Stats::Stats(statistics::Group *parent)
 
 void IdealFecBtb::sql(const char *text)
 {
+    if (!enableSql)
+        return;
     fatal_if(sqlite3_exec(db, text, nullptr, nullptr, nullptr) != SQLITE_OK,
              "Ideal FEC SQL: %s", sqlite3_errmsg(db));
 }
 
 void IdealFecBtb::row(const char *table, std::initializer_list<int64_t> values)
 {
+    if (!enableSql)
+        return;
     auto &stmt = statements[table];
     if (!stmt) {
         std::string q = std::string("INSERT OR REPLACE INTO ") + table + " VALUES(";
@@ -99,10 +103,17 @@ void IdealFecBtb::row(const char *table, std::initializer_list<int64_t> values)
 }
 
 IdealFecBtb::IdealFecBtb(statistics::Group *parent, InstDecoder *dec,
-                         ConditionalPredictor *predictor, bool bim_enabled)
-    : stats(parent), decoder(dec), cPred(predictor), enableBim(bim_enabled)
+                         ConditionalPredictor *predictor, bool bim_enabled,
+                         bool sql_enabled)
+    : stats(parent), decoder(dec), cPred(predictor), enableBim(bim_enabled),
+      enableSql(sql_enabled)
 {
     fatal_if(!decoder, "Ideal FEC-BTB requires an independent decoder");
+    if (!enableSql) {
+        statistics::registerResetCallback([this] { reset(); });
+        statistics::registerDumpCallback([this] { flush(); });
+        return;
+    }
     const std::string path = simout.resolve("ideal-fec-btb.sqlite");
     fatal_if(sqlite3_open(path.c_str(), &db) != SQLITE_OK,
              "Cannot open ideal FEC database %s", path);
@@ -144,6 +155,8 @@ IdealFecBtb::IdealFecBtb(statistics::Group *parent, InstDecoder *dec,
 
 IdealFecBtb::~IdealFecBtb()
 {
+    if (!enableSql)
+        return;
     flush();
     sql("COMMIT;");
     for (auto &[name, stmt] : statements) sqlite3_finalize(stmt);
@@ -675,6 +688,8 @@ void IdealFecBtb::squash(ThreadID tid, uint64_t ftq)
 }
 void IdealFecBtb::flush()
 {
+    if (!enableSql)
+        return;
     for (const auto &[key, ptr] : visits) {
         writeVisit(*ptr);
         for (const auto &[pc, b] : ptr->branches) writeBranch(*ptr, b);

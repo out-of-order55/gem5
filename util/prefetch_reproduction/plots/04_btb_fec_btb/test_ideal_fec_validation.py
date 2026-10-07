@@ -97,6 +97,55 @@ class AcceptanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "JSON PDIP mismatch"):
             experiment.validate(self.out, require_activity=False)
 
+    def disable_sql(self):
+        self.cfg[self.core + ".branchPred"]["idealFecBtbSql"] = "false"
+        self.json_config["board"]["processor"]["cores"][1]["core"]["branchPred"]["idealFecBtbSql"] = False
+
+    def test_no_sql_keeps_counter_gates_without_database(self):
+        self.disable_sql()
+        self.write()
+        result = experiment.validate(self.out, require_activity=False, sql=False)
+        self.assertIsNone(result["epoch"])
+        self.assertGreater(result["cycles"], 0)
+
+    def test_no_sql_does_not_hide_missing_counter(self):
+        self.disable_sql()
+        del self.data[self.prefix + "metadataHits"]
+        self.write()
+        with self.assertRaisesRegex(ValueError, "Missing/invalid field"):
+            experiment.validate(self.out, require_activity=False, sql=False)
+
+    def test_no_sql_does_not_hide_lifecycle_failure(self):
+        self.disable_sql()
+        for key in ("fecVisits", "branchVisits", "btbMissVisits", "btbMissEvents", "baseOnly", "metadataHits", "predictedTaken"):
+            self.data[self.prefix + key] = 1
+        self.write()
+        with self.assertRaisesRegex(ValueError, "Metadata lifecycle closure"):
+            experiment.validate(self.out, require_activity=False, sql=False)
+
+    def test_no_sql_requires_matching_json_flag(self):
+        self.disable_sql()
+        self.json_config["board"]["processor"]["cores"][1]["core"]["branchPred"]["idealFecBtbSql"] = True
+        self.write()
+        with self.assertRaisesRegex(ValueError, "SQL mode mismatch"):
+            experiment.validate(self.out, require_activity=False, sql=False)
+
+    def test_no_sql_rejects_existing_database(self):
+        self.disable_sql()
+        self.write()
+        (self.out / "ideal-fec-btb.sqlite").touch()
+        with self.assertRaisesRegex(ValueError, "SQLite artifacts"):
+            experiment.validate(self.out, require_activity=False, sql=False)
+
+    def test_no_sql_bim_accepts_manifest_string_path(self):
+        self.disable_sql()
+        self.cfg[self.core + ".branchPred"]["enableIdealFecBim"] = "true"
+        self.json_config["board"]["processor"]["cores"][1]["core"]["branchPred"]["enableIdealFecBim"] = True
+        self.data.update({self.prefix + k: 0 for k in experiment.BIM_FIELDS})
+        self.write()
+        manifest = {"smoke": False, "ideal_fec_bim": True, "ideal_fec_btb_sql": False}
+        self.assertEqual(experiment.validate_arm(str(self.out), manifest)["bimUnsupported"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

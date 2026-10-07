@@ -251,6 +251,10 @@ class BranchPredictor(SimObject):
         "Warm BIM data in the FEC line buffer; use it as TAGE BIM/alternate "
         "input only on an ideal FEC-BTB fallback",
     )
+    idealFecBtbSql = Param.Bool(
+        True,
+        "Persist online ideal FEC-BTB event rows to SQLite",
+    )
     idealFecBtbDecoder = Param.InstDecoder(
         NULL, "Private instruction decoder for online ideal FEC metadata"
     )

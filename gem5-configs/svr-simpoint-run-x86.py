@@ -154,6 +154,7 @@ cpu.decoupledFrontEnd = fdp_enabled
 cpu.minInstSize = 1
 if args.ideal_fec_btb:
     cpu.branchPred.enableIdealFecBtb = True
+    cpu.branchPred.idealFecBtbSql = not args.ideal_fec_btb_no_sql
     cpu.branchPred.idealFecBtbDecoder = X86Decoder(isa=cpu.isa[0])
 if args.ideal_fec_bim:
     if not args.ideal_fec_btb:

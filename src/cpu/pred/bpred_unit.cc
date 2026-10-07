@@ -117,7 +117,8 @@ BPredUnit::BPredUnit(const Params &params)
              "Ideal FEC BIM requires ideal FEC-BTB line metadata");
     if (params.enableIdealFecBtb)
         idealFecBtb = std::make_unique<IdealFecBtb>(
-            this, params.idealFecBtbDecoder, cPred, params.enableIdealFecBim);
+            this, params.idealFecBtbDecoder, cPred, params.enableIdealFecBim,
+            params.idealFecBtbSql);
     fatal_if(fecBtbBranchPolicy != "all-direct" &&
                  fecBtbBranchPolicy != "direct-uncond-call" &&
                  fecBtbBranchPolicy != "optimized" &&

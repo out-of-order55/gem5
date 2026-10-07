@@ -11,6 +11,7 @@ parser.add_argument("binary")
 parser.add_argument("--predictor", choices=("tage", "scl", "unsupported"), default="scl")
 parser.add_argument("--prime-main", action="store_true",
                     help="Also check warmed BIM exclusion on a real main BTB hit")
+parser.add_argument("--no-sql", action="store_true")
 args = parser.parse_args()
 binary = args.binary
 predictor = {"tage": TAGE, "scl": TAGE_SC_L_64KB, "unsupported": LocalBP}[args.predictor]()
@@ -23,6 +24,7 @@ system.cpu = TimingSimpleCPU()
 system.cpu.isa = [X86ISA()]
 system.cpu.branchPred = BranchPredictor(
     enableIdealFecBtb=True, enableIdealFecBim=True, idealFecBtbDecoder=X86Decoder(isa=system.cpu.isa[0]),
+    idealFecBtbSql=not args.no_sql,
     conditionalBranchPred=predictor)
 system.cpu.icache_port = system.membus.cpu_side_ports
 system.cpu.dcache_port = system.membus.cpu_side_ports
