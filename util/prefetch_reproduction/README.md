@@ -112,6 +112,41 @@ hit/miss counts. The
 feedback is summed only across its immediate children; this avoids both the
 missing top-level feedback in gem5 and double-counting an FDIP+D-JOLT run.
 
+## Launch and monitor a formal experiment
+
+Use `run_experiment.sh` as the outer launcher for a formal matrix. It checks
+that the timestamped `06_running/<experiment>` directory contains a filled
+`EXPERIMENT.md`, records the exact inner runner command, and supervises its
+process group. It periodically counts `gem5.log` files that contain the
+configured completion marker and have a nonempty `stats.txt`.
+
+From `/data1/GB/gem5`, a foreground launch is:
+
+```bash
+./util/prefetch_reproduction/run_experiment.sh run \
+  --out results/prefetch_reproduction/06_running/example-20261007-210000 \
+  --expected-runs 77 --jobs 16 --interval 30 \
+  -- python3 util/prefetch_reproduction/run_prefetchers.py \
+  --config fdip --config pdip --jobs 16 \
+  --out results/prefetch_reproduction/06_running/example-20261007-210000
+```
+
+The outer launcher writes `run-status.json`, `launch-command.sh`,
+`launcher.log`, and `progress.log` in the output directory. To inspect a run
+started from another terminal, use:
+
+```bash
+./util/prefetch_reproduction/run_experiment.sh status \
+  --out results/prefetch_reproduction/06_running/example-20261007-210000 \
+  --follow --interval 30
+```
+
+The progress line reports `complete/expected`, discovered logs, incomplete
+jobs, failed jobs, and pending jobs. The wrapper exits successfully only when
+the runner exits with code zero and every expected job has the completion
+marker and a nonempty `stats.txt`; the final experiment acceptance checks in
+`AGENTS.md` still apply.
+
 ## PDIP figure experiments
 
 The four entry points below are self-contained wrappers located in the gem5

@@ -15,18 +15,28 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
 - Keep source changes, build/static checks, and end-to-end experiment execution
   as separate acceptance steps.
 
-## User-run experiment launch gate
+## Experiment launch and monitoring
 
-- This is a hard requirement for every formal or other non-test experiment
-  run: before any launch, provide the user with the exact, copyable command(s),
-  output directory, workload scope, and relevant timeout/concurrency details.
-  Do not launch the experiment, start its runner/orchestrator, or start any
-  gem5 child process on the user's behalf. Stop after presenting the command
-  and wait for the user to run it.
+- Every formal or other non-test experiment must use
+  `util/prefetch_reproduction/run_experiment.sh run` as its outer launcher.
+  Put the complete runner command after `--`; the wrapper records the exact
+  argv, output directory, workload scope, marker, timeout, and concurrency in
+  `run-status.json`, `launch-command.sh`, and `EXPERIMENT.md`.
+- The launcher validates the preflight document before creating a gem5
+  process, starts the runner in its own process group, and continuously scans
+  each `gem5.log` together with its `stats.txt`. It writes durable
+  `launcher.log`, `progress.log`, and `run-status.json` files. Use
+  `util/prefetch_reproduction/run_experiment.sh status --out <dir> --follow`
+  to monitor a detached run.
+- An agent may start the wrapper once the user has explicitly authorized the
+  experiment and the exact workload/SimPoint scope, output directory,
+  configuration, timeout, and concurrency are fixed. A discussion or plan is
+  not launch authorization. The wrapper is the required reviewable launch
+  record; a separate manual command handoff is not required.
 - Tests, smoke tests, builds, static checks, and read-only inspection are not
-  experiment runs for this gate and may be executed as otherwise authorized.
-  A command that launches a formal matrix or other non-test measurement remains
-  subject to the gate even if it is wrapped by a test or validation script.
+  formal experiment launches and may be executed as otherwise authorized.
+  A command that launches a formal matrix or other non-test measurement must
+  still go through the wrapper, even when it is called by another script.
 
 ## Unified PDIP baseline
 
