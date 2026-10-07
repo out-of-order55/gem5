@@ -77,6 +77,10 @@ UtilityDirectedPrefetcher::UtilityDirectedPrefetcher(const Params &p)
 void
 UtilityDirectedPrefetcher::regProbeListeners()
 {
+    // The child can be reached through MultiPrefetcher and the SimObject
+    // descendant walk. Do not duplicate UDP's stateful listeners.
+    if (!udpListeners.empty())
+        return;
     FetchDirectedPrefetcher::regProbeListeners();
     if (!cpu)
         return;

@@ -57,12 +57,12 @@ experiment artifacts or its final report.
 - Known limitations and `unknown_or_overlap` cases: Unknown boundaries/indirect-return/demand-overlap are explicit; ideal side BIM removes per-branch aliasing; final TAGE/SC/loop stays active.
 ## Final result
 
-- Final status: planned launch
-- Completed/total: 0/11
-- Failed or retried workloads: none; fail stops own process groups; no same-directory retry
+- Final status: rejected before formal acceptance
+- Completed/total: 0/11 accepted
+- Failed or retried workloads: benchbase-voter exited 1; all remaining process groups stopped; no same-directory retry
 - Evidence links: manifest.json, storage.json, runtime/, source-provenance/, same-binary smoke certificate
-- Interpretation: formal execution pending
-- Causal/performance claims and limits: none before full scope acceptance; metadata/BIM hits alone do not prove benefit
+- Interpretation: invalid run; no performance data may be analyzed
+- Causal/performance claims and limits: none; partial stats and different binary baseline are excluded
 ## Filled preflight record
 
 - Experiment ID: `ideal-fec-btb-bim-v1-20261006-233111`
@@ -209,3 +209,10 @@ python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-btb-bim-setu
 ## Verified launch
 
 - At 2026-10-06T23:41:20+08:00:11/11 task configs passed actual INI+JSON gates; BTB+BIM both enabled at target core, unified-trigger PDIP512x8/train25%, BTB8192, TAGE_SC_L_64KB. All11 owned gem5 processes alive, queued0, completed0/11. No startup fatal/Traceback. See launch-validation.json. This is launch evidence, not completion acceptance.
+
+## Rejection evidence
+
+- Rejected at 2026-10-07T08:28:32+08:00; accepted workloads: 0/11. benchbase-voter failed during ROI with src/cpu/pred/ideal_fec_btb.cc:526: fatal: Ideal metadata disagrees with live predecode at 0x7f491ce1817d.
+- This is an instrumentation/code-version lifecycle failure. The runner stopped all owned process groups; /proc check found no owned runner or gem5 process. failure.json, stopped run-status.json, and the voter log are preserved under rejection-evidence/.
+- All partial stats.txt and SQLite files are diagnostic only. They must not be passed to validate, raw, speedup, IPC, GeoMean, or any aggregate. No workload reached the formal completion marker and no performance claim is valid.
+- The exact failure matches the earlier C-only metadata-mismatch class seen in prior rejected runs. A replacement requires a source fix that handles stale/live code-version transitions, independent rebuild, new smoke/directed validation, and a new timestamped formal output.

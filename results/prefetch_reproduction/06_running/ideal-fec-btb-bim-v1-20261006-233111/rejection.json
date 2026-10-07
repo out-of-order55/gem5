@@ -1,0 +1,14 @@
+{
+  "status": "rejected",
+  "time": "2026-10-07T08:28:32+08:00",
+  "completed": 0,
+  "total": 11,
+  "failure": "benchbase-voter exited 1",
+  "root_cause": "Ideal metadata disagrees with live predecode at 0x7f491ce1817d",
+  "source": "src/cpu/pred/ideal_fec_btb.cc:526",
+  "evidence": "rejection-evidence/benchbase-voter-gem5.log",
+  "performance_valid": false,
+  "aggregate_valid": false,
+  "replacement_required": "new binary/source validation after code-version/stale-metadata fix; fresh smoke and fresh 11-workload run",
+  "residual_processes": []
+}

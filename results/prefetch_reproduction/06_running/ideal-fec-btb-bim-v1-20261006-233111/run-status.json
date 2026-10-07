@@ -1,0 +1,11 @@
+{
+  "updated": "2026-10-07T08:28:32+08:00",
+  "completed": [],
+  "total": 11,
+  "active": [],
+  "queued": 0,
+  "admission_scope": "experiment",
+  "global_gem5": null,
+  "terminal_status": "rejected",
+  "failure": "benchbase-voter: metadata mismatch fatal"
+}

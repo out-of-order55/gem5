@@ -4246,6 +4246,10 @@ PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
 void
 PriorityDirectedPrefetcher::regProbeListeners()
 {
+    // MultiPrefetcher and Python SimObject initialization can both invoke
+    // child registration. Duplicate PDIP callbacks mutate predictor state.
+    if (!listeners.empty())
+        return;
     Base::regProbeListeners();
     if (!cpu) {
         warn("PriorityDirectedPrefetcher: no CPU was configured\n");
