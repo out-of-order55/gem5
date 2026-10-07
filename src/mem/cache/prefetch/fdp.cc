@@ -491,8 +491,11 @@ FetchDirectedPrefetcher::PrefetchRequest::finish(const Fault &fault,
 void
 FetchDirectedPrefetcher::regProbeListeners()
 {
-    // Preserve historical FTQ subscriptions for both FDIP+PDIP and CRFT+FDIP.
-    // Base cache-probe registration remains idempotent.
+    // MultiPrefetcher and the SimObject descendant walk can both reach a
+    // child. Keep the CPU FTQ subscriptions idempotent.
+    if (ftqListenersRegistered)
+        return;
+
     Base::regProbeListeners();
 
     if (cpu == nullptr) {
@@ -507,6 +510,8 @@ FetchDirectedPrefetcher::regProbeListeners()
     listeners.push_back(cpu->getProbeManager()->connect<FetchTargetListener>(
         "FTQRemove",
         [this](const o3::FetchTargetPtr &ft) { notifyFTQRemove(ft); }));
+
+    ftqListenersRegistered = true;
 }
 
 FetchDirectedPrefetcher::Stats::Stats(statistics::Group *parent, int pfq_size,

@@ -104,6 +104,9 @@ class FetchDirectedPrefetcher : public Base
     /** Array of probe listeners */
     std::vector<ProbeListenerPtr<>> listeners;
 
+    /** Whether the CPU FTQ listeners have been connected. */
+    bool ftqListenersRegistered = false;
+
   protected:
     /** Pointer to the CPU object that contains the FTQ */
     BaseCPU *cpu;
