@@ -1,0 +1,31 @@
+{
+  "valid": true,
+  "errors": [],
+  "workloads": 11,
+  "pdip_fills": 9898382,
+  "branch_commits": 18885032,
+  "branch_correct": 14817961,
+  "branch_mispredicts": 4067071,
+  "mispred_rate": 0.21535949740514074,
+  "base_commits": 12270127,
+  "base_mispredicts": 2654678,
+  "mask_commits": 6614905,
+  "mask_mispredicts": 1412393,
+  "types": {
+    "NoBranch": 10742,
+    "DirectCond": 1061563,
+    "DirectUncond": 119297,
+    "IndirectCond": 0,
+    "IndirectUncond": 51377,
+    "CallDirect": 308799,
+    "CallIndirect": 17121,
+    "Return": 2498172
+  },
+  "causes": {
+    "NoControlFlow": 0,
+    "LastTaken": 0,
+    "Resteer": 2260341,
+    "DirectionMispredict": 253123,
+    "BtbTargetMiss": 1553607
+  }
+}
