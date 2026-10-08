@@ -1,5 +1,4 @@
 /* Copyright (c) 2026 */
-
 #include "mem/cache/prefetch/call_region_prefetcher.hh"
 
 #include <algorithm>
@@ -7,7 +6,6 @@
 #include <memory>
 #include <unordered_set>
 
-#include "arch/generic/decoder.hh"
 #include "arch/x86/insts/macroop.hh"
 #include "base/logging.hh"
 #include "cpu/pred/bpred_unit.hh"
@@ -25,19 +23,19 @@ CallRegionPrefetcher::CallRegionPrefetcher(const CallRegionPrefetcherParams &p)
       fecBtbDecoder(p.fec_btb_decoder), enabled(p.crft_enable),
       markReqAsPrefetch(p.mark_req_as_prefetch),
       squashPrefetches(p.squash_prefetches), cacheSnoop(p.cache_snoop),
-      latency(cyclesToTicks(p.latency)), pfqSize(p.pfq_size),
-      tqSize(p.tq_size), dataPrefetchLimit(p.data_prefetch_limit),
+      latency(cyclesToTicks(p.latency)),
+      estimatedServiceLatency(cyclesToTicks(p.estimated_service_latency)),
+      pfqSize(p.pfq_size), tqSize(p.tq_size),
+      dataPrefetchLimit(p.data_prefetch_limit),
       targetPrefetchLimit(p.target_prefetch_limit),
       requestBudgetLimit(p.request_budget), highCostCycles(p.high_cost_cycles),
-      table(std::make_unique<CallRegionFootprintTable>(
-          p.crft_sets, p.crft_assoc, p.data_slots, p.conditional_positions))
+      table(p.crft_sets, p.crft_assoc)
 {
-    fatal_if(blkSize != LineBytes,
-             "CallRegionPrefetcher requires 64-byte instruction cache lines");
-    fatal_if(!cpu, "CallRegionPrefetcher requires a CPU");
-    fatal_if(dataPrefetchLimit == 0 || targetPrefetchLimit == 0 ||
-             requestBudgetLimit == 0 || pfqSize == 0 || tqSize == 0,
-             "CallRegionPrefetcher queue and request limits must be non-zero");
+    fatal_if(blkSize != LineBytes || !cpu,
+             "CRFT requires a CPU and 64-byte instruction cache lines");
+    fatal_if(!dataPrefetchLimit || !targetPrefetchLimit || !requestBudgetLimit ||
+             !pfqSize || !tqSize || !estimatedServiceLatency,
+             "CRFT queue, request and service-latency limits must be nonzero");
     fatal_if(fecBtbOwner && fecBtbOwner->fecBtbEnabled() && !fecBtbDecoder,
              "CRFT FEC-BTB operation requires an instruction decoder");
 }
@@ -45,89 +43,100 @@ CallRegionPrefetcher::CallRegionPrefetcher(const CallRegionPrefetcherParams &p)
 void
 CallRegionPrefetcher::ftqInsert(const o3::FetchTargetPtr &ft)
 {
-    if (!enabled || !ft)
+    if (!enabled || !ft || ft->getTid() < 0 || ft->getTid() >= o3::MaxThreads)
         return;
-
+    const auto tid = ft->getTid();
     for (const auto *history : ft->bpuHistories) {
         if (!history || !history->call || !history->target)
             continue;
-
-        const Addr call_pc = history->pc;
-        const Addr callee = history->target->instAddr();
-        auto &triggers = triggerCalls[ft->getTid()];
-        triggers.push_back({call_pc, callee, ft->ftNum()});
-        constexpr size_t maxTriggerCalls = 256;
-        if (triggers.size() > maxTriggerCalls)
-            triggers.erase(triggers.begin());
-        const auto result = table->lookup(call_pc, callee);
-        stats.lookups++;
+        const Table::TriggerTag trigger{history->pc, history->target->instAddr()};
+        calls[tid].observe(ft->ftNum(), trigger, curTick());
+        ++stats.lookups;
+        const auto result = table.lookup(trigger);
         if (!result) {
-            stats.misses++;
+            ++stats.misses;
             continue;
         }
-        stats.hits++;
+        ++stats.hits;
 
-        Invocation invocation;
-        invocation.id = nextInvocation++;
-        invocation.tid = ft->getTid();
-        invocation.ftn = ft->ftNum();
-        invocation.callPc = call_pc;
-        invocation.regionBase = result->regionBase;
-        invocation.slots = result->slots;
-
-        const size_t pressure = pfq.size() + translationq.size();
-        invocation.requestBudget = pressure < 16 ?
-            std::min<unsigned>(4, requestBudgetLimit) : pressure < 32 ?
-            std::min<unsigned>(2, requestBudgetLimit) : pressure < 48 ?
-            std::min<unsigned>(1, requestBudgetLimit) : 0;
-        auto [it, inserted] = invocations.emplace(invocation.id, invocation);
-        (void)inserted;
-        auto &state = it->second;
-
-        for (const auto &slot : state.slots) {
-            if (!slot.valid || state.dataIssued >= dataPrefetchLimit ||
-                state.totalIssued >= state.requestBudget)
+        std::vector<CrftCandidate> candidates;
+        unsigned callLines = 0;
+        unsigned condLines = 0;
+        for (auto index : result->order) {
+            const auto &target = result->targets[index];
+            const auto &link = target.link;
+            if (!link.valid)
                 continue;
-            const Addr address = state.regionBase +
-                (slot.segment ? RegionBytes : 0) +
-                slot.dataPos * LineBytes;
-            if (enqueueVirtual(address, state.tid, state.ftn, state.id)) {
-                ++state.dataIssued;
-                ++state.totalIssued;
-                ++state.pendingRequests;
-                stats.dataPrefetches++;
-            } else if (state.totalIssued >= state.requestBudget) {
-                stats.budgetDrops++;
+            const auto append = [&](Addr anchor, uint8_t mask,
+                                    uint8_t confidenceIndex, bool call) {
+                for (unsigned bit = 0; bit < Table::MaskBits; ++bit) {
+                    if (!(mask & (1U << bit)))
+                        continue;
+                    const Addr address = Table::lineAddress(anchor) + bit * LineBytes;
+                    const bool exists = std::any_of(candidates.begin(), candidates.end(),
+                        [address](const auto &item) { return item.address == address; });
+                    auto &count = call ? callLines : condLines;
+                    const auto limit = call ? dataPrefetchLimit : targetPrefetchLimit;
+                    if (!exists && count >= limit)
+                        continue;
+                    if (!exists)
+                        ++count;
+                    CrftRequestOwner owner{{trigger, link.actualCallTarget,
+                        link.generation, link.footprintVersion, confidenceIndex},
+                        tid, ft->ftNum(), address};
+                    addCrftCandidate(candidates, address, call, owner);
+                }
+            };
+            if (link.callConfidence >= Table::HighConfidence)
+                append(link.actualCallTarget, link.callMask,
+                       Table::CallConfidenceIndex, true);
+            if (!target.function.valid ||
+                target.function.version != link.footprintVersion)
+                continue;
+            for (unsigned cond = 0; cond < Table::ConditionalFootprints; ++cond) {
+                const auto &footprint = target.function.cond[cond];
+                if (footprint.valid &&
+                    link.condConfidence[cond] >= Table::HighConfidence)
+                    append(footprint.anchorLine, footprint.mask, cond, false);
             }
         }
-        if (state.requestBudget == 0 || state.totalIssued == 0)
-            invocations.erase(state.id);
+        const size_t pressure = pfq.size() + translationq.size();
+        const unsigned budget = std::min(requestBudgetLimit,
+            pressure < 16 ? 4U : pressure < 32 ? 2U : pressure < 48 ? 1U : 0U);
+        unsigned requested = 0;
+        for (const auto &candidate : candidates) {
+            const auto outcome = enqueueVirtual(candidate, tid, requested < budget);
+            if (outcome == EnqueueResult::Rejected && requested >= budget)
+                ++stats.budgetDrops;
+            if (outcome == EnqueueResult::Started) {
+                ++requested;
+                if (candidate.call)
+                    ++stats.dataPrefetches;
+                else
+                    ++stats.targetPrefetches;
+            }
+        }
     }
 }
 
 void
 CallRegionPrefetcher::ftqSquash(const o3::FetchTargetPtr &ft)
 {
-    if (!ft)
+    if (!ft || ft->getTid() < 0 || ft->getTid() >= o3::MaxThreads)
         return;
-
-    for (auto it = invocations.begin(); it != invocations.end();) {
-        if (it->second.ftn == ft->ftNum())
-            it = invocations.erase(it);
-        else
-            ++it;
-    }
-    for (auto &triggers : triggerCalls) {
-        triggers.erase(std::remove_if(triggers.begin(), triggers.end(),
-            [ft](const auto &trigger) { return trigger.ftn == ft->ftNum(); }),
-            triggers.end());
-    }
+    const auto tid = ft->getTid();
+    calls[tid].squash(ft->ftNum());
     if (!squashPrefetches)
         return;
-
+    const auto remove = [tid, &ft](Owners &owners) {
+        owners.erase(std::remove_if(owners.begin(), owners.end(),
+            [tid, &ft](const auto &owner) {
+                return owner.tid == tid && owner.ftqId == ft->ftNum();
+            }), owners.end());
+    };
     for (auto it = pfq.begin(); it != pfq.end();) {
-        if (it->ftn == ft->ftNum()) {
-            issued.erase(it->req.get());
+        remove(it->owners);
+        if (it->owners.empty()) {
             delete it->pkt;
             it = pfq.erase(it);
         } else {
@@ -135,141 +144,110 @@ CallRegionPrefetcher::ftqSquash(const o3::FetchTargetPtr &ft)
         }
     }
     for (auto &request : translationq) {
-        if (request.ftn == ft->ftNum())
-            request.canceled = true;
+        remove(request.owners);
+        request.canceled = request.owners.empty();
     }
+    for (auto &item : issued)
+        remove(item.second.owners);
+    for (auto &item : resident)
+        remove(item.second);
 }
 
 void
 CallRegionPrefetcher::commit(const o3::DynInstPtr &inst)
 {
-    if (!enabled || !inst)
+    if (!enabled || !inst || inst->threadNumber < 0 ||
+        inst->threadNumber >= o3::MaxThreads)
         return;
-    const ThreadID tid = inst->threadNumber;
-    if (tid == InvalidThreadID || tid >= o3::MaxThreads)
-        return;
-
-    // A committed instruction is the correct-path confirmation for all fetch
-    // requests that supplied its bytes. Train before changing the call stack,
-    // so the line containing a call/return is attributed to its caller.
-    for (const auto &request : inst->fecFetchRequests) {
-        if (!request)
-            continue;
-        auto pending = pendingMisses[tid].find(request.get());
-        if (pending == pendingMisses[tid].end())
-            continue;
-        ++stats.commitMatches;
-        if (!pending->second.finalized) {
-            pending->second.finalized = true;
-            trainMiss(pending->second, tid);
-        }
-        auto line = pendingMissLines[tid].find(pending->second.vline);
-        if (line != pendingMissLines[tid].end()) {
-            auto &requests = line->second;
-            requests.erase(std::remove(requests.begin(), requests.end(),
-                                       request.get()), requests.end());
-            if (requests.empty())
-                pendingMissLines[tid].erase(line);
-        }
-        pendingMisses[tid].erase(pending);
-    }
-
-    // Ordinary demand I-cache misses do not always carry the FEC request
-    // pointer into the committed instruction. Match the committed PC line
-    // as a fallback so training does not depend on that metadata.
-    const Addr committedLine = blockAddress(inst->pcState().instAddr());
-    auto pendingLine = pendingMissLines[tid].find(committedLine);
-    if (pendingLine != pendingMissLines[tid].end()) {
-        auto requests = std::move(pendingLine->second);
-        pendingMissLines[tid].erase(pendingLine);
-        for (const auto *request : requests) {
-            auto pending = pendingMisses[tid].find(request);
-            if (pending == pendingMisses[tid].end())
-                continue;
-            if (!pending->second.finalized) {
-                ++stats.commitMatches;
-                pending->second.finalized = true;
-                trainMiss(pending->second, tid);
-            }
-            pendingMisses[tid].erase(pending);
-        }
-    }
-
-    auto &stack = callStacks[tid];
+    const auto tid = inst->threadNumber;
     const Addr pc = inst->pcState().instAddr();
-    if (inst->isSyscall()) {
-        stack.clear();
-        branchLines[tid].clear();
-        return;
-    }
-    if (inst->isCall()) {
-        Addr callee = MaxAddr;
-        if (inst->isDirectCtrl()) {
-            if (const auto target = inst->staticInst->branchTarget(inst->pcState()))
-                callee = target->instAddr();
-        } else if (inst->readPredTaken()) {
-            callee = inst->readPredTarg().instAddr();
+    // A spanning instruction can consume two lines. Match those requests
+    // before changing the call stack, so both lines have the same owner.
+    bool exactRequest = false;
+    for (const auto &request : inst->fecFetchRequests) {
+        if (request) {
+            exactRequest = true;
+            retireMiss(tid, request.get());
         }
-        stack.push_back({pc, callee});
-        return;
     }
-    if (inst->isReturn()) {
-        if (!stack.empty())
-            stack.pop_back();
-        return;
-    }
-    if (!inst->isCondCtrl() || !inst->isDirectCtrl() ||
-        !inst->pcState().branching() || stack.empty())
-        return;
-
-    const auto &frame = stack.back();
-    if (frame.callee == MaxAddr)
-        return;
-    const Addr region = CallRegionFootprintTable::regionBase(frame.callee);
     const Addr line = blockAddress(pc);
-    if (line < region || line - region >= RegionBytes * 2)
+    auto matches = pendingMissLines[tid].find(line);
+    if (!exactRequest && matches != pendingMissLines[tid].end()) {
+        const auto requests = matches->second;
+        for (auto *request : requests)
+            retireMiss(tid, request);
+    }
+    if (inst->isMicroop() && !inst->isLastMicroop())
         return;
-    auto &branches = branchLines[tid][line];
-    if (branches.callPc != frame.callPc) {
-        branches = BranchLine{};
-        branches.callPc = frame.callPc;
+    if (inst->isSyscall()) {
+        calls[tid].reset();
+        pendingMissLines[tid].clear();
+        pendingMisses[tid].clear();
+        return;
     }
-    const uint8_t position = static_cast<uint8_t>(pc & (LineBytes - 1));
-    if (std::find(branches.positions.begin(),
-                  branches.positions.begin() + branches.count,
-                  position) == branches.positions.begin() + branches.count) {
-        if (branches.count < CallRegionFootprintTable::ConditionalPositions)
-            branches.positions[branches.count++] = position;
+    auto successor = std::unique_ptr<PCStateBase>(inst->pcState().clone());
+    inst->staticInst->advancePC(*successor);
+    if (inst->isCall()) {
+        calls[tid].commit(inst->callCondFtqId, pc, successor->instAddr(), curTick());
+    } else if (inst->isReturn()) {
+        calls[tid].returned();
+    } else if (inst->isCondCtrl() && inst->pcState().branching()) {
+        calls[tid].conditional(successor->instAddr());
     }
-    constexpr size_t maxLineObservations = 2048;
-    if (branchLines[tid].size() > maxLineObservations)
-        branchLines[tid].erase(branchLines[tid].begin());
+}
+
+void
+CallRegionPrefetcher::retireMiss(ThreadID tid, const Request *request)
+{
+    auto found = pendingMisses[tid].find(request);
+    if (found == pendingMisses[tid].end())
+        return;
+    ++stats.commitMatches;
+    trainMiss(found->second, tid);
+    auto line = pendingMissLines[tid].find(found->second.vline);
+    if (line != pendingMissLines[tid].end()) {
+        auto &requests = line->second;
+        requests.erase(std::remove(requests.begin(), requests.end(), request),
+                       requests.end());
+        if (requests.empty())
+            pendingMissLines[tid].erase(line);
+    }
+    pendingMisses[tid].erase(found);
 }
 
 void
 CallRegionPrefetcher::trainMiss(Miss &miss, ThreadID tid)
 {
-    if (!miss.hasStallContext) {
+    // Commit establishes the actual owner, including a call which was still
+    // speculative at miss time. A returned frame is never searched in FIFO.
+    const auto *frame = calls[tid].owner();
+    if (!frame) {
         ++stats.contextMisses;
         return;
     }
-    if (miss.decodeStallCycles <= highCostCycles)
+    miss.ownerCallId = frame->call->id;
+    miss.actualCallTarget = frame->calleeEntry;
+    miss.condAnchor = frame->condAnchor;
+    if (!miss.decodeStallCycles || miss.decodeStallCycles < highCostCycles)
         return;
     ++stats.highCostCandidates;
-    if (miss.callPc == MaxAddr || miss.callee == MaxAddr ||
-        miss.vline == MaxAddr)
+    if (!miss.trigger || !miss.trigger->valid)
         return;
-
-    std::vector<uint8_t> positions;
-    auto branch = branchLines[tid].find(miss.vline);
-    if (branch != branchLines[tid].end() && branch->second.callPc == miss.callPc)
-        positions.assign(branch->second.positions.begin(),
-                         branch->second.positions.begin() + branch->second.count);
-    stats.trainEvents++;
-    if (table->train(miss.callPc, miss.callee, miss.vline, positions))
-        stats.trainAccepted++;
-    if (branch != branchLines[tid].end())
-        branchLines[tid].erase(branch);
+    const auto train = [&](Addr condAnchor) {
+        ++stats.trainEvents;
+        if (table.train(miss.trigger->tag, miss.actualCallTarget, miss.vline,
+                        condAnchor, miss.timely)) {
+            ++stats.trainAccepted;
+            if (condAnchor == MaxAddr)
+                ++stats.callTrainAccepted;
+            else
+                ++stats.condTrainAccepted;
+        }
+    };
+    if (Table::lineBit(miss.actualCallTarget, miss.vline))
+        train(MaxAddr);
+    if (miss.condAnchor != MaxAddr && Table::lineBit(miss.condAnchor, miss.vline))
+        train(miss.condAnchor);
 }
 
 void
@@ -277,12 +255,12 @@ CallRegionPrefetcher::decodeStall(const RequestPtr &request)
 {
     if (!request || !request->hasContextId())
         return;
-    const ThreadID tid = cpu->contextToThread(request->contextId());
-    if (tid >= o3::MaxThreads)
+    const auto tid = cpu->contextToThread(request->contextId());
+    if (tid < 0 || tid >= o3::MaxThreads)
         return;
-    auto it = pendingMisses[tid].find(request.get());
-    if (it != pendingMisses[tid].end()) {
-        ++it->second.decodeStallCycles;
+    auto found = pendingMisses[tid].find(request.get());
+    if (found != pendingMisses[tid].end()) {
+        ++found->second.decodeStallCycles;
         ++stats.decodeStallEvents;
     }
 }
@@ -292,19 +270,15 @@ CallRegionPrefetcher::backendStall(const RequestPtr &request)
 {
     if (!request || !request->hasContextId())
         return;
-    const ThreadID tid = cpu->contextToThread(request->contextId());
-    if (tid >= o3::MaxThreads)
-        return;
-    auto it = pendingMisses[tid].find(request.get());
-    if (it != pendingMisses[tid].end()) {
-        it->second.backendStalled = true;
+    const auto tid = cpu->contextToThread(request->contextId());
+    if (tid >= 0 && tid < o3::MaxThreads &&
+        pendingMisses[tid].count(request.get()))
         ++stats.backendStallEvents;
-    }
 }
 
 void
 CallRegionPrefetcher::notify(const CacheAccessProbeArg &arg,
-                             const PrefetchInfo &pfi)
+                            const PrefetchInfo &pfi)
 {
     if (!enabled || !pfi.isCacheMiss() || !arg.pkt || !arg.pkt->req)
         return;
@@ -312,46 +286,23 @@ CallRegionPrefetcher::notify(const CacheAccessProbeArg &arg,
     if (!request->isInstFetch() || request->isPrefetch() ||
         !request->hasPC() || !request->hasContextId())
         return;
-    const ThreadID tid = cpu->contextToThread(request->contextId());
-    if (tid >= o3::MaxThreads)
+    const auto tid = cpu->contextToThread(request->contextId());
+    if (tid < 0 || tid >= o3::MaxThreads)
         return;
     ++stats.icacheMissesObserved;
+    if (pendingMisses[tid].count(request.get()))
+        return;
     Miss miss;
     miss.request = request;
-    miss.vline = blockAddress(request->hasVaddr() ? request->getVaddr() :
-                              request->getPC());
-    miss.pline = request->hasPaddr() ? blockAddress(request->getPaddr()) :
-                                      MaxAddr;
-    const auto belongsToRegion = [this, &miss](Addr callee) {
-        if (callee == MaxAddr)
-            return false;
-        const Addr region = CallRegionFootprintTable::regionBase(callee);
-        return miss.vline >= region &&
-            miss.vline - region < RegionBytes * 2;
-    };
-    // The first miss in a callee can be observed before the call commits.
-    // Prefer the speculative FTQ call trigger for that case; fall back to
-    // the committed stack for misses observed later in the invocation.
-    for (auto it = triggerCalls[tid].rbegin();
-         it != triggerCalls[tid].rend(); ++it) {
-        if (!belongsToRegion(it->callee))
-            continue;
-        miss.callPc = it->callPc;
-        miss.callee = it->callee;
-        miss.hasStallContext = true;
-        break;
-    }
-    if (!miss.hasStallContext && !callStacks[tid].empty()) {
-        const auto &frame = callStacks[tid].back();
-        if (belongsToRegion(frame.callee)) {
-            miss.callPc = frame.callPc;
-            miss.callee = frame.callee;
-            miss.hasStallContext = true;
-        }
-    }
-    pendingMisses[tid][request.get()] = std::move(miss);
-    pendingMissLines[tid][pendingMisses[tid][request.get()].vline].push_back(
-        request.get());
+    miss.vline = blockAddress(request->hasVaddr() ? request->getVaddr() : request->getPC());
+    miss.missTick = curTick();
+    const Tick deadline = miss.missTick >= estimatedServiceLatency ?
+        miss.missTick - estimatedServiceLatency : 0;
+    miss.trigger = calls[tid].select(deadline, miss.missTick);
+    miss.timely = miss.missTick >= estimatedServiceLatency && miss.trigger &&
+                  miss.trigger->readyTick <= deadline;
+    pendingMissLines[tid][miss.vline].push_back(request.get());
+    pendingMisses[tid].emplace(request.get(), std::move(miss));
 }
 
 void
@@ -359,74 +310,96 @@ CallRegionPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
 {
     if (!enabled || !arg.pkt)
         return;
-
-    auto markDemand = [this](const Packet *packet) {
-        if (!packet || !packet->req || !packet->req->hasContextId())
-            return;
-        const ThreadID tid = cpu->contextToThread(packet->req->contextId());
-        if (tid >= o3::MaxThreads)
-            return;
-        auto it = pendingMisses[tid].find(packet->req.get());
-        if (it != pendingMisses[tid].end())
-            it->second.refill = curTick();
-    };
-    markDemand(arg.pkt);
+    std::vector<const Packet *> packets{arg.pkt};
     if (arg.mshr) {
-        for (const auto *target : arg.mshr->getServiceableTargetPackets(arg.pkt))
-            markDemand(target);
-    }
-
-    std::vector<const Packet *> candidates;
-    candidates.push_back(arg.pkt);
-    if (arg.mshr) {
-        for (const auto *target : arg.mshr->getServiceableTargetPackets(arg.pkt))
-            candidates.push_back(target);
+        const auto targets = arg.mshr->getServiceableTargetPackets(arg.pkt);
+        packets.insert(packets.end(), targets.begin(), targets.end());
     }
     std::unordered_set<const Request *> seen;
-    for (const auto &packet : candidates) {
+    for (const auto *packet : packets) {
         if (!packet || !packet->req || !seen.insert(packet->req.get()).second)
             continue;
-        auto it = issued.find(packet->req.get());
-        if (it == issued.end())
-            continue;
-        const IssuedInfo info = it->second;
-        issued.erase(it);
-        if (packet->hasData() && packet->getSize() >= LineBytes &&
-            info.tid < o3::MaxThreads) {
-            const Addr paddr = blockAddress(packet->getAddr());
-            auto va = paToVa[info.tid].find(paddr);
-            if (va != paToVa[info.tid].end())
-                predecodeLine(info.tid, va->second,
-                              packet->getConstPtr<uint8_t>(), LineBytes,
-                              info.invocation);
+        const auto &req = packet->req;
+        if (req->hasContextId()) {
+            const auto tid = cpu->contextToThread(req->contextId());
+            if (tid >= 0 && tid < o3::MaxThreads) {
+                auto miss = pendingMisses[tid].find(req.get());
+                if (miss != pendingMisses[tid].end())
+                    miss->second.refill = curTick();
+            }
         }
-        requestCompleted(info.invocation);
+        auto found = issued.find(req.get());
+        if (found == issued.end())
+            continue;
+        const auto info = std::move(found->second);
+        issued.erase(found);
+        if (!info.accepted)
+            continue;
+        const PhysicalLine line{blockAddress(req->getPaddr()), req->isSecure()};
+        // A demand already waiting in this MSHR makes the fill useful. Only
+        // an unused cache residency is eligible for later negative feedback.
+        const bool demand = std::any_of(packets.begin(), packets.end(),
+            [](const auto *item) {
+                return item && item->req && item->req->isInstFetch() &&
+                       !item->req->isPrefetch() && !item->cmd.isHWPrefetch();
+            });
+        if (!demand)
+            mergeCrftOwners(resident[line], info.owners);
+        if (packet->hasData() && packet->getSize() >= LineBytes) {
+            std::unordered_set<Addr> decoded;
+            for (const auto &owner : info.owners) {
+                if (table.current(owner.feedback) && decoded.insert(owner.vline).second)
+                    predecodeLine(owner.tid, owner.vline,
+                                  packet->getConstPtr<uint8_t>(), LineBytes);
+            }
+        }
     }
 }
 
 void
-CallRegionPrefetcher::requestCompleted(uint64_t invocation)
+CallRegionPrefetcher::notifyDemandAccess(const CacheAccessProbeArg &arg,
+                                        bool, bool)
 {
-    if (!invocation)
+    if (!arg.pkt || !arg.pkt->req || !arg.pkt->req->isInstFetch() ||
+        arg.pkt->req->isPrefetch())
         return;
-    auto it = invocations.find(invocation);
-    if (it == invocations.end())
+    // Confidence rises on FEC recurrence, not on ordinary demand hits.
+    resident.erase({blockAddress(arg.pkt->getAddr()), arg.pkt->isSecure()});
+}
+
+void
+CallRegionPrefetcher::notifyEvict(const CacheDataUpdateProbeArg &info)
+{
+    if (!info.newData.empty())
         return;
-    if (it->second.pendingRequests)
-        --it->second.pendingRequests;
-    if (!it->second.pendingRequests)
-        invocations.erase(it);
+    auto found = resident.find({blockAddress(info.addr), info.isSecure});
+    if (found == resident.end())
+        return;
+    // Only accepted fills without a waiting demand enter resident, and every
+    // demand removes them. Invalidation's hwPrefetched field is not populated
+    // by BaseCache, so this owned residency is the unused evidence.
+    if (info.requestorID == requestorId) {
+        std::vector<Table::Feedback> applied;
+        for (const auto &owner : found->second) {
+            if (std::find(applied.begin(), applied.end(), owner.feedback) == applied.end()) {
+                ++stats.unusefulFeedback;
+                if (table.penalize(owner.feedback))
+                    ++stats.confidencePenalties;
+                else
+                    ++stats.staleFeedback;
+                applied.push_back(owner.feedback);
+            }
+        }
+    }
+    resident.erase(found);
 }
 
 CallRegionPrefetcher::PrefetchRequest::PrefetchRequest(
-    CallRegionPrefetcher &owner_, Addr address_, ThreadID tid_,
-    o3::FTSeqNum ftn_, uint64_t invocation_)
-    : owner(owner_), address(address_), tid(tid_), ftn(ftn_),
-      invocation(invocation_)
+    CallRegionPrefetcher &owner_, Addr address_, ThreadID tid_, Owners owners_)
+    : owner(owner_), address(address_), tid(tid_), owners(std::move(owners_))
 {
     req = std::make_shared<Request>(address, owner.blkSize, Request::INST_FETCH,
-                                    owner.requestorId, address,
-                                    owner.cpu->getContext(tid)->contextId());
+        owner.requestorId, address, owner.cpu->getContext(tid)->contextId());
     if (owner.markReqAsPrefetch)
         req->setFlags(Request::PREFETCH);
 }
@@ -442,9 +415,8 @@ CallRegionPrefetcher::PrefetchRequest::createPkt()
 void
 CallRegionPrefetcher::PrefetchRequest::startTranslation()
 {
-    assert(owner.mmu != nullptr);
-    auto *tc = owner.system->threads[req->contextId()];
-    owner.mmu->translateTiming(req, tc, this, BaseMMU::Execute);
+    owner.mmu->translateTiming(req, owner.system->threads[req->contextId()],
+                               this, BaseMMU::Execute);
 }
 
 void
@@ -454,54 +426,80 @@ CallRegionPrefetcher::PrefetchRequest::finish(
     owner.translationComplete(this, fault != NoFault);
 }
 
-bool
-CallRegionPrefetcher::enqueueVirtual(Addr address, ThreadID tid,
-                                     o3::FTSeqNum ftn, uint64_t invocation)
+CallRegionPrefetcher::EnqueueResult
+CallRegionPrefetcher::enqueueVirtual(const CrftCandidate &candidate, ThreadID tid,
+                                    bool allow_new)
 {
-    if (!enabled || !mmu || tid == InvalidThreadID || tid >= cpu->numContexts() ||
-        translationq.size() >= tqSize)
-        return false;
-    const auto duplicate = [address](const auto &request) {
-        return request.address == address;
-    };
-    if (std::find_if(pfq.begin(), pfq.end(), duplicate) != pfq.end() ||
-        std::find_if(translationq.begin(), translationq.end(), duplicate) !=
-            translationq.end())
-        return false;
-    translationq.emplace_back(*this, address, tid, ftn, invocation);
+    if (!enabled || !mmu || tid < 0 || tid >= cpu->numContexts())
+        return EnqueueResult::Rejected;
+    for (auto *queue : {&pfq, &translationq}) {
+        for (auto &request : *queue) {
+            if (!request.canceled && request.tid == tid &&
+                request.address == candidate.address) {
+                mergeCrftOwners(request.owners, candidate.owners);
+                return EnqueueResult::Merged;
+            }
+        }
+    }
+    for (auto &item : issued) {
+        auto &info = item.second;
+        const auto matches = std::any_of(info.owners.begin(), info.owners.end(),
+            [&candidate, tid](const auto &owner) {
+                return owner.tid == tid && owner.vline == candidate.address;
+            });
+        if (matches) {
+            mergeCrftOwners(info.owners, candidate.owners);
+            return EnqueueResult::Merged;
+        }
+    }
+    if (!allow_new || translationq.size() >= tqSize)
+        return EnqueueResult::Rejected;
+    translationq.emplace_back(*this, candidate.address, tid, candidate.owners);
     ++stats.translationRequests;
+    // Translation may finish synchronously and erase this list element.
     translationq.back().startTranslation();
-    return true;
+    return EnqueueResult::Started;
 }
 
 void
 CallRegionPrefetcher::translationComplete(PrefetchRequest *request, bool failed)
 {
     auto it = std::find_if(translationq.begin(), translationq.end(),
-        [request](const auto &candidate) { return &candidate == request; });
+        [request](const auto &item) { return &item == request; });
     if (it == translationq.end())
         return;
-    const uint64_t invocation = it->invocation;
-    bool queued = false;
     if (failed) {
         ++stats.translationFailures;
     } else {
         ++stats.translationSuccess;
         const Addr paddr = blockAddress(it->req->getPaddr());
-        if (!it->canceled && !it->req->isUncacheable() &&
-            (!cacheSnoop || !cache ||
-             (!cache->inCache(paddr, it->req->isSecure()) &&
-              !cache->inMissQueue(paddr, it->req->isSecure()))) &&
-            pfq.size() < pfqSize) {
-            paToVa[it->tid][paddr] = blockAddress(it->address);
-            it->createPkt();
-            it->readyTime = curTick() + latency;
-            pfq.push_back(*it);
-            queued = true;
+        const bool secure = it->req->isSecure();
+        if (!it->canceled && !it->req->isUncacheable()) {
+            bool merged = false;
+            for (auto &queued : pfq) {
+                if (queued.req->getPaddr() == paddr && queued.req->isSecure() == secure) {
+                    mergeCrftOwners(queued.owners, it->owners);
+                    merged = true;
+                    break;
+                }
+            }
+            for (auto &item : issued) {
+                if (item.second.request->getPaddr() == paddr &&
+                    item.second.request->isSecure() == secure) {
+                    mergeCrftOwners(item.second.owners, it->owners);
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged && pfq.size() < pfqSize &&
+                (!cacheSnoop || !cache ||
+                 (!cache->inCache(paddr, secure) && !cache->inMissQueue(paddr, secure)))) {
+                it->createPkt();
+                it->readyTime = curTick() + latency;
+                pfq.push_back(*it);
+            }
         }
     }
-    if (!queued)
-        requestCompleted(invocation);
     translationq.erase(it);
 }
 
@@ -510,14 +508,11 @@ CallRegionPrefetcher::getPacket()
 {
     if (pfq.empty() || pfq.front().readyTime > curTick())
         return nullptr;
-    auto request = std::move(pfq.front());
+    auto &request = pfq.front();
+    issued.emplace(request.req.get(), IssuedInfo{request.req, request.owners, false});
+    const auto packet = request.pkt;
     pfq.pop_front();
-    if (request.pkt) {
-        issued[request.req.get()] =
-            IssuedInfo{request.tid, request.invocation != 0,
-                       request.invocation, request.address};
-    }
-    return request.pkt;
+    return packet;
 }
 
 Tick
@@ -527,35 +522,31 @@ CallRegionPrefetcher::nextPrefetchReadyTime() const
 }
 
 void
-CallRegionPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
+CallRegionPrefetcher::notifyPrefetchDropped(const PacketPtr &packet)
 {
-    if (!pkt || !pkt->req)
-        return;
-    auto it = issued.find(pkt->req.get());
-    if (it == issued.end())
-        return;
-    const uint64_t invocation = it->second.invocation;
-    issued.erase(it);
-    requestCompleted(invocation);
+    if (packet && packet->req)
+        issued.erase(packet->req.get());
 }
 
 void
-CallRegionPrefetcher::notifyPrefetchIssued(const PacketPtr &pkt)
+CallRegionPrefetcher::notifyPrefetchIssued(const PacketPtr &packet)
 {
-    if (!pkt || !pkt->req || pkt->req->requestorId() != requestorId)
+    if (!packet || !packet->req || packet->req->requestorId() != requestorId)
         return;
-    prefetchStats.pfIssued++;
-    issuedPrefetches++;
+    auto found = issued.find(packet->req.get());
+    if (found == issued.end())
+        return;
+    found->second.accepted = true;
+    ++prefetchStats.pfIssued;
+    ++issuedPrefetches;
 }
 
 void
 CallRegionPrefetcher::predecodeLine(ThreadID tid, Addr vaddr,
-                                    const uint8_t *data, size_t size,
-                                    uint64_t invocationId)
+                                   const uint8_t *data, size_t size)
 {
-    auto invocation = invocations.find(invocationId);
-    if (invocation == invocations.end() || !fecBtbDecoder ||
-        tid == InvalidThreadID || tid >= cpu->numContexts())
+    if (!fecBtbDecoder || !fecBtbOwner || !fecBtbOwner->fecBtbEnabled() ||
+        tid < 0 || tid >= cpu->numContexts())
         return;
     ThreadContext *tc = cpu->getContext(tid);
     auto *liveDecoder = tc->getDecoderPtr();
@@ -568,19 +559,12 @@ CallRegionPrefetcher::predecodeLine(ThreadID tid, Addr vaddr,
     const size_t chunk = fecBtbDecoder->moreBytesSize();
     if (!chunk)
         return;
-
-    struct DecodedBranch {
-        StaticInstPtr inst;
-        std::unique_ptr<PCStateBase> pc;
-    };
-    std::vector<DecodedBranch> branches;
     while (pc->instAddr() < lineEnd) {
         fecBtbDecoder->reset();
         Addr fetch = pc->instAddr() & fecBtbDecoder->pcMask();
         bool decoded = false;
         while (fetch >= vaddr && fetch + chunk <= lineEnd) {
-            std::memcpy(fecBtbDecoder->moreBytesPtr(), data + fetch - vaddr,
-                        chunk);
+            std::memcpy(fecBtbDecoder->moreBytesPtr(), data + fetch - vaddr, chunk);
             fecBtbDecoder->moreBytes(*pc, fetch);
             if (!fecBtbDecoder->instReady()) {
                 fetch += chunk;
@@ -590,29 +574,26 @@ CallRegionPrefetcher::predecodeLine(ThreadID tid, Addr vaddr,
             StaticInstPtr inst = fecBtbDecoder->decode(*pc);
             if (!inst)
                 break;
-            const auto collect = [&branches, &inst, &pc](const StaticInstPtr &item) {
-                if (branch_prediction::getBranchType(item) !=
-                    branch_prediction::BranchType::NoBranch)
-                    branches.push_back({item,
-                        std::unique_ptr<PCStateBase>(pc->clone())});
+            const auto update = [&](const StaticInstPtr &item) {
+                if (item->isControl() && fecBtbOwner->predecodeFecBtbBranch(
+                        tid, item, *pc, false))
+                    ++stats.btbUpdates;
             };
             if (inst->isMacroop()) {
-                const auto *macroop =
-                    dynamic_cast<const X86ISA::MacroopBase *>(inst.get());
+                const auto *macroop = dynamic_cast<const X86ISA::MacroopBase *>(inst.get());
                 if (macroop) {
-                    constexpr unsigned maxMicroops = 256;
-                    for (MicroPC micro = 0; micro < maxMicroops; ++micro) {
-                        StaticInstPtr microop = inst->fetchMicroop(micro);
+                    for (MicroPC micro = 0; micro < 256; ++micro) {
+                        const auto microop = inst->fetchMicroop(micro);
                         if (!microop)
                             break;
-                        collect(microop);
+                        update(microop);
                         if (microop->isLastMicroop())
                             break;
                     }
                 }
                 pc->advance();
             } else {
-                collect(inst);
+                update(inst);
                 inst->advancePC(*pc);
             }
             decoded = true;
@@ -623,158 +604,64 @@ CallRegionPrefetcher::predecodeLine(ThreadID tid, Addr vaddr,
         if (!decoded)
             break;
     }
-
-    const Addr line = blockAddress(vaddr);
-    const Addr region = invocation->second.regionBase;
-    if (line < region || line - region >= RegionBytes * 2)
-        return;
-    const bool segment = line >= region + RegionBytes;
-    const Addr distance = segment ? line - region - RegionBytes : line - region;
-    const unsigned linePos = distance / LineBytes;
-    const CallRegionFootprintTable::Slot *slot = nullptr;
-    for (const auto &candidate : invocation->second.slots) {
-        if (candidate.valid && candidate.segment == segment &&
-            candidate.dataPos == linePos) {
-            slot = &candidate;
-            break;
-        }
-    }
-    if (!slot)
-        return;
-
-    bool conditionalSeen = false;
-    for (const auto &branch : branches) {
-        const auto type = branch_prediction::getBranchType(branch.inst);
-        const Addr branchPc = branch.pc->instAddr();
-        const uint8_t position = static_cast<uint8_t>(branchPc & (LineBytes - 1));
-        if (type == branch_prediction::BranchType::Return ||
-            type == branch_prediction::BranchType::IndirectCond ||
-            type == branch_prediction::BranchType::IndirectUncond ||
-            type == branch_prediction::BranchType::CallIndirect)
-            break;
-        if (type == branch_prediction::BranchType::DirectUncond ||
-            type == branch_prediction::BranchType::CallDirect) {
-            const bool laterConditional = std::any_of(
-                slot->conditionalPos.begin(),
-                slot->conditionalPos.begin() + slot->conditionalCount,
-                [position](uint8_t recorded) { return recorded > position; });
-            if (!conditionalSeen && laterConditional && fecBtbOwner &&
-                fecBtbOwner->predecodeFecBtbBranch(tid, branch.inst,
-                                                   *branch.pc, false))
-                ++stats.btbUpdates;
-            break;
-        }
-        if (type != branch_prediction::BranchType::DirectCond)
-            continue;
-        const bool recorded = std::find(
-            slot->conditionalPos.begin(),
-            slot->conditionalPos.begin() + slot->conditionalCount,
-            position) != slot->conditionalPos.begin() + slot->conditionalCount;
-        if (!recorded)
-            continue;
-        conditionalSeen = true;
-        if (fecBtbOwner && fecBtbOwner->predecodeFecBtbBranch(
-                tid, branch.inst, *branch.pc, false))
-            ++stats.btbUpdates;
-        auto &state = invocation->second;
-        if (state.targetIssued >= targetPrefetchLimit ||
-            state.totalIssued >= state.requestBudget)
-            continue;
-        const auto target = branch.inst->branchTarget(*branch.pc);
-        if (target && target->instAddr() != MaxAddr &&
-            enqueueVirtual(target->instAddr(), state.tid, state.ftn, state.id)) {
-            ++state.targetIssued;
-            ++state.totalIssued;
-            ++state.pendingRequests;
-            ++stats.targetPrefetches;
-        } else if (state.totalIssued >= state.requestBudget) {
-            ++stats.budgetDrops;
-        }
-    }
 }
 
 void
 CallRegionPrefetcher::regProbeListeners()
 {
-    // Multi and SimObject initialization can both register a child.
     if (!cacheListeners.empty())
         return;
-    fatal_if(!probeManager,
-             "CallRegionPrefetcher must be attached to an instruction cache");
+    fatal_if(!probeManager, "CRFT must be attached to an instruction cache");
     using CacheListener = ProbeListenerArgFunc<CacheAccessProbeArg>;
     cacheListeners.push_back(probeManager->connect<CacheListener>("Miss",
-        [this](const auto &arg) {
-            if (!arg.pkt || !arg.pkt->req ||
-                arg.pkt->req->isPrefetch() ||
-                !arg.pkt->req->isInstFetch() ||
-                !arg.pkt->req->hasPaddr())
-                return;
-            const Addr address = useVirtualAddresses &&
-                arg.pkt->req->hasVaddr() ? arg.pkt->req->getVaddr() :
-                arg.pkt->req->getPaddr();
-            PrefetchInfo pfi(arg.pkt, address, true);
-            notify(arg, pfi);
-        }));
-    cacheListeners.push_back(probeManager->connect<CacheListener>("Fill",
-        [this](const auto &arg) { notifyFill(arg); }));
+        [this](const auto &arg) { probeNotify(arg, true); }));
     cacheListeners.push_back(probeManager->connect<CacheListener>("Hit",
         [this](const auto &arg) { probeNotify(arg, false); }));
-    if (!cpu)
-        return;
+    cacheListeners.push_back(probeManager->connect<CacheListener>("Fill",
+        [this](const auto &arg) { notifyFill(arg); }));
+    using DataListener = ProbeListenerArgFunc<CacheDataUpdateProbeArg>;
+    cacheListeners.push_back(probeManager->connect<DataListener>("Data Update",
+        [this](const auto &arg) { notifyEvict(arg); }));
     using FTListener = ProbeListenerArgFunc<o3::FetchTargetPtr>;
-    listeners.push_back(cpu->getProbeManager()->connect<FTListener>(
-        "FTQInsert", [this](const auto &ft) { ftqInsert(ft); }));
-    listeners.push_back(cpu->getProbeManager()->connect<FTListener>(
-        "FTQSquash", [this](const auto &ft) { ftqSquash(ft); }));
+    listeners.push_back(cpu->getProbeManager()->connect<FTListener>("FTQInsert",
+        [this](const auto &ft) { ftqInsert(ft); }));
+    listeners.push_back(cpu->getProbeManager()->connect<FTListener>("FTQSquash",
+        [this](const auto &ft) { ftqSquash(ft); }));
     using InstListener = ProbeListenerArgFunc<o3::DynInstPtr>;
-    listeners.push_back(cpu->getProbeManager()->connect<InstListener>(
-        "Commit", [this](const auto &inst) { commit(inst); }));
-    using RequestListener = ProbeListenerArgFunc<RequestPtr>;
-    listeners.push_back(cpu->getProbeManager()->connect<RequestListener>(
-        "DecodeIcacheStall", [this](const auto &request) {
-            decodeStall(request);
-        }));
-    listeners.push_back(cpu->getProbeManager()->connect<RequestListener>(
-        "BackendStall", [this](const auto &request) {
-            backendStall(request);
-        }));
+    listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Commit",
+        [this](const auto &inst) { commit(inst); }));
+    using ReqListener = ProbeListenerArgFunc<RequestPtr>;
+    listeners.push_back(cpu->getProbeManager()->connect<ReqListener>("DecodeIcacheStall",
+        [this](const auto &req) { decodeStall(req); }));
+    listeners.push_back(cpu->getProbeManager()->connect<ReqListener>("BackendStall",
+        [this](const auto &req) { backendStall(req); }));
 }
 
 CallRegionPrefetcher::Stats::Stats(statistics::Group *parent)
     : statistics::Group(parent),
-      ADD_STAT(lookups, statistics::units::Count::get(), "CRFT lookups"),
-      ADD_STAT(hits, statistics::units::Count::get(), "CRFT lookup hits"),
-      ADD_STAT(misses, statistics::units::Count::get(), "CRFT lookup misses"),
-      ADD_STAT(trainEvents, statistics::units::Count::get(),
-               "High-cost CRFT training events"),
-      ADD_STAT(trainAccepted, statistics::units::Count::get(),
-               "Accepted CRFT training events"),
-      ADD_STAT(dataPrefetches, statistics::units::Count::get(),
-               "CRFT data-line prefetches"),
-      ADD_STAT(targetPrefetches, statistics::units::Count::get(),
-               "CRFT conditional-target prefetches"),
-      ADD_STAT(btbUpdates, statistics::units::Count::get(),
-               "CRFT FEC-BTB updates"),
-      ADD_STAT(budgetDrops, statistics::units::Count::get(),
-               "CRFT request-budget drops"),
-      ADD_STAT(translationRequests, statistics::units::Count::get(),
-               "CRFT translation requests"),
-      ADD_STAT(translationSuccess, statistics::units::Count::get(),
-               "CRFT successful translations"),
-      ADD_STAT(translationFailures, statistics::units::Count::get(),
-               "CRFT failed translations"),
-      ADD_STAT(icacheMissesObserved, statistics::units::Count::get(),
-               "Instruction cache misses observed by CRFT"),
-      ADD_STAT(decodeStallEvents, statistics::units::Count::get(),
-               "Decode stall notifications matched to CRFT misses"),
-      ADD_STAT(backendStallEvents, statistics::units::Count::get(),
-               "Backend stall notifications matched to CRFT misses"),
-      ADD_STAT(commitMatches, statistics::units::Count::get(),
-               "CRFT misses matched while committing"),
-      ADD_STAT(contextMisses, statistics::units::Count::get(),
-               "CRFT commit matches without a call context"),
-      ADD_STAT(highCostCandidates, statistics::units::Count::get(),
-               "CRFT misses exceeding the high-cost decode threshold")
+      ADD_STAT(lookups, statistics::units::Count::get(), "CRFT trigger lookups"),
+      ADD_STAT(hits, statistics::units::Count::get(), "CRFT context hits"),
+      ADD_STAT(misses, statistics::units::Count::get(), "CRFT context misses"),
+      ADD_STAT(trainEvents, statistics::units::Count::get(), "CRFT relation training attempts"),
+      ADD_STAT(trainAccepted, statistics::units::Count::get(), "Accepted CRFT footprint training"),
+      ADD_STAT(callTrainAccepted, statistics::units::Count::get(), "Accepted call-footprint FEC observations"),
+      ADD_STAT(condTrainAccepted, statistics::units::Count::get(), "Accepted cond-footprint FEC observations"),
+      ADD_STAT(unusefulFeedback, statistics::units::Count::get(), "Distinct relation feedback from unused residency"),
+      ADD_STAT(confidencePenalties, statistics::units::Count::get(), "Unused feedback accepted by current generation/version"),
+      ADD_STAT(staleFeedback, statistics::units::Count::get(), "Unused feedback rejected by generation/version"),
+      ADD_STAT(dataPrefetches, statistics::units::Count::get(), "Call-footprint translation requests"),
+      ADD_STAT(targetPrefetches, statistics::units::Count::get(), "Cond-footprint translation requests"),
+      ADD_STAT(btbUpdates, statistics::units::Count::get(), "CRFT fill FEC-BTB updates"),
+      ADD_STAT(budgetDrops, statistics::units::Count::get(), "Candidates outside trigger budget"),
+      ADD_STAT(translationRequests, statistics::units::Count::get(), "CRFT new translation requests"),
+      ADD_STAT(translationSuccess, statistics::units::Count::get(), "CRFT translations completed successfully"),
+      ADD_STAT(translationFailures, statistics::units::Count::get(), "CRFT translation failures"),
+      ADD_STAT(icacheMissesObserved, statistics::units::Count::get(), "Demand instruction misses observed once"),
+      ADD_STAT(decodeStallEvents, statistics::units::Count::get(), "Decode stall cycles matched to demand misses"),
+      ADD_STAT(backendStallEvents, statistics::units::Count::get(), "Backend stall events matched to demand misses"),
+      ADD_STAT(commitMatches, statistics::units::Count::get(), "Demand misses confirmed at commit"),
+      ADD_STAT(contextMisses, statistics::units::Count::get(), "Commit matches without an active owner"),
+      ADD_STAT(highCostCandidates, statistics::units::Count::get(), "Owned high-cost demand misses")
 {}
 
 } // namespace gem5::prefetch

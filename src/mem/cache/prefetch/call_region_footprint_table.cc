@@ -3,24 +3,17 @@
 #include <algorithm>
 
 #include "base/logging.hh"
-#include "base/intmath.hh"
 
 namespace gem5::prefetch
 {
 
-CallRegionFootprintTable::CallRegionFootprintTable(unsigned sets, unsigned assoc,
-                                           unsigned slots,
-                                           unsigned cond_positions)
+CallRegionFootprintTable::CallRegionFootprintTable(unsigned sets, unsigned assoc)
     : numSets(sets), numWays(assoc),
-      numSlots(std::min<unsigned>(slots, DataSlots)),
-      numConditionalPositions(std::min<unsigned>(cond_positions,
-                                                  ConditionalPositions)),
-      table(numSets, std::vector<Entry>(numWays))
+      contexts(sets, std::vector<ContextEntry>(assoc)),
+      functions(sets, std::vector<FunctionStorage>(assoc))
 {
-    fatal_if(numSets == 0 || numWays == 0 || numSlots == 0,
-             "CRFT dimensions must be non-zero");
-    fatal_if((numSets & (numSets - 1)) != 0,
-             "CRFT sets must be a power of two");
+    fatal_if(!sets || !assoc || (sets & (sets - 1)),
+             "CRFT requires nonzero associativity and power-of-two sets");
 }
 
 uint64_t
@@ -33,167 +26,295 @@ CallRegionFootprintTable::mix(uint64_t value)
 }
 
 size_t
-CallRegionFootprintTable::setIndex(Addr call_pc, Addr region_base) const
+CallRegionFootprintTable::contextSet(const TriggerTag &tag) const
 {
-    return mix(static_cast<uint64_t>(call_pc) ^
-               (static_cast<uint64_t>(region_base) >> 10)) & (numSets - 1);
+    return mix(tag.callPc ^ mix(tag.calleeEntry)) & (numSets - 1);
 }
 
-uint64_t
-CallRegionFootprintTable::keyTag(Addr call_pc, Addr region_base) const
+size_t
+CallRegionFootprintTable::functionSet(Addr target) const
 {
-    const unsigned index_bits = floorLog2(numSets);
-    return mix(static_cast<uint64_t>(call_pc) ^
-               (static_cast<uint64_t>(region_base) >> 10)) >> index_bits;
+    return mix(target) & (numSets - 1);
 }
 
-CallRegionFootprintTable::Entry *
-CallRegionFootprintTable::find(Addr call_pc, Addr region_base)
+CallRegionFootprintTable::ContextEntry *
+CallRegionFootprintTable::findContext(const TriggerTag &tag)
 {
-    const auto index = setIndex(call_pc, region_base);
-    const auto tag = keyTag(call_pc, region_base);
-    for (auto &entry : table[index]) {
-        if (entry.valid && entry.keyTag == tag &&
-            entry.callPc == call_pc && entry.regionBase == region_base)
+    for (auto &entry : contexts[contextSet(tag)])
+        if (entry.valid && entry.tag == tag)
             return &entry;
-    }
     return nullptr;
 }
 
-const CallRegionFootprintTable::Entry *
-CallRegionFootprintTable::find(Addr call_pc, Addr region_base) const
+const CallRegionFootprintTable::ContextEntry *
+CallRegionFootprintTable::findContext(const TriggerTag &tag) const
 {
-    const auto index = setIndex(call_pc, region_base);
-    const auto tag = keyTag(call_pc, region_base);
-    for (const auto &entry : table[index]) {
-        if (entry.valid && entry.keyTag == tag &&
-            entry.callPc == call_pc && entry.regionBase == region_base)
+    for (const auto &entry : contexts[contextSet(tag)])
+        if (entry.valid && entry.tag == tag)
             return &entry;
-    }
     return nullptr;
 }
 
-CallRegionFootprintTable::Entry *
-CallRegionFootprintTable::allocate(Addr call_pc, Addr region_base)
+CallRegionFootprintTable::FunctionStorage *
+CallRegionFootprintTable::findFunction(Addr target)
 {
-    auto &set = table[setIndex(call_pc, region_base)];
+    for (auto &storage : functions[functionSet(target)])
+        if (storage.entry.valid && storage.entry.actualCallTarget == target)
+            return &storage;
+    return nullptr;
+}
+
+const CallRegionFootprintTable::FunctionStorage *
+CallRegionFootprintTable::findFunction(Addr target) const
+{
+    for (const auto &storage : functions[functionSet(target)])
+        if (storage.entry.valid && storage.entry.actualCallTarget == target)
+            return &storage;
+    return nullptr;
+}
+
+unsigned
+CallRegionFootprintTable::value(const TargetLink &link)
+{
+    unsigned total = link.callConfidence;
+    for (auto confidence : link.condConfidence)
+        total += confidence;
+    return total;
+}
+
+CallRegionFootprintTable::ContextEntry &
+CallRegionFootprintTable::allocateContext(const TriggerTag &tag)
+{
+    auto &set = contexts[contextSet(tag)];
     auto victim = std::find_if(set.begin(), set.end(),
-        [](const Entry &entry) { return !entry.valid; });
+        [](const auto &entry) { return !entry.valid; });
     if (victim == set.end()) {
         victim = std::min_element(set.begin(), set.end(),
-            [](const Entry &left, const Entry &right) {
-                return left.confidence < right.confidence;
+            [](const auto &left, const auto &right) {
+                return value(left.targets[0]) + value(left.targets[1]) <
+                       value(right.targets[0]) + value(right.targets[1]);
             });
-        counters.replacements++;
-    } else {
-        counters.allocations++;
     }
-    *victim = Entry{};
+    *victim = ContextEntry{};
     victim->valid = true;
-    victim->callPc = call_pc;
-    victim->regionBase = region_base;
-    victim->keyTag = keyTag(call_pc, region_base);
-    return &*victim;
+    victim->tag = tag;
+    return *victim;
+}
+
+void
+CallRegionFootprintTable::resetCondConfidence(Addr target, uint16_t version)
+{
+    for (auto &set : contexts) {
+        for (auto &entry : set) {
+            for (auto &link : entry.targets) {
+                if (link.valid && link.actualCallTarget == target) {
+                    link.condConfidence.fill(0);
+                    link.footprintVersion = version;
+                    link.generation = nextGeneration++;
+                }
+            }
+        }
+    }
+}
+
+CallRegionFootprintTable::FunctionStorage &
+CallRegionFootprintTable::allocateFunction(Addr target)
+{
+    auto &set = functions[functionSet(target)];
+    auto victim = std::find_if(set.begin(), set.end(),
+        [](const auto &storage) { return !storage.entry.valid; });
+    if (victim == set.end()) {
+        victim = std::min_element(set.begin(), set.end(),
+            [](const auto &left, const auto &right) {
+                return left.age < right.age;
+            });
+        resetCondConfidence(victim->entry.actualCallTarget, 0);
+    }
+    *victim = FunctionStorage{};
+    victim->entry.valid = true;
+    victim->entry.actualCallTarget = target;
+    victim->entry.version = 1;
+    victim->age = ++clock;
+    // A function can be reallocated while its call links remain resident.
+    resetCondConfidence(target, victim->entry.version);
+    return *victim;
+}
+
+CallRegionFootprintTable::TargetLink &
+CallRegionFootprintTable::allocateTarget(ContextEntry &context, Addr target,
+                                        uint16_t version)
+{
+    auto victim = std::find_if(context.targets.begin(), context.targets.end(),
+        [](const auto &link) { return !link.valid; });
+    if (victim == context.targets.end()) {
+        victim = std::min_element(context.targets.begin(), context.targets.end(),
+            [](const auto &left, const auto &right) {
+                if (value(left) != value(right))
+                    return value(left) < value(right);
+                return left.replacementAge > right.replacementAge;
+            });
+        ++counters.targetReplacements;
+    }
+    *victim = TargetLink{};
+    victim->valid = true;
+    victim->actualCallTarget = target;
+    victim->generation = nextGeneration++;
+    victim->footprintVersion = version;
+    return *victim;
+}
+
+uint8_t
+CallRegionFootprintTable::lineBit(Addr anchor, Addr line)
+{
+    anchor = lineAddress(anchor);
+    line = lineAddress(line);
+    if (line < anchor || line - anchor >= MaskBits * LineBytes)
+        return 0;
+    return 1U << ((line - anchor) / LineBytes);
 }
 
 std::optional<CallRegionFootprintTable::LookupResult>
-CallRegionFootprintTable::lookup(Addr call_pc, Addr predicted_callee)
+CallRegionFootprintTable::lookup(const TriggerTag &trigger)
 {
-    counters.lookups++;
-    if (call_pc == MaxAddr || predicted_callee == MaxAddr) {
-        counters.misses++;
+    ++counters.lookups;
+    auto *context = trigger.valid() ? findContext(trigger) : nullptr;
+    if (!context) {
+        ++counters.misses;
         return std::nullopt;
     }
-    const auto region_base = regionBase(predicted_callee);
-    const auto *entry = find(call_pc, region_base);
-    if (!entry) {
-        counters.misses++;
-        return std::nullopt;
-    }
-    counters.hits++;
+    ++counters.hits;
     LookupResult result;
-    result.callPc = call_pc;
-    result.regionBase = region_base;
-    result.slots = entry->slots;
+    result.tag = trigger;
+    for (unsigned index = 0; index < MaxTargets; ++index) {
+        result.targets[index].link = context->targets[index];
+        if (auto *function = findFunction(context->targets[index].actualCallTarget)) {
+            result.targets[index].function = function->entry;
+            function->age = ++clock;
+        }
+        result.order[index] = index;
+    }
+    const auto first = value(context->targets[0]);
+    const auto second = value(context->targets[1]);
+    if (second > first || (second == first && context->nextTarget))
+        std::swap(result.order[0], result.order[1]);
+    if (first == second)
+        context->nextTarget ^= 1;
     return result;
 }
 
 bool
-CallRegionFootprintTable::train(Addr call_pc, Addr callee, Addr data_line,
-                            const std::vector<uint8_t> &conditional_positions)
+CallRegionFootprintTable::train(const TriggerTag &trigger, Addr actual_target,
+                               Addr demand_line, Addr cond_anchor, bool timely)
 {
-    counters.trainEvents++;
-    if (call_pc == MaxAddr || callee == MaxAddr || data_line == MaxAddr)
+    ++counters.trainEvents;
+    if (!trigger.valid() || actual_target == MaxAddr || demand_line == MaxAddr)
         return false;
-
-    const auto region_base = regionBase(callee);
-    const auto line = regionBase(data_line);
-    const uint64_t distance = line >= region_base ? line - region_base : 0;
-    if (line < region_base || distance >= RegionBytes * 2) {
-        counters.trainOverflow++;
+    const Addr anchor = cond_anchor == MaxAddr ? actual_target : cond_anchor;
+    const auto bit = lineBit(anchor, demand_line);
+    if (!bit)
         return false;
-    }
-    const bool segment = distance >= RegionBytes;
-    const unsigned line_pos = (distance % RegionBytes) / LineBytes;
-    if (line_pos >= LinesPerRegion) {
-        counters.trainOverflow++;
-        return false;
-    }
+    auto *function = findFunction(actual_target);
+    if (!function)
+        function = &allocateFunction(actual_target);
+    function->age = ++clock;
+    auto *context = findContext(trigger);
+    if (!context)
+        context = &allocateContext(trigger);
+    auto link = std::find_if(context->targets.begin(), context->targets.end(),
+        [actual_target](const auto &item) {
+            return item.valid && item.actualCallTarget == actual_target;
+        });
+    TargetLink *relation = link == context->targets.end() ?
+        &allocateTarget(*context, actual_target, function->entry.version) : &*link;
+    for (auto &item : context->targets)
+        if (item.valid && item.replacementAge < 255)
+            ++item.replacementAge;
+    relation->replacementAge = 0;
 
-    auto *entry = find(call_pc, region_base);
-    if (!entry)
-        entry = allocate(call_pc, region_base);
-
-    Slot *slot = nullptr;
-    for (auto &candidate : entry->slots) {
-        if (candidate.valid && candidate.segment == segment &&
-            candidate.dataPos == line_pos) {
-            slot = &candidate;
-            break;
+    uint8_t *confidence = &relation->callConfidence;
+    if (cond_anchor == MaxAddr) {
+        relation->callMask |= bit;
+    } else {
+        auto &entry = function->entry;
+        auto cond = std::find_if(entry.cond.begin(), entry.cond.end(),
+            [cond_anchor](const auto &item) {
+                return item.valid && item.anchorLine == lineAddress(cond_anchor);
+            });
+        if (cond == entry.cond.end()) {
+            cond = std::find_if(entry.cond.begin(), entry.cond.end(),
+                [](const auto &item) { return !item.valid; });
+            if (cond == entry.cond.end()) {
+                const auto oldest = std::min_element(function->lastUse.begin(),
+                                                     function->lastUse.end());
+                cond = entry.cond.begin() +
+                    std::distance(function->lastUse.begin(), oldest);
+                if (++entry.version == 0)
+                    ++entry.version;
+                resetCondConfidence(actual_target, entry.version);
+            }
+            *cond = CondFootprint{true, lineAddress(cond_anchor), 0};
         }
+        cond->mask |= bit;
+        const auto index = std::distance(entry.cond.begin(), cond);
+        function->lastUse[index] = ++clock;
+        confidence = &relation->condConfidence[index];
     }
-    if (!slot) {
-        slot = std::find_if(entry->slots.begin(), entry->slots.end(),
-            [](const Slot &candidate) { return !candidate.valid; });
-        if (slot == entry->slots.end()) {
-            slot = std::min_element(entry->slots.begin(), entry->slots.end(),
-                [](const Slot &left, const Slot &right) {
-                    return left.confidence < right.confidence;
-                });
-        }
-        *slot = Slot{};
-        slot->valid = true;
-        slot->segment = segment;
-        slot->dataPos = line_pos;
-    }
-
-    for (const auto position : conditional_positions) {
-        if (position >= LineBytes)
-            continue;
-        const auto end = slot->conditionalPos.begin() +
-            std::min<unsigned>(slot->conditionalCount,
-                               numConditionalPositions);
-        if (std::find(slot->conditionalPos.begin(), end, position) != end)
-            continue;
-        if (slot->conditionalCount < numConditionalPositions) {
-            slot->conditionalPos[slot->conditionalCount++] = position;
-        } else {
-            slot->overflow = true;
-        }
-    }
-    slot->confidence = std::min<uint8_t>(3, slot->confidence + 1);
-    entry->confidence = std::min<uint8_t>(3, entry->confidence + 1);
-    counters.trainAccepted++;
+    // One observation, including a late observation, only initializes low.
+    if (*confidence == 0)
+        *confidence = 1;
+    else if (timely)
+        *confidence = std::min<uint8_t>(3, *confidence + 1);
+    relation->footprintVersion = function->entry.version;
+    ++counters.trainAccepted;
     return true;
+}
+
+bool
+CallRegionFootprintTable::current(const Feedback &feedback) const
+{
+    const auto *context = findContext(feedback.trigger);
+    if (!context)
+        return false;
+    for (const auto &link : context->targets) {
+        if (link.valid && link.actualCallTarget == feedback.actualCallTarget &&
+            link.generation == feedback.generation &&
+            link.footprintVersion == feedback.footprintVersion)
+            return feedback.confidenceIndex == CallConfidenceIndex ||
+                   feedback.confidenceIndex < ConditionalFootprints;
+    }
+    return false;
+}
+
+bool
+CallRegionFootprintTable::penalize(const Feedback &feedback)
+{
+    if (!current(feedback))
+        return false;
+    auto *context = findContext(feedback.trigger);
+    for (auto &link : context->targets) {
+        if (link.actualCallTarget != feedback.actualCallTarget)
+            continue;
+        auto &confidence = feedback.confidenceIndex == CallConfidenceIndex ?
+            link.callConfidence : link.condConfidence[feedback.confidenceIndex];
+        if (confidence)
+            --confidence;
+        return true;
+    }
+    return false;
 }
 
 void
 CallRegionFootprintTable::reset()
 {
-    for (auto &set : table)
+    for (auto &set : contexts)
         for (auto &entry : set)
-            entry = Entry{};
+            entry = ContextEntry{};
+    for (auto &set : functions)
+        for (auto &entry : set)
+            entry = FunctionStorage{};
     counters = Stats{};
+    clock = 0;
+    // Generations never rewind, even when all table entries are reset.
 }
 
 } // namespace gem5::prefetch

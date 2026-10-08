@@ -1,5 +1,16 @@
 # 当前实验结果整理
 
+<!-- crft-two-level:begin -->
+## Smoke 已完成：CRFT 两级表、单 trigger 双 target
+
+- 实验 ID：crft-two-level-smoke-v3-20261008-180003；类别 05_smoke_setup；[最终目录](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003)。两组顺序 SE integration test，FEC-BTB off/on，concurrency1，timeout180s，300 次嵌套调用；无 SimPoint、无正式实验。2/2 完成，2026-10-08T18:00:03+08:00 至18:01:35+08:00；18:02:54+08:00 无本实验残留进程。
+- 配置：ContextTable 和 FunctionFootprintTable 各16x4；精确 call PC+callee entry tag，两个关系 link，共享三个 cond footprint，五位64B mask；confidence2，service40 cycles。验证实例 `system.cpu.icache.prefetcher`，解析唯一完整 stats block。
+- 命令及所有计数语义/非零门槛见 [EXPERIMENT.md](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/EXPERIMENT.md)；完成 marker 是 `CRFT smoke exit: exiting with last active thread context (code 0)`，miss/lookup/training/translation/accepted/unused-feedback 闭包全部通过。16/16 C++ 单元测试通过；SHA256 `4b316d498e7ff14a455e133a84841cb6817af34a7341862b28dd64ed59a476c4`。
+- 拒绝记录：crft-two-level-smoke-20261008-173446（SHA256 735ef80821b7caad34297728e668333395da990746560f2ea0578ed343f6110b）因重复继承参数导致基类 on_inst=false，4215 demand misses 对应0 CRFT observations；crft-two-level-smoke-v2-20261008-175258（SHA256 3e7138f13402e94fd2364cc8f1ddf193b0fe15c6c98c45229f3de8d78e167dc1）因 unused 反馈依赖未填充的 eviction hwPrefetched 字段而未通过非零门槛。两轮均不纳入任何聚合，由 v3 替代，完成拒绝记录后删除旧 artifacts。
+- 每个 test 均有 lookup601=hit600+miss1，training2410=call1205+cond1205，translation1461=success1461+failure0，L1I demand/CRFT observed3618/3618，accepted308，useful4，unused4=penalty4+stale0。FEC-BTB updates off/on 为0/4；其他计数逐 test 见 [CSV](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis/smoke.csv)、[闭包 JSON](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis/closure.json)、[PNG](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis/smoke.png)、[PDF](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis/smoke.pdf)。只验证功能与统计，不发布性能/因果/GeoMean。
+- 复核/CSV/图命令：`python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_crft_two_level_smoke.py --run-dir results/prefetch_reproduction/05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/btb-off --run-dir results/prefetch_reproduction/05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/btb-on --out results/prefetch_reproduction/05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis`。launch 仅用于新目录，不覆盖现有数据；完整 copyable 两个 smoke 命令见实验记录。
+<!-- crft-two-level:end -->
+
 ## 已拒绝：CRFT/PDIP probe guard 轮中的 PDIP formal（crft-vs-pdip-tpcc2-1m1m-probe-fix-20261007-084151）
 
 - 状态：已拒绝，不纳入任何性能汇总。该轮使用二进制 `fa6d7503ee91ee4e787673ef2c8e0f6f00cf2a89e447e3d8ac4df6325ba37b65`；CRFT formal 可以闭合，但 PDIP 的 `instCacheMisses=0`、`trainingEvents=0`、`issued=0`，而同一 L1I 有 demand miss，说明幂等 guard 在 `MultiPrefetcher` 直接调用子类 C++ 注册后，阻止了后续 Python `registerCache` 路径补注册 PDIP 的自定义 Hit/Miss listener。

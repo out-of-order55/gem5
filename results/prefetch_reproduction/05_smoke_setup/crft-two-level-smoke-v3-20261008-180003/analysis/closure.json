@@ -1,0 +1,42 @@
+{
+  "status": "passed",
+  "tests": {
+    "btb-off": {
+      "checks": {
+        "lookup": true,
+        "training": true,
+        "request": true,
+        "translation": true,
+        "miss_observation": true,
+        "acceptance": true,
+        "feedback": true,
+        "commit": true,
+        "owner": true,
+        "btb": true,
+        "nonzero": true,
+        "no_translation_fault": true
+      },
+      "instance": "system.cpu.icache.prefetcher",
+      "stats_blocks": 1
+    },
+    "btb-on": {
+      "checks": {
+        "lookup": true,
+        "training": true,
+        "request": true,
+        "translation": true,
+        "miss_observation": true,
+        "acceptance": true,
+        "feedback": true,
+        "commit": true,
+        "owner": true,
+        "btb": true,
+        "nonzero": true,
+        "no_translation_fault": true
+      },
+      "instance": "system.cpu.icache.prefetcher",
+      "stats_blocks": 1
+    }
+  },
+  "limits": "SE integration tests only; no performance or causal claim. pfUnused is excluded; table generation and multi-owner cases are checked by C++ unit tests."
+}

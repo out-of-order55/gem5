@@ -1,10 +1,4 @@
-/*
- * Call-conditioned region footprint table.
- *
- * The table deliberately stores only line positions and the byte positions
- * of taken direct conditional branches.  Addresses are reconstructed from
- * the predicted callee region at lookup time.
- */
+/* Two-level call-trigger relations and shared function footprints. */
 #ifndef __MEM_CACHE_PREFETCH_CALL_REGION_FOOTPRINT_TABLE_HH__
 #define __MEM_CACHE_PREFETCH_CALL_REGION_FOOTPRINT_TABLE_HH__
 
@@ -21,88 +15,135 @@ namespace gem5::prefetch
 class CallRegionFootprintTable
 {
   public:
-    static constexpr unsigned RegionBytes = 1024;
     static constexpr unsigned LineBytes = 64;
-    static constexpr unsigned LinesPerRegion = RegionBytes / LineBytes;
-    static constexpr unsigned DataSlots = 4;
-    static constexpr unsigned ConditionalPositions = 2;
+    static constexpr unsigned MaskBits = 5;
+    static constexpr unsigned MaxTargets = 2;
+    static constexpr unsigned ConditionalFootprints = 3;
+    static constexpr uint8_t CallConfidenceIndex = 0xff;
+    static constexpr uint8_t HighConfidence = 2;
 
-    struct Slot
-    {
-        bool valid = false;
-        bool segment = false;
-        uint8_t dataPos = 0;
-        uint8_t conditionalCount = 0;
-        std::array<uint8_t, ConditionalPositions> conditionalPos{};
-        bool overflow = false;
-        uint8_t confidence = 0;
-    };
-
-    struct LookupResult
-    {
+    struct TriggerTag {
         Addr callPc = MaxAddr;
-        Addr regionBase = MaxAddr;
-        std::array<Slot, DataSlots> slots{};
+        Addr calleeEntry = MaxAddr;
+        bool operator==(const TriggerTag &other) const
+        {
+            return callPc == other.callPc && calleeEntry == other.calleeEntry;
+        }
+        bool valid() const { return callPc != MaxAddr && calleeEntry != MaxAddr; }
     };
 
-    struct Stats
-    {
+    struct CondFootprint {
+        bool valid = false;
+        Addr anchorLine = MaxAddr;
+        uint8_t mask = 0;
+    };
+
+    struct FunctionEntry {
+        bool valid = false;
+        Addr actualCallTarget = MaxAddr;
+        uint16_t version = 0;
+        std::array<CondFootprint, ConditionalFootprints> cond{};
+    };
+
+    struct TargetLink {
+        bool valid = false;
+        Addr actualCallTarget = MaxAddr;
+        uint8_t callMask = 0;
+        uint8_t callConfidence = 0;
+        std::array<uint8_t, ConditionalFootprints> condConfidence{};
+        uint16_t footprintVersion = 0;
+        uint8_t replacementAge = 0;
+        uint64_t generation = 0;
+    };
+
+    struct ContextEntry {
+        bool valid = false;
+        TriggerTag tag{};
+        std::array<TargetLink, MaxTargets> targets{};
+        uint8_t nextTarget = 0;
+    };
+
+    struct TargetLookup {
+        TargetLink link{};
+        FunctionEntry function{};
+    };
+
+    struct LookupResult {
+        TriggerTag tag{};
+        std::array<TargetLookup, MaxTargets> targets{};
+        std::array<unsigned, MaxTargets> order{};
+    };
+
+    struct Feedback {
+        TriggerTag trigger{};
+        Addr actualCallTarget = MaxAddr;
+        uint64_t generation = 0;
+        uint16_t footprintVersion = 0;
+        uint8_t confidenceIndex = CallConfidenceIndex;
+        bool operator==(const Feedback &other) const
+        {
+            return trigger == other.trigger &&
+                actualCallTarget == other.actualCallTarget &&
+                generation == other.generation &&
+                footprintVersion == other.footprintVersion &&
+                confidenceIndex == other.confidenceIndex;
+        }
+    };
+
+    struct Stats {
         uint64_t lookups = 0;
         uint64_t hits = 0;
         uint64_t misses = 0;
-        uint64_t allocations = 0;
-        uint64_t replacements = 0;
+        uint64_t targetReplacements = 0;
         uint64_t trainEvents = 0;
         uint64_t trainAccepted = 0;
-        uint64_t trainOverflow = 0;
     };
 
-    CallRegionFootprintTable(unsigned sets = 512, unsigned assoc = 8,
-                         unsigned slots = DataSlots,
-                         unsigned cond_positions = ConditionalPositions);
-
-    std::optional<LookupResult> lookup(Addr call_pc, Addr predicted_callee);
-
-    bool train(Addr call_pc, Addr callee, Addr data_line,
-               const std::vector<uint8_t> &conditional_positions);
-
+    CallRegionFootprintTable(unsigned sets = 512, unsigned assoc = 8);
+    std::optional<LookupResult> lookup(const TriggerTag &trigger);
+    // cond_anchor is the target of the owner's latest taken conditional.
+    // MaxAddr trains a call footprint; otherwise train that cond footprint.
+    bool train(const TriggerTag &trigger, Addr actual_target, Addr demand_line,
+               Addr cond_anchor = MaxAddr, bool timely = true);
+    bool current(const Feedback &feedback) const;
+    bool penalize(const Feedback &feedback);
     void reset();
 
-    static Addr regionBase(Addr address)
+    static Addr lineAddress(Addr address)
     {
-        return address & ~(Addr(RegionBytes) - 1);
+        return address & ~(Addr(LineBytes) - 1);
     }
-
+    static uint8_t lineBit(Addr anchor, Addr line);
+    static unsigned value(const TargetLink &link);
     const Stats &stats() const { return counters; }
-    unsigned sets() const { return numSets; }
-    unsigned associativity() const { return numWays; }
 
   private:
-    struct Entry
-    {
-        bool valid = false;
-        Addr callPc = MaxAddr;
-        Addr regionBase = MaxAddr;
-        uint64_t keyTag = 0;
-        uint8_t confidence = 0;
-        std::array<Slot, DataSlots> slots{};
+    struct FunctionStorage {
+        FunctionEntry entry{};
+        std::array<uint64_t, ConditionalFootprints> lastUse{};
+        uint64_t age = 0;
     };
-
-    unsigned numSets;
-    unsigned numWays;
-    unsigned numSlots;
-    unsigned numConditionalPositions;
-    std::vector<std::vector<Entry>> table;
+    const unsigned numSets;
+    const unsigned numWays;
+    std::vector<std::vector<ContextEntry>> contexts;
+    std::vector<std::vector<FunctionStorage>> functions;
     Stats counters;
+    uint64_t nextGeneration = 1;
+    uint64_t clock = 0;
 
     static uint64_t mix(uint64_t value);
-    size_t setIndex(Addr call_pc, Addr region_base) const;
-    uint64_t keyTag(Addr call_pc, Addr region_base) const;
-    Entry *find(Addr call_pc, Addr region_base);
-    const Entry *find(Addr call_pc, Addr region_base) const;
-    Entry *allocate(Addr call_pc, Addr region_base);
+    size_t contextSet(const TriggerTag &tag) const;
+    size_t functionSet(Addr target) const;
+    ContextEntry *findContext(const TriggerTag &tag);
+    const ContextEntry *findContext(const TriggerTag &tag) const;
+    FunctionStorage *findFunction(Addr target);
+    const FunctionStorage *findFunction(Addr target) const;
+    ContextEntry &allocateContext(const TriggerTag &tag);
+    FunctionStorage &allocateFunction(Addr target);
+    TargetLink &allocateTarget(ContextEntry &context, Addr target,
+                               uint16_t version);
+    void resetCondConfidence(Addr target, uint16_t version);
 };
 
 } // namespace gem5::prefetch
-
-#endif // __MEM_CACHE_PREFETCH_CALL_REGION_FOOTPRINT_TABLE_HH__
+#endif

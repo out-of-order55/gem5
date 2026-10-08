@@ -69,6 +69,9 @@ Source('pdip.cc')
 Source('call_cond_monitor.cc')
 Source('call_region_footprint_table.cc')
 Source('call_region_prefetcher.cc')
+GTest('call_region_footprint_table.test',
+      'call_region_footprint_table.test.cc',
+      'call_region_footprint_table.cc')
 Source('pdip_v1.cc')
 Source('eip.cc')
 Source('udp.cc')

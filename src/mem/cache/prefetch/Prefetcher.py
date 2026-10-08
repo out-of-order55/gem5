@@ -775,7 +775,7 @@ class FetchDirectedPrefetcher(BasePrefetcher):
 
 
 class CallRegionPrefetcher(BasePrefetcher):
-    """Independent call-conditioned region-footprint instruction prefetcher."""
+    """Two targets per exact call trigger; three shared cond footprints per function."""
 
     type = "CallRegionPrefetcher"
     cxx_class = "gem5::prefetch::CallRegionPrefetcher"
@@ -804,17 +804,19 @@ class CallRegionPrefetcher(BasePrefetcher):
         NULL, "Independent decoder used for CRFT-filled lines"
     )
     crft_enable = Param.Bool(True, "Enable CRFT lookup, training and issuance")
-    crft_sets = Param.Unsigned(512, "CRFT sets")
-    crft_assoc = Param.Unsigned(8, "CRFT associativity")
-    data_slots = Param.Unsigned(4, "Data-line slots per CRFT entry")
+    crft_sets = Param.Unsigned(512, "Sets in each CRFT context/function table")
+    crft_assoc = Param.Unsigned(8, "Associativity of each CRFT context/function table")
+    data_slots = Param.Unsigned(
+        4, "Legacy field; fixed two target links and three cond footprints"
+    )
     conditional_positions = Param.Unsigned(
-        2, "Taken direct conditional positions per data line"
+        2, "Legacy field; footprints use fixed five-bit 64-byte line masks"
     )
     data_prefetch_limit = Param.Unsigned(
-        2, "Maximum data-line prefetches per call invocation"
+        2, "Maximum distinct call-footprint lines across both target links"
     )
     target_prefetch_limit = Param.Unsigned(
-        2, "Maximum conditional target prefetches per call invocation"
+        2, "Maximum distinct cond-footprint lines across both target links"
     )
     request_budget = Param.Unsigned(
         4, "Maximum total CRFT requests per call invocation"
@@ -822,16 +824,21 @@ class CallRegionPrefetcher(BasePrefetcher):
     high_cost_cycles = Param.Unsigned(
         10, "Minimum decode-stall cycles for CRFT training"
     )
+    estimated_service_latency = Param.Cycles(
+        40, "Estimated instruction miss service latency for timely trigger selection"
+    )
     latency = Param.Cycles(1, "Latency for generated prefetches")
     pfq_size = Param.Unsigned(64, "Maximum queued CRFT prefetches")
     tq_size = Param.Unsigned(64, "Maximum outstanding CRFT translations")
     mark_req_as_prefetch = Param.Bool(True, "Mark generated requests as prefetches")
     squash_prefetches = Param.Bool(True, "Squash requests on FTQ squash")
     cache_snoop = Param.Bool(True, "Avoid cache and MSHR duplicates")
-    on_miss = Param.Bool(True, "Observe instruction cache misses")
-    on_data = Param.Bool(False, "CRFT observes instruction accesses only")
-    on_inst = Param.Bool(True, "CRFT observes instruction accesses")
-    prefetch_on_access = Param.Bool(False, "CRFT is driven by misses and FTQ probes")
+    # Override inherited defaults; redeclaring Params shadows their C++ fields.
+    on_miss = True
+    on_data = False
+    on_inst = True
+    prefetch_on_access = False
+    use_virtual_addresses = True
 
 
 class PriorityDirectedPrefetcher(BasePrefetcher):

@@ -1,0 +1,2 @@
+4b316d498e7ff14a455e133a84841cb6817af34a7341862b28dd64ed59a476c4  results/prefetch_reproduction/06_running/crft-two-level-smoke-v3-20261008-180003/binary/gem5.fast
+1377fc20a154b69515f0ce38033b6660e92e7fb449e5514a8153c45bb9476245  results/prefetch_reproduction/06_running/crft-two-level-smoke-v3-20261008-180003/workload

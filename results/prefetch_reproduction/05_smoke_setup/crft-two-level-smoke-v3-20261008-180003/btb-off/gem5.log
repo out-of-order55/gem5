@@ -1,0 +1,17 @@
+Global frequency set at 1000000000000 ticks per second
+src/arch/x86/linux/se_workload.cc:76: warn: Unknown operating system; assuming Linux.
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/base/remote_gdb.cc:418: warn: Sockets disabled, not accepting gdb connections
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 25.1.0.1
+gem5 compiled Oct  8 2026 17:59:35
+gem5 started Oct  8 2026 18:01:02
+gem5 executing on devjz-ubt20-s01, pid 3477396
+command line: results/prefetch_reproduction/06_running/crft-two-level-smoke-v3-20261008-180003/binary/gem5.fast --outdir=results/prefetch_reproduction/06_running/crft-two-level-smoke-v3-20261008-180003/btb-off util/prefetch_reproduction/plots/05_smoke_setup/crft_two_level_smoke.py --binary=results/prefetch_reproduction/06_running/crft-two-level-smoke-v3-20261008-180003/workload
+
+info: Standard input is not a terminal, disabling listeners.
+CRFT smoke exit: exiting with last active thread context (code 0)
