@@ -7,6 +7,16 @@
 
 - 逐 workload 图：[`mispredict-by-offset.png`](mispredict-by-offset.png) 和 [`mispredict-rate.png`](mispredict-rate.png)；原始明细见 `pdip-prefetch-branch-mispredict.csv`。
 
+## 覆盖范围与预热收益边界
+
+本轮 11 个 workload 的 measurement 共提交 `1,100,000,029` 条指令。PDIP-filled FEC 行中最终提交的 control instruction 为 `18,885,032`，只占总提交指令的 `1.717%`；其中 FEC 行 mispred 为 `4,067,071`，只占总提交指令的 `0.370%`。这些 FEC 行 mispred 占 core 总 branch mispred 的 `10.65%`。`9,898,382` 个 `pdipPrefetchFilledLines` 是 residency 数量，不能直接当作指令覆盖率，因为一条 cache line 可以供多个普通指令和 control instruction 使用。
+
+因此当前数据支持的结论是：FEC 行对 branch-prediction 侧的直接覆盖范围较小，不能显示出明显的整体预测收益。它不能单独证明 L1I 预热收益很小，因为预热可能减少普通指令的取指等待或 frontend stall，而这些效果不会反映在 branch mispred 计数中。
+
+仅作周期敏感性参考，若假设每个 FEC-line mispred 都能完全消除，则在累计 `1,959,694,239` cycles 上，假设每次 mispred 代价为 10 cycles 时的理想 speedup 为约 `2.119%`；只消除 `DirectionMispredict` 时约 `0.129%`，只消除 `BtbTargetMiss` 时约 `0.799%`。这些是反事实上限模型，不是实测收益，且没有计入修复机制的额外开销或重叠。
+
+要判断真实的 FEC 预热收益，仍需同 binary、同 workload/SimPoint、同 warmup/measurement 的 PDIP-disabled matched baseline，对比 L1I demand miss/refill、frontend stall cycles、总 cycles 和 IPC。当前 formal 只有 PDIP treatment，不能发布预热 speedup 或因果结论。
+
 ## Pooled 结果
 
 11 个 measurement 共观察到 `9,898,382` 个 PDIP-filled line residency、`18,885,032` 个 FEC 行 control commits，其中正确预测 `14,817,961`，mispred `4,067,071`，总体 mispred rate 为 `21.536%`。
