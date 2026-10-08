@@ -7,31 +7,31 @@ experiment artifacts or its final report.
 ## Identity and timing
 
 - Experiment ID: `pdip-prefetch-branch-mispredict-v1-20261007-211946`
-- Status: `smoke`
+- Status: `formal-data-complete; wrapper gate not recorded`
 - Purpose: Attribute committed dynamic branch mispredictions to real PDIP L1I refill residencies, split by base/mask offset, branch type, and misprediction cause.
 - Hypothesis or question: A branch fetched from a PDIP-filled FEC line retains its refill identity through eviction and can be closed against committed branch statistics without counting PDIP L1I-hit candidates or squashed instructions.
 - Start time (ISO 8601 with timezone): 2026-10-07T21:20:45+08:00
-- End time (ISO 8601 with timezone): 2026-10-07T21:28:10+08:00
+- End time (ISO 8601 with timezone): 2026-10-08T01:47:14+08:00
 - Replacement experiment, if rejected:
 
 ## Source and binary
 
 - Repository branch: `pdip`
-- Source commit: `f96ce2f8699fe210eb3297813e763351779361b5` (working tree includes this instrumentation and unrelated pre-existing changes)
+- Source commit: `9a32dc367c29bcc74da706bdec00c2667c9b4aa3` (working tree includes this instrumentation and unrelated pre-existing changes)
 - Binary path: `/data1/GB/gem5/build/X86/gem5.fast`
-- Binary SHA256: `da6c8de3ac626ca81859b6cce27ae452a6db5a254237a3c982ba84619af8fbed` (before any later rebuild)
+- Binary SHA256: `95d39620f0bbf0a645d92cbf086ca30f61fd1a7c361b031ea3bacaab4f95f054`
 - Configuration file and relevant parameters: `gem5-configs/svr-simpoint-run-x86.py`; FDIP+PDIP, `pdip_key_mode=unified-trigger`, PDIP 512x8, training 25%, primary BTB 8192, target mask default 4, source-relative/timely/FEC-BTB/ideal-FEC-BTB/victim-BTB disabled. Verify the generated `config.json` instance `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1` before accepting results.
 
 ## Scope and launch
 
-- Workload/SimPoint list: smoke `benchbase-noop`, SimPoint 0; formal scope is the fixed 11-row PDIP baseline list and is not launched in this turn.
+- Workload/SimPoint list: smoke `benchbase-noop`, SimPoint 0; formal fixed 11-row PDIP baseline list completed.
 - Warmup instructions: smoke 100,000; formal 10,000,000.
 - Measurement instructions: smoke 500,000; formal 100,000,000.
 - Per-workload timeout: smoke 3,600 s; formal 86,400 s.
 - Concurrency: smoke 1; formal at most 16 (`--jobs 16`).
 - Launch command (SQL-on smoke, executable from `/data1/GB/gem5`): `build/X86/gem5.fast --outdir=results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/smoke-sql-on/benchbase-noop/pdip/simpoint-0 gem5-configs/svr-simpoint-run-x86.py --workload benchbase-noop --sid 0 --kernel /data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel --disk /data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img --checkpoint-dir /data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints --simpoint-dir /data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --pdip-key-mode unified-trigger --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 100000 --measurement-insts 500000 --pdip-debug-db results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/smoke-sql-on/benchbase-noop/pdip/simpoint-0/pdip-debug.sqlite`
 - Launch command (SQL-off smoke): same command with `--outdir=results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/smoke-sql-off/benchbase-noop/pdip/simpoint-0` and without `--pdip-debug-db`.
-- Formal launch command (must be run by the user after explicit authorization): `results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/launch-formal.sh`; it consumes the frozen `quick-points.csv` (SHA256 `845463eeda24b25016a80141dd2ff541ac7d3fa3690c5cf2ea510bc89b0d3dca`) and selects SIDs 0/2/2/1/3/3/3/1/0/0/0 for the 11 workloads.
+- Formal launch command used: `results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/launch-formal.sh`; it consumed the frozen `quick-points.csv` (SHA256 `845463eeda24b25016a80141dd2ff541ac7d3fa3690c5cf2ea510bc89b0d3dca`) and selected SIDs 0/2/2/1/3/3/3/1/0/0/0. The completed run has no unified wrapper `run-status.json`, so its raw IPC remains diagnostic evidence rather than a reusable wrapper-validated formal version.
 
 ## Statistics to validate
 
@@ -59,22 +59,24 @@ experiment artifacts or its final report.
 - Required nonempty files: selected `stats.txt`, `gem5.log`, generated `config.json`; SQL-on smoke also `pdip-debug.sqlite*`.
 - Required database integrity checks: `PRAGMA integrity_check = ok`; event table closure and unique `(tid,seq_num)`.
 - Required residual-process check: no runner or gem5 child remains for this experiment root.
-- Required completed/total count: formal 11/11; smoke 1/1 per arm.
+- Required completed/total count: formal 11/11; smoke 1/1 per arm. All formal logs contain one `end of SimPoint interval`, stats/config are nonempty, and no formal SQLite files were produced.
 
 ## Analysis and outputs
 
 - Completion-check command: `rg -L 'end of SimPoint interval' results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/**/gem5.log`; inspect process groups with `pgrep -af 'pdip-prefetch-branch-mispredict-v1-20261007-211946|gem5.fast'`.
 - Analysis/CSV command: `python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_prefetch_branch_mispredict.py --root results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946 --out results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis`.
 - Figure command: the analysis command writes workload/status and offset/cause figures for completed inputs; raw mispredict counts are not GeoMean aggregated.
+- IPC analysis command: `python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_formal_ipc.py --root results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/formal --out results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal`.
+- IPC analysis outputs: `analysis-formal/ipc-analysis.csv`, `analysis-formal/ipc-analysis.json`, `analysis-formal/ipc-by-workload.png`, `analysis-formal/ipc-by-workload.pdf`, and `analysis-formal/IPC_ANALYSIS.md`. IPC is recomputed from `board.processor.cores1.core.commitStats0.numInsts / board.processor.cores1.core.numCycles` and cross-checked against `board.processor.cores1.core.ipc`.
 - Expected per-workload tables/figures: base/mask commits, mask bits 0..3, branch type, direction/BTB/other cause, total mispredict rate, and completion status.
 - Normalization and GeoMean rule: report raw per-workload counts; only matched treatment/baseline normalized ratios may receive a GeoMean after identical binary/config/input validation.
 - Known limitations and `unknown_or_overlap` cases: event SQL is smoke-only; formal uses stats. A dynamic branch must be fetched while its PDIP residency is live, and branch PCs without a matching fetch Request are excluded rather than guessed. Existing unrelated dirty artifacts are outside this experiment.
 
 ## Final result
 
-- Final status: `smoke`; formal 11-workload matrix not launched because the repository launch gate requires explicit user launch authorization.
-- Completed/total: SQL-on 1/1; SQL-off 1/1.
+- Final status: `formal-data-complete; wrapper gate not recorded`
+- Completed/total: SQL-on smoke 1/1; SQL-off smoke 1/1; formal SQL-off 11/11.
 - Failed or retried workloads: none.
-- Evidence links: [`analysis/validation.json`](analysis/validation.json), [`analysis/pdip-prefetch-branch-mispredict.csv`](analysis/pdip-prefetch-branch-mispredict.csv), [`analysis/mispredict-by-offset.png`](analysis/mispredict-by-offset.png), [`smoke-sql-on/.../stats.txt`](smoke-sql-on/benchbase-noop/pdip/simpoint-0/stats.txt).
-- Interpretation: the new counters and SQL event stream are populated and closed on a short workload; base and mask successor rows both contribute committed branch observations, including return and direction/BTB cause buckets.
-- Causal/performance claims and limits: SQL-on changes timing and is retained only for event closure. No treatment/baseline delta, formal 11-workload aggregate, or GeoMean is claimed.
+- Evidence links: [`analysis-formal/IPC_ANALYSIS.md`](analysis-formal/IPC_ANALYSIS.md), [`analysis-formal/ipc-analysis.csv`](analysis-formal/ipc-analysis.csv), [`analysis-formal/ipc-by-workload.png`](analysis-formal/ipc-by-workload.png), [`analysis-formal/validation.json`](analysis-formal/validation.json), [`analysis-formal/pdip-prefetch-branch-mispredict.csv`](analysis-formal/pdip-prefetch-branch-mispredict.csv).
+- Interpretation: formal treatment IPC ranges from `0.359289` (benchbase-noop) to `0.962929` (verilator). PDIP-filled-line branch mispredict rate ranges from `11.763%` (TPCC2) to `31.943%` (tomcat); these are workload observations and do not establish an IPC cause.
+- Causal/performance claims and limits: only the PDIP treatment was run, with no matched PDIP-disabled baseline, so no IPC delta, speedup, or GeoMean is claimed. SQL-on remains smoke-only; formal is SQL-off. The direct runner completion lacks the required unified wrapper record, so these are per-workload raw diagnostics.
