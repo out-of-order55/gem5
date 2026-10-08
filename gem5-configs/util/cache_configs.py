@@ -240,12 +240,16 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 self._crft_core is None or i == self._crft_core
             ):
                 # CRFT runs alone unless an FDIP stream is requested.
-                cpu.core.branchPred.enableFecBtb = True
+                cpu.core.branchPred.enableFecBtb = self._fec_btb
+                cpu.core.branchPred.fecBtbBranchPolicy = self._fec_btb_branch_policy
+                cpu.core.branchPred.fecBtb.numEntries = self._fec_btb_entries
                 crft = CallRegionPrefetcher(
                     use_virtual_addresses=True,
                     cpu=cpu.core,
                     fec_btb_owner=cpu.core.branchPred,
-                    fec_btb_decoder=X86Decoder(isa=cpu.core.isa[0]),
+                    fec_btb_decoder=(
+                        X86Decoder(isa=cpu.core.isa[0]) if self._fec_btb else NULL
+                    ),
                     crft_sets=512,
                     crft_assoc=8,
                     data_slots=4,
@@ -266,7 +270,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     )
                     fdp.registerCache(self.l1icaches[i])
                     self.l1icaches[i].prefetcher = MultiPrefetcher(
-                        prefetchers=[crft, fdp]
+                        prefetchers=[fdp, crft]
                     )
                 else:
                     self.l1icaches[i].prefetcher = crft
