@@ -1,0 +1,45 @@
+Running main() from ext/googletest/googletest/src/gtest_main.cc
+[==========] Running 18 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 18 tests from MetricsV2
+[ RUN      ] MetricsV2.ReadyUseIsOncePerGeneration
+[       OK ] MetricsV2.ReadyUseIsOncePerGeneration (0 ms)
+[ RUN      ] MetricsV2.DemandMergesAreOneLateUse
+[       OK ] MetricsV2.DemandMergesAreOneLateUse (0 ms)
+[ RUN      ] MetricsV2.DemandEpisodeSurvivesLaterPrefetchAdmission
+[       OK ] MetricsV2.DemandEpisodeSurvivesLaterPrefetchAdmission (0 ms)
+[ RUN      ] MetricsV2.FillBeforeDemandDoesNotImplyReady
+[       OK ] MetricsV2.FillBeforeDemandDoesNotImplyReady (0 ms)
+[ RUN      ] MetricsV2.ExactReadyBoundaryIsTimely
+[       OK ] MetricsV2.ExactReadyBoundaryIsTimely (0 ms)
+[ RUN      ] MetricsV2.CrossChildDuplicatesGetNoUsefulness
+[       OK ] MetricsV2.CrossChildDuplicatesGetNoUsefulness (0 ms)
+[ RUN      ] MetricsV2.SecurityDomainIsPartOfSupplyKey
+[       OK ] MetricsV2.SecurityDomainIsPartOfSupplyKey (0 ms)
+[ RUN      ] MetricsV2.UnusedAndInvalidationAreDistinct
+[       OK ] MetricsV2.UnusedAndInvalidationAreDistinct (0 ms)
+[ RUN      ] MetricsV2.ErrorDoesNotBecomeLateUseful
+[       OK ] MetricsV2.ErrorDoesNotBecomeLateUseful (0 ms)
+[ RUN      ] MetricsV2.NoAllocationStillCreditsActualSuppliedDemand
+[       OK ] MetricsV2.NoAllocationStillCreditsActualSuppliedDemand (0 ms)
+[ RUN      ] MetricsV2.NoAllocationWithoutDemandClosesOther
+[       OK ] MetricsV2.NoAllocationWithoutDemandClosesOther (0 ms)
+[ RUN      ] MetricsV2.ResetPreservesUnconsumedCarryIn
+[       OK ] MetricsV2.ResetPreservesUnconsumedCarryIn (0 ms)
+[ RUN      ] MetricsV2.ResetPreservesInflightDemandAndFinishedGeneration
+[       OK ] MetricsV2.ResetPreservesInflightDemandAndFinishedGeneration (0 ms)
+[ RUN      ] MetricsV2.RefetchCreatesNewEpisode
+[       OK ] MetricsV2.RefetchCreatesNewEpisode (0 ms)
+[ RUN      ] MetricsV2.MissingProvenanceIsExplicitUnknown
+[       OK ] MetricsV2.MissingProvenanceIsExplicitUnknown (0 ms)
+[ RUN      ] MetricsV2.PendingSnapshotIncludesInflightAndResident
+[       OK ] MetricsV2.PendingSnapshotIncludesInflightAndResident (0 ms)
+[ RUN      ] MetricsV2.UpstreamTranslationAndQueueClosures
+[       OK ] MetricsV2.UpstreamTranslationAndQueueClosures (0 ms)
+[ RUN      ] MetricsV2.RetainedRequestIdentitySurvivesOwnerSquashAndPreventsReuse
+[       OK ] MetricsV2.RetainedRequestIdentitySurvivesOwnerSquashAndPreventsReuse (0 ms)
+[----------] 18 tests from MetricsV2 (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 18 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 18 tests.

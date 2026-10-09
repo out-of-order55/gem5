@@ -249,6 +249,8 @@ NoncoherentCache::serviceMSHRTargets(MSHR *mshr, const PacketPtr pkt,
     bool from_pref = false;
 
     MSHR::TargetList targets = mshr->extractServiceableTargets(pkt);
+    observePrefetchMetricsResponse(targets, pkt, blk,
+        !mshr->isForward && !pkt->isError() && pkt->isRead());
     for (auto &target: targets) {
         Packet *tgt_pkt = target.pkt;
 
@@ -356,7 +358,7 @@ NoncoherentCache::evictBlock(CacheBlk *blk)
     PacketPtr pkt = (blk->isSet(CacheBlk::DirtyBit) || writebackClean) ?
         writebackBlk(blk) : nullptr;
 
-    invalidateBlock(blk);
+    invalidateBlock(blk, true);
 
     return pkt;
 }

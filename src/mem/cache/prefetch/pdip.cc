@@ -2198,9 +2198,12 @@ PriorityDirectedPrefetcher::enqueue(
         if (std::any_of(translationq.begin(), translationq.end(),
                 [address, tid](const auto &request) {
                     return request.addr == address && request.tid == tid;
-                }))
+                })) {
+            metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
             return false;
+        }
         if (translationq.size() >= tqSize) {
+            metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
             stats.targetTranslationQueueFull++;
             return false;
         }
@@ -2210,19 +2213,25 @@ PriorityDirectedPrefetcher::enqueue(
         translationq.emplace_back(*this, address, trigger, origin_target,
                                   tid, ftn, target_offset, btb_miss_trigger,
                                   window_token);
+        metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
+        metricsV2Begin(translationq.back().req, true);
         stats.targetTranslationRequests++;
         translationq.back().startTranslation();
         return true;
     }
     if (pfq.size() >= pfqSize) {
+        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
         stats.droppedQueue++;
         return false;
     }
     if (std::any_of(pfq.begin(), pfq.end(), [address](const auto &r) {
             return r.addr == address;
-        }))
+        })) {
+        metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
         return false;
+    }
     if (cacheSnoop && cache && cache->inCache(address, false)) {
+        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
         stats.droppedCacheSnoop++;
         stats.pdipIcacheHitCandidates++;
         const Addr line = blockAddress(address);
@@ -2237,6 +2246,7 @@ PriorityDirectedPrefetcher::enqueue(
         return false;
     }
     if (cacheSnoop && cache && cache->inMissQueue(address, false)) {
+        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
         stats.droppedCacheSnoop++;
         return false;
     }
@@ -2246,6 +2256,9 @@ PriorityDirectedPrefetcher::enqueue(
     pfq.emplace_back(*this, address, trigger, origin_target, tid, ftn,
                      target_offset,
                      btb_miss_trigger, window_token);
+    metricsV2Candidate(RequestMetricsV2::Candidate::Physical);
+    metricsV2Begin(pfq.back().req, false);
+    metricsV2Queued(pfq.back().req);
     pfq.back().createPkt();
     pfq.back().readyTime = curTick() + latency;
     if (state) {
@@ -2988,6 +3001,7 @@ PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
         return;
     for (auto it = pfq.begin(); it != pfq.end();) {
         if (it->ftn == ft->ftNum()) {
+            metricsV2StageEnd(it->req);
             closePdipWindow(it->windowToken);
             it->windowToken = 0;
             if (it->pkt)
@@ -4371,6 +4385,7 @@ PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
         [request](const auto &candidate) { return &candidate == request; });
     assert(it != translationq.end());
 
+    metricsV2Translated(it->req, failed);
     bool queued = false;
     if (failed) {
         stats.targetTranslationFailures++;
@@ -4392,6 +4407,7 @@ PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
                         stats.issuedLastTakenTargets++;
                 }
                 pfq.push_back(*it);
+                metricsV2Queued(it->req);
                 queued = true;
             } else {
                 stats.droppedQueue++;
@@ -4401,6 +4417,8 @@ PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
         }
     }
     const uint64_t window_token = it->windowToken;
+    if (!queued)
+        metricsV2StageEnd(it->req);
     if (!queued)
         closePdipWindow(window_token);
     translationq.erase(it);

@@ -109,8 +109,74 @@ Base::Base(const BasePrefetcherParams &p)
       prefetchOnPfHit(p.prefetch_on_pf_hit),
       useVirtualAddresses(p.use_virtual_addresses),
       prefetchStats(this), issuedPrefetches(0),
-      usefulPrefetches(0), mmu(nullptr)
+      usefulPrefetches(0), mmu(nullptr), metricsV2Stats(this)
 {
+}
+
+void
+Base::bindMetricsV2(Base &parent)
+{
+    metricsV2 = parent.metricsV2;
+    parent.metricsV2Aggregate = true;
+}
+
+void
+Base::resetStats()
+{
+    ClockedObject::resetStats();
+    if (metricsV2 == &ownedMetricsV2)
+        metricsV2->reset();
+}
+
+void
+Base::preDumpStats()
+{
+    ClockedObject::preDumpStats();
+    metricsV2Stats.sync(metricsV2Aggregate ? metricsV2->total() :
+        metricsV2->snapshot(requestorId), metricsV2->demandCounts());
+}
+
+void
+Base::metricsV2Admission(const PacketPtr &pkt, bool accepted,
+                         RequestMetricsV2::Drop reason)
+{
+    const auto owner = pkt->req->requestorId();
+    metricsV2->endStage(pkt->req, true, curTick());
+    metricsV2->dequeued(owner);
+    if (accepted)
+        metricsV2->accepted(pkt->req, owner,
+            {blockAddress(pkt->getAddr()), pkt->isSecure()}, curTick());
+    else
+        metricsV2->dropped(owner, reason);
+}
+
+void
+Base::metricsV2Demand(const PacketPtr &pkt, Tick arrival,
+                      bool readable, Tick ready)
+{
+    if (!pkt->req->isInstFetch() || !pkt->isRead() ||
+        pkt->cmd.isPrefetch() || pkt->req->isUncacheable() ||
+        pkt->req->isCacheMaintenance())
+        return;
+    metricsV2->demand({blockAddress(pkt->getAddr()), pkt->isSecure()},
+                      arrival, readable, ready);
+}
+
+void
+Base::metricsV2Response(const RequestPtr &request, Addr line, bool secure,
+                        Tick ready, bool resident, bool supplied_demand,
+                        bool error, bool data_fill)
+{
+    metricsV2->response(request, {blockAddress(line), secure}, curTick(),
+                        ready, resident, supplied_demand, error, data_fill);
+}
+
+void
+Base::metricsV2Remove(Addr line, bool secure, bool eviction)
+{
+    metricsV2->remove({blockAddress(line), secure}, eviction ?
+        RequestMetricsV2::Removal::Eviction :
+        RequestMetricsV2::Removal::Invalidation);
 }
 
 void

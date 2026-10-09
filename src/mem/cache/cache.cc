@@ -729,6 +729,8 @@ Cache::serviceMSHRTargets(MSHR *mshr, const PacketPtr pkt, CacheBlk *blk)
     }
 
     MSHR::TargetList targets = mshr->extractServiceableTargets(pkt);
+    observePrefetchMetricsResponse(targets, pkt, blk,
+        !mshr->isForward && !is_error && pkt->isRead());
     for (auto &target: targets) {
         Packet *tgt_pkt = target.pkt;
         switch (target.source) {
@@ -965,7 +967,7 @@ Cache::evictBlock(CacheBlk *blk)
     PacketPtr pkt = (blk->isSet(CacheBlk::DirtyBit) || writebackClean) ?
         writebackBlk(blk) : cleanEvictBlk(blk);
 
-    invalidateBlock(blk);
+    invalidateBlock(blk, true);
 
     return pkt;
 }

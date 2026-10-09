@@ -1,5 +1,16 @@
 # 当前实验结果整理
 
+<!-- prefetch-metrics-v2:begin -->
+## 已实施并通过短验证：各 child 独立 prefetchMetricsV2
+
+- 公共 cache 观察点按真实 RequestPtr 归属 FDIP/PDIP/CRFT，保留 legacy 统计和 predictor feedback。`pfLate` 仍是历史 admission duplicate proxy；新 lateUseful 由实际 demand 等待定义，并拆成 lateMshr 与 lateReady。
+- [最终预检与验证记录](05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/EXPERIMENT.md)。`Q=A+D`、`A=T+L+N+O+X+P`；accuracy=(T+L)/A，timelyRate=T/(T+L)，timelyCoverage=child timely demand episodes/shared first-demand episodes。ROI accepted cohort 与 demand episode cohort 分开，warmup accepted 作为 carry-in；响应依据实际 extracted MSHR targets，timely 还检查 whenReady。
+- gem5.fast 构建、18/18 lifecycle tests、6/6 workload path tests、6/6 SE、6/6 FS 全部通过；2026-10-09T22:32:17+08:00 完成，失败/重试/本轮残留进程为0。FDIP、PDIP T0、CRFT 的实际实例、cache requestor admission、所有 stats block 的事件闭合与公式一致性通过；reset carry-in、cache/MSHR/WB duplicate、lateReady、standalone均覆盖。冻结binary SHA256：`58984cfc851a89d55650c460d2c03464b46b8e42675355c2d144d412c104df59`。
+- data2 根目录已用于kernel/disk/checkpoint/SimPoint，amd64和amd64-java正式image均可恢复；11/11输入集合、33/33三臂dry-run已核对。路径提交 `0b5551881e`。旧2105/2201的初版metric验证已reject并删除raw metric与旧binary，由2227新binary完全重跑替代，不混用统计；其中独立输入迁移验证仍有效。
+- bounded FS逐workload证据：Verilator PDIP A259=T141+L34+N84，CRFT A135=T92+L4+N39；TPCC2 PDIP A2421=T1195+L407+N813+P6，CRFT A4609=T3880+L108+N618+P3。所有FDIP/SE逐case数值和分母见[CSV](05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/analysis/metrics-v2.csv)、[validation](05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/analysis/validation.json)、[PNG](05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/analysis/metrics-v2.png)、[PDF](05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/analysis/metrics-v2.pdf)。需求包含speculative fetch；accuracy受pending截尾，coverage是实际供给贡献，不是增量miss消除率。
+- 复验launch：`bash results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/launch-smoke.sh`（已完成目录拒绝覆盖，重跑须新ID）；completion/CSV/figure：`bash results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/check-smoke.sh`。尚未启动正式性能矩阵，不能用本轮短测试解释历史speedup；正式对照需同binary并由用户通过wrapper启动。实际dirty构建源码已冻结，不声明pristine HEAD独立构建通过。
+<!-- prefetch-metrics-v2:end -->
+
 <!-- crft-history-lifecycle:begin -->
 ## 已验证：CRFT 复用 BPU history 生命周期
 

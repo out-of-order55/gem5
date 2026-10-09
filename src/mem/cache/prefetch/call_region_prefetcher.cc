@@ -173,6 +173,7 @@ CallRegionPrefetcher::ftqSquash(const o3::FetchTargetPtr &ft)
     for (auto it = pfq.begin(); it != pfq.end();) {
         remove(it->owners);
         if (it->owners.empty()) {
+            metricsV2StageEnd(it->req);
             delete it->pkt;
             it = pfq.erase(it);
         } else {
@@ -470,13 +471,16 @@ CallRegionPrefetcher::EnqueueResult
 CallRegionPrefetcher::enqueueVirtual(const CrftCandidate &candidate, ThreadID tid,
                                     bool allow_new)
 {
-    if (!enabled || !mmu || tid < 0 || tid >= cpu->numContexts())
+    if (!enabled || !mmu || tid < 0 || tid >= cpu->numContexts()) {
+        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
         return EnqueueResult::Rejected;
+    }
     for (auto *queue : {&pfq, &translationq}) {
         for (auto &request : *queue) {
             if (!request.canceled && request.tid == tid &&
                 request.address == candidate.address) {
                 mergeCrftOwners(request.owners, candidate.owners);
+                metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
                 return EnqueueResult::Merged;
             }
         }
@@ -489,12 +493,17 @@ CallRegionPrefetcher::enqueueVirtual(const CrftCandidate &candidate, ThreadID ti
             });
         if (matches) {
             mergeCrftOwners(info.owners, candidate.owners);
+            metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
             return EnqueueResult::Merged;
         }
     }
-    if (!allow_new || translationq.size() >= tqSize)
+    if (!allow_new || translationq.size() >= tqSize) {
+        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
         return EnqueueResult::Rejected;
+    }
     translationq.emplace_back(*this, candidate.address, tid, candidate.owners);
+    metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
+    metricsV2Begin(translationq.back().req, true);
     ++stats.translationRequests;
     // Translation may finish synchronously and erase this list element.
     translationq.back().startTranslation();
@@ -508,6 +517,8 @@ CallRegionPrefetcher::translationComplete(PrefetchRequest *request, bool failed)
         [request](const auto &item) { return &item == request; });
     if (it == translationq.end())
         return;
+    metricsV2Translated(it->req, failed);
+    bool retainedInPfq = false;
     if (failed) {
         ++stats.translationFailures;
     } else {
@@ -537,9 +548,13 @@ CallRegionPrefetcher::translationComplete(PrefetchRequest *request, bool failed)
                 it->createPkt();
                 it->readyTime = curTick() + latency;
                 pfq.push_back(*it);
+                metricsV2Queued(it->req);
+                retainedInPfq = true;
             }
         }
     }
+    if (!retainedInPfq)
+        metricsV2StageEnd(it->req);
     translationq.erase(it);
 }
 

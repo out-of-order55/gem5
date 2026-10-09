@@ -54,6 +54,7 @@
 #include "base/statistics.hh"
 #include "base/types.hh"
 #include "mem/cache/cache_probe_arg.hh"
+#include "mem/cache/prefetch/metrics_v2_stats.hh"
 #include "mem/packet.hh"
 #include "mem/request.hh"
 #include "sim/byteswap.hh"
@@ -403,9 +404,36 @@ class Base : public ClockedObject
     /** Registered mmu for address translations */
     BaseMMU * mmu;
 
+    RequestMetricsV2 ownedMetricsV2;
+    RequestMetricsV2 *metricsV2 = &ownedMetricsV2;
+    MetricsV2Stats metricsV2Stats;
+    bool metricsV2Aggregate = false;
+
   public:
     Base(const BasePrefetcherParams &p);
     virtual ~Base() = default;
+
+    void resetStats() override;
+    void preDumpStats() override;
+    void bindMetricsV2(Base &parent);
+    void metricsV2Admission(const PacketPtr &pkt, bool accepted,
+                           RequestMetricsV2::Drop reason);
+    void metricsV2Demand(const PacketPtr &pkt, Tick arrival,
+                         bool readable, Tick ready);
+    void metricsV2Response(const RequestPtr &request, Addr line, bool secure,
+                           Tick ready, bool resident, bool supplied_demand,
+                           bool error, bool data_fill);
+    void metricsV2Remove(Addr line, bool secure, bool eviction);
+    void metricsV2Candidate(RequestMetricsV2::Candidate disposition)
+    { metricsV2->candidate(requestorId, disposition); }
+    void metricsV2Begin(const RequestPtr &req, bool translation)
+    { metricsV2->begin(req, requestorId, translation, curTick()); }
+    void metricsV2Translated(const RequestPtr &req, bool failed)
+    { metricsV2->translated(req, failed, curTick()); }
+    void metricsV2Queued(const RequestPtr &req)
+    { metricsV2->queued(req, curTick()); }
+    void metricsV2StageEnd(const RequestPtr &req)
+    { metricsV2->endStage(req, false, curTick()); }
 
     virtual void
     setParentInfo(System *sys, ProbeManager *pm, unsigned blk_size);

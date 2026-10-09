@@ -96,6 +96,7 @@ FetchDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
         // Check if the address is already in the prefetch queue
         auto it = std::find(pfq.begin(), pfq.end(), blk_addr);
         if (it != pfq.end()) {
+            metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
             DPRINTF(HWPrefetch, "%#x already in prefetch_queue\n", blk_addr);
             stats.pfInPFQ++;
             continue;
@@ -103,6 +104,7 @@ FetchDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
 
         it = std::find(translationq.begin(), translationq.end(), blk_addr);
         if (it != translationq.end()) {
+            metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
             DPRINTF(HWPrefetch, "%#x already in translation queue\n",
                     blk_addr);
             stats.pfInTQ++;
@@ -111,6 +113,7 @@ FetchDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
 
         observeCandidate(blk_addr, ft->getTid(), ft->ftNum());
         if (!allowPrefetch(blk_addr, ft->getTid(), ft->ftNum())) {
+            metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
             DPRINTF(HWPrefetch, "Derived FDIP policy filters %#x\n", blk_addr);
             continue;
         }
@@ -118,6 +121,7 @@ FetchDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
         stats.pfIdentified++;
 
         if (translationq.size() >= tqSize) {
+            metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
             DPRINTF(HWPrefetch, "Translation queue full, dropping %#x\n",
                     blk_addr);
             stats.tqDrops++;
@@ -126,6 +130,8 @@ FetchDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
         // TODO add also check for pfq to save unnecessary translations
         // Maybe merge the two queues
         translationq.emplace_back(*this, blk_addr, ft->getTid(), ft->ftNum());
+        metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
+        metricsV2Begin(translationq.back().req, true);
         DPRINTF(HWPrefetch, "Start translation for %#x, reqID=%i, ctxID=%i\n",
                 blk_addr, translationq.back().req->requestorId(),
                 translationq.back().req->contextId());
@@ -161,6 +167,7 @@ FetchDirectedPrefetcher::notifyFTQRemove(const o3::FetchTargetPtr &ft)
     auto it = pfq.begin();
     while (it != pfq.end()) {
         if (it->ftn == ft->ftNum()) {
+            metricsV2StageEnd(it->req);
             // Delete packet: created but never sent to the cache.
             if (it->pkt != nullptr) {
                 delete it->pkt;
@@ -184,6 +191,8 @@ FetchDirectedPrefetcher::translationComplete(PrefetchRequest *pfr, bool failed)
         ++it;
     }
     assert(it != translationq.end());
+    metricsV2Translated(it->req, failed);
+    bool v2_queued = false;
     warn_if_once(cacheSnoop && (cache == nullptr),
                  "Cache is not set. Cache snooping will not work!\n");
 
@@ -218,6 +227,8 @@ FetchDirectedPrefetcher::translationComplete(PrefetchRequest *pfr, bool failed)
 
                 stats.pfCandidatesAdded++;
                 pfq.push_back(*it);
+                metricsV2Queued(it->req);
+                v2_queued = true;
                 stats.pfqInserts++;
             } else {
                 DPRINTF(HWPrefetch, "Prefetch queue full, dropping %#x\n",
@@ -226,6 +237,8 @@ FetchDirectedPrefetcher::translationComplete(PrefetchRequest *pfr, bool failed)
             }
         }
     }
+    if (!v2_queued)
+        metricsV2StageEnd(it->req);
     translationq.erase(it);
     stats.tqPops++;
 }

@@ -49,6 +49,8 @@ SimObject('Prefetcher.py', sim_objects=[
 
 Source('access_map_pattern_matching.cc')
 Source('base.cc')
+Source('metrics_v2_stats.cc')
+GTest('metrics_v2.test', 'metrics_v2.test.cc')
 Source('multi.cc')
 Source('bop.cc')
 Source('delta_correlating_prediction_tables.cc')

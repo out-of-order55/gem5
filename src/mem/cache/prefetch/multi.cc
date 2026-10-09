@@ -55,7 +55,9 @@ Multi::Multi(const MultiPrefetcherParams &p)
 void
 Multi::setParentInfo(System *sys, ProbeManager *pm, unsigned blk_size)
 {
+    Base::setParentInfo(sys, pm, blk_size);
     for (auto pf : prefetchers) {
+        pf->bindMetricsV2(*this);
         pf->setParentInfo(sys, pm, blk_size);
         pf->setPdipWindowTracker(&pdipWindowTracker);
     }

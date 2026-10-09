@@ -152,7 +152,7 @@ def stop(signum, frame):
         terminate(process)
 
 
-def run_one(root, out, arm, mode, timeout):
+def run_one(root, out, arm, mode, timeout, repo):
     run, argv = command(root, out, arm, mode)
     run.mkdir(parents=True, exist_ok=False)
     write_json(run / "command.json", argv)
@@ -161,7 +161,7 @@ def run_one(root, out, arm, mode, timeout):
     with (run / "gem5.log").open("w") as log:
         process = subprocess.Popen(["/usr/bin/time", "-v", "-o", str(run / "time.txt"),
                                     *argv], stdout=log, stderr=subprocess.STDOUT,
-                                   start_new_session=True, cwd=REPO)
+                                   start_new_session=True, cwd=repo)
         with LOCK:
             ACTIVE[process.pid] = process
         write_json(run / "process.json", {"pid": process.pid, "started_at": started})
@@ -209,7 +209,8 @@ def run(args):
               "timeout": args.timeout, "root": str(root), "arms": list(ARMS)}
     write_json(out / "matrix-status.json", status)
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:
-        results = list(executor.map(lambda arm: run_one(root, out, arm, args.mode, args.timeout), ARMS))
+        results = list(executor.map(lambda arm: run_one(
+            root, out, arm, args.mode, args.timeout, Path(manifest["repo"])), ARMS))
     verify(root)
     status.update(ended_at=now(), completed=sum(row["complete"] for row in results),
                   failed=sum(not row["complete"] for row in results), runs=results,

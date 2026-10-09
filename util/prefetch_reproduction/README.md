@@ -337,6 +337,56 @@ configuration. Legacy checkout and direct paper-bundle checkpoint layouts
 remain supported. Historical frozen launch records retain their original
 paths; prepare a new experiment directory for migrated inputs.
 
+### Prefetch Metrics V2
+
+FDIP, PDIP and CRFT emit a named `prefetchMetricsV2` group at each configured
+child path. The MultiPrefetcher group sums additive child counts; its demand
+denominator is shared with every child and must not be summed across them.
+Find paths and types in the actual `config.json`, rather than assuming
+`prefetchers0/1` ordering. The observer measures actual timing instruction-read
+requests, including speculative fetches; it does not claim committed-use
+accuracy. Predictor feedback and legacy statistics remain separate.
+
+| Layer | Counters | Meaning and closure |
+| --- | --- | --- |
+| Candidate cohort | candidates, candidateMerged, candidateFiltered, translationStarted, physicalCandidates | C=merged+filtered+translationStarted+physicalCandidates; candidates are examined target lines, not all predictor lookups |
+| Translation/PFQ | translationSuccess/Failed/Pending, translationTicks; pfqEnqueued/Dequeued/Canceled/Pending, pfqWaitTicks, preQueueDropped | Cohort begins with request creation inside ROI; started=success+failed+pending; enqueued=dequeued+canceled+pending; physical+success+failed=enqueued+preQueueDropped |
+| Cache admission | dequeued Q, accepted A, duplicateDropped D and cache/MSHR/WB bins | Q=A+D; duplicate admission drops are not late uses |
+| Accepted outcomes | timelyUseful T, lateUseful L, unused N, otherClosed O, unknown X, pending P | A=T+L+N+O+X+P; outcomes are mutually exclusive per dynamic accepted request |
+| Late reasons | lateMshr, lateReady | L=lateMshr+lateReady; demand before MSHR service or before resident whenReady respectively |
+| Other reasons | otherInvalidated, otherNoFill, otherError | O=sum(reason bins); no-allocation response that actually serves demand can still be late useful |
+| Carry-in | carryInTimely, carryInLate, carryInClosed | Live pre-reset requests retain identity but are excluded from ROI accepted outcomes |
+| Demand episodes | timelyEpisodes H_i; shared demandEpisodes E, demandMissEpisodes M, demandUnknownEpisodes Xd | First demand per supply/residency generation; coalesced and repeated requests share one episode; E=sum(H_i)+M+Xd |
+
+Ratios use their matching denominators:
+
+- `accuracy=(T+L)/A`, `dequeueEffectiveness=(T+L)/Q`.
+- `timelyRate=T/(T+L)`, `timelyYield=T/A`.
+- `duplicateDropRate=D/Q`, `unresolvedRate=(X+P)/A`.
+- `timelyCoverage=H_i/E`, an observed contribution rather than incremental coverage.
+
+Zero denominators emit NaN and must be shown as N/A. Pending outcomes make
+ROI acceptance accuracy an observed, censored fraction, not eventual request
+accuracy. Carry-in can contribute to ROI demand coverage without entering the
+ROI acceptance cohort. A generation consumed before reset is not a new ROI
+episode. Accepted identity belongs to the actual supplying request, not every
+predictor or CRFT relation owner that proposed that line; owner squash does
+not erase accepted-request accounting.
+
+`acceptToFillTicks/fillSamples`, `acceptToDemandTicks/firstDemandSamples`,
+`readyLeadTicks/timelyUseful` and `lateWaitTicks/lateUseful` diagnose service
+latency, first demand lead and late wait. These sums are in gem5 ticks; convert
+using the configured cache clock before calling them cycles. Fill notification
+does not imply data readiness: timely supply also requires a readable line
+whose `whenReady` is no later than demand arrival. PDIP T0 builds physical
+requests and legitimately has zero translationStarted/translationTicks.
+
+Use `plots/05_smoke_setup/validate_prefetch_metrics_v2.py --run-dir <case>
+--out <analysis>` (repeat `--run-dir`) to validate configured instances, final
+complete blocks, cache requestor allocation, formulas and all closures. A
+same-binary FDIP / FDIP+PDIP T0 / FDIP+CRFT formal comparison is required for
+performance or incremental coverage; historical stats cannot provide V2.
+
 ### Check checkpoint restore before a figure run
 
 Use the short restore test to determine whether a paper workload can run with

@@ -557,6 +557,11 @@ class BaseCache : public ClockedObject
     virtual void serviceMSHRTargets(MSHR *mshr, const PacketPtr pkt,
                                     CacheBlk *blk) = 0;
 
+    /** Observe the exact target list before service destroys its packets. */
+    void observePrefetchMetricsResponse(const MSHR::TargetList &targets,
+                                       PacketPtr pkt, CacheBlk *blk,
+                                       bool data_fill);
+
     /**
      * Handles a response (cache line fill/write ack) from the bus.
      * @param pkt The response packet
@@ -827,7 +832,7 @@ class BaseCache : public ClockedObject
      *
      * @param blk Block to invalidate
      */
-    void invalidateBlock(CacheBlk *blk);
+    void invalidateBlock(CacheBlk *blk, bool eviction = false);
 
     /**
      * Create a writeback request for the given block.

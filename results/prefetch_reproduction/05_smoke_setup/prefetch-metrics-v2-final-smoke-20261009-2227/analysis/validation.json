@@ -1,0 +1,538 @@
+{
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/se-fdip": {
+    "instances": [
+      "system.cpu.icache.prefetcher.prefetchers"
+    ],
+    "blocks": [
+      {
+        "system.cpu.icache.prefetcher.prefetchers": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/se-pdip": {
+    "instances": [
+      "system.cpu.icache.prefetcher.prefetchers0",
+      "system.cpu.icache.prefetcher.prefetchers1"
+    ],
+    "blocks": [
+      {
+        "system.cpu.icache.prefetcher.prefetchers0": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        },
+        "system.cpu.icache.prefetcher.prefetchers1": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/se-crft": {
+    "instances": [
+      "system.cpu.icache.prefetcher.prefetchers0",
+      "system.cpu.icache.prefetcher.prefetchers1"
+    ],
+    "blocks": [
+      {
+        "system.cpu.icache.prefetcher.prefetchers0": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        },
+        "system.cpu.icache.prefetcher.prefetchers1": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/se-crft-reset": {
+    "instances": [
+      "system.cpu.icache.prefetcher.prefetchers0",
+      "system.cpu.icache.prefetcher.prefetchers1"
+    ],
+    "blocks": [
+      {
+        "system.cpu.icache.prefetcher.prefetchers0": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        },
+        "system.cpu.icache.prefetcher.prefetchers1": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      },
+      {
+        "system.cpu.icache.prefetcher.prefetchers0": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        },
+        "system.cpu.icache.prefetcher.prefetchers1": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/se-pdip-nosnoop": {
+    "instances": [
+      "system.cpu.icache.prefetcher.prefetchers0",
+      "system.cpu.icache.prefetcher.prefetchers1"
+    ],
+    "blocks": [
+      {
+        "system.cpu.icache.prefetcher.prefetchers0": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        },
+        "system.cpu.icache.prefetcher.prefetchers1": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/se-crft-standalone": {
+    "instances": [
+      "system.cpu.icache.prefetcher"
+    ],
+    "blocks": [
+      {
+        "system.cpu.icache.prefetcher": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/fs-verilator/verilator/fdip/simpoint-0": {
+    "instances": [
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers"
+    ],
+    "blocks": [
+      {
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/fs-tpcc2/benchbase-tpcc2.no_security_features/fdip/simpoint-2": {
+    "instances": [
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers"
+    ],
+    "blocks": [
+      {
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/fs-verilator/verilator/pdip/simpoint-0": {
+    "instances": [
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+    ],
+    "blocks": [
+      {
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        },
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/fs-tpcc2/benchbase-tpcc2.no_security_features/pdip/simpoint-2": {
+    "instances": [
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+    ],
+    "blocks": [
+      {
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        },
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/fs-verilator/verilator/crft/simpoint-0": {
+    "instances": [
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+    ],
+    "blocks": [
+      {
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        },
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  },
+  "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/fs-tpcc2/benchbase-tpcc2.no_security_features/crft/simpoint-2": {
+    "instances": [
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+      "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+    ],
+    "blocks": [
+      {
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        },
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+          "dequeue_closure": true,
+          "duplicate_bins": true,
+          "accepted_closure": true,
+          "late_bins": true,
+          "other_bins": true,
+          "use_samples": true,
+          "candidate_closure": true,
+          "translation_closure": true,
+          "prequeue_closure": true,
+          "pfq_closure": true,
+          "accuracy": true,
+          "dequeueEffectiveness": true,
+          "timelyRate": true,
+          "timelyYield": true,
+          "duplicateDropRate": true,
+          "unresolvedRate": true,
+          "timelyCoverage": true
+        }
+      }
+    ]
+  }
+}

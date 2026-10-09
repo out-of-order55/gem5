@@ -453,6 +453,13 @@ BaseCache::handleTimingReqMiss(PacketPtr pkt, MSHR *mshr, CacheBlk *blk,
 void
 BaseCache::recvTimingReq(PacketPtr pkt)
 {
+    if (prefetcher) {
+        const auto *supply = tags->findBlock({pkt->getAddr(), pkt->isSecure()});
+        const bool readable = supply && supply->isValid() &&
+            supply->isSet(CacheBlk::ReadableBit);
+        prefetcher->metricsV2Demand(pkt, curTick() + pkt->headerDelay,
+            readable, readable ? supply->getWhenReady() : MaxTick);
+    }
     // anything that is merely forwarded pays for the forward latency and
     // the delay provided by the crossbar
     Tick forward_time = clockEdge(forwardLatency) + pkt->headerDelay;
@@ -680,6 +687,39 @@ BaseCache::recvTimingResp(PacketPtr pkt)
     delete pkt;
 }
 
+
+void
+BaseCache::observePrefetchMetricsResponse(const MSHR::TargetList &targets,
+                                         PacketPtr pkt, CacheBlk *blk,
+                                         bool data_fill)
+{
+    if (!prefetcher)
+        return;
+
+    bool supplied_demand = false;
+    for (const auto &target : targets) {
+        const auto *request = target.pkt;
+        supplied_demand |= target.source == MSHR::Target::FromCPU &&
+            request && request->req && request->req->isInstFetch() &&
+            request->isRead() && !request->cmd.isPrefetch() &&
+            !request->req->isUncacheable();
+    }
+    const bool resident = blk && blk != tempBlock && blk->isValid();
+    const Tick ready = blk && blk->isValid() ? blk->getWhenReady() : curTick();
+    bool prefetch_target = false;
+    for (const auto &target : targets) {
+        if (target.source == MSHR::Target::FromPrefetcher) {
+            prefetch_target = true;
+            prefetcher->metricsV2Response(target.pkt->req, pkt->getAddr(),
+                pkt->isSecure(), ready, resident, supplied_demand,
+                pkt->isError(), data_fill);
+        }
+    }
+    if (!prefetch_target) {
+        prefetcher->metricsV2Response(pkt->req, pkt->getAddr(), pkt->isSecure(),
+            ready, resident, supplied_demand, pkt->isError(), data_fill);
+    }
+}
 
 Tick
 BaseCache::recvAtomic(PacketPtr pkt)
@@ -961,6 +1001,8 @@ BaseCache::getNextQueueEntry()
                 DPRINTF(HWPrefetch, "Prefetch %#x has hit in cache, "
                         "dropped.\n", pf_addr);
                 prefetcher->pfHitInCache();
+                prefetcher->metricsV2Admission(pkt, false,
+                    prefetch::RequestMetricsV2::Drop::Cache);
                 prefetcher->notifyPrefetchDropped(pkt);
                 // free the request and packet
                 delete pkt;
@@ -968,6 +1010,8 @@ BaseCache::getNextQueueEntry()
                 DPRINTF(HWPrefetch, "Prefetch %#x has hit in a MSHR, "
                         "dropped.\n", pf_addr);
                 prefetcher->pfHitInMSHR();
+                prefetcher->metricsV2Admission(pkt, false,
+                    prefetch::RequestMetricsV2::Drop::Mshr);
                 prefetcher->notifyPrefetchDropped(pkt);
                 // free the request and packet
                 delete pkt;
@@ -975,6 +1019,8 @@ BaseCache::getNextQueueEntry()
                 DPRINTF(HWPrefetch, "Prefetch %#x has hit in the "
                         "Write Buffer, dropped.\n", pf_addr);
                 prefetcher->pfHitInWB();
+                prefetcher->metricsV2Admission(pkt, false,
+                    prefetch::RequestMetricsV2::Drop::WriteBuffer);
                 prefetcher->notifyPrefetchDropped(pkt);
                 // free the request and packet
                 delete pkt;
@@ -987,6 +1033,8 @@ BaseCache::getNextQueueEntry()
                 // allocate an MSHR and return it, note
                 // that we send the packet straight away, so do not
                 // schedule the send
+                prefetcher->metricsV2Admission(pkt, true,
+                    prefetch::RequestMetricsV2::Drop::Cache);
                 return allocateMissBuffer(pkt, curTick(), false);
             }
         }
@@ -1727,8 +1775,11 @@ BaseCache::allocateBlock(const PacketPtr pkt, PacketList &writebacks)
 }
 
 void
-BaseCache::invalidateBlock(CacheBlk *blk)
+BaseCache::invalidateBlock(CacheBlk *blk, bool eviction)
 {
+    if (prefetcher && blk->isValid())
+        prefetcher->metricsV2Remove(regenerateBlkAddr(blk),
+                                   blk->isSecure(), eviction);
     // FEC is residency metadata, not an address-persistent property. Count
     // its removal before CacheBlk::invalidate() clears the bit.
     if (blk->isFEC()) {
