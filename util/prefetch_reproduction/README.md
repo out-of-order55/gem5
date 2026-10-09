@@ -153,7 +153,7 @@ The four entry points below are self-contained wrappers located in the gem5
 tree. They launch the current checkout's `build/X86/gem5.fast` with
 `gem5-configs/svr-simpoint-run-x86.py`. Kernel, disk image, SimPoint metadata,
 and checkpoints are provided read-only by
-`/data1/GB/gem5-svr-bench`; this checkout only runs the PDIP scripts. Results
+`/data2/cpu_workload/gem5/server_workload`; this checkout runs the PDIP scripts. Results
 and generated graphs are written below
 `/data1/GB/gem5/results/prefetch_reproduction/`.
 The scripts use the paper's 10M-instruction warmup and 100M-instruction
@@ -323,11 +323,19 @@ limit (default: 7200; `0` disables it). The runner rejects concurrent use of
 the same output directory so an active run cannot be overwritten.
 
 Incomplete job directories are automatically retried; completed jobs with a
-valid `stats.txt` are reused. Checkpoints, kernels, disks, and SimPoint data
-default to `/data1/GB/gem5-svr-bench`; this gem5 checkout only invokes the
-runner scripts. Set `PDIP_CKPT_ROOT` or `PDIP_BENCH_ROOT` to use another
-server-benchmark checkout, and set `PDIP_GEM5_BIN` or `PDIP_GEM5_CONFIG` to
-override the simulator or configuration.
+valid `stats.txt` are reused. Checkpoints and SimPoint data default to
+`/data2/cpu_workload/gem5/server_workload`: checkpoints are under
+`checkpoints/{simpoint,functional}/{amd64,amd64-java}/<workload>` and cluster
+files under `simpoints/clusters/{amd64,amd64-java}/<workload>`.
+Kernel/disk images are under `kernel/<family>/kernel` and
+`disk/<family>/disk.img` in the same data root. Historical results remain
+under `/data1/GB/gem5-svr-bench`. Set `SERVER_WORKLOAD_ROOT` or
+`PDIP_CKPT_ROOT` (higher priority) to override the input root,
+`PDIP_BENCH_ROOT` to override the historical checkout and legacy image fallback,
+and `PDIP_GEM5_BIN` or `PDIP_GEM5_CONFIG` to override the simulator or
+configuration. Legacy checkout and direct paper-bundle checkpoint layouts
+remain supported. Historical frozen launch records retain their original
+paths; prepare a new experiment directory for migrated inputs.
 
 ### Check checkpoint restore before a figure run
 

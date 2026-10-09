@@ -23,15 +23,16 @@ GEM5_ROOT = Path(os.environ.get('PDIP_REPO_ROOT', Path(__file__).resolve().paren
 SVR_BENCH_ROOT = Path(os.environ.get(
     "PDIP_BENCH_ROOT", "/data1/GB/gem5-svr-bench"
 ))
-# Checkpoints, kernels, disks, and legacy SimPoint results are provided by the
-# external server-benchmark checkout. This gem5 tree only runs the scripts.
+# Historical results remain in the benchmark checkout; all workload inputs
+# use the migrated data root by default.
 BENCH_ROOT = SVR_BENCH_ROOT
 GEM5_BIN = Path(os.environ.get("PDIP_GEM5_BIN", GEM5_ROOT / "build/X86/gem5.fast"))
 GEM5_CONFIG = Path(os.environ.get(
     "PDIP_GEM5_CONFIG", GEM5_ROOT / "gem5-configs/svr-simpoint-run-x86.py"
 ))
 PAPER_CKPT_ROOT = Path(os.environ.get(
-    "PDIP_CKPT_ROOT", SVR_BENCH_ROOT
+    "PDIP_CKPT_ROOT", os.environ.get(
+        "SERVER_WORKLOAD_ROOT", "/data2/cpu_workload/gem5/server_workload")
 ))
 
 WORKLOADS = (
@@ -220,10 +221,15 @@ def run_configs(
             _checkpoint_source(name, checkpoint_kind)
         except RuntimeError:
             unavailable.append(name)
+    if unavailable and (workloads is not None or simpoint_selection is not None):
+        raise RuntimeError("missing checkpoints under " + str(PAPER_CKPT_ROOT)
+                           + ": " + ", ".join(unavailable))
     for name in unavailable:
         print(f"[{name}] SKIP: no equivalent workload in gem5-configs", file=sys.stderr)
     selected_workloads = [name for name in selected_workloads
                           if name not in unavailable]
+    if not selected_workloads:
+        raise RuntimeError("no runnable checkpoints under " + str(PAPER_CKPT_ROOT))
     if dry_run:
         checkpoint_root, simpoint_root = prepare_paper_inputs(
             output, selected_workloads, checkpoint_kind
@@ -299,18 +305,21 @@ def _stop_all(signum: int, _frame: object) -> None:
         _terminate_process_group(process)
 
 
-def _checkpoint_source(workload: str, checkpoint_kind: str = "simpoint") -> Path:
+def checkpoint_directory(workload: str, checkpoint_kind: str = "simpoint") -> Path:
+    """Resolve migrated, legacy checkout, or direct paper-bundle layouts."""
     if checkpoint_kind not in CHECKPOINT_KINDS:
         raise RuntimeError(f"unknown checkpoint kind: {checkpoint_kind}")
     gem5_workload = PAPER_TO_GEM5[workload]
+    migrated = (PAPER_CKPT_ROOT / "checkpoints" / checkpoint_kind
+                / family(workload) / gem5_workload)
+    if migrated.is_dir():
+        return migrated
     if checkpoint_kind == "functional":
         source = (PAPER_CKPT_ROOT / "wkdir" / family(workload)
                   / "checkpoints" / gem5_workload)
         if not source.is_dir():
             source = PAPER_CKPT_ROOT / workload
-        if source.is_dir() and (source / "m5.cpt").is_file():
-            return source
-        raise RuntimeError(f"no functional checkpoint found under {source}")
+        return source
     source = PAPER_CKPT_ROOT / workload
     if not source.is_dir():
         source = (
@@ -320,6 +329,15 @@ def _checkpoint_source(workload: str, checkpoint_kind: str = "simpoint") -> Path
     if not source.is_dir() and gem5_workload != GEM5_NAMES[workload]:
         source = (PAPER_CKPT_ROOT / "results" / family(workload)
                   / "simpoint-checkpoints" / GEM5_NAMES[workload])
+    return source
+
+
+def _checkpoint_source(workload: str, checkpoint_kind: str = "simpoint") -> Path:
+    source = checkpoint_directory(workload, checkpoint_kind)
+    if checkpoint_kind == "functional":
+        if source.is_dir() and (source / "m5.cpt").is_file():
+            return source
+        raise RuntimeError(f"no functional checkpoint found under {source}")
     candidates = sorted(path for path in source.glob("cpt.*") if path.is_dir())
     if not candidates:
         raise RuntimeError(f"no checkpoint found under {source}")
@@ -343,12 +361,27 @@ def checkpoint_source(workload: str, checkpoint_kind: str = "simpoint") -> Path 
 
 
 def _workload_input(name: str, filename: str) -> Path:
+    is_kernel = filename == "vmlinux-final"
+    migrated = PAPER_CKPT_ROOT / ("kernel" if is_kernel else "disk")
+    if migrated.is_dir():
+        return migrated / family(name) / ("kernel" if is_kernel else "disk.img")
     direct = PAPER_CKPT_ROOT / "boot" / filename
     if direct.is_file():
         return direct
-    return PAPER_CKPT_ROOT / "wkdir" / family(name) / (
-        "kernel" if filename == "vmlinux-final" else "disk.img"
+    legacy_root = PAPER_CKPT_ROOT if (PAPER_CKPT_ROOT / "wkdir").is_dir() else SVR_BENCH_ROOT
+    return legacy_root / "wkdir" / family(name) / (
+        "kernel" if is_kernel else "disk.img"
     )
+
+
+def simpoint_directory(workload: str) -> Path:
+    gem5_workload = PAPER_TO_GEM5[workload]
+    migrated = (PAPER_CKPT_ROOT / "simpoints" / "clusters"
+                / family(workload) / gem5_workload)
+    if migrated.is_dir():
+        return migrated
+    return (PAPER_CKPT_ROOT / "results" / family(workload)
+            / "simpoint-clusters" / gem5_workload)
 
 
 def prepare_paper_inputs(
@@ -449,8 +482,7 @@ def command_for_paper(
         source = _checkpoint_source(workload)
         # svr-simpoint-run-x86.py appends <workload>/cpt.SimPoint<sid>.
         checkpoint_dir = source.parent.parent
-    cluster = (PAPER_CKPT_ROOT / "results" / family(workload)
-               / "simpoint-clusters" / gem5_workload)
+    cluster = simpoint_directory(workload)
     simpoint_dir = (simpoint_root if checkpoint_kind == "functional"
                     else cluster.parent if cluster.is_dir() else simpoint_root)
     command = [
@@ -686,10 +718,7 @@ def family(workload: str) -> str:
 
 
 def weights(workload: str) -> dict[int, float]:
-    path = (
-        BENCH_ROOT / "results" / family(workload) / "simpoint-clusters"
-        / PAPER_TO_GEM5[workload] / "results.weights"
-    )
+    path = simpoint_directory(workload) / "results.weights"
     result: dict[int, float] = {}
     if not path.is_file():
         # The paper checkpoint bundle supplies one representative checkpoint

@@ -17,10 +17,10 @@ import threading
 import time
 
 from pdip_baseline import BASELINE_KEY, BASELINE_PROFILE, sha256_file
+from common import GEM5_ROOT, _workload_input, checkpoint_directory, simpoint_directory
 
 
-REPO = Path("/data1/GB/gem5")
-BENCH = Path("/data1/GB/gem5-svr-bench")
+REPO = GEM5_ROOT
 WORKLOAD = "benchbase-tpcc2.no_security_features"
 CONFIG_KEY = "benchbase-tpcc"
 SID = 2
@@ -48,15 +48,15 @@ def prepare(root):
     shutil.copytree(REPO / "gem5-configs", root / "configuration",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     for source in (Path(__file__), Path(__file__).with_name("pdip_baseline.py"),
+                   Path(__file__).with_name("common.py"),
                    REPO / "util/prefetch_reproduction/plots/03_diagnostics/analyze_tpcc2_three_arm.py"):
         shutil.copy2(source, root / "runtime" / source.name)
     inputs = {
-        "kernel": BENCH / "wkdir/amd64-java/kernel",
-        "disk.img": BENCH / "wkdir/amd64-java/disk.img",
+        "kernel": _workload_input(WORKLOAD, "vmlinux-final"),
+        "disk.img": _workload_input(WORKLOAD, "ubuntu-image-new_x86_octane.img"),
         f"checkpoints/{CONFIG_KEY}/cpt.SimPoint{SID}":
-            BENCH / f"results/amd64-java/simpoint-checkpoints/{CONFIG_KEY}/cpt.SimPoint{SID}",
-        f"simpoints/{CONFIG_KEY}":
-            BENCH / f"results/amd64-java/simpoint-clusters/{CONFIG_KEY}",
+            checkpoint_directory(WORKLOAD) / f"cpt.SimPoint{SID}",
+        f"simpoints/{CONFIG_KEY}": simpoint_directory(WORKLOAD),
     }
     for relative, source in inputs.items():
         destination = root / "inputs" / relative
