@@ -25,11 +25,11 @@ def require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
-def stats_from(path: Path) -> dict[str, float]:
+def stats_from(path: Path, block_index: int = -1) -> dict[str, float]:
     marker = "---------- Begin Simulation Statistics ----------"
     blocks = path.read_text(errors="replace").split(marker)[1:]
     require(len(blocks) >= 2, f"{path}: fewer than two stats blocks")
-    block = blocks[-1]
+    block = blocks[block_index]
     require(re.search(r"^-+\s+End Simulation Statistics\s+-+$", block,
                       re.MULTILINE) is not None,
             f"{path}: truncated final stats block")
@@ -52,6 +52,15 @@ def get(values: dict[str, float], key: str, path: Path) -> float:
     value = values[key]
     require(math.isfinite(value), f"{path}: non-finite stat {key}")
     return value
+
+
+def translation_outstanding(warmup, measurement, prefix, path):
+    def residual(values):
+        return get(values, prefix + "translationRequests", path) - (
+            get(values, prefix + "translationSuccess", path) +
+            get(values, prefix + "translationFailures", path))
+    start = residual(warmup)
+    return start, start + residual(measurement)
 
 
 def check_run(root: Path, workload: str) -> dict[str, object]:
@@ -100,6 +109,7 @@ def check_run(root: Path, workload: str) -> dict[str, object]:
             f"{workload}: unexpected CRFT parameters")
     require(not core["branchPred"]["enableFecBtb"], f"{workload}: FEC-BTB enabled")
     values = stats_from(run / "stats.txt")
+    warmup = stats_from(run / "stats.txt", 0)
     core_path, cache_path = core["path"], cache["path"]
     instructions = get(values, core_path + ".thread_0.numInsts", run / "stats.txt")
     cycles = get(values, core_path + ".numCycles", run / "stats.txt")
@@ -157,6 +167,10 @@ def check_run(root: Path, workload: str) -> dict[str, object]:
                  "pendingCalls", "pendingCallsPeak", "pendingCallsPruned", "pendingCallsSquashed"):
         rows["crft_" + name] = get(values, crft["path"] + "." + name,
                                     run / "stats.txt")
+    prefix = crft["path"] + "."
+    start, end = translation_outstanding(warmup, values, prefix, run / "stats.txt")
+    rows["crft_translation_at_measurement_start"] = start
+    rows["crft_translation_at_measurement_end"] = end
     checks.update({
         "crft_lookup_closure": rows["crft_lookups"] == rows["crft_hits"] + rows["crft_misses"],
         "crft_train_closure": rows["crft_trainAccepted"] ==
@@ -168,8 +182,8 @@ def check_run(root: Path, workload: str) -> dict[str, object]:
         "crft_miss_closure": rows["crft_icacheMissesObserved"] == demand_misses,
         "crft_acceptance": rows["crft_pfIssued"] == rows["crft_accepted"],
         "crft_btb_disabled": rows["crft_btbUpdates"] == 0,
-        "crft_translation_closure": 0 <= rows["crft_translationRequests"] - (
-            rows["crft_translationSuccess"] + rows["crft_translationFailures"]) <= crft["tq_size"],
+        "crft_translation_closure": all(0 <= rows[name] <= crft["tq_size"] for name in (
+            "crft_translation_at_measurement_start", "crft_translation_at_measurement_end")),
         "crft_pending_bound": 0 <= rows["crft_pendingCalls"] <= rows["crft_pendingCallsPeak"] <= 4096,
     })
     require(all(checks.values()), f"{workload}: failed checks {checks}")

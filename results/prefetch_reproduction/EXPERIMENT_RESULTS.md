@@ -1,5 +1,25 @@
 # 当前实验结果整理
 
+<!-- crft-lifecycle-fix:begin -->
+## 已验证：CRFT 调用记录清理与长 smoke
+
+- 修复提交：`d9f74e2489`；FTQ squash 改为按键定位，ROB squash 清理已消费的调用，提交新控制指令时删除旧FTQ未提交记录；仅调用和taken cond克隆PC。保留既有请求索引优化和其他dirty修改。
+- 验证目录：[crft-lifecycle-smoke-20261009-1016](06_running/crft-lifecycle-smoke-20261009-1016/EXPERIMENT.md)；binary `0c54a890d6bf9380b802c23b02b95a1967cdba8e0836ed78c4db31c36e9b3390`；2026-10-09T10:16:00+08:00至10:33:00+08:00完成3/3 FS、2/2 SE、21/21 C++ unit tests、3/3 runner success/failure/timeout tests，无残留进程。新增current/peak/pruned/squashed统计按实际core1 CRFT实例验证，原有lookup/training/translation/feedback/demand/accepted闭合通过。
+
+| Smoke | core1指令 | core0指令 | hostSeconds | 进程wall秒 | pending当前/峰值 | pruned | squashed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| TPCC2 SID2 100K | 100003 | 271719 | 7.85 | 26.066 | 0/76 | 2939 | 18885 |
+| TPCC2 SID2 5M | 5000004 | 115350759 | 732.74 | 750.407 | 19/82 | 136146 | 840029 |
+| Tomcat SID1 5M | 5000001 | 8180 | 53.35 | 70.936 | 5/76 | 59105 | 248484 |
+
+- [逐测试CSV](06_running/crft-lifecycle-smoke-20261009-1016/analysis/lifecycle-smoke.csv)、[统计闭合](06_running/crft-lifecycle-smoke-20261009-1016/analysis/validation.json)、[PNG](06_running/crft-lifecycle-smoke-20261009-1016/analysis/lifecycle-smoke.png)、[PDF](06_running/crft-lifecycle-smoke-20261009-1016/analysis/lifecycle-smoke.pdf)。SE peak2、pruned0/squashed3；FEC-BTB off/on更新0/4，验证预期zero/nonzero行为。
+- 500次无关FTQ squash在2K/20K/100K pending下耗时约16.5/39.1/50.8微秒，旧100K扫描约0.847秒；retirement后pending全部释放。此为微基准，不是workload speedup。FS 100K到5M的pending峰值76到82，验证本轮生命周期增长被限制；无旧run现场map/profile，不能宣称确定其热点占比。
+- TPCC2较长宿主耗时伴随其他核心大量执行；5M core1时core0已执行1.15亿指令。不能只按core1条数线性推算宿主耗时。perf_event_paranoid=4与Yama阻止采样/附加调试器，未修改系统策略；未验证110M正式完成，无硬件IPC/speedup/GeoMean结论。
+- runner补齐command.json/time.txt/process.json/exit-status.json。首个100K准备缺少冻结runner的PDIP_REPO_ROOT，GNU time在gem5启动前失败；该目录排除，使用绝对路径和明确repo root的新retry通过。
+- Smoke启动/检查/analysis/figure命令见上述EXPERIMENT.md；CSV/图复现：`python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_crft_lifecycle_smoke.py --root results/prefetch_reproduction/06_running/crft-lifecycle-smoke-20261009-1016 --out results/prefetch_reproduction/06_running/crft-lifecycle-smoke-20261009-1016/analysis`。
+- 新11-workload CRFT-only正式目录已准备：[预检](06_running/crft-only-11workloads-lifecycle-20261009-1036/EXPERIMENT.md)，10M+100M、jobs16/实际11、timeout24000s，binary/config/runtime固定、外部输入SHA256与size/mtime记录。正式0/11，须用户执行 `sh results/prefetch_reproduction/06_running/crft-only-11workloads-lifecycle-20261009-1036/launch.sh`；脚本先验输入，再经required wrapper启动，全部成功后自动验收/输出CSV与PNG/PDF。completion监控/analysis命令及全部闭合在预检中；旧FDIP/PDIP数据不跨binary归一化。
+<!-- crft-lifecycle-fix:end -->
+
 <!-- crft-two-level:begin -->
 ## Smoke 已完成：CRFT 两级表、单 trigger 双 target
 
