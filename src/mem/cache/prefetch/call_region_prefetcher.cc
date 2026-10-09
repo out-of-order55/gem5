@@ -38,6 +38,18 @@ CallRegionPrefetcher::CallRegionPrefetcher(const CallRegionPrefetcherParams &p)
              "CRFT queue, request and service-latency limits must be nonzero");
     fatal_if(fecBtbOwner && fecBtbOwner->fecBtbEnabled() && !fecBtbDecoder,
              "CRFT FEC-BTB operation requires an instruction decoder");
+    stats.pendingCalls.functor([this]() {
+        size_t count = 0;
+        for (const auto &tracker : calls)
+            count += tracker.pendingCount();
+        return count;
+    });
+    stats.pendingCallsPeak.functor([this]() {
+        size_t count = 0;
+        for (const auto &tracker : calls)
+            count += tracker.pendingPeak();
+        return count;
+    });
 }
 
 void
@@ -125,7 +137,7 @@ CallRegionPrefetcher::ftqSquash(const o3::FetchTargetPtr &ft)
     if (!ft || ft->getTid() < 0 || ft->getTid() >= o3::MaxThreads)
         return;
     const auto tid = ft->getTid();
-    calls[tid].squash(ft->ftNum());
+    stats.pendingCallsSquashed += calls[tid].squash(ft->ftNum());
     if (!squashPrefetches)
         return;
     const auto remove = [tid, &ft](Owners &owners) {
@@ -185,15 +197,30 @@ CallRegionPrefetcher::commit(const o3::DynInstPtr &inst)
         pendingMisses[tid].clear();
         return;
     }
-    auto successor = std::unique_ptr<PCStateBase>(inst->pcState().clone());
-    inst->staticInst->advancePC(*successor);
-    if (inst->isCall()) {
-        calls[tid].commit(inst->callCondFtqId, pc, successor->instAddr(), curTick());
-    } else if (inst->isReturn()) {
+    if (!inst->isControl())
+        return;
+    stats.pendingCallsPruned += calls[tid].retireBefore(inst->callCondFtqId);
+    if (inst->isReturn()) {
         calls[tid].returned();
-    } else if (inst->isCondCtrl() && inst->pcState().branching()) {
-        calls[tid].conditional(successor->instAddr());
+    } else if (inst->isCall() ||
+               (inst->isCondCtrl() && inst->pcState().branching())) {
+        auto successor = std::unique_ptr<PCStateBase>(inst->pcState().clone());
+        inst->staticInst->advancePC(*successor);
+        if (inst->isCall())
+            calls[tid].commit(inst->callCondFtqId, pc, successor->instAddr(), curTick());
+        else
+            calls[tid].conditional(successor->instAddr());
     }
+}
+
+void
+CallRegionPrefetcher::squashInst(const o3::DynInstPtr &inst)
+{
+    if (!enabled || !inst || !inst->isCall() ||
+        inst->threadNumber < 0 || inst->threadNumber >= o3::MaxThreads)
+        return;
+    stats.pendingCallsSquashed += calls[inst->threadNumber].squashCall(
+        inst->callCondFtqId, inst->pcState().instAddr());
 }
 
 void
@@ -630,6 +657,8 @@ CallRegionPrefetcher::regProbeListeners()
     using InstListener = ProbeListenerArgFunc<o3::DynInstPtr>;
     listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Commit",
         [this](const auto &inst) { commit(inst); }));
+    listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Squash",
+        [this](const auto &inst) { squashInst(inst); }));
     using ReqListener = ProbeListenerArgFunc<RequestPtr>;
     listeners.push_back(cpu->getProbeManager()->connect<ReqListener>("DecodeIcacheStall",
         [this](const auto &req) { decodeStall(req); }));
@@ -661,7 +690,11 @@ CallRegionPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(backendStallEvents, statistics::units::Count::get(), "Backend stall events matched to demand misses"),
       ADD_STAT(commitMatches, statistics::units::Count::get(), "Demand misses confirmed at commit"),
       ADD_STAT(contextMisses, statistics::units::Count::get(), "Commit matches without an active owner"),
-      ADD_STAT(highCostCandidates, statistics::units::Count::get(), "Owned high-cost demand misses")
+      ADD_STAT(highCostCandidates, statistics::units::Count::get(), "Owned high-cost demand misses"),
+      ADD_STAT(pendingCalls, statistics::units::Count::get(), "Current uncommitted predicted calls"),
+      ADD_STAT(pendingCallsPeak, statistics::units::Count::get(), "Sum of lifetime per-thread pending-call high-water marks"),
+      ADD_STAT(pendingCallsPruned, statistics::units::Count::get(), "Unmatched calls discarded before a committed control's FTQ"),
+      ADD_STAT(pendingCallsSquashed, statistics::units::Count::get(), "Pending calls removed by FTQ or squashed-instruction notification")
 {}
 
 } // namespace gem5::prefetch

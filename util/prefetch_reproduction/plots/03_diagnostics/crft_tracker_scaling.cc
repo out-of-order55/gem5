@@ -8,7 +8,7 @@ int
 main()
 {
     using gem5::prefetch::CrftCallTracker;
-    std::cout << "pending_observations,squash_calls,retained_after_fifo_eviction,scan_seconds\n";
+    std::cout << "pending_observations,squash_calls,retained_before_retirement,scan_seconds,pending_after_retirement\n";
     for (const unsigned count : {2000U, 20000U, 100000U}) {
         CrftCallTracker tracker;
         std::weak_ptr<CrftCallTracker::Call> first;
@@ -24,11 +24,11 @@ main()
             tracker.squash(count + i + 1);
         const auto seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - start).count();
-        std::cout << count << ",500," << retained << ',' << seconds << '\n';
         if (!retained)
             return 1;
-        tracker.reset();
-        if (!first.expired())
+        if (tracker.retireBefore(count + 1) != count || !first.expired())
             return 2;
+        std::cout << count << ",500," << retained << ',' << seconds << ','
+                  << tracker.pendingCount() << '\n';
     }
 }

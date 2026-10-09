@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import csv
+from datetime import datetime
 import json
 import math
 import os
@@ -12,6 +13,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Iterable
@@ -529,20 +531,30 @@ def _run_paper_job(output: Path, workload: str, config: str,
     (run_output / "command.sh").write_text(
         " ".join(subprocess.list2cmdline([part]) for part in command) + "\n"
     )
+    (run_output / "command.json").write_text(json.dumps(command, indent=2) + "\n")
     print(f"[{workload}/{config}] START", flush=True)
     env = os.environ.copy()
     env["M5_PATH"] = str(GEM5_ROOT)
+    started = datetime.now().astimezone().isoformat(timespec="seconds")
+    timer = time.monotonic()
+    timed_out = False
     with log_path.open("w") as log:
         process = subprocess.Popen(
-            command, cwd=GEM5_ROOT, env=env, stdout=log,
+            ["/usr/bin/time", "-v", "-o", str(run_output / "time.txt"), *command],
+            cwd=GEM5_ROOT, env=env, stdout=log,
             stderr=subprocess.STDOUT, start_new_session=True,
         )
         with _active_lock:
             _active_processes[process.pid] = process
+        (run_output / "process.json").write_text(json.dumps({
+            "pid": process.pid, "process_group": process.pid,
+            "started_at": started,
+        }, indent=2) + "\n")
         try:
             try:
                 process.wait(timeout=timeout or None)
             except subprocess.TimeoutExpired:
+                timed_out = True
                 print(f"[{workload}/{config}] TIMEOUT; terminating process group",
                       file=sys.stderr, flush=True)
                 _terminate_process_group(process)
@@ -554,6 +566,17 @@ def _run_paper_job(output: Path, workload: str, config: str,
         finally:
             with _active_lock:
                 _active_processes.pop(process.pid, None)
+            (run_output / "exit-status.json").write_text(json.dumps({
+                "pid": process.pid, "exit_code": process.returncode,
+                "timed_out": timed_out, "cancelled": _stop_event.is_set(),
+                "started_at": started,
+                "ended_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "wall_seconds": time.monotonic() - timer,
+                "complete": process.returncode == 0 and not timed_out
+                and not _stop_event.is_set()
+                and completion_marker in log_path.read_text(errors="replace")
+                and stats.is_file() and stats.stat().st_size > 0,
+            }, indent=2) + "\n")
     text = log_path.read_text(errors="replace")
     marker = "end of short instruction test" if test_insts else "end of SimPoint interval"
     if marker not in text:

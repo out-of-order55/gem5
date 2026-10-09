@@ -38,7 +38,11 @@ class CrftCallTracker
     {
         auto call = std::make_shared<Call>(
             Call{nextId++, tag, ftq_id, ready_tick, true, false});
+        auto previous = pending.find({ftq_id, tag.callPc});
+        if (previous != pending.end())
+            previous->second->valid = false;
         pending[{ftq_id, tag.callPc}] = call;
+        peakPending = std::max(peakPending, pending.size());
         remember(call);
         return call;
     }
@@ -96,19 +100,48 @@ class CrftCallTracker
         return selected;
     }
 
-    void squash(uint64_t ftq_id)
+    size_t squash(uint64_t ftq_id)
     {
-        for (auto it = pending.begin(); it != pending.end();) {
-            if (it->first.first == ftq_id) {
-                it->second->valid = false;
-                it = pending.erase(it);
-            } else {
-                ++it;
-            }
+        size_t removed = 0;
+        auto it = pending.lower_bound({ftq_id, 0});
+        while (it != pending.end() && it->first.first == ftq_id) {
+            it->second->valid = false;
+            it = pending.erase(it);
+            ++removed;
         }
-        recent.erase(std::remove_if(recent.begin(), recent.end(),
-            [](const auto &call) { return !call->valid; }), recent.end());
+        forgetInvalid();
+        return removed;
     }
+
+    size_t squashCall(uint64_t ftq_id, Addr call_pc)
+    {
+        auto found = pending.find({ftq_id, call_pc});
+        if (found == pending.end())
+            return 0;
+        found->second->valid = false;
+        pending.erase(found);
+        forgetInvalid();
+        return 1;
+    }
+
+    size_t retireBefore(uint64_t ftq_id)
+    {
+        // In-order commit cannot later commit an older FTQ's unmatched call.
+        // Consumed wrong-path FTQs no longer receive FTQSquash notifications.
+        size_t removed = 0;
+        auto it = pending.begin();
+        while (it != pending.end() && it->first.first < ftq_id) {
+            it->second->valid = false;
+            it = pending.erase(it);
+            ++removed;
+        }
+        if (removed)
+            forgetInvalid();
+        return removed;
+    }
+
+    size_t pendingCount() const { return pending.size(); }
+    size_t pendingPeak() const { return peakPending; }
 
     void reset()
     {
@@ -123,9 +156,16 @@ class CrftCallTracker
 
   private:
     uint64_t nextId = 1;
+    size_t peakPending = 0;
     std::map<std::pair<uint64_t, Addr>, CallPtr> pending;
     std::deque<CallPtr> recent;
     std::vector<Frame> stack;
+
+    void forgetInvalid()
+    {
+        recent.erase(std::remove_if(recent.begin(), recent.end(),
+            [](const auto &call) { return !call->valid; }), recent.end());
+    }
 
     void remember(const CallPtr &call)
     {

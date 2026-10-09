@@ -49,6 +49,7 @@ def validate(run):
         "translationSuccess", "translationFailures", "icacheMissesObserved",
         "decodeStallEvents", "backendStallEvents", "commitMatches",
         "contextMisses", "highCostCandidates", "pfIssued", "pfUseful",
+        "pendingCalls", "pendingCallsPeak", "pendingCallsPruned", "pendingCallsSquashed",
     )
     row = {"test": run.name, **{name: get(crft["path"] + "." + name)
                                for name in names}}
@@ -78,6 +79,8 @@ def validate(run):
             "translationSuccess", "decodeStallEvents", "highCostCandidates",
             "pfIssued", "pfUseful", "unusefulFeedback", "confidencePenalties")),
         "no_translation_fault": row["translationFailures"] == 0,
+        "pending_bound": 0 <= row["pendingCalls"] <= row["pendingCallsPeak"] <= 4096,
+        "pending_activity": row["pendingCallsPeak"] > 0,
     }
     assert all(checks.values()), f"CRFT smoke closure failed: {checks}; values={row}"
     return row, {"checks": checks, "instance": crft["path"], "stats_blocks": 1}

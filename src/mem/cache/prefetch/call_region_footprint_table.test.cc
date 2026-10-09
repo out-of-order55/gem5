@@ -276,6 +276,95 @@ TEST(CrftCalls, TimelyOuterTriggerTrainsActualOwnerBeforeAndAfterReturn)
     EXPECT_FALSE(table.lookup(U));
 }
 
+TEST(CrftCalls, FtqSquashOnlyRemovesMatchingRange)
+{
+    CrftCallTracker calls;
+    const auto older = calls.observe(1, T, 10);
+    const auto first = calls.observe(2, T, 20);
+    const auto sibling = calls.observe(2, U, 21);
+    const auto younger = calls.observe(3, T, 30);
+    EXPECT_EQ(calls.squash(2), 2);
+    EXPECT_EQ(calls.pendingCount(), 2);
+    EXPECT_FALSE(first->valid);
+    EXPECT_FALSE(sibling->valid);
+    EXPECT_TRUE(older->valid);
+    EXPECT_TRUE(younger->valid);
+    EXPECT_EQ(calls.squash(2), 0);
+    EXPECT_EQ(calls.squash(UINT64_MAX), 0);
+    EXPECT_EQ(calls.select(25, 40), older);
+}
+
+TEST(CrftCalls, ConsumedWrongPathCallsArePrunedAtCommitProgress)
+{
+    CrftCallTracker calls;
+    const auto wrong = calls.observe(1, T, 10);
+    const auto correct = calls.observe(2, U, 20);
+    auto missTrigger = calls.select(15, 25);
+    ASSERT_EQ(missTrigger, wrong);
+    EXPECT_EQ(calls.retireBefore(2), 1);
+    EXPECT_FALSE(missTrigger->valid);
+    EXPECT_EQ(calls.pendingCount(), 1);
+    calls.commit(2, U.callPc, U.calleeEntry, 30);
+    ASSERT_NE(calls.owner(), nullptr);
+    EXPECT_EQ(calls.owner()->call, correct);
+    EXPECT_EQ(correct->readyTick, 20);
+    EXPECT_EQ(calls.pendingCount(), 0);
+    calls.returned();
+    EXPECT_EQ(calls.select(25, 40), correct);
+}
+
+TEST(CrftCalls, SquashedInstructionPreservesSiblingAndCommittedOwner)
+{
+    CrftCallTracker calls;
+    const auto outer = calls.observe(1, T, 10);
+    calls.commit(1, T.callPc, T.calleeEntry, 11);
+    const auto wrong = calls.observe(2, T, 20);
+    const auto sibling = calls.observe(2, U, 21);
+    EXPECT_EQ(calls.squashCall(2, T.callPc), 1);
+    EXPECT_EQ(calls.squashCall(2, T.callPc), 0);
+    EXPECT_FALSE(wrong->valid);
+    EXPECT_TRUE(sibling->valid);
+    EXPECT_EQ(calls.owner()->call, outer);
+    EXPECT_EQ(calls.retireBefore(2), 0);
+    calls.commit(2, U.callPc, U.calleeEntry, 25);
+    EXPECT_EQ(calls.owner()->call, sibling);
+    EXPECT_EQ(calls.owner()->parentCallId, outer->id);
+    EXPECT_EQ(calls.retireBefore(3), 0);
+    EXPECT_TRUE(outer->valid);
+    EXPECT_TRUE(sibling->valid);
+}
+
+TEST(CrftCalls, LongCommitProgressDoesNotRetainConsumedWrongPathCalls)
+{
+    CrftCallTracker calls;
+    std::weak_ptr<CrftCallTracker::Call> old;
+    for (uint64_t i = 1; i <= 100000; ++i) {
+        auto call = calls.observe(i, T, i);
+        if (i == 1)
+            old = call;
+        if (i > 8)
+            calls.retireBefore(i - 8);
+        EXPECT_LE(calls.pendingCount(), 9);
+    }
+    EXPECT_TRUE(old.expired());
+    EXPECT_EQ(calls.pendingPeak(), 10);
+    EXPECT_EQ(calls.retireBefore(100001), 9);
+    EXPECT_EQ(calls.pendingCount(), 0);
+    EXPECT_EQ(calls.select(100001, 100001), nullptr);
+}
+
+TEST(CrftCalls, DuplicatePredictionInvalidatesOldSnapshot)
+{
+    CrftCallTracker calls;
+    const auto old = calls.observe(1, T, 10);
+    const auto replacement = calls.observe(1, T, 20);
+    EXPECT_FALSE(old->valid);
+    EXPECT_TRUE(replacement->valid);
+    EXPECT_EQ(calls.pendingCount(), 1);
+    calls.commit(1, T.callPc, T.calleeEntry, 30);
+    EXPECT_EQ(calls.owner()->call, replacement);
+}
+
 TEST(CrftRequests, SameLineRetainsAllIndependentOwners)
 {
     CrftRequestOwner first{{T, F, 1, 1, Table::CallConfidenceIndex}, 0, 1, 0x9000};
