@@ -1,0 +1,67 @@
+Running main() from ext/googletest/googletest/src/gtest_main.cc
+[==========] Running 26 tests from 3 test suites.
+[----------] Global test environment set-up.
+[----------] 9 tests from CrftTable
+[ RUN      ] CrftTable.TwoIndependentTargetsAndThirdTargetReplacement
+[       OK ] CrftTable.TwoIndependentTargetsAndThirdTargetReplacement (0 ms)
+[ RUN      ] CrftTable.IndependentCondAndCallConfidence
+[       OK ] CrftTable.IndependentCondAndCallConfidence (0 ms)
+[ RUN      ] CrftTable.SharedFunctionFootprintWithIndependentRelations
+[       OK ] CrftTable.SharedFunctionFootprintWithIndependentRelations (0 ms)
+[ RUN      ] CrftTable.ReplacingCondAnchorInvalidatesAllCondFeedback
+[       OK ] CrftTable.ReplacingCondAnchorInvalidatesAllCondFeedback (0 ms)
+[ RUN      ] CrftTable.MaskExtensionKeepsOtherRelationsConfidenceAndVersion
+[       OK ] CrftTable.MaskExtensionKeepsOtherRelationsConfidenceAndVersion (0 ms)
+[ RUN      ] CrftTable.FunctionEvictionPreservesCallButInvalidatesCond
+[       OK ] CrftTable.FunctionEvictionPreservesCallButInvalidatesCond (0 ms)
+[ RUN      ] CrftTable.ExactEntryTagAndFiveBit64ByteMasks
+[       OK ] CrftTable.ExactEntryTagAndFiveBit64ByteMasks (0 ms)
+[ RUN      ] CrftTable.LateObservationsRemainLowAndSaturating
+[       OK ] CrftTable.LateObservationsRemainLowAndSaturating (0 ms)
+[ RUN      ] CrftTable.TiesRotateAndReplacementUsesOldest
+[       OK ] CrftTable.TiesRotateAndReplacementUsesOldest (0 ms)
+[----------] 9 tests from CrftTable (0 ms total)
+
+[----------] 15 tests from CrftCalls
+[ RUN      ] CrftCalls.OuterTriggerInnerOwnerAndReturnKeepsFifo
+[       OK ] CrftCalls.OuterTriggerInnerOwnerAndReturnKeepsFifo (0 ms)
+[ RUN      ] CrftCalls.UniqueRecursiveIdentitySquashAndSnapshot
+[       OK ] CrftCalls.UniqueRecursiveIdentitySquashAndSnapshot (0 ms)
+[ RUN      ] CrftCalls.NearestLateTriggerIgnoresFutureCalls
+[       OK ] CrftCalls.NearestLateTriggerIgnoresFutureCalls (0 ms)
+[ RUN      ] CrftCalls.CorrectedCallTargetCannotReusePredictedReadiness
+[       OK ] CrftCalls.CorrectedCallTargetCannotReusePredictedReadiness (0 ms)
+[ RUN      ] CrftCalls.TimelyOuterTriggerTrainsActualOwnerBeforeAndAfterReturn
+[       OK ] CrftCalls.TimelyOuterTriggerTrainsActualOwnerBeforeAndAfterReturn (0 ms)
+[ RUN      ] CrftCalls.HistorySquashOnlyCancelsItsSharedRecord
+[       OK ] CrftCalls.HistorySquashOnlyCancelsItsSharedRecord (0 ms)
+[ RUN      ] CrftCalls.ConsumedWrongPathHistorySquashInvalidatesMissSnapshot
+[       OK ] CrftCalls.ConsumedWrongPathHistorySquashInvalidatesMissSnapshot (0 ms)
+[ RUN      ] CrftCalls.SquashedInstructionPreservesSiblingAndCommittedOwner
+[       OK ] CrftCalls.SquashedInstructionPreservesSiblingAndCommittedOwner (0 ms)
+[ RUN      ] CrftCalls.LongHistoryLifecycleDoesNotRetainWrongPathCalls
+[       OK ] CrftCalls.LongHistoryLifecycleDoesNotRetainWrongPathCalls (5 ms)
+[ RUN      ] CrftCalls.RepeatedStaticCallHasIndependentDynamicIdentity
+[       OK ] CrftCalls.RepeatedStaticCallHasIndependentDynamicIdentity (0 ms)
+[ RUN      ] CrftCalls.FifoEvictionPreservesHistoryIdentityAndReadyTick
+[       OK ] CrftCalls.FifoEvictionPreservesHistoryIdentityAndReadyTick (0 ms)
+[ RUN      ] CrftCalls.ResetInvalidatesEvictedRecordsWithoutDoubleCounting
+[       OK ] CrftCalls.ResetInvalidatesEvictedRecordsWithoutDoubleCounting (0 ms)
+[ RUN      ] CrftCalls.CorrectionAndDuplicateNotificationsAreIdempotent
+[       OK ] CrftCalls.CorrectionAndDuplicateNotificationsAreIdempotent (0 ms)
+[ RUN      ] CrftCalls.UnconsumedHistoryDiscardInvalidatesSurvivingMissReference
+[       OK ] CrftCalls.UnconsumedHistoryDiscardInvalidatesSurvivingMissReference (0 ms)
+[ RUN      ] CrftCalls.LifecycleCountsCloseAcrossCommitCancelResetAndRelease
+[       OK ] CrftCalls.LifecycleCountsCloseAcrossCommitCancelResetAndRelease (0 ms)
+[----------] 15 tests from CrftCalls (6 ms total)
+
+[----------] 2 tests from CrftRequests
+[ RUN      ] CrftRequests.SameLineRetainsAllIndependentOwners
+[       OK ] CrftRequests.SameLineRetainsAllIndependentOwners (0 ms)
+[ RUN      ] CrftRequests.MergedLineFeedbackUpdatesEveryRelationIndependently
+[       OK ] CrftRequests.MergedLineFeedbackUpdatesEveryRelationIndependently (0 ms)
+[----------] 2 tests from CrftRequests (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 26 tests from 3 test suites ran. (6 ms total)
+[  PASSED  ] 26 tests.

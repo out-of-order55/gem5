@@ -1,5 +1,24 @@
 # 当前实验结果整理
 
+<!-- crft-history-lifecycle:begin -->
+## 已验证：CRFT 复用 BPU history 生命周期
+
+- 调用记录挂入 BPU PredictorHistory，在 predecode 传到 DynInst，由精确 CPU commit 更新 owner。BPU history squash/target correction 直接取消共享记录；删除独立 pending map、FTQ 编号查找与 CRFT ROB squash listener。六项 recent FIFO 与 committed owner stack 保留；FIFO 淘汰只删除候选，不失效正常未提交调用。
+- 验证：[EXPERIMENT.md](06_running/crft-history-smoke-20261009-1121/EXPERIMENT.md)，binary `545509bd56f78b8477c58d996ef717589614ce78a4ef74503b91f23a2b910e7d`。26/26 C++ tests、2/2 SE、3/3 FS、3/3 synthetic cases 完成，2026-10-09T11:27:00+08:00 无残留测试进程。
+- 生命周期统计为 lifetime Value，跨 stats reset 保留：observed=committed+squashed+corrected+pruned+reset+pending。pruned 新定义为无明确消费/取消的丢弃，三个 FS 均为零，不能与旧版本 FTQ pruning 计数比较。
+
+| Smoke | core1 指令 | core0 指令 | hostSeconds | wall 秒 | pending 当前/峰值 | observed | committed | squashed | corrected | CRFT accepted |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| TPCC2 SID2 100K | 100003 | 271742 | 7.45 | 25.572 | 0/76 | 23660 | 1813 | 21812 | 35 | 99 |
+| TPCC2 SID2 1M | 1000005 | 1917025 | 42.70 | 59.867 | 3/76 | 197297 | 22756 | 174444 | 94 | 4609 |
+| Tomcat SID1 1M | 1000003 | 6172 | 9.70 | 27.614 | 3/76 | 78585 | 10144 | 67143 | 1295 | 0 |
+
+- [CSV](06_running/crft-history-smoke-20261009-1121/analysis/lifecycle-smoke.csv)、[闭合验证](06_running/crft-history-smoke-20261009-1121/analysis/validation.json)、[PNG](06_running/crft-history-smoke-20261009-1121/analysis/lifecycle-smoke.png)、[PDF](06_running/crft-history-smoke-20261009-1121/analysis/lifecycle-smoke.pdf)。原有lookup/training/translation/feedback/demand/accepted闭合通过；Tomcat零accepted由省略的requestor行、已发出0和其余requestor总和确认。
+- SE两次各601=301提交+299纠错+1 squash，pending0/peak2；FEC-BTB off/on更新0/4。500次直接取消在2K/20K/100K live history下耗时4.078/5.190/4.798微秒。此项与旧无关FTQ查找微基准不同，不构成workload speedup。
+- 启动/完成检查/CSV/PNG/PDF复现命令完整保存在EXPERIMENT.md。Smoke不是110M正式结果，未发布IPC speedup、GeoMean或热点占比；旧FDIP/PDIP测量不跨binary归一化。
+- 新正式目录：[crft-only-11workloads-history-20261009-1128](06_running/crft-only-11workloads-history-20261009-1128/EXPERIMENT.md)，已冻结70个外部输入，预检/脚本语法/11-command dry-run通过，formal0/11。保留CRFT-only、10M warmup+100M measurement、jobs16/实际11、timeout24000s；用户执行 `sh results/prefetch_reproduction/06_running/crft-only-11workloads-history-20261009-1128/launch.sh`。其wrapper先验证输入，全部完成后验收lifetime调用闭合与普通计数器跨reset的translation闭合并输出CSV/PNG/PDF。1036目录是旧binary候选，本版请使用1128目录。
+<!-- crft-history-lifecycle:end -->
+
 <!-- crft-lifecycle-fix:begin -->
 ## 已验证：CRFT 调用记录清理与长 smoke
 

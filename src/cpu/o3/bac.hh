@@ -319,7 +319,8 @@ class BAC
      */
     bool updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
                          const StaticInstPtr &inst, PCStateBase &pc,
-                         const FetchTargetPtr &ft);
+                         const FetchTargetPtr &ft,
+                         std::shared_ptr<CrftCallRecord> &crft_call);
 
   private:
     /** Squashes BAC for a specific thread and resets the PC. */

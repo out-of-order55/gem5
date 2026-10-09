@@ -63,7 +63,7 @@ def translation_outstanding(warmup, measurement, prefix, path):
     return start, start + residual(measurement)
 
 
-def check_run(root: Path, workload: str) -> dict[str, object]:
+def check_run(root: Path, workload: str, history: bool = False) -> dict[str, object]:
     arm_root = root / "formal" / workload / "crft"
     runs = sorted(arm_root.glob("simpoint-*/"))
     require(len(runs) == 1, f"{workload}: expected one SimPoint run, found {len(runs)}")
@@ -138,8 +138,12 @@ def check_run(root: Path, workload: str) -> dict[str, object]:
     for label, child in (("fdip", fdip), ("crft", crft)):
         child_path = child["path"]
         requestor = child_path.removeprefix("board.")
-        accepted[label] = get(values,
-            cache_path + ".HardPFReq.mshrMisses::" + requestor, run / "stats.txt")
+        accepted_key = cache_path + ".HardPFReq.mshrMisses::" + requestor
+        issued = get(values, child_path + ".pfIssued", run / "stats.txt")
+        if history and accepted_key not in values and issued == 0:
+            accepted[label] = 0
+        else:
+            accepted[label] = get(values, accepted_key, run / "stats.txt")
         rows[label + "_accepted"] = accepted[label]
         rows[label + "_pfIssued"] = get(values, child_path + ".pfIssued",
                                          run / "stats.txt")
@@ -186,6 +190,20 @@ def check_run(root: Path, workload: str) -> dict[str, object]:
             "crft_translation_at_measurement_start", "crft_translation_at_measurement_end")),
         "crft_pending_bound": 0 <= rows["crft_pendingCalls"] <= rows["crft_pendingCallsPeak"] <= 4096,
     })
+    if history:
+        lifecycle_names = ("pendingCallsObserved", "pendingCallsCommitted",
+                           "pendingCallsCorrected", "pendingCallsReset")
+        for name in lifecycle_names:
+            rows["crft_" + name] = get(values, prefix + name, run / "stats.txt")
+        for label, block in (("warmup", warmup), ("final", values)):
+            checks["crft_" + label + "_call_lifecycle"] = get(
+                block, prefix + "pendingCallsObserved", run / "stats.txt") == sum(
+                    get(block, prefix + name, run / "stats.txt") for name in (
+                        "pendingCallsCommitted", "pendingCallsSquashed",
+                        "pendingCallsCorrected", "pendingCallsPruned",
+                        "pendingCallsReset", "pendingCalls"))
+            checks["crft_" + label + "_no_unexplained_discard"] = get(
+                block, prefix + "pendingCallsPruned", run / "stats.txt") == 0
     require(all(checks.values()), f"{workload}: failed checks {checks}")
     rows["checks_passed"] = True
     return rows
@@ -207,6 +225,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--history", action="store_true",
+                        help="Require lifetime BPU-owned call lifecycle closure")
     args = parser.parse_args()
     root, out = args.root.resolve(), args.out.resolve()
     binary = root / "binary/gem5.fast"
@@ -218,7 +238,7 @@ def main() -> int:
         with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
             require(connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)],
                     f"{database}: SQLite integrity failure")
-    rows = [check_run(root, workload) for workload in WORKLOADS]
+    rows = [check_run(root, workload, args.history) for workload in WORKLOADS]
     out.mkdir(parents=True, exist_ok=True)
     write_csv(out / "crft-per-workload.csv", rows)
     validation = {

@@ -46,9 +46,11 @@
 #include <array>
 #include <deque>
 #include <list>
+#include <memory>
 #include <string>
 
 #include "base/refcnt.hh"
+#include "cpu/pred/crft_call.hh"
 #include "base/trace.hh"
 #include "cpu/checker/cpu.hh"
 #include "cpu/exec_context.hh"
@@ -145,6 +147,8 @@ class DynInst : public ExecContext, public RefCounted
     bool callCondLookupValid = false;
     int callCondDirection = -1, callCondConfidence = -1;
     bool callCondEarlyDetected = false;
+    // CRFT identity copied from the BPU history during predecode.
+    std::shared_ptr<CrftCallRecord> crftCall;
 
     /** The StaticInst used by this BaseDynInst. */
     const StaticInstPtr staticInst;

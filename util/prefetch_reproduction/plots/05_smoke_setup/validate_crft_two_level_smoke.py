@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 
 
-def validate(run):
+def validate(run, history=False):
     config = json.loads((run / "config.json").read_text())
     cpu = config["system"]["cpu"]
     cache = cpu["icache"]
@@ -51,6 +51,9 @@ def validate(run):
         "contextMisses", "highCostCandidates", "pfIssued", "pfUseful",
         "pendingCalls", "pendingCallsPeak", "pendingCallsPruned", "pendingCallsSquashed",
     )
+    if history:
+        names += ("pendingCallsObserved", "pendingCallsCommitted",
+                  "pendingCallsCorrected", "pendingCallsReset")
     row = {"test": run.name, **{name: get(crft["path"] + "." + name)
                                for name in names}}
     requestor = crft["path"].removeprefix("system.")
@@ -82,6 +85,12 @@ def validate(run):
         "pending_bound": 0 <= row["pendingCalls"] <= row["pendingCallsPeak"] <= 4096,
         "pending_activity": row["pendingCallsPeak"] > 0,
     }
+    if history:
+        checks["call_lifecycle"] = row["pendingCallsObserved"] == sum(row[name] for name in (
+            "pendingCallsCommitted", "pendingCallsSquashed", "pendingCallsCorrected",
+            "pendingCallsPruned", "pendingCallsReset", "pendingCalls"))
+        checks["no_unexplained_discard"] = row["pendingCallsPruned"] == 0
+        checks["history_squash"] = row["pendingCallsSquashed"] > 0
     assert all(checks.values()), f"CRFT smoke closure failed: {checks}; values={row}"
     return row, {"checks": checks, "instance": crft["path"], "stats_blocks": 1}
 
@@ -90,8 +99,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", type=Path, action="append", required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--history", action="store_true")
     args = parser.parse_args()
-    validated = [validate(run) for run in args.run_dir]
+    validated = [validate(run, args.history) for run in args.run_dir]
     rows, checks = zip(*validated)
     args.out.mkdir(parents=True, exist_ok=True)
     with (args.out / "smoke.csv").open("w", newline="") as output:

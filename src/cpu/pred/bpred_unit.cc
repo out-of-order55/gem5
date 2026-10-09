@@ -671,6 +671,8 @@ BPredUnit::squash(const InstSeqNum &squashed_sn, ThreadID tid)
 void
 BPredUnit::squashHistory(ThreadID tid, PredictorHistory* &history)
 {
+    if (history->crftCall)
+        history->crftCall->cancel(CrftCallRecord::Cancellation::Squashed);
 
     stats.squashes[tid][history->type]++;
     if (idealFecBtb && history->idealFecBtbDecoded)
@@ -764,6 +766,11 @@ BPredUnit::squash(const InstSeqNum &squashed_sn,
         // the branch actually commits.
 
         // Remember the correct direction and target for the update at commit.
+        if (hist->crftCall &&
+            (!actually_taken ||
+             hist->crftCall->tag.calleeEntry != corr_target.instAddr())) {
+            hist->crftCall->cancel(CrftCallRecord::Cancellation::Corrected);
+        }
         hist->mispredict = true;
         hist->actuallyTaken = actually_taken;
         set(hist->target,  corr_target);

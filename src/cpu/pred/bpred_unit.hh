@@ -43,8 +43,11 @@
 #define __CPU_PRED_BPRED_UNIT_HH__
 
 #include <deque>
+#include <memory>
 #include <string>
 #include <vector>
+
+#include "cpu/pred/crft_call.hh"
 
 #include "base/statistics.hh"
 #include "base/types.hh"
@@ -328,6 +331,8 @@ class BPredUnit : public SimObject
             assert(bpHistory == nullptr);
             assert(indirectHistory == nullptr);
             assert(rasHistory == nullptr);
+            if (crftCall)
+                crftCall->cancel(CrftCallRecord::Cancellation::Discarded);
         }
 
         PredictorHistory (const PredictorHistory&) = delete;
@@ -407,6 +412,9 @@ class BPredUnit : public SimObject
         void *indirectHistory = nullptr;
 
         void *rasHistory = nullptr;
+
+        // The precise CPU commit consumes this identity before BPU retirement.
+        std::shared_ptr<CrftCallRecord> crftCall;
 
     };
 

@@ -1,0 +1,4 @@
+live_histories,cancellations,cancel_seconds,pending_after_cancel,lifecycle_closed
+2000,500,4.078e-06,0,1
+20000,500,5.19e-06,0,1
+100000,500,4.798e-06,0,1

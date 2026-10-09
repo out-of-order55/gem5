@@ -50,6 +50,30 @@ CallRegionPrefetcher::CallRegionPrefetcher(const CallRegionPrefetcherParams &p)
             count += tracker.pendingPeak();
         return count;
     });
+    const auto sum = [this](auto member) {
+        uint64_t count = 0;
+        for (const auto &tracker : calls)
+            count += tracker.counts().*member;
+        return count;
+    };
+    stats.pendingCallsObserved.functor([sum]() {
+        return sum(&CrftCallLifecycle::observed);
+    });
+    stats.pendingCallsCommitted.functor([sum]() {
+        return sum(&CrftCallLifecycle::committed);
+    });
+    stats.pendingCallsPruned.functor([sum]() {
+        return sum(&CrftCallLifecycle::discarded);
+    });
+    stats.pendingCallsSquashed.functor([sum]() {
+        return sum(&CrftCallLifecycle::squashed);
+    });
+    stats.pendingCallsCorrected.functor([sum]() {
+        return sum(&CrftCallLifecycle::corrected);
+    });
+    stats.pendingCallsReset.functor([sum]() {
+        return sum(&CrftCallLifecycle::reset);
+    });
 }
 
 void
@@ -58,11 +82,12 @@ CallRegionPrefetcher::ftqInsert(const o3::FetchTargetPtr &ft)
     if (!enabled || !ft || ft->getTid() < 0 || ft->getTid() >= o3::MaxThreads)
         return;
     const auto tid = ft->getTid();
-    for (const auto *history : ft->bpuHistories) {
+    for (auto *history : ft->bpuHistories) {
         if (!history || !history->call || !history->target)
             continue;
         const Table::TriggerTag trigger{history->pc, history->target->instAddr()};
-        calls[tid].observe(ft->ftNum(), trigger, curTick());
+        if (!history->crftCall)
+            history->crftCall = calls[tid].observe(ft->ftNum(), trigger, curTick());
         ++stats.lookups;
         const auto result = table.lookup(trigger);
         if (!result) {
@@ -137,7 +162,6 @@ CallRegionPrefetcher::ftqSquash(const o3::FetchTargetPtr &ft)
     if (!ft || ft->getTid() < 0 || ft->getTid() >= o3::MaxThreads)
         return;
     const auto tid = ft->getTid();
-    stats.pendingCallsSquashed += calls[tid].squash(ft->ftNum());
     if (!squashPrefetches)
         return;
     const auto remove = [tid, &ft](Owners &owners) {
@@ -199,7 +223,6 @@ CallRegionPrefetcher::commit(const o3::DynInstPtr &inst)
     }
     if (!inst->isControl())
         return;
-    stats.pendingCallsPruned += calls[tid].retireBefore(inst->callCondFtqId);
     if (inst->isReturn()) {
         calls[tid].returned();
     } else if (inst->isCall() ||
@@ -207,20 +230,10 @@ CallRegionPrefetcher::commit(const o3::DynInstPtr &inst)
         auto successor = std::unique_ptr<PCStateBase>(inst->pcState().clone());
         inst->staticInst->advancePC(*successor);
         if (inst->isCall())
-            calls[tid].commit(inst->callCondFtqId, pc, successor->instAddr(), curTick());
+            calls[tid].commit(inst->crftCall, pc, successor->instAddr(), curTick());
         else
             calls[tid].conditional(successor->instAddr());
     }
-}
-
-void
-CallRegionPrefetcher::squashInst(const o3::DynInstPtr &inst)
-{
-    if (!enabled || !inst || !inst->isCall() ||
-        inst->threadNumber < 0 || inst->threadNumber >= o3::MaxThreads)
-        return;
-    stats.pendingCallsSquashed += calls[inst->threadNumber].squashCall(
-        inst->callCondFtqId, inst->pcState().instAddr());
 }
 
 void
@@ -258,7 +271,7 @@ CallRegionPrefetcher::trainMiss(Miss &miss, ThreadID tid)
     if (!miss.decodeStallCycles || miss.decodeStallCycles < highCostCycles)
         return;
     ++stats.highCostCandidates;
-    if (!miss.trigger || !miss.trigger->valid)
+    if (!miss.trigger || !miss.trigger->valid())
         return;
     const auto train = [&](Addr condAnchor) {
         ++stats.trainEvents;
@@ -657,8 +670,6 @@ CallRegionPrefetcher::regProbeListeners()
     using InstListener = ProbeListenerArgFunc<o3::DynInstPtr>;
     listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Commit",
         [this](const auto &inst) { commit(inst); }));
-    listeners.push_back(cpu->getProbeManager()->connect<InstListener>("Squash",
-        [this](const auto &inst) { squashInst(inst); }));
     using ReqListener = ProbeListenerArgFunc<RequestPtr>;
     listeners.push_back(cpu->getProbeManager()->connect<ReqListener>("DecodeIcacheStall",
         [this](const auto &req) { decodeStall(req); }));
@@ -693,8 +704,12 @@ CallRegionPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(highCostCandidates, statistics::units::Count::get(), "Owned high-cost demand misses"),
       ADD_STAT(pendingCalls, statistics::units::Count::get(), "Current uncommitted predicted calls"),
       ADD_STAT(pendingCallsPeak, statistics::units::Count::get(), "Sum of lifetime per-thread pending-call high-water marks"),
-      ADD_STAT(pendingCallsPruned, statistics::units::Count::get(), "Unmatched calls discarded before a committed control's FTQ"),
-      ADD_STAT(pendingCallsSquashed, statistics::units::Count::get(), "Pending calls removed by FTQ or squashed-instruction notification")
+      ADD_STAT(pendingCallsPruned, statistics::units::Count::get(), "Lifetime uncommitted records discarded without commit or explicit cancellation"),
+      ADD_STAT(pendingCallsSquashed, statistics::units::Count::get(), "Lifetime predicted calls canceled by BPU history squash"),
+      ADD_STAT(pendingCallsObserved, statistics::units::Count::get(), "Lifetime call records attached to BPU history"),
+      ADD_STAT(pendingCallsCommitted, statistics::units::Count::get(), "Lifetime predicted call records consumed at precise CPU commit"),
+      ADD_STAT(pendingCallsCorrected, statistics::units::Count::get(), "Lifetime predicted calls invalidated by target or direction correction"),
+      ADD_STAT(pendingCallsReset, statistics::units::Count::get(), "Lifetime pending calls invalidated by tracker reset")
 {}
 
 } // namespace gem5::prefetch

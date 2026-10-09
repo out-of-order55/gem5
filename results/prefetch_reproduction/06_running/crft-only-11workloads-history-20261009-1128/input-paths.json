@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "repo_root": "/data1/GB/gem5",
+  "bench_root": "/data1/GB/gem5-svr-bench",
+  "checkpoint_kind": "simpoint",
+  "workloads": [
+    {
+      "workload": "verilator",
+      "gem5_workload": "verilator",
+      "simpoint_selection": 0,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64/simpoint-checkpoints/verilator/cpt.SimPoint0",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64/simpoint-clusters"
+    },
+    {
+      "workload": "kafka.final",
+      "gem5_workload": "dacapo-kafka",
+      "simpoint_selection": 2,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/dacapo-kafka/cpt.SimPoint2",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    },
+    {
+      "workload": "benchbase-tpcc2.no_security_features",
+      "gem5_workload": "benchbase-tpcc",
+      "simpoint_selection": 2,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-tpcc/cpt.SimPoint2",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    },
+    {
+      "workload": "tomcat.dacapo-new",
+      "gem5_workload": "dacapo-tomcat",
+      "simpoint_selection": 1,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/dacapo-tomcat/cpt.SimPoint1",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    },
+    {
+      "workload": "benchbase-ycsb",
+      "gem5_workload": "benchbase-ycsb",
+      "simpoint_selection": 3,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-ycsb/cpt.SimPoint3",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    },
+    {
+      "workload": "benchbase-twitter",
+      "gem5_workload": "benchbase-twitter",
+      "simpoint_selection": 3,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-twitter/cpt.SimPoint3",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    },
+    {
+      "workload": "benchbase-voter",
+      "gem5_workload": "benchbase-voter",
+      "simpoint_selection": 3,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-voter/cpt.SimPoint3",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "gem5_workload": "benchbase-smallbank",
+      "simpoint_selection": 1,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-smallbank/cpt.SimPoint1",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    },
+    {
+      "workload": "benchbase-tatp",
+      "gem5_workload": "benchbase-tatp",
+      "simpoint_selection": 0,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-tatp/cpt.SimPoint0",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    },
+    {
+      "workload": "benchbase-sibench",
+      "gem5_workload": "benchbase-sibench",
+      "simpoint_selection": 0,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-sibench/cpt.SimPoint0",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    },
+    {
+      "workload": "benchbase-noop",
+      "gem5_workload": "benchbase-noop",
+      "simpoint_selection": 0,
+      "checkpoint": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints/benchbase-noop/cpt.SimPoint0",
+      "checkpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-checkpoints",
+      "kernel": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/kernel",
+      "disk": "/data1/GB/gem5-svr-bench/wkdir/amd64-java/disk.img",
+      "simpoint_dir_argument": "/data1/GB/gem5-svr-bench/results/amd64-java/simpoint-clusters"
+    }
+  ]
+}

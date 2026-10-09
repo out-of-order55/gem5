@@ -833,7 +833,8 @@ BAC::generateFetchTargets(ThreadID tid, bool &status_change)
 bool
 BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
                      const StaticInstPtr &inst, PCStateBase &pc,
-                     const FetchTargetPtr &ft)
+                     const FetchTargetPtr &ft,
+                     std::shared_ptr<CrftCallRecord> &crft_call)
 {
     assert(ft != nullptr);
     // The PC must be in the range of the fetch target.
@@ -967,6 +968,7 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
 
     assert(hist != nullptr);
     assert(hist->type == brType);
+    crft_call = hist->crftCall;
     // Assign the branch instruction instance its sequence number
     // and push the history to the main history buffer.
     hist->seqNum = seqNum;
@@ -1007,7 +1009,8 @@ BAC::updatePC(const DynInstPtr &inst, PCStateBase &fetch_pc,
             // while creating the fetch target. Now update the prediction
             // with the information from the predecoding.
             predict_taken = updatePreDecode(tid, inst->seqNum,
-                                            inst->staticInst, fetch_pc, ft);
+                                            inst->staticInst, fetch_pc, ft,
+                                            inst->crftCall);
             inst->setPredBtbHit(ft->predBtbHit(), true);
             inst->setPredPrimaryBtbHit(ft->predPrimaryBtbHit(), true);
             inst->setPredVictimBtbHit(ft->predVictimBtbHit(), true);

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "base/types.hh"
+#include "cpu/pred/crft_call.hh"
 
 namespace gem5::prefetch
 {
@@ -22,15 +23,7 @@ class CallRegionFootprintTable
     static constexpr uint8_t CallConfidenceIndex = 0xff;
     static constexpr uint8_t HighConfidence = 2;
 
-    struct TriggerTag {
-        Addr callPc = MaxAddr;
-        Addr calleeEntry = MaxAddr;
-        bool operator==(const TriggerTag &other) const
-        {
-            return callPc == other.callPc && calleeEntry == other.calleeEntry;
-        }
-        bool valid() const { return callPc != MaxAddr && calleeEntry != MaxAddr; }
-    };
+    using TriggerTag = CrftTriggerTag;
 
     struct CondFootprint {
         bool valid = false;

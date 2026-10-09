@@ -1,0 +1,68 @@
+{
+  "status": "passed",
+  "completed": "3/3",
+  "binary_sha256": "545509bd56f78b8477c58d996ef717589614ce78a4ef74503b91f23a2b910e7d",
+  "runs": {
+    "fs-100k/benchbase-tpcc2.no_security_features": {
+      "instance": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+      "stats_blocks": 1,
+      "checks": {
+        "instruction_limit": true,
+        "pending_bound": true,
+        "pending_activity": true,
+        "lookup": true,
+        "training": true,
+        "request": true,
+        "translation": true,
+        "feedback": true,
+        "demand": true,
+        "accepted": true,
+        "btb": true,
+        "active": true,
+        "call_lifecycle": true,
+        "no_unexplained_discard": true
+      }
+    },
+    "fs-1m/benchbase-tpcc2.no_security_features": {
+      "instance": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+      "stats_blocks": 1,
+      "checks": {
+        "instruction_limit": true,
+        "pending_bound": true,
+        "pending_activity": true,
+        "lookup": true,
+        "training": true,
+        "request": true,
+        "translation": true,
+        "feedback": true,
+        "demand": true,
+        "accepted": true,
+        "btb": true,
+        "active": true,
+        "call_lifecycle": true,
+        "no_unexplained_discard": true
+      }
+    },
+    "fs-1m/tomcat.dacapo-new": {
+      "instance": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+      "stats_blocks": 1,
+      "checks": {
+        "instruction_limit": true,
+        "pending_bound": true,
+        "pending_activity": true,
+        "lookup": true,
+        "training": true,
+        "request": true,
+        "translation": true,
+        "feedback": true,
+        "demand": true,
+        "accepted": true,
+        "btb": true,
+        "active": true,
+        "call_lifecycle": true,
+        "no_unexplained_discard": true
+      }
+    }
+  },
+  "limits": "Bounded smoke tests only. No formal performance claim."
+}

@@ -1,0 +1,97 @@
+scons: Reading SConscript files ...
+Mkdir("/data1/GB/gem5/build/X86/gem5.build")
+Checking for linker -Wl,--as-needed support... (cached) yes
+Checking for compiler -gz support... (cached) yes
+Checking for linker -gz support... (cached) yes
+Info: Using Python config: python3-config
+Checking for C header file Python.h... (cached) yes
+Checking Python version... (cached) 3.8.10
+Checking for accept(0,0,0) in C++ library None... (cached) yes
+Checking for zlibVersion() in C++ library z... (cached) yes
+Checking for C library tcmalloc_minimal... (cached) yes
+Building in /data1/GB/gem5/build/X86
+"build_tools/kconfig_base.py" "/data1/GB/gem5/build/X86/gem5.build/Kconfig" "/data1/GB/gem5/src/Kconfig"
+Checking for C header file capstone/capstone.h... (cached) yes
+Checking for C header file linux/kvm.h... (cached) yes
+Checking for timer_create(CLOCK_MONOTONIC, NULL, NULL) in C library None... (cached) yes
+Checking for member exclude_host in struct perf_event_attr...(cached) yes
+Checking for backtrace_symbols_fd((void *)1, 0, 0) in C library None... (cached) yes
+Checking size of struct kvm_xsave ... (cached) yes
+Checking for pkg-config package protobuf... (cached) yes
+Checking for shm_open("/test", 0, 0) in C library None... (cached) yes
+Checking for C header file linux/if_tun.h... (cached) yes
+Checking for C header file fenv.h... (cached) yes
+Checking for C header file png.h... (cached) yes
+Checking for clock_nanosleep(0,0,NULL,NULL) in C library None... (cached) yes
+Checking for C header file valgrind/valgrind.h... (cached) yes
+Checking for pkg-config package hdf5-serial... (cached) yes
+Checking for H5Fcreate("", 0, 0, 0) in C library hdf5... (cached) yes
+Checking for H5::H5File("", 0) in C++ library hdf5_cpp... (cached) yes
+Checking whether __i386__ is declared... (cached) no
+Checking whether __x86_64__ is declared... (cached) yes
+Checking for compiler -Wno-self-assign-overloaded support... (cached) yes
+Checking for linker -Wno-free-nonheap-object support... (cached) yes
+BUILD_TLM not set, not building CHI-TLM integration
+
+scons: done reading SConscript files.
+scons: Building targets ...
+ [     CXX] X86/python/_m5/param_BaseMinorCPU.cc -> .fo
+ [     CXX] src/cpu/minor/cpu.cc -> X86/cpu/minor/cpu.fo
+ [     CXX] src/cpu/minor/decode.cc -> X86/cpu/minor/decode.fo
+ [     CXX] src/cpu/minor/execute.cc -> X86/cpu/minor/execute.fo
+ [     CXX] src/cpu/minor/fetch1.cc -> X86/cpu/minor/fetch1.fo
+ [     CXX] src/cpu/minor/fetch2.cc -> X86/cpu/minor/fetch2.fo
+ [     CXX] src/cpu/minor/lsq.cc -> X86/cpu/minor/lsq.fo
+ [     CXX] src/cpu/minor/pipeline.cc -> X86/cpu/minor/pipeline.fo
+ [     CXX] src/cpu/simple/base.cc -> X86/cpu/simple/base.fo
+ [     CXX] X86/python/_m5/param_BaseSimpleCPU.cc -> .fo
+ [     CXX] X86/python/_m5/param_BaseO3CPU.cc -> .fo
+ [     CXX] src/cpu/o3/bac.cc -> X86/cpu/o3/bac.fo
+ [     CXX] src/cpu/o3/commit.cc -> X86/cpu/o3/commit.fo
+ [     CXX] src/cpu/o3/cpu.cc -> X86/cpu/o3/cpu.fo
+ [     CXX] src/cpu/o3/decode.cc -> X86/cpu/o3/decode.fo
+ [     CXX] src/cpu/o3/dyn_inst.cc -> X86/cpu/o3/dyn_inst.fo
+ [     CXX] src/cpu/o3/fetch.cc -> X86/cpu/o3/fetch.fo
+ [     CXX] src/cpu/o3/ftq.cc -> X86/cpu/o3/ftq.fo
+ [     CXX] src/cpu/o3/iew.cc -> X86/cpu/o3/iew.fo
+ [     CXX] src/cpu/o3/inst_queue.cc -> X86/cpu/o3/inst_queue.fo
+ [     CXX] src/cpu/o3/lsq.cc -> X86/cpu/o3/lsq.fo
+ [     CXX] src/cpu/o3/lsq_unit.cc -> X86/cpu/o3/lsq_unit.fo
+ [     CXX] src/cpu/o3/mem_dep_unit.cc -> X86/cpu/o3/mem_dep_unit.fo
+ [     CXX] src/cpu/o3/rename.cc -> X86/cpu/o3/rename.fo
+ [     CXX] src/cpu/o3/rename_map.cc -> X86/cpu/o3/rename_map.fo
+ [     CXX] src/cpu/o3/rob.cc -> X86/cpu/o3/rob.fo
+ [     CXX] src/cpu/o3/thread_context.cc -> X86/cpu/o3/thread_context.fo
+ [     CXX] src/cpu/o3/thread_state.cc -> X86/cpu/o3/thread_state.fo
+ [     CXX] X86/python/_m5/param_BaseO3Checker.cc -> .fo
+ [     CXX] src/cpu/o3/checker.cc -> X86/cpu/o3/checker.fo
+ [     CXX] src/cpu/o3/probe/simple_trace.cc -> X86/cpu/o3/probe/simple_trace.fo
+ [     CXX] src/cpu/o3/probe/elastic_trace.cc -> X86/cpu/o3/probe/elastic_trace.fo
+ [     CXX] X86/python/_m5/param_BranchPredictor.cc -> .fo
+ [     CXX] X86/python/_m5/param_GshareBP.cc -> .fo
+ [     CXX] src/cpu/pred/bpred_unit.cc -> X86/cpu/pred/bpred_unit.fo
+ [     CXX] src/cpu/pred/gshare.cc -> X86/cpu/pred/gshare.fo
+ [VER TAGS]  -> X86/sim/tags.cc
+ [     CXX] X86/python/_m5/param_FetchDirectedPrefetcher.cc -> .fo
+ [     CXX] X86/python/_m5/param_CallRegionPrefetcher.cc -> .fo
+ [     CXX] X86/python/_m5/param_PriorityDirectedPrefetcher.cc -> .fo
+ [     CXX] X86/python/_m5/param_UtilityDirectedPrefetcher.cc -> .fo
+ [     CXX] X86/python/_m5/param_UtilityFetchTargetQueuePrefetcher.cc -> .fo
+ [     CXX] X86/python/_m5/param_UtilityDirectedFetchTargetQueuePrefetcher.cc -> .fo
+ [     CXX] X86/python/_m5/param_DistantJoltPrefetcher.cc -> .fo
+ [     CXX] src/mem/cache/prefetch/fdp.cc -> X86/mem/cache/prefetch/fdp.fo
+ [     CXX] src/mem/cache/prefetch/pdip.cc -> X86/mem/cache/prefetch/pdip.fo
+ [     CXX] src/mem/cache/prefetch/fec_line_monitor.cc -> X86/mem/cache/prefetch/fec_line_monitor.fo
+ [     CXX] src/mem/cache/prefetch/call_cond_monitor.cc -> X86/mem/cache/prefetch/call_cond_monitor.fo
+ [     CXX] src/mem/cache/prefetch/call_region_footprint_table.cc -> X86/mem/cache/prefetch/call_region_footprint_table.fo
+ [     CXX] src/mem/cache/prefetch/call_region_prefetcher.cc -> X86/mem/cache/prefetch/call_region_prefetcher.fo
+ [     CXX] src/mem/cache/prefetch/eip.cc -> X86/mem/cache/prefetch/eip.fo
+ [     CXX] src/mem/cache/prefetch/udp.cc -> X86/mem/cache/prefetch/udp.fo
+ [     CXX] src/mem/cache/prefetch/uftq.cc -> X86/mem/cache/prefetch/uftq.fo
+ [     CXX] src/mem/cache/prefetch/d_jolt.cc -> X86/mem/cache/prefetch/d_jolt.fo
+ [     CXX] src/mem/cache/prefetch/call_region_footprint_table.test.cc -> X86/mem/cache/prefetch/call_region_footprint_table.test.to
+ [     CXX] src/mem/cache/prefetch/call_region_footprint_table.cc -> X86/mem/cache/prefetch/call_region_footprint_table.to
+ [    LINK]  -> X86/mem/cache/prefetch/call_region_footprint_table.test.opt
+ [     CXX] src/base/date.cc -> X86/base/date.fo
+ [    LINK]  -> X86/gem5.fast
+scons: done building targets.

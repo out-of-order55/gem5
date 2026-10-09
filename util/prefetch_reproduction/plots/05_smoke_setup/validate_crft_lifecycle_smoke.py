@@ -20,7 +20,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def validate(run, expected_insts, binary_hash):
+def validate(run, expected_insts, binary_hash, history=False):
     for name in ("gem5.log", "stats.txt", "config.json", "config.ini",
                  "command.json", "time.txt", "exit-status.json"):
         require((run / name).is_file() and (run / name).stat().st_size > 0,
@@ -83,9 +83,23 @@ def validate(run, expected_insts, binary_hash):
         "unusefulFeedback", "confidencePenalties", "staleFeedback",
         "icacheMissesObserved", "btbUpdates", "pfIssued", "pfUseful",
     )
+    if history:
+        names += ("pendingCallsObserved", "pendingCallsCommitted",
+                  "pendingCallsCorrected", "pendingCallsReset")
     row.update({name: get(crft["path"] + "." + name) for name in names})
     requestor = crft["path"].removeprefix("board.")
-    row["accepted"] = get(cache["path"] + ".HardPFReq.mshrMisses::" + requestor)
+    accepted_prefix = cache["path"] + ".HardPFReq.mshrMisses::"
+    accepted_key = accepted_prefix + requestor
+    if accepted_key not in stats and history and row["pfIssued"] == 0:
+        # gem5 omits unused requestor rows; prove zero from the emitted vector.
+        other_requests = sum(value for key, value in stats.items()
+                             if key.startswith(accepted_prefix)
+                             and key != accepted_prefix + "total")
+        require(get(accepted_prefix + "total") == other_requests,
+                f"{run}: omitted requestor has unexplained accepted requests")
+        row["accepted"] = 0
+    else:
+        row["accepted"] = get(accepted_key)
     row["demand_misses"] = get(cache["path"] + ".demandMisses::processor.cores1.core.inst")
     row["translation_residual"] = row["translationRequests"] - (
         row["translationSuccess"] + row["translationFailures"])
@@ -106,6 +120,13 @@ def validate(run, expected_insts, binary_hash):
             "host_seconds", "wall_seconds", "lookups", "trainAccepted",
             "translationRequests", "pfIssued")),
     }
+    if history:
+        checks["call_lifecycle"] = row["pendingCallsObserved"] == sum(row[name] for name in (
+            "pendingCallsCommitted", "pendingCallsSquashed", "pendingCallsCorrected",
+            "pendingCallsPruned", "pendingCallsReset", "pendingCalls"))
+        checks["no_unexplained_discard"] = row["pendingCallsPruned"] == 0
+        checks["active"] = all(row[name] > 0 for name in (
+            "host_seconds", "wall_seconds", "lookups", "trainAccepted", "translationRequests"))
     require(all(checks.values()), f"{run}: failed closures {checks}; {row}")
     for database in run.rglob("*.sqlite"):
         with sqlite3.connect(f"file:{database.resolve()}?mode=ro", uri=True) as connection:
@@ -118,6 +139,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--history", action="store_true",
+                        help="Validate history-owned call lifecycle counters")
+    parser.add_argument("--case", action="append", nargs=4,
+                        metavar=("GROUP", "WORKLOAD", "SID", "INSTS"),
+                        help="Explicit bounded smoke case; repeat for each run")
     args = parser.parse_args()
     binary_hash = hashlib.sha256((args.root / "binary/gem5.fast").read_bytes()).hexdigest()
     scope = (
@@ -125,20 +151,25 @@ def main():
         ("fs-5m", "benchbase-tpcc2.no_security_features", 2, 5000000),
         ("fs-5m", "tomcat.dacapo-new", 1, 5000000),
     )
+    if args.case:
+        scope = [(group, workload, int(sid), int(insts))
+                 for group, workload, sid, insts in args.case]
     rows, checks = [], {}
     for group, workload, sid, instructions in scope:
         run = args.root / group / workload / "crft" / f"simpoint-{sid}"
-        row, validation = validate(run, instructions, binary_hash)
+        row, validation = validate(run, instructions, binary_hash, args.history)
         rows.append(row)
         checks[f"{group}/{workload}"] = validation
-    require(any(r["pendingCallsPruned"] > 0 for r in rows), "Pruning counter stayed zero")
+    if not args.history:
+        require(any(r["pendingCallsPruned"] > 0 for r in rows), "Pruning counter stayed zero")
     require(any(r["pendingCallsSquashed"] > 0 for r in rows), "Squash counter stayed zero")
+    require(any(r["pfIssued"] > 0 for r in rows), "No smoke case issued CRFT requests")
     args.out.mkdir(parents=True, exist_ok=True)
     with (args.out / "lifecycle-smoke.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
-    validation = {"status": "passed", "completed": "3/3", "binary_sha256": binary_hash,
+    validation = {"status": "passed", "completed": f"{len(rows)}/{len(scope)}", "binary_sha256": binary_hash,
                   "runs": checks, "limits": "Bounded smoke tests only. No formal performance claim."}
     (args.out / "validation.json").write_text(json.dumps(validation, indent=2) + "\n")
     import matplotlib

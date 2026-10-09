@@ -99,7 +99,9 @@ class CallRegionPrefetcher : public Base
         statistics::Scalar backendStallEvents, commitMatches, contextMisses;
         statistics::Scalar highCostCandidates;
         statistics::Value pendingCalls, pendingCallsPeak;
-        statistics::Scalar pendingCallsPruned, pendingCallsSquashed;
+        statistics::Value pendingCallsPruned, pendingCallsSquashed;
+        statistics::Value pendingCallsObserved, pendingCallsCommitted;
+        statistics::Value pendingCallsCorrected, pendingCallsReset;
     } stats;
 
     BaseCPU *cpu;
@@ -125,7 +127,6 @@ class CallRegionPrefetcher : public Base
     void ftqInsert(const o3::FetchTargetPtr &);
     void ftqSquash(const o3::FetchTargetPtr &);
     void commit(const o3::DynInstPtr &);
-    void squashInst(const o3::DynInstPtr &);
     void decodeStall(const RequestPtr &);
     void backendStall(const RequestPtr &);
     void trainMiss(Miss &, ThreadID);
