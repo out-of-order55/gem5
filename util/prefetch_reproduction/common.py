@@ -430,6 +430,10 @@ def prepare_paper_inputs(
 
 
 def config_flags(config: str) -> tuple[str, ...]:
+    if config == "crft":
+        return ("--fdp", "--crft")
+    if config == "crft-physical":
+        return ("--fdp", "--crft", "--crft-physical-requests")
     if config == "pdip-monitor":
         return ("--pdip-monitor-only",)
     if config == "fdip":

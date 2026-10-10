@@ -17,7 +17,10 @@ from common import (CHECKPOINT_KINDS, NONPAPER_WORKLOADS, RUNNER_WORKLOADS,
 from pdip_baseline import BASELINE_KEY, BASELINE_PROFILE
 
 
-CONFIGS = ("fdip", "pdip", "pdip-monitor", "d-jolt", "eip", "udp")
+CONFIGS = (
+    "fdip", "pdip", "crft", "crft-physical", "pdip-monitor",
+    "d-jolt", "eip", "udp",
+)
 EXTRA_CONFIGS = ("pure-d-jolt",)
 FEC_BTB_CONFIG = "pdip-fec-btb"
 
