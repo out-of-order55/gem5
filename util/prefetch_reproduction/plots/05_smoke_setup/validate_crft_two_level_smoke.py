@@ -18,6 +18,7 @@ def validate(run, history=False):
     assert config["system"]["cache_line_size"] == 64
     assert crft["crft_sets"] == 16 and crft["crft_assoc"] == 4
     assert crft["use_virtual_addresses"] and crft["estimated_service_latency"] == 40
+    physical = crft.get("physical_requests", False)
     log = (run / "gem5.log").read_text()
     assert "CRFT smoke exit: exiting with last active thread context (code 0)" in log
     assert not re.search(r"fatal:|panic:|Assertion .*failed", log)
@@ -54,6 +55,8 @@ def validate(run, history=False):
     if history:
         names += ("pendingCallsObserved", "pendingCallsCommitted",
                   "pendingCallsCorrected", "pendingCallsReset")
+    if "physical_requests" in crft:
+        names += ("physicalMapHits", "physicalMapMisses", "physicalRequests")
     row = {"test": run.name, **{name: get(crft["path"] + "." + name)
                                for name in names}}
     requestor = crft["path"].removeprefix("system.")
@@ -65,7 +68,7 @@ def validate(run, history=False):
         "lookup": row["lookups"] == row["hits"] + row["misses"],
         "training": row["trainAccepted"] == (
             row["callTrainAccepted"] + row["condTrainAccepted"]) <= row["trainEvents"],
-        "request": row["translationRequests"] == (
+        "request": row["translationRequests"] + row.get("physicalRequests", 0) == (
             row["dataPrefetches"] + row["targetPrefetches"]),
         "translation": 0 <= row["translationResidual"] <= crft["tq_size"],
         "miss_observation": row["icacheMissesObserved"] == row["demandMisses"],
@@ -78,13 +81,20 @@ def validate(run, history=False):
                row["btbUpdates"] == 0,
         "nonzero": all(row[name] > 0 for name in (
             "lookups", "hits", "misses", "callTrainAccepted", "condTrainAccepted",
-            "dataPrefetches", "targetPrefetches", "translationRequests",
-            "translationSuccess", "decodeStallEvents", "highCostCandidates",
+            "dataPrefetches", "targetPrefetches", "decodeStallEvents", "highCostCandidates",
             "pfIssued", "pfUseful", "unusefulFeedback", "confidencePenalties")),
         "no_translation_fault": row["translationFailures"] == 0,
         "pending_bound": 0 <= row["pendingCalls"] <= row["pendingCallsPeak"] <= 4096,
         "pending_activity": row["pendingCallsPeak"] > 0,
     }
+    if physical:
+        checks["physical_activity"] = row["physicalMapHits"] >= row["physicalRequests"] > 0
+        checks["translation_bypass"] = all(row[name] == 0 for name in (
+            "translationRequests", "translationSuccess", "translationFailures"))
+    else:
+        checks["translation_activity"] = row["translationRequests"] > 0 and row["translationSuccess"] > 0
+        checks["physical_disabled"] = all(row.get(name, 0) == 0 for name in (
+            "physicalMapHits", "physicalMapMisses", "physicalRequests"))
     if history:
         checks["call_lifecycle"] = row["pendingCallsObserved"] == sum(row[name] for name in (
             "pendingCallsCommitted", "pendingCallsSquashed", "pendingCallsCorrected",

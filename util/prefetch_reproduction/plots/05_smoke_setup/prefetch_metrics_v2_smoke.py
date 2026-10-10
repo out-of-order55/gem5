@@ -16,7 +16,10 @@ parser.add_argument("--arm", choices=("fdip", "pdip", "crft"), required=True)
 parser.add_argument("--reset-tick", type=int, default=0)
 parser.add_argument("--no-snoop", action="store_true")
 parser.add_argument("--standalone", action="store_true")
+parser.add_argument("--physical-requests", action="store_true")
 args = parser.parse_args()
+if args.physical_requests and args.arm != "crft":
+    parser.error("--physical-requests requires --arm crft")
 
 system = System(mem_mode="timing", mem_ranges=[AddrRange("256MiB")],
                 cache_line_size=64)
@@ -52,6 +55,7 @@ elif args.arm == "crft":
         use_virtual_addresses=True, crft_sets=16, crft_assoc=4,
         high_cost_cycles=10, estimated_service_latency=40,
         cache_snoop=not args.no_snoop,
+        physical_requests=args.physical_requests,
     ))
 if args.standalone:
     children = [children[-1]]

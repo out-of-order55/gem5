@@ -167,10 +167,12 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         use_tagged_prefetcher=True,
         crft_core=None,
         useL15D=False,
+        crft_physical_requests=False,
     ):
         super().__init__("", "", "")
         self._fdp = fdp
         self._crft = crft
+        self._crft_physical_requests = crft_physical_requests
         self._pdip = pdip
         self._pdip_monitor_only = pdip_monitor_only
         self._pdip_table_sets = pdip_table_sets
@@ -245,6 +247,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 cpu.core.branchPred.fecBtb.numEntries = self._fec_btb_entries
                 crft = CallRegionPrefetcher(
                     use_virtual_addresses=True,
+                    physical_requests=self._crft_physical_requests,
                     cpu=cpu.core,
                     fec_btb_owner=cpu.core.branchPred,
                     fec_btb_decoder=(

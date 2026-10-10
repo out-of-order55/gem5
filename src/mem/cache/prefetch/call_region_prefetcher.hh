@@ -48,6 +48,45 @@ class CallRegionPrefetcher : public Base
     using Owners = std::vector<CrftRequestOwner>;
     using PhysicalLine = std::pair<Addr, bool>;
 
+    struct VirtualLine
+    {
+        ThreadID tid;
+        Addr line;
+
+        bool operator==(const VirtualLine &other) const
+        {
+            return tid == other.tid && line == other.line;
+        }
+    };
+
+    struct VirtualLineHash
+    {
+        size_t operator()(const VirtualLine &key) const
+        {
+            const auto tid = static_cast<uint64_t>(key.tid);
+            uint64_t value = key.line ^ (tid + 0x9e3779b97f4a7c15ULL +
+                                         (key.line << 6) + (key.line >> 2));
+            value ^= value >> 30;
+            value *= 0xbf58476d1ce4e5b9ULL;
+            value ^= value >> 27;
+            value *= 0x94d049bb133111ebULL;
+            return static_cast<size_t>(value ^ (value >> 31));
+        }
+    };
+
+    struct PhysicalLineHash
+    {
+        size_t operator()(const PhysicalLine &key) const
+        {
+            uint64_t value = key.first ^ (key.second ? 0x9e3779b9ULL : 0);
+            value ^= value >> 30;
+            value *= 0xbf58476d1ce4e5b9ULL;
+            value ^= value >> 27;
+            value *= 0x94d049bb133111ebULL;
+            return static_cast<size_t>(value ^ (value >> 31));
+        }
+    };
+
     struct Miss {
         RequestPtr request;
         Addr vline = MaxAddr;
@@ -69,7 +108,8 @@ class CallRegionPrefetcher : public Base
     };
 
     struct PrefetchRequest : public BaseMMU::Translation {
-        PrefetchRequest(CallRegionPrefetcher &, Addr, ThreadID, Owners);
+        PrefetchRequest(CallRegionPrefetcher &, Addr, ThreadID, Owners,
+                        Addr paddr = MaxAddr, bool secure = false);
         CallRegionPrefetcher &owner;
         Addr address;
         ThreadID tid;
@@ -95,6 +135,7 @@ class CallRegionPrefetcher : public Base
         statistics::Scalar budgetDrops;
         statistics::Scalar translationRequests, translationSuccess;
         statistics::Scalar translationFailures;
+        statistics::Scalar physicalMapHits, physicalMapMisses, physicalRequests;
         statistics::Scalar icacheMissesObserved, decodeStallEvents;
         statistics::Scalar backendStallEvents, commitMatches, contextMisses;
         statistics::Scalar highCostCandidates;
@@ -109,6 +150,7 @@ class CallRegionPrefetcher : public Base
     branch_prediction::BPredUnit *fecBtbOwner;
     InstDecoder *fecBtbDecoder;
     const bool enabled, markReqAsPrefetch, squashPrefetches, cacheSnoop;
+    const bool physicalRequests;
     const Tick latency;
     const Tick estimatedServiceLatency;
     const unsigned pfqSize, tqSize, dataPrefetchLimit, targetPrefetchLimit;
@@ -117,6 +159,16 @@ class CallRegionPrefetcher : public Base
     std::list<PrefetchRequest> pfq, translationq;
     std::unordered_map<const Request *, IssuedInfo> issued;
     std::map<PhysicalLine, Owners> resident;
+    // These indexes avoid rescanning every outstanding request for each
+    // candidate and translation completion. Values remain stable while a
+    // request is in either list; issued requests are keyed by Request instead.
+    std::unordered_map<VirtualLine, const Request *, VirtualLineHash>
+        virtualIndex;
+    std::unordered_map<const Request *, PrefetchRequest *> queuedRequests;
+    std::unordered_map<PhysicalLine, const Request *, PhysicalLineHash>
+        physicalIndex;
+    std::array<std::unordered_map<Addr, PhysicalLine>, o3::MaxThreads>
+        fetchVaddrToPaddr;
     std::array<CrftCallTracker, o3::MaxThreads> calls;
     std::array<std::unordered_map<const Request *, Miss>, o3::MaxThreads>
         pendingMisses;
@@ -132,7 +184,14 @@ class CallRegionPrefetcher : public Base
     void trainMiss(Miss &, ThreadID);
     void retireMiss(ThreadID, const Request *);
     void translationComplete(PrefetchRequest *, bool failed);
-    enum class EnqueueResult { Started, Merged, Rejected };
+    bool enqueuePhysical(PrefetchRequest &);
+    void indexOwners(const Request *, const Owners &);
+    void removeIndexedOwners(const Request *, const Owners &);
+    void mergeIndexedOwners(const Request *, Owners &, const Owners &);
+    void removeSquashedOwners(const Request *, Owners &, ThreadID, uint64_t);
+    void removeRequestIndexes(const Request *, const Owners &);
+    PrefetchRequest *findQueuedRequest(const Request *) const;
+    enum class EnqueueResult { Started, Merged, Rejected, MapMiss };
     EnqueueResult enqueueVirtual(const CrftCandidate &, ThreadID, bool allow_new);
     void predecodeLine(ThreadID, Addr, const uint8_t *, size_t);
 };

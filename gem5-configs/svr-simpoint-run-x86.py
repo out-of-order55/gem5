@@ -33,6 +33,8 @@ if args.workload not in workloads:
     raise ValueError(f"Unknown server workload: {args.workload}")
 if args.sid is None:
     raise ValueError("--sid is required")
+if args.crft_physical_requests and not args.crft:
+    raise ValueError("--crft-physical-requests requires --crft")
 if args.test_insts and (args.warmup_insts or args.measurement_insts):
     raise ValueError(
         "--test-insts cannot be combined with --warmup-insts or "
@@ -186,6 +188,7 @@ board = X86Board(
         fdp=fdp_prefetcher_enabled,
         crft=args.crft,
         crft_core=MEASUREMENT_CORE,
+        crft_physical_requests=args.crft_physical_requests,
         pdip=args.pdip,
         pdip_monitor_only=args.pdip_monitor_only,
         pdip_table_sets=args.pdip_table_sets,

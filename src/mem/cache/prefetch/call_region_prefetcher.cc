@@ -23,6 +23,7 @@ CallRegionPrefetcher::CallRegionPrefetcher(const CallRegionPrefetcherParams &p)
       fecBtbDecoder(p.fec_btb_decoder), enabled(p.crft_enable),
       markReqAsPrefetch(p.mark_req_as_prefetch),
       squashPrefetches(p.squash_prefetches), cacheSnoop(p.cache_snoop),
+      physicalRequests(p.physical_requests),
       latency(cyclesToTicks(p.latency)),
       estimatedServiceLatency(cyclesToTicks(p.estimated_service_latency)),
       pfqSize(p.pfq_size), tqSize(p.tq_size),
@@ -164,16 +165,11 @@ CallRegionPrefetcher::ftqSquash(const o3::FetchTargetPtr &ft)
     const auto tid = ft->getTid();
     if (!squashPrefetches)
         return;
-    const auto remove = [tid, &ft](Owners &owners) {
-        owners.erase(std::remove_if(owners.begin(), owners.end(),
-            [tid, &ft](const auto &owner) {
-                return owner.tid == tid && owner.ftqId == ft->ftNum();
-            }), owners.end());
-    };
     for (auto it = pfq.begin(); it != pfq.end();) {
-        remove(it->owners);
+        removeSquashedOwners(it->req.get(), it->owners, tid, ft->ftNum());
         if (it->owners.empty()) {
             metricsV2StageEnd(it->req);
+            removeRequestIndexes(it->req.get(), it->owners);
             delete it->pkt;
             it = pfq.erase(it);
         } else {
@@ -181,13 +177,25 @@ CallRegionPrefetcher::ftqSquash(const o3::FetchTargetPtr &ft)
         }
     }
     for (auto &request : translationq) {
-        remove(request.owners);
+        removeSquashedOwners(request.req.get(), request.owners, tid,
+                             ft->ftNum());
         request.canceled = request.owners.empty();
+        if (request.canceled)
+            removeRequestIndexes(request.req.get(), request.owners);
     }
     for (auto &item : issued)
-        remove(item.second.owners);
+        removeSquashedOwners(item.first, item.second.owners, tid,
+                             ft->ftNum());
+    for (auto it = issued.begin(); it != issued.end();) {
+        if (it->second.owners.empty()) {
+            removeRequestIndexes(it->first, it->second.owners);
+            it = issued.erase(it);
+        } else {
+            ++it;
+        }
+    }
     for (auto &item : resident)
-        remove(item.second);
+        removeSquashedOwners(nullptr, item.second, tid, ft->ftNum());
 }
 
 void
@@ -373,6 +381,7 @@ CallRegionPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
         if (found == issued.end())
             continue;
         const auto info = std::move(found->second);
+        removeRequestIndexes(req.get(), info.owners);
         issued.erase(found);
         if (!info.accepted)
             continue;
@@ -404,6 +413,15 @@ CallRegionPrefetcher::notifyDemandAccess(const CacheAccessProbeArg &arg,
     if (!arg.pkt || !arg.pkt->req || !arg.pkt->req->isInstFetch() ||
         arg.pkt->req->isPrefetch())
         return;
+    const auto &req = arg.pkt->req;
+    if (enabled && physicalRequests && req->hasContextId() &&
+        req->hasVaddr() && req->hasPaddr() && !req->isUncacheable()) {
+        const auto tid = cpu->contextToThread(req->contextId());
+        if (tid >= 0 && tid < o3::MaxThreads) {
+            fetchVaddrToPaddr[tid][blockAddress(req->getVaddr())] =
+                {blockAddress(req->getPaddr()), req->isSecure()};
+        }
+    }
     // Confidence rises on FEC recurrence, not on ordinary demand hits.
     resident.erase({blockAddress(arg.pkt->getAddr()), arg.pkt->isSecure()});
 }
@@ -436,11 +454,22 @@ CallRegionPrefetcher::notifyEvict(const CacheDataUpdateProbeArg &info)
 }
 
 CallRegionPrefetcher::PrefetchRequest::PrefetchRequest(
-    CallRegionPrefetcher &owner_, Addr address_, ThreadID tid_, Owners owners_)
+    CallRegionPrefetcher &owner_, Addr address_, ThreadID tid_, Owners owners_,
+    Addr paddr, bool secure)
     : owner(owner_), address(address_), tid(tid_), owners(std::move(owners_))
 {
-    req = std::make_shared<Request>(address, owner.blkSize, Request::INST_FETCH,
-        owner.requestorId, address, owner.cpu->getContext(tid)->contextId());
+    if (paddr == MaxAddr) {
+        req = std::make_shared<Request>(address, owner.blkSize,
+            Request::INST_FETCH, owner.requestorId, address,
+            owner.cpu->getContext(tid)->contextId());
+    } else {
+        req = std::make_shared<Request>(paddr, owner.blkSize,
+            Request::INST_FETCH, owner.requestorId);
+        req->setPC(address);
+        req->setContext(owner.cpu->getContext(tid)->contextId());
+        if (secure)
+            req->setFlags(Request::SECURE);
+    }
     if (owner.markReqAsPrefetch)
         req->setFlags(Request::PREFETCH);
 }
@@ -448,6 +477,8 @@ CallRegionPrefetcher::PrefetchRequest::PrefetchRequest(
 void
 CallRegionPrefetcher::PrefetchRequest::createPkt()
 {
+    panic_if(!req->hasPaddr(),
+             "CRFT prefetch packet requires a valid physical address");
     req->taskId(context_switch_task_id::Prefetcher);
     pkt = new Packet(req, MemCmd::HardPFReq);
     pkt->allocate();
@@ -456,6 +487,7 @@ CallRegionPrefetcher::PrefetchRequest::createPkt()
 void
 CallRegionPrefetcher::PrefetchRequest::startTranslation()
 {
+    assert(!owner.physicalRequests && owner.mmu);
     owner.mmu->translateTiming(req, owner.system->threads[req->contextId()],
                                this, BaseMMU::Execute);
 }
@@ -471,42 +503,64 @@ CallRegionPrefetcher::EnqueueResult
 CallRegionPrefetcher::enqueueVirtual(const CrftCandidate &candidate, ThreadID tid,
                                     bool allow_new)
 {
-    if (!enabled || !mmu || tid < 0 || tid >= cpu->numContexts()) {
+    if (!enabled || (!physicalRequests && !mmu) || tid < 0 ||
+        tid >= cpu->numContexts() || tid >= o3::MaxThreads) {
         metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
         return EnqueueResult::Rejected;
     }
-    for (auto *queue : {&pfq, &translationq}) {
-        for (auto &request : *queue) {
-            if (!request.canceled && request.tid == tid &&
-                request.address == candidate.address) {
-                mergeCrftOwners(request.owners, candidate.owners);
+    const VirtualLine key{tid, candidate.address};
+    auto indexed = virtualIndex.find(key);
+    if (indexed != virtualIndex.end()) {
+        const auto *request = indexed->second;
+        if (auto found = issued.find(request); found != issued.end()) {
+            mergeIndexedOwners(request, found->second.owners,
+                               candidate.owners);
+            metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
+            return EnqueueResult::Merged;
+        }
+        if (auto *queued = findQueuedRequest(request)) {
+            if (!queued->canceled) {
+                mergeIndexedOwners(request, queued->owners, candidate.owners);
                 metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
                 return EnqueueResult::Merged;
             }
         }
+        virtualIndex.erase(indexed);
     }
-    for (auto &item : issued) {
-        auto &info = item.second;
-        const auto matches = std::any_of(info.owners.begin(), info.owners.end(),
-            [&candidate, tid](const auto &owner) {
-                return owner.tid == tid && owner.vline == candidate.address;
-            });
-        if (matches) {
-            mergeCrftOwners(info.owners, candidate.owners);
-            metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
-            return EnqueueResult::Merged;
+    if (physicalRequests) {
+        const auto mapping = fetchVaddrToPaddr[tid].find(candidate.address);
+        if (mapping == fetchVaddrToPaddr[tid].end()) {
+            ++stats.physicalMapMisses;
+            metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
+            return EnqueueResult::MapMiss;
         }
+        ++stats.physicalMapHits;
+        if (!allow_new) {
+            metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
+            return EnqueueResult::Rejected;
+        }
+        PrefetchRequest request(*this, candidate.address, tid, candidate.owners,
+                                mapping->second.first, mapping->second.second);
+        metricsV2Candidate(RequestMetricsV2::Candidate::Physical);
+        metricsV2Begin(request.req, false);
+        ++stats.physicalRequests;
+        if (!enqueuePhysical(request))
+            metricsV2StageEnd(request.req);
+        return EnqueueResult::Started;
     }
     if (!allow_new || translationq.size() >= tqSize) {
         metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
         return EnqueueResult::Rejected;
     }
     translationq.emplace_back(*this, candidate.address, tid, candidate.owners);
+    auto *request = &translationq.back();
     metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
-    metricsV2Begin(translationq.back().req, true);
+    metricsV2Begin(request->req, true);
+    queuedRequests[request->req.get()] = request;
+    indexOwners(request->req.get(), request->owners);
     ++stats.translationRequests;
     // Translation may finish synchronously and erase this list element.
-    translationq.back().startTranslation();
+    request->startTranslation();
     return EnqueueResult::Started;
 }
 
@@ -521,41 +575,53 @@ CallRegionPrefetcher::translationComplete(PrefetchRequest *request, bool failed)
     bool retainedInPfq = false;
     if (failed) {
         ++stats.translationFailures;
+        removeRequestIndexes(request->req.get(), request->owners);
     } else {
         ++stats.translationSuccess;
-        const Addr paddr = blockAddress(it->req->getPaddr());
-        const bool secure = it->req->isSecure();
-        if (!it->canceled && !it->req->isUncacheable()) {
-            bool merged = false;
-            for (auto &queued : pfq) {
-                if (queued.req->getPaddr() == paddr && queued.req->isSecure() == secure) {
-                    mergeCrftOwners(queued.owners, it->owners);
-                    merged = true;
-                    break;
-                }
-            }
-            for (auto &item : issued) {
-                if (item.second.request->getPaddr() == paddr &&
-                    item.second.request->isSecure() == secure) {
-                    mergeCrftOwners(item.second.owners, it->owners);
-                    merged = true;
-                    break;
-                }
-            }
-            if (!merged && pfq.size() < pfqSize &&
-                (!cacheSnoop || !cache ||
-                 (!cache->inCache(paddr, secure) && !cache->inMissQueue(paddr, secure)))) {
-                it->createPkt();
-                it->readyTime = curTick() + latency;
-                pfq.push_back(*it);
-                metricsV2Queued(it->req);
-                retainedInPfq = true;
-            }
-        }
+        retainedInPfq = enqueuePhysical(*it);
     }
-    if (!retainedInPfq)
+    if (!retainedInPfq) {
         metricsV2StageEnd(it->req);
+        removeRequestIndexes(it->req.get(), it->owners);
+    }
     translationq.erase(it);
+}
+
+bool
+CallRegionPrefetcher::enqueuePhysical(PrefetchRequest &request)
+{
+    if (request.canceled || request.req->isUncacheable())
+        return false;
+    const PhysicalLine line{blockAddress(request.req->getPaddr()),
+                            request.req->isSecure()};
+    auto physical = physicalIndex.find(line);
+    if (physical != physicalIndex.end()) {
+        const auto *destination = physical->second;
+        if (auto item = issued.find(destination); item != issued.end()) {
+            mergeIndexedOwners(destination, item->second.owners,
+                               request.owners);
+            return false;
+        }
+        if (auto *queued = findQueuedRequest(destination)) {
+            mergeIndexedOwners(destination, queued->owners, request.owners);
+            return false;
+        }
+        physicalIndex.erase(physical);
+    }
+    if (pfq.size() >= pfqSize ||
+        (cacheSnoop && cache &&
+         (cache->inCache(line.first, line.second) ||
+          cache->inMissQueue(line.first, line.second))))
+        return false;
+    request.createPkt();
+    request.readyTime = curTick() + latency;
+    pfq.push_back(request);
+    metricsV2Queued(request.req);
+    auto *queued = &pfq.back();
+    queuedRequests[queued->req.get()] = queued;
+    physicalIndex[line] = queued->req.get();
+    indexOwners(queued->req.get(), queued->owners);
+    return true;
 }
 
 PacketPtr
@@ -565,6 +631,7 @@ CallRegionPrefetcher::getPacket()
         return nullptr;
     auto &request = pfq.front();
     issued.emplace(request.req.get(), IssuedInfo{request.req, request.owners, false});
+    queuedRequests.erase(request.req.get());
     const auto packet = request.pkt;
     pfq.pop_front();
     return packet;
@@ -579,8 +646,89 @@ CallRegionPrefetcher::nextPrefetchReadyTime() const
 void
 CallRegionPrefetcher::notifyPrefetchDropped(const PacketPtr &packet)
 {
-    if (packet && packet->req)
+    if (packet && packet->req) {
+        auto found = issued.find(packet->req.get());
+        if (found != issued.end())
+            removeRequestIndexes(packet->req.get(), found->second.owners);
         issued.erase(packet->req.get());
+    }
+}
+
+void
+CallRegionPrefetcher::indexOwners(const Request *request, const Owners &owners)
+{
+    for (const auto &owner : owners)
+        virtualIndex[{owner.tid, owner.vline}] = request;
+}
+
+void
+CallRegionPrefetcher::removeIndexedOwners(const Request *request,
+                                          const Owners &owners)
+{
+    if (!request)
+        return;
+    for (const auto &owner : owners) {
+        const VirtualLine key{owner.tid, owner.vline};
+        auto found = virtualIndex.find(key);
+        if (found != virtualIndex.end() && found->second == request)
+            virtualIndex.erase(found);
+    }
+}
+
+void
+CallRegionPrefetcher::mergeIndexedOwners(const Request *request, Owners &destination,
+                                         const Owners &source)
+{
+    mergeCrftOwners(destination, source);
+    indexOwners(request, source);
+}
+
+void
+CallRegionPrefetcher::removeSquashedOwners(const Request *request,
+                                           Owners &owners, ThreadID tid,
+                                           uint64_t ftqId)
+{
+    Owners kept;
+    kept.reserve(owners.size());
+    for (const auto &owner : owners) {
+        if (owner.tid == tid && owner.ftqId == ftqId) {
+            if (request) {
+                const VirtualLine key{owner.tid, owner.vline};
+                auto found = virtualIndex.find(key);
+                if (found != virtualIndex.end() && found->second == request)
+                    virtualIndex.erase(found);
+            }
+        } else {
+            kept.push_back(owner);
+        }
+    }
+    owners.swap(kept);
+    if (request)
+        indexOwners(request, owners);
+}
+
+void
+CallRegionPrefetcher::removeRequestIndexes(const Request *request,
+                                           const Owners &owners)
+{
+    if (!request)
+        return;
+    removeIndexedOwners(request, owners);
+    queuedRequests.erase(request);
+    if (request->hasPaddr()) {
+        const PhysicalLine line{blockAddress(request->getPaddr()),
+                                request->isSecure()};
+        auto found = physicalIndex.find(line);
+        if (found != physicalIndex.end() && found->second == request)
+            physicalIndex.erase(found);
+    }
+}
+
+CallRegionPrefetcher::PrefetchRequest *
+CallRegionPrefetcher::findQueuedRequest(const Request *request) const
+{
+    auto found = queuedRequests.find(request);
+    return found == queuedRequests.end() ? nullptr : found->second;
 }
 
 void
@@ -704,13 +852,16 @@ CallRegionPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(unusefulFeedback, statistics::units::Count::get(), "Distinct relation feedback from unused residency"),
       ADD_STAT(confidencePenalties, statistics::units::Count::get(), "Unused feedback accepted by current generation/version"),
       ADD_STAT(staleFeedback, statistics::units::Count::get(), "Unused feedback rejected by generation/version"),
-      ADD_STAT(dataPrefetches, statistics::units::Count::get(), "Call-footprint translation requests"),
-      ADD_STAT(targetPrefetches, statistics::units::Count::get(), "Cond-footprint translation requests"),
+      ADD_STAT(dataPrefetches, statistics::units::Count::get(), "Call-footprint new requests before physical queue filtering"),
+      ADD_STAT(targetPrefetches, statistics::units::Count::get(), "Cond-footprint new requests before physical queue filtering"),
       ADD_STAT(btbUpdates, statistics::units::Count::get(), "CRFT fill FEC-BTB updates"),
       ADD_STAT(budgetDrops, statistics::units::Count::get(), "Candidates outside trigger budget"),
       ADD_STAT(translationRequests, statistics::units::Count::get(), "CRFT new translation requests"),
       ADD_STAT(translationSuccess, statistics::units::Count::get(), "CRFT translations completed successfully"),
       ADD_STAT(translationFailures, statistics::units::Count::get(), "CRFT translation failures"),
+      ADD_STAT(physicalMapHits, statistics::units::Count::get(), "Unmerged physical-mode candidates with a demand VA-to-PA line mapping"),
+      ADD_STAT(physicalMapMisses, statistics::units::Count::get(), "Physical-mode candidates filtered for missing demand VA-to-PA line mapping"),
+      ADD_STAT(physicalRequests, statistics::units::Count::get(), "CRFT new physical requests before physical queue filtering"),
       ADD_STAT(icacheMissesObserved, statistics::units::Count::get(), "Demand instruction misses observed once"),
       ADD_STAT(decodeStallEvents, statistics::units::Count::get(), "Decode stall cycles matched to demand misses"),
       ADD_STAT(backendStallEvents, statistics::units::Count::get(), "Backend stall events matched to demand misses"),

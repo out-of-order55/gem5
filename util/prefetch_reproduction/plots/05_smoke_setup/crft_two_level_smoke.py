@@ -12,6 +12,7 @@ from m5.objects import (
 parser = argparse.ArgumentParser()
 parser.add_argument("--binary", required=True)
 parser.add_argument("--fec-btb", action="store_true")
+parser.add_argument("--physical-requests", action="store_true")
 args = parser.parse_args()
 
 system = System(mem_mode="timing", mem_ranges=[AddrRange("256MiB")],
@@ -37,6 +38,7 @@ crft = CallRegionPrefetcher(
     fec_btb_decoder=X86Decoder(isa=system.cpu.isa[0]),
     use_virtual_addresses=True, crft_sets=16, crft_assoc=4,
     high_cost_cycles=10, estimated_service_latency=40,
+    physical_requests=args.physical_requests,
 )
 system.cpu.icache.prefetcher = crft
 crft.registerCache(system.cpu.icache)

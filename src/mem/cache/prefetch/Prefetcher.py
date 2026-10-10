@@ -804,6 +804,9 @@ class CallRegionPrefetcher(BasePrefetcher):
         NULL, "Independent decoder used for CRFT-filled lines"
     )
     crft_enable = Param.Bool(True, "Enable CRFT lookup, training and issuance")
+    physical_requests = Param.Bool(
+        False, "Issue demand-mapped physical lines without MMU translation"
+    )
     crft_sets = Param.Unsigned(512, "Sets in each CRFT context/function table")
     crft_assoc = Param.Unsigned(8, "Associativity of each CRFT context/function table")
     data_slots = Param.Unsigned(

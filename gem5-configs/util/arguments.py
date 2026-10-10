@@ -214,6 +214,12 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--crft-physical-requests",
+    action="store_true",
+    help="Issue CRFT demand-mapped physical lines without MMU translation.",
+)
+
+parser.add_argument(
     "--pdip-monitor-only",
     action="store_true",
     default=False,

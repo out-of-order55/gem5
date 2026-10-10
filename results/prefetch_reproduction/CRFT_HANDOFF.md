@@ -196,3 +196,16 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_crft_metrics_o
 - 任何把 FDIP child 行混入 PDIP 或 CRFT 的 accuracy、timely rate、coverage 汇总：不再使用。
 
 后续分析必须从当前正式目录的 `metrics-v2.csv`、`performance.csv` 和 `metrics-overview.csv` 重新读取，并保持 child、wrapper 和 shared-demand 三个统计层次分开。
+
+## 10. 已加入的 CRFT 物理直发路径
+
+为规避 CRFT 原有每个候选目标都进入 MMU `translateTiming()` 的前端竞争，已加入可选的 PDIP 风格物理请求模式：`--crft-physical-requests`。默认值为关闭，未改变原有虚拟翻译路径。
+
+- 需求取指的 `VA line -> PA line + secure` 映射由 CRFT 在 L1I probe 中维护；候选地址有映射时直接构造带 `PAddr` 的 `HardPFReq`，跳过 CRFT MMU translation queue。
+- 映射未命中的候选被丢弃并计入 `physicalMapMisses`，不会猜测物理地址，也不会调用 `translateTiming()`。
+- 物理和虚拟路径共用 PFQ、cache snoop、物理行去重、owner merge、squash、fill 和 resident feedback 生命周期。
+- 新增统计：`physicalMapHits`、`physicalMapMisses`、`physicalRequests`。配置入口位于 `gem5-configs/util/arguments.py`、`gem5-configs/util/cache_configs.py` 和 `gem5-configs/svr-simpoint-run-x86.py`。
+
+实现验证使用 binary SHA256 `0e4ca836767ce9c49a692041a41846351f4c5d7794adfd6a5abb116dc2684f6c`。`/tmp/crft-physical-smoke-20261010` 中的虚拟、物理、FEC-BTB 和 Metrics V2 smoke 均通过；物理模式代表值为 `physicalMapHits=1463`、`physicalMapMisses=0`、`physicalRequests=1463`、`translationRequests=0`、`pfIssued=308`，CRFT 单元测试 `26/26`、Metrics V2 单元测试 `18/18` 通过。该证据只证明请求路径和统计生命周期闭合，不证明四个 workload 的 IPC 已改善。
+
+正式性能验证仍需使用新的 timestamped `06_running` 目录，由用户通过 `run_experiment.sh` 启动同一 binary 的 `FDIP+CRFT` 与 `FDIP+CRFT --crft-physical-requests` 对照，重点读取 core1 的 `fetch.status::itlbWait`、`mmu.itb.exAccesses/exMisses`、CRFT translation/physical counters、IPC 和及时覆盖率。物理模式的 `physicalMapMisses`、映射覆盖范围和地址空间变化必须单独报告，不能把 smoke 的 `translationRequests=0` 外推为 workload 性能结论。
