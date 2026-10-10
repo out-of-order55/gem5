@@ -3,11 +3,11 @@
 ## Identity and timing
 
 - Experiment ID: `crft-physical-11workloads-20261010-191817`
-- Status: `planned`
+- Status: `complete`
 - Purpose: Run the complete fixed 11-workload CRFT matrix with the PDIP-style physical request path.
 - Hypothesis or question: Physical CRFT should avoid the per-candidate MMU timing translation and reduce core1 iTLB/frontend contention while retaining CRFT request, cache, fill, and feedback behavior.
 - Start time (ISO 8601 with timezone): `2026-10-10T19:18:17+08:00` (planned; wrapper records actual launch time)
-- End time (ISO 8601 with timezone): pending user launch
+- End time (ISO 8601 with timezone): `2026-10-10T21:46:04+08:00`
 - Replacement experiment, if rejected: none
 
 ## Source and binary
@@ -88,8 +88,8 @@
 
 ## Analysis and outputs
 
-- Completion-check command: `util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/crft-physical-11workloads-20261010-191817`; inspect all 11 `exit-status.json` files.
-- Analysis/CSV command: after completion, extract per-workload IPC, iTLB wait, ITB accesses/misses, translation counters, physical-map counters, `pfIssued`, demand misses, and metrics V2 fields into `analysis/crft-physical.csv`; validate all closure relations before aggregation.
+- Completion-check command: `util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/crft-physical-11workloads-20261010-191817`; result was `complete`, 11/11, exit 0, failures 0.
+- Analysis/CSV command: final measurement blocks were extracted from the 11 `formal/*/crft-physical/simpoint-*/stats.txt` files and written to `analysis/crft-physical.csv`; closure results are recorded in `analysis/validation.md`.
 - Figure command: plot per-workload IPC, iTLB wait, ITB miss rate, physical map hit/miss counts, and timely coverage from the validated CSV.
 - Expected per-workload tables/figures: 11 rows, one CRFT physical arm per workload; no PDIP or virtual CRFT rows.
 - Normalization and GeoMean rule: raw counters remain per workload; no CRFT/PDIP speedup or GeoMean is reported by this single-arm run. Any later comparison must rerun matching arms with the same binary and inputs.
@@ -97,9 +97,9 @@
 
 ## Final result
 
-- Final status: pending user launch
-- Completed/total: 0/11
-- Failed or retried workloads: pending
-- Evidence links: `inputs/quick-points.csv`, `EXPERIMENT.md`, `formal/`, and post-gate `analysis/`
-- Interpretation: pending formal run
-- Causal/performance claims and limits: pending; no aggregate claim from partial output.
+- Final status: complete
+- Completed/total: 11/11
+- Failed or retried workloads: none; wrapper exit 0; no residual runner or gem5 process.
+- Evidence links: `run-status.json`, `formal/`, `analysis/crft-physical.csv`, and `analysis/validation.md`.
+- Interpretation: physical CRFT issued no CRFT MMU translations, had zero VA-to-PA map misses, and achieved arithmetic-mean accuracy 84.80%, strict timely rate 96.28%, timely yield 81.69%, and timely coverage 16.30% over the 11 fixed representatives.
+- Causal/performance claims and limits: the single-arm run establishes physical-path behavior and measured IPC/iTLB values. It does not isolate the physical-path IPC effect from source/binary or run-to-run variation; a matched virtual-CRFT rerun with this exact binary is required for a clean causal delta.
