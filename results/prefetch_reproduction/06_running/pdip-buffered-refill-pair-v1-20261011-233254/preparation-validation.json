@@ -1,0 +1,28 @@
+{
+  "ready_to_launch": true,
+  "formal_started": false,
+  "expected_runs": 22,
+  "dry_run_commands": {
+    "t0": 11,
+    "buffer-on": 11
+  },
+  "non_buffer_args_match": true,
+  "scope_and_external_paths_exist": true,
+  "preflight_passed": [
+    "t0",
+    "buffer-on"
+  ],
+  "shell_syntax_passed": true,
+  "python_syntax_and_help_passed": true,
+  "incomplete_pair_analyzer_rejected_without_output": true,
+  "external_files_sha256_recorded": 70,
+  "external_bytes": 90118560220,
+  "smoke_binary_sha256": "5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757",
+  "notes": "Only preflight/static/dry-run checks; no formal gem5 process launched. Complete paired analysis remains to be accepted after22/22.",
+  "diff_check": "Passed for new code/docs; exact historical CSV CRLF, source patch context whitespace and unchanged config EOF excluded to preserve snapshot bytes.",
+  "diff_check_snapshot_exclusions": [
+    "results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/source/working-source.patch",
+    "results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/inputs/quick-points.csv",
+    "results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/configuration/util/cpu_configs.py"
+  ]
+}

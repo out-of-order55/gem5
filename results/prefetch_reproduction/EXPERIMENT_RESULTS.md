@@ -1742,3 +1742,27 @@ python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_r
 
 最后一条同时生成验证JSON、CSV与PNG/PDF；输出目录已存在时另选路径。正式实验由用户执行wrapper，须同binary重测既定T0与buffer-on，不复用旧binary的baseline。
 <!-- pdip-buffered-refill-final-smoke-20261011-2256:end -->
+
+
+<!-- pdip-buffered-refill-pair-v1-20261011-233254:start -->
+### 已准备，待用户启动：PDIP 按本次 refill latency 的受控对照
+
+- 类别：03_diagnostics；运行目录：[pdip-buffered-refill-pair-v1-20261011-233254](06_running/pdip-buffered-refill-pair-v1-20261011-233254/)。T0 和 buffer-on 分别有完整 EXPERIMENT.md，尚未启动正式进程，当前 0/22。
+- 目的：在同一冻结 binary/config/input 上测量 buffer 开关。T0 保持 FDIP+PDIP unified-trigger、512x8/tag10/train25%/BTB8192；buffer-on 只开启 6-entry history training，按每个 miss 的实际 refill latency 选择。其余 source-relative、dictionary、timely-trigger、FEC-BTB、oracle、victim-BTB 均关闭，正式 SQL 关闭。
+- 范围：固定 quick-points 的 11 个 workload/SID；两臂顺序运行，各 11/11，共 22/22；10M warmup + 100M measurement；每任务 timeout 24000 秒、wrapper wall timeout 604800 秒；jobs16 上限，每臂最多 11 个实际任务。
+- 来源：source `cb16ed33417ddac06c6c26e6a60bbefa27df58fd` + 已记录的工作区修改；冻结 binary SHA256 `5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757`。Binary/config/runner/selection/analysis 复制并校验；共享 checkpoint/kernel/disk/cluster 全文件 SHA256 和 stat identity 见 provenance.json，启动和最终分析拒绝输入变化。
+- 统计实例：`board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`，读取最终 measurement block；buffer selected=timely+fallback=lead samples=histogram sum，T0 buffer 计数为 0；同时验证 V2 请求生命周期、requestor/Multi/children、PDIP queue/refill/inflight/lookup。core1 IPC=instructions/cycles。
+- 前置证据：同 binary final smoke 2/2 和 shared selector unit 9/9 已通过；本次不重复 smoke。正式实验与分析尚无性能结果，不引用历史 binary 的 baseline。
+- 完成门禁：两臂每项唯一 `end of SimPoint interval`、正确配置/ROI、完整 raw stats/config/command/status、wrapper exit0、统计闭合、冻结输入/配置/命令对齐、无 owned runner/gem5 残留；22/22 全部通过后才输出受控比较。Formal analyzer 目前仅静态验证，首次完整执行须在新矩阵完成后验收。
+
+从 `/data1/GB/gem5` 执行。这个脚本由用户启动，内部依次调用两个 `run_experiment.sh run`，完整 wrapper 命令见两个 arm 的 EXPERIMENT.md：
+
+```bash
+sh results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/launch-user.sh
+util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/t0 --follow
+util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on --follow
+python3 results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_refill_pair.py --root results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254 --out results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/analysis
+```
+
+最后一条在两臂完成后执行，同时生成 `analysis/per-workload.csv`、`validation.json`、`ipc-speedup.png/.pdf`，逐 workload 和 IPC ratio GeoMean 仅在全门禁通过后写出。计数分母与性能分母分离，不用 fixed40 histogram 推断当前 timely，也不把 buffer selection 当作最终训练及时率；本矩阵不代表 online77-runmatrix 验收或 reusable baseline 注册。
+<!-- pdip-buffered-refill-pair-v1-20261011-233254:end -->

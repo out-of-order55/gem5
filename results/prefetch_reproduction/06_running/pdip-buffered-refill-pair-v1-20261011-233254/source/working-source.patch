@@ -1,0 +1,2490 @@
+diff --git a/gem5-configs/svr-simpoint-run-x86.py b/gem5-configs/svr-simpoint-run-x86.py
+index 1ad826a2ee..efc6c2fbc0 100644
+--- a/gem5-configs/svr-simpoint-run-x86.py
++++ b/gem5-configs/svr-simpoint-run-x86.py
+@@ -35,6 +35,12 @@ if args.sid is None:
+     raise ValueError("--sid is required")
+ if args.crft_physical_requests and not args.crft:
+     raise ValueError("--crft-physical-requests requires --crft")
++if args.pdip_debug_mode == "branch-events" and (
++        not args.pdip or not args.pdip_debug_db or args.fec_monitor):
++    raise ValueError(
++        "--pdip-debug-mode branch-events requires --pdip and --pdip-debug-db "
++        "and excludes --fec-monitor"
++    )
+ if args.test_insts and (args.warmup_insts or args.measurement_insts):
+     raise ValueError(
+         "--test-insts cannot be combined with --warmup-insts or "
+@@ -223,6 +229,7 @@ board = X86Board(
+         ),
+         pdip_row_replacement=args.pdip_row_replacement,
+         pdip_debug_db=args.pdip_debug_db,
++        pdip_debug_mode=args.pdip_debug_mode,
+         pdip_training_probability=args.pdip_training_probability,
+         pdip_fec_filter_confirmation=args.pdip_fec_filter_confirmation,
+         pdip_fec_filter_entries=args.pdip_fec_filter_entries,
+diff --git a/gem5-configs/util/arguments.py b/gem5-configs/util/arguments.py
+index 053cd2882f..60ade77383 100644
+--- a/gem5-configs/util/arguments.py
++++ b/gem5-configs/util/arguments.py
+@@ -402,6 +402,14 @@ parser.add_argument(
+     help="SQLite database for full PDIP target-dictionary debug tracing.",
+ )
+ 
++parser.add_argument(
++    "--pdip-debug-mode",
++    choices=("full", "branch-events"),
++    default="full",
++    help=("PDIP SQLite trace schema: full keeps the existing diagnostic tables; "
++          "branch-events records only committed PDIP-filled-line branch events."),
++)
++
+ parser.add_argument(
+     "--pdip-training-probability",
+     type=int,
+diff --git a/gem5-configs/util/cache_configs.py b/gem5-configs/util/cache_configs.py
+index 2d73a7e1d0..a7395fb5d3 100644
+--- a/gem5-configs/util/cache_configs.py
++++ b/gem5-configs/util/cache_configs.py
+@@ -154,6 +154,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+         pdip_target_encoding_usefulness_feedback=True,
+         pdip_row_replacement="max-confidence",
+         pdip_debug_db="",
++        pdip_debug_mode="full",
+         pdip_training_probability=25,
+         pdip_fec_filter_confirmation=False,
+         pdip_fec_filter_entries=1024,
+@@ -208,6 +209,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+         )
+         self._pdip_row_replacement = pdip_row_replacement
+         self._pdip_debug_db = pdip_debug_db
++        self._pdip_debug_mode = pdip_debug_mode
+         self._pdip_training_probability = pdip_training_probability
+         self._pdip_fec_filter_confirmation = pdip_fec_filter_confirmation
+         self._pdip_fec_filter_entries = pdip_fec_filter_entries
+@@ -405,6 +407,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+                             f"{self._pdip_debug_db}.core{i}"
+                             if self._pdip_debug_db else ""
+                         ),
++                        pdip_debug_mode=self._pdip_debug_mode,
+                         training_probability=self._pdip_training_probability,
+                         fec_filter_confirmation=self._pdip_fec_filter_confirmation,
+                         fec_filter_entries=self._pdip_fec_filter_entries,
+diff --git a/src/arch/x86/tlb.cc b/src/arch/x86/tlb.cc
+index 80d11f7480..7f9037f710 100644
+--- a/src/arch/x86/tlb.cc
++++ b/src/arch/x86/tlb.cc
+@@ -53,6 +53,7 @@
+ #include "mem/packet_access.hh"
+ #include "mem/page_table.hh"
+ #include "mem/request.hh"
++#include "mem/fec_translation_evidence.hh"
+ #include "sim/full_system.hh"
+ #include "sim/process.hh"
+ #include "sim/pseudo_inst.hh"
+@@ -90,6 +91,7 @@ TLB::evictLRU()
+             lru = i;
+     }
+ 
++    capacityVictims[{tlb[lru].vaddr, tlb[lru].logBytes}] = curTick();
+     assert(tlb[lru].trieHandle);
+     trie.remove(tlb[lru].trieHandle);
+     tlb[lru].trieHandle = NULL;
+@@ -121,6 +123,7 @@ TLB::insert(Addr vpn, const TlbEntry &entry, uint64_t pcid)
+     *newEntry = entry;
+     newEntry->lruSeq = nextSeq();
+     newEntry->vaddr = vpn;
++    capacityVictims.erase({vpn, entry.logBytes});
+     if (FullSystem) {
+         newEntry->trieHandle =
+         trie.insert(vpn, TlbEntryTrie::MaxBits-entry.logBytes, newEntry);
+@@ -144,6 +147,7 @@ TLB::lookup(Addr va, bool update_lru)
+ void
+ TLB::flushAll()
+ {
++    capacityVictims.clear();
+     DPRINTF(TLB, "Invalidating all entries.\n");
+     for (unsigned i = 0; i < size; i++) {
+         if (tlb[i].trieHandle) {
+@@ -163,6 +167,7 @@ TLB::setConfigAddress(uint32_t addr)
+ void
+ TLB::flushNonGlobal()
+ {
++    capacityVictims.clear();
+     DPRINTF(TLB, "Invalidating all non global entries.\n");
+     for (unsigned i = 0; i < size; i++) {
+         if (tlb[i].trieHandle && !tlb[i].global) {
+@@ -176,6 +181,7 @@ TLB::flushNonGlobal()
+ void
+ TLB::demapPage(Addr va, uint64_t asn)
+ {
++    capacityVictims.clear();
+     TlbEntry *entry = trie.lookup(va);
+     if (entry) {
+         trie.remove(entry->trieHandle);
+@@ -432,6 +438,26 @@ TLB::translate(const RequestPtr &req,
+ 
+             pageAlignedVaddr = concAddrPcid(pageAlignedVaddr, pcid);
+             TlbEntry *entry = lookup(pageAlignedVaddr);
++            if (mode == BaseMMU::Execute && req->isInstFetch() &&
++                !req->isPrefetch()) {
++                auto evidence = req->getExtension<FecTranslationEvidence>();
++                if (evidence && !evidence->observed) {
++                    evidence->observed = true;
++                    evidence->hit = entry != nullptr;
++                    evidence->pageWalk = !entry && FullSystem;
++                    if (!entry) {
++                        for (unsigned bits : {12U, 21U, 22U, 30U}) {
++                            const Addr base = concAddrPcid(
++                                vaddr & ~mask(bits), pcid);
++                            auto victim = capacityVictims.find({base, bits});
++                            if (victim != capacityVictims.end()) {
++                                evidence->capacityEviction = victim->second;
++                                break;
++                            }
++                        }
++                    }
++                }
++            }
+ 
+             switch (mode) {
+                 case BaseMMU::Read:
+diff --git a/src/arch/x86/tlb.hh b/src/arch/x86/tlb.hh
+index efdf5c7140..53fd050b33 100644
+--- a/src/arch/x86/tlb.hh
++++ b/src/arch/x86/tlb.hh
+@@ -42,6 +42,8 @@
+ #include <vector>
+ 
+ #include "arch/generic/tlb.hh"
++#include <map>
++
+ #include "arch/x86/pagetable.hh"
+ #include "base/trie.hh"
+ #include "mem/request.hh"
+@@ -106,6 +108,9 @@ namespace X86ISA
+ 
+         TlbEntryTrie trie;
+         uint64_t lruSeq;
++        // Capacity-removal tombstones keyed by page base plus PCID and size.
++        // Flush/demap clears them conservatively; checkpoint history is unknown.
++        std::map<std::pair<Addr, unsigned>, Tick> capacityVictims;
+ 
+         AddrRange m5opRange;
+ 
+diff --git a/src/cpu/o3/cpu.hh b/src/cpu/o3/cpu.hh
+index 2a7d3ff5ce..8a6de06a04 100644
+--- a/src/cpu/o3/cpu.hh
++++ b/src/cpu/o3/cpu.hh
+@@ -201,6 +201,11 @@ class CPU : public BaseCPU
+         return fetch.icacheStallRequest(tid);
+     }
+ 
++    RequestPtr itlbStallRequest(ThreadID tid) const
++    {
++        return fetch.itlbStallRequest(tid);
++    }
++
+     ProbePointArg<PacketPtr> *ppInstAccessComplete;
+     ProbePointArg<std::pair<DynInstPtr, PacketPtr> > *ppDataAccessComplete;
+     ProbePointArg<RequestPtr> *ppDecodeIcacheStall;
+diff --git a/src/cpu/o3/decode.cc b/src/cpu/o3/decode.cc
+index 6e6e855cac..83e2da7bc5 100644
+--- a/src/cpu/o3/decode.cc
++++ b/src/cpu/o3/decode.cc
+@@ -49,6 +49,7 @@
+ #include "debug/Activity.hh"
+ #include "debug/Decode.hh"
+ #include "params/BaseO3CPU.hh"
++#include "mem/fec_translation_evidence.hh"
+ #include "sim/full_system.hh"
+ 
+ // clang complains about std::set being overloaded with Packet::set if
+@@ -582,6 +583,12 @@ Decode::tick()
+             insts[tid].empty()) {
+             if (const auto req = cpu->icacheStallRequest(tid))
+                 cpu->ppDecodeIcacheStall->notify(req);
++            if (const auto req = cpu->itlbStallRequest(tid)) {
++                if (auto evidence = req->getExtension<FecTranslationEvidence>()) {
++                    if (evidence->decodeStallCycles++ == 0)
++                        evidence->firstDecodeStall = curTick();
++                }
++            }
+         }
+     }
+ 
+diff --git a/src/cpu/o3/dyn_inst.hh b/src/cpu/o3/dyn_inst.hh
+index 6cd7568c5a..7d33e67abb 100644
+--- a/src/cpu/o3/dyn_inst.hh
++++ b/src/cpu/o3/dyn_inst.hh
+@@ -125,6 +125,10 @@ class DynInst : public ExecContext, public RefCounted
+     /** The sequence number of the instruction. */
+     InstSeqNum seqNum = 0;
+ 
++    // Byte sources captured during fetch, including straddling macroops.
++    std::array<RequestPtr, 2> fecFetchRequests{};
++    uint64_t fecFetchMacroId = 0;
++
+     // Observation-only identity of the PDIP-filled instruction-cache
+     // residency which supplied this dynamic instruction.  These fields are
+     // populated at Fetch and deliberately remain on the DynInst after the
+diff --git a/src/cpu/o3/fetch.cc b/src/cpu/o3/fetch.cc
+index 7176433a41..380012453b 100644
+--- a/src/cpu/o3/fetch.cc
++++ b/src/cpu/o3/fetch.cc
+@@ -41,6 +41,9 @@
+  */
+ 
+ #include "cpu/o3/fetch.hh"
++#include "mem/fec_translation_evidence.hh"
++#include "mem/fec_line_evidence.hh"
++#include <cstring>
+ 
+ #include <algorithm>
+ #include <cstring>
+@@ -310,6 +313,9 @@ Fetch::clearStates(ThreadID tid)
+     fetchBufferPC[tid] = 0;
+     fetchBufferValid[tid] = false;
+     fetchQueue[tid].clear();
++    fecFetchBufferReq[tid].reset();
++    fecInstructionReqs[tid] = {};
++    fecMacroId[tid] = 0;
+ 
+     // TODO not sure what to do with priorityList for now
+     // priorityList.push_back(tid);
+@@ -375,6 +381,9 @@ Fetch::processCacheCompletion(PacketPtr pkt)
+ 
+     memcpy(fetchBuffer[tid], pkt->getConstPtr<uint8_t>(), fetchBufferSize);
+     fetchBufferValid[tid] = true;
++    fecFetchBufferReq[tid] = pkt->req;
++    if (auto e = pkt->req->getExtension<FecLineEvidence>())
++        e->response = curTick();
+ 
+     // Wake up the CPU (if it went to sleep and was waiting on
+     // this completion event).
+@@ -566,6 +575,19 @@ Fetch::fetchCacheLine(Addr vaddr, ThreadID tid, Addr pc)
+         Request::INST_FETCH, cpu->instRequestorId(), pc,
+         cpu->thread[tid]->contextId());
+ 
++    auto evidence = std::make_shared<FecTranslationEvidence>();
++    evidence->start = curTick();
++    mem_req->setExtension(evidence);
++    auto line_evidence = std::make_shared<FecLineEvidence>();
++    line_evidence->requestId = ++fecNextRequestId;
++    line_evidence->created = curTick();
++    if (decoupledFrontEnd) {
++        if (auto head = ftq->readHead(tid)) {
++            line_evidence->ftqId = head->ftNum();
++            line_evidence->hasFtq = true;
++        }
++    }
++    mem_req->setExtension(line_evidence);
+     mem_req->taskId(cpu->taskId());
+ 
+     memReq[tid] = mem_req;
+@@ -598,6 +620,11 @@ Fetch::finishTranslation(const Fault &fault, const RequestPtr &mem_req)
+     }
+ 
+ 
++    if (auto evidence = mem_req->getExtension<FecTranslationEvidence>()) {
++        evidence->end = curTick();
++        evidence->pageFault = fault != NoFault && std::strcmp(fault->name(), "Page-Fault") == 0;
++    }
++
+     // If translation was successful, attempt to read the icache block.
+     if (fault == NoFault) {
+         // Check that we're not going off into random memory
+@@ -725,6 +752,8 @@ Fetch::doSquash(const PCStateBase &new_pc, const DynInstPtr squashInst,
+     else
+         macroop[tid] = NULL;
+     decoder[tid]->reset();
++    fecInstructionReqs[tid] = {};
++    fecMacroId[tid] = 0;
+ 
+     // Clear the icache miss if it's outstanding.
+     if (fetchStatus[tid] == IcacheWaitResponse) {
+@@ -1032,6 +1061,12 @@ Fetch::buildInst(ThreadID tid, StaticInstPtr staticInst,
+     DynInstPtr instruction = new (arrays) DynInst(
+             arrays, staticInst, curMacroop, this_pc, next_pc, seq, cpu);
+     instruction->setTid(tid);
++    if (!fecMacroId[tid])
++        fecMacroId[tid] = ++fecNextMacroId;
++    instruction->fecFetchMacroId = fecMacroId[tid];
++    instruction->fecFetchRequests = fecInstructionReqs[tid];
++    if (!instruction->fecFetchRequests[0] && fetchBufferValid[tid])
++        instruction->fecFetchRequests[0] = fecFetchBufferReq[tid];
+ 
+     instruction->setThreadState(cpu->thread[tid]);
+ 
+@@ -1244,6 +1279,14 @@ Fetch::fetch(bool &status_change)
+ 
+             memcpy(dec_ptr->moreBytesPtr(),
+                     fetchBuffer[tid] + blkOffset * instSize, instSize);
++            const auto &source_req = fecFetchBufferReq[tid];
++            auto &byte_reqs = fecInstructionReqs[tid];
++            if (!byte_reqs[0]) {
++                byte_reqs[0] = source_req;
++            } else if (byte_reqs[0] != source_req && byte_reqs[1] != source_req) {
++                fatal_if(byte_reqs[1], "FEC line monitor requires at most two byte sources per instruction");
++                byte_reqs[1] = source_req;
++            }
+             decoder[tid]->moreBytes(this_pc, fetchAddr);
+ 
+             if (dec_ptr->needMoreBytes()) {
+@@ -1327,6 +1370,8 @@ Fetch::fetch(bool &status_change)
+                 blkOffset = (fetchAddr - fetchBufferPC[tid]) / instSize;
+                 pcOffset = 0;
+                 curMacroop = NULL;
++                fecInstructionReqs[tid] = {};
++                fecMacroId[tid] = 0;
+             }
+ 
+             // Check if the PC exceed the fetch target.
+diff --git a/src/cpu/o3/fetch.hh b/src/cpu/o3/fetch.hh
+index a07b8eadc9..7d9355acc4 100644
+--- a/src/cpu/o3/fetch.hh
++++ b/src/cpu/o3/fetch.hh
+@@ -225,6 +225,11 @@ class Fetch
+     }
+ 
+ 
++    RequestPtr itlbStallRequest(ThreadID tid) const
++    {
++        return fetchStatus[tid] == ItlbWait ? memReq[tid] : nullptr;
++    }
++
+     /** Registers probes. */
+     void regProbePoints();
+ 
+@@ -519,6 +524,12 @@ class Fetch
+     /** Whether or not the fetch buffer data is valid. */
+     bool fetchBufferValid[MaxThreads];
+ 
++    RequestPtr fecFetchBufferReq[MaxThreads];
++    std::array<RequestPtr, 2> fecInstructionReqs[MaxThreads];
++    uint64_t fecMacroId[MaxThreads]{};
++    uint64_t fecNextMacroId = 0;
++    uint64_t fecNextRequestId = 0;
++
+     /** Size of instructions. */
+     int instSize;
+ 
+diff --git a/src/mem/cache/base.cc b/src/mem/cache/base.cc
+index 3c9d01c904..0b88431f13 100644
+--- a/src/mem/cache/base.cc
++++ b/src/mem/cache/base.cc
+@@ -614,7 +614,7 @@ BaseCache::recvTimingResp(PacketPtr pkt)
+             writeAllocator->allocate() : mshr->allocOnFill();
+         blk = handleFill(pkt, blk, writebacks, allocate);
+         assert(blk != nullptr);
+-        ppFill->notify(CacheAccessProbeArg(pkt, accessor));
++        ppFill->notify(CacheAccessProbeArg(pkt, accessor, mshr));
+     }
+ 
+     // Don't want to promote the Locked RMW Read until
+@@ -687,7 +687,6 @@ BaseCache::recvTimingResp(PacketPtr pkt)
+     delete pkt;
+ }
+ 
+-
+ void
+ BaseCache::observePrefetchMetricsResponse(const MSHR::TargetList &targets,
+                                          PacketPtr pkt, CacheBlk *blk,
+@@ -721,6 +720,7 @@ BaseCache::observePrefetchMetricsResponse(const MSHR::TargetList &targets,
+     }
+ }
+ 
++
+ Tick
+ BaseCache::recvAtomic(PacketPtr pkt)
+ {
+@@ -859,7 +859,7 @@ BaseCache::functionalAccess(PacketPtr pkt, bool from_cpu_side)
+ 
+ void
+ BaseCache::updateBlockData(CacheBlk *blk, const PacketPtr cpkt,
+-    bool has_old_data)
++    bool has_old_data, bool eviction)
+ {
+     CacheDataUpdateProbeArg data_update(
+         regenerateBlkAddr(blk), blk->isSecure(),
+@@ -871,6 +871,8 @@ BaseCache::updateBlockData(CacheBlk *blk, const PacketPtr cpkt,
+         }
+     }
+ 
++    data_update.eviction = eviction;
++
+     // Actually perform the data update
+     if (cpkt) {
+         cpkt->writeDataToBlock(blk->data, blkSize);
+@@ -1035,6 +1037,7 @@ BaseCache::getNextQueueEntry()
+                 // schedule the send
+                 prefetcher->metricsV2Admission(pkt, true,
+                     prefetch::RequestMetricsV2::Drop::Cache);
++                prefetcher->notifyPrefetchIssued(pkt);
+                 return allocateMissBuffer(pkt, curTick(), false);
+             }
+         }
+@@ -1793,7 +1796,7 @@ BaseCache::invalidateBlock(CacheBlk *blk, bool eviction)
+     }
+ 
+     // Notify that the data contents for this address are no longer present
+-    updateBlockData(blk, nullptr, blk->isValid());
++    updateBlockData(blk, nullptr, blk->isValid(), eviction);
+ 
+     // If handling a block present in the Tags, let it do its invalidation
+     // process, which will update stats and invalidate the block itself
+diff --git a/src/mem/cache/base.hh b/src/mem/cache/base.hh
+index a335a4e8e7..b274bc7fbe 100644
+--- a/src/mem/cache/base.hh
++++ b/src/mem/cache/base.hh
+@@ -628,7 +628,7 @@ class BaseCache : public ClockedObject
+      * @param has_old_data Whether this block had data previously.
+      */
+     void updateBlockData(CacheBlk *blk, const PacketPtr cpkt,
+-        bool has_old_data);
++        bool has_old_data, bool eviction = false);
+ 
+     /**
+      * Handle doing the Compare and Swap function for SPARC.
+diff --git a/src/mem/cache/cache_probe_arg.hh b/src/mem/cache/cache_probe_arg.hh
+index 7658a3a281..11b9802014 100644
+--- a/src/mem/cache/cache_probe_arg.hh
++++ b/src/mem/cache/cache_probe_arg.hh
+@@ -44,6 +44,8 @@
+ namespace gem5
+ {
+ 
++class MSHR;
++
+ /**
+  * Provides generic cache lookup functions. A cache may provide
+  * a CacheAccessor object to other components that need to perform
+@@ -83,9 +85,12 @@ class CacheAccessProbeArg
+     PacketPtr pkt;
+     /** Accessor for the cache */
+     CacheAccessor &cache;
++    /** MSHR serving a fill, if this is a cache fill probe */
++    MSHR *mshr;
+ 
+-    CacheAccessProbeArg(PacketPtr _pkt, CacheAccessor &_cache)
+-        :pkt(_pkt), cache(_cache)
++    CacheAccessProbeArg(PacketPtr _pkt, CacheAccessor &_cache,
++                        MSHR *_mshr = nullptr)
++        :pkt(_pkt), cache(_cache), mshr(_mshr)
+     {
+     }
+ };
+@@ -109,7 +114,9 @@ struct CacheDataUpdateProbeArg
+     std::vector<uint64_t> newData;
+     /** Set if the update is from a prefetch or evicting a prefetched
+     *  block that was never used. */
+-    bool hwPrefetched;
++    bool hwPrefetched = false;
++    /** True only for an explicit replacement/eviction, not a snoop. */
++    bool eviction = false;
+     /** Accessor for the cache */
+     CacheAccessor &accessor;
+ 
+diff --git a/src/mem/cache/mshr.cc b/src/mem/cache/mshr.cc
+index 476408ea3a..d6dece69fb 100644
+--- a/src/mem/cache/mshr.cc
++++ b/src/mem/cache/mshr.cc
+@@ -589,6 +589,35 @@ MSHR::extractServiceableTargets(PacketPtr pkt)
+     return ready_targets;
+ }
+ 
++std::vector<PacketPtr>
++MSHR::getServiceableTargetPackets(const PacketPtr pkt) const
++{
++    std::vector<PacketPtr> ready_packets;
++
++    if (pkt->cmd == MemCmd::ReadRespWithInvalidate) {
++        auto it = targets.begin();
++        if (it == targets.end())
++            return ready_packets;
++
++        ready_packets.push_back(it->pkt);
++        if (it->pkt->cmd == MemCmd::LockedRMWReadReq)
++            return ready_packets;
++
++        for (++it; it != targets.end(); ++it) {
++            if (it->source != Target::FromCPU)
++                ready_packets.push_back(it->pkt);
++        }
++        return ready_packets;
++    }
++
++    for (auto it = targets.begin(); it != targets.end(); ++it) {
++        ready_packets.push_back(it->pkt);
++        if (it->pkt->cmd == MemCmd::LockedRMWReadReq)
++            break;
++    }
++    return ready_packets;
++}
++
+ bool
+ MSHR::promoteDeferredTargets()
+ {
+diff --git a/src/mem/cache/mshr.hh b/src/mem/cache/mshr.hh
+index 6f8c1b40a3..ab58c615f3 100644
+--- a/src/mem/cache/mshr.hh
++++ b/src/mem/cache/mshr.hh
+@@ -460,6 +460,13 @@ class MSHR : public QueueEntry, public Printable
+      */
+     TargetList extractServiceableTargets(PacketPtr pkt);
+ 
++    /**
++     * Return the packets that extractServiceableTargets() would service for
++     * the supplied response without changing the MSHR target lists.
++     */
++    std::vector<PacketPtr> getServiceableTargetPackets(
++        const PacketPtr pkt) const;
++
+     /**
+      * Returns true if there are targets left.
+      * @return true if there are targets
+diff --git a/src/mem/cache/prefetch/Prefetcher.py b/src/mem/cache/prefetch/Prefetcher.py
+index 2d94438e24..c6fe5a0f0d 100644
+--- a/src/mem/cache/prefetch/Prefetcher.py
++++ b/src/mem/cache/prefetch/Prefetcher.py
+@@ -954,6 +954,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
+     pdip_debug_db = Param.String(
+         "", "SQLite database for full PDIP target-dictionary debug tracing"
+     )
++    pdip_debug_mode = Param.String(
++        "full", "PDIP SQLite schema mode: full or branch-events"
++    )
+     training_probability = Param.Percent(25, "Probability of learning a target")
+     fec_filter_confirmation = Param.Bool(
+         False, "Require a second FEC observation before allocating a predictor entry"
+diff --git a/src/mem/cache/prefetch/SConscript b/src/mem/cache/prefetch/SConscript
+index f2d0a70850..c7e0ff6400 100644
+--- a/src/mem/cache/prefetch/SConscript
++++ b/src/mem/cache/prefetch/SConscript
+@@ -69,6 +69,7 @@ Source('tagged.cc')
+ Source('fdp.cc')
+ Source('pdip.cc')
+ GTest('pdip_buffered_trigger.test', 'pdip_buffered_trigger.test.cc')
++Source('fec_line_monitor.cc')
+ Source('call_cond_monitor.cc')
+ Source('call_region_footprint_table.cc')
+ Source('call_region_prefetcher.cc')
+diff --git a/src/mem/cache/prefetch/pdip.cc b/src/mem/cache/prefetch/pdip.cc
+index aee3795c66..daf13946b5 100644
+--- a/src/mem/cache/prefetch/pdip.cc
++++ b/src/mem/cache/prefetch/pdip.cc
+@@ -128,6 +128,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
+       targetEncodingUsefulnessFeedback(p.target_encoding_usefulness_feedback),
+       rowReplacement(p.row_replacement),
+       pdipDebugDb(p.pdip_debug_db),
++      branchEventsOnly(p.pdip_debug_mode == "branch-events"),
+       callCondMonitorEnabled(p.call_cond_monitor),
+       trainingProbability(p.training_probability),
+       fecFilterConfirmation(p.fec_filter_confirmation),
+@@ -169,6 +170,11 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
+              "PDIP target_address_bits must be in [1, 63]");
+     fatal_if(targetMaskBits == 0 || targetMaskBits > 63,
+              "PDIP target_mask_bits must be in [1, 63]");
++    fatal_if(p.pdip_debug_mode != "full" &&
++             p.pdip_debug_mode != "branch-events",
++             "PDIP pdip_debug_mode must be full or branch-events");
++    fatal_if(branchEventsOnly && callCondMonitorEnabled,
++             "PDIP branch-events debug mode cannot enable call-cond tracing");
+     fatal_if(targetDictionaryEnabled &&
+              (targetDictionaryEntries == 0 || targetDictionaryAssoc == 0),
+              "PDIP V1 target dictionary dimensions must be non-zero");
+@@ -252,7 +258,7 @@ void
+ PriorityDirectedPrefetcher::debugCallFrameOpen(ThreadID tid,
+                                                 const CallFrame &frame)
+ {
+-    if (!debugDb || !monitorOnly)
++    if (!debugDb || branchEventsOnly || !monitorOnly)
+         return;
+     char *sql = sqlite3_mprintf(
+         "INSERT INTO passive_call_frames(frame_id,thread_id,parent_frame_id,"
+@@ -272,7 +278,7 @@ PriorityDirectedPrefetcher::debugCallFrameClose(
+     Tick return_tick, uint64_t return_commit_inst,
+     uint64_t inclusive_instructions, uint64_t exclusive_instructions)
+ {
+-    if (!debugDb || !monitorOnly)
++    if (!debugDb || branchEventsOnly || !monitorOnly)
+         return;
+     char *sql = sqlite3_mprintf(
+         "UPDATE passive_call_frames SET return_inst_pc=%lld,"
+@@ -441,6 +447,27 @@ PriorityDirectedPrefetcher::initDebugDb()
+         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+     fatal_if(rc != SQLITE_OK, "Cannot open PDIP debug database %s: %s",
+              pdipDebugDb.c_str(), debugDb ? sqlite3_errmsg(debugDb) : "unknown");
++    const char *branch_schema =
++        "PRAGMA journal_mode=WAL;"
++        "PRAGMA synchronous=OFF;"
++        "CREATE TABLE IF NOT EXISTS pdip_prefetch_branch_events("
++        "id INTEGER PRIMARY KEY, residency_id INTEGER NOT NULL,"
++        "tid INTEGER NOT NULL, seq_num INTEGER NOT NULL,"
++        "branch_pc INTEGER NOT NULL, physical_line INTEGER NOT NULL,"
++        "target_offset INTEGER NOT NULL, branch_type TEXT NOT NULL,"
++        "predicted_taken INTEGER NOT NULL, actual_taken INTEGER NOT NULL,"
++        "mispredict INTEGER NOT NULL, mispredict_cause TEXT NOT NULL,"
++        "fetch_tick INTEGER NOT NULL, fill_tick INTEGER NOT NULL,"
++        "mispredict_tick INTEGER NOT NULL, commit_tick INTEGER NOT NULL,"
++        "lifecycle TEXT NOT NULL);";
++    char *error = nullptr;
++    fatal_if(sqlite3_exec(debugDb, branch_schema, nullptr, nullptr, &error) !=
++                 SQLITE_OK,
++             "Cannot create PDIP branch-event schema: %s",
++             error ? error : "unknown");
++    sqlite3_free(error);
++    if (branchEventsOnly)
++        return;
+     const char *schema =
+         "PRAGMA journal_mode=WAL;"
+         "PRAGMA synchronous=OFF;"
+@@ -530,16 +557,6 @@ PriorityDirectedPrefetcher::initDebugDb()
+         "inclusive_instructions INTEGER NOT NULL DEFAULT -1,"
+         "exclusive_instructions INTEGER NOT NULL DEFAULT -1,"
+         "matched INTEGER NOT NULL DEFAULT 0);"
+-        "CREATE TABLE IF NOT EXISTS pdip_prefetch_branch_events("
+-        "id INTEGER PRIMARY KEY, residency_id INTEGER NOT NULL,"
+-        "tid INTEGER NOT NULL, seq_num INTEGER NOT NULL,"
+-        "branch_pc INTEGER NOT NULL, physical_line INTEGER NOT NULL,"
+-        "target_offset INTEGER NOT NULL, branch_type TEXT NOT NULL,"
+-        "predicted_taken INTEGER NOT NULL, actual_taken INTEGER NOT NULL,"
+-        "mispredict INTEGER NOT NULL, mispredict_cause TEXT NOT NULL,"
+-        "fetch_tick INTEGER NOT NULL, fill_tick INTEGER NOT NULL,"
+-        "mispredict_tick INTEGER NOT NULL, commit_tick INTEGER NOT NULL,"
+-        "lifecycle TEXT NOT NULL);"
+         "CREATE TABLE IF NOT EXISTS active_lifecycle_events("
+         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, action TEXT,"
+         "trigger_addr INTEGER, target_addr INTEGER, target_physical_line INTEGER,"
+@@ -551,7 +568,7 @@ PriorityDirectedPrefetcher::initDebugDb()
+         "live_target_count INTEGER, duplicate_target_reference_count INTEGER,"
+         "row_occupancy INTEGER, useful INTEGER, late INTEGER, unused INTEGER,"
+         "timely INTEGER);";
+-    char *error = nullptr;
++    error = nullptr;
+     fatal_if(sqlite3_exec(debugDb, schema, nullptr, nullptr, &error) != SQLITE_OK,
+              "Cannot create PDIP debug schema: %s", error ? error : "unknown");
+     sqlite3_free(error);
+@@ -706,7 +723,7 @@ PriorityDirectedPrefetcher::debugDictionaryEvent(
+     const char *event, Addr address, unsigned set, int hit, int allocated,
+     uint32_t target_id)
+ {
+-    if (!debugDb || !targetDictionary)
++    if (!debugDb || branchEventsOnly || !targetDictionary)
+         return;
+     sqlite3_exec(debugDb, "BEGIN;", nullptr, nullptr, nullptr);
+     char *sql = sqlite3_mprintf(
+@@ -733,7 +750,7 @@ PriorityDirectedPrefetcher::debugRefEvent(const char *action, Addr trigger,
+                                            Addr target, unsigned old_refs,
+                                            unsigned new_refs)
+ {
+-    if (!debugDb)
++    if (!debugDb || branchEventsOnly)
+         return;
+     char *sql = sqlite3_mprintf(
+         "INSERT INTO target_ref_events VALUES(NULL,%llu,%llu,%llu,%llu,'%q',%u,%u);",
+@@ -747,7 +764,7 @@ PriorityDirectedPrefetcher::debugRefEvent(const char *action, Addr trigger,
+ void
+ PriorityDirectedPrefetcher::debugTriggerEvent(const char *action, Addr trigger)
+ {
+-    if (!debugDb)
++    if (!debugDb || branchEventsOnly)
+         return;
+     char *sql = sqlite3_mprintf(
+         "INSERT INTO trigger_events VALUES(NULL,%llu,%llu,%llu,'%q');",
+@@ -765,7 +782,7 @@ PriorityDirectedPrefetcher::debugActiveLifecycleEvent(
+     bool reuse, bool reinsert, int useful, int late, int unused, int timely,
+     Tick firstLookupTick)
+ {
+-    if (!debugDb || monitorOnly)
++    if (!debugDb || branchEventsOnly || monitorOnly)
+         return;
+ 
+     const FecCorrelation correlation{trigger,
+@@ -848,7 +865,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
+     int64_t call_to_finalize_instructions, int64_t call_to_finalize_cycles,
+     const CoarseEvidence &coarse)
+ {
+-    if (!debugDb)
++    if (!debugDb || branchEventsOnly)
+         return;
+     static constexpr std::array<const char *,
+         static_cast<size_t>(TriggerCause::NumCauses)> names = {
+@@ -907,7 +924,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
+ void
+ PriorityDirectedPrefetcher::flushPassiveFecEvents()
+ {
+-    if (!debugDb)
++    if (!debugDb || branchEventsOnly)
+         return;
+     static constexpr std::array<const char *,
+         static_cast<size_t>(TriggerCause::NumCauses)> names = {
+@@ -1045,13 +1062,17 @@ PriorityDirectedPrefetcher::resetStats()
+         callCondMonitor->reset();
+     if (lineMonitor)
+         lineMonitor->reset();
+-    if (debugDb)
++    if (debugDb && branchEventsOnly) {
++        sqlite3_exec(debugDb, "DELETE FROM pdip_prefetch_branch_events;",
++                     nullptr, nullptr, nullptr);
++    } else if (debugDb) {
+         sqlite3_exec(debugDb,
+                      "DELETE FROM passive_fec_events;"
+                      "DELETE FROM passive_call_frames;"
+                      "DELETE FROM pdip_prefetch_branch_events;",
+                      nullptr, nullptr, nullptr);
+-    if (!monitorOnly && debugDb)
++    }
++    if (!monitorOnly && !branchEventsOnly && debugDb)
+         sqlite3_exec(debugDb, "DELETE FROM active_lifecycle_events;",
+                      nullptr, nullptr, nullptr);
+     passiveTargetHistory.clear();
+diff --git a/src/mem/cache/prefetch/pdip.hh b/src/mem/cache/prefetch/pdip.hh
+index 5c499b92f7..71d4ec6b39 100644
+--- a/src/mem/cache/prefetch/pdip.hh
++++ b/src/mem/cache/prefetch/pdip.hh
+@@ -598,6 +598,7 @@ class PriorityDirectedPrefetcher : public Base
+     const bool targetEncodingUsefulnessFeedback;
+     const std::string rowReplacement;
+     const std::string pdipDebugDb;
++    const bool branchEventsOnly;
+     const bool callCondMonitorEnabled;
+     const unsigned trainingProbability;
+     const bool fecFilterConfirmation;
+diff --git a/util/prefetch_reproduction/common.py b/util/prefetch_reproduction/common.py
+index da96563d83..d70ba34d01 100644
+--- a/util/prefetch_reproduction/common.py
++++ b/util/prefetch_reproduction/common.py
+@@ -187,6 +187,7 @@ def run_configs(
+     workloads: Iterable[str] | None = None,
+     max_weight_only: bool = False,
+     checkpoint_kind: str = "simpoint",
++    test_insts: int = 0,
+     warmup_insts: int = 10_000_000,
+     measurement_insts: int = 100_000_000,
+     simpoint_selection: dict[str, int] | None = None,
+@@ -197,7 +198,7 @@ def run_configs(
+ ) -> None:
+     if checkpoint_kind not in CHECKPOINT_KINDS:
+         raise ValueError(f"unknown checkpoint kind: {checkpoint_kind}")
+-    if warmup_insts < 1 or measurement_insts < 1:
++    if test_insts < 0 or warmup_insts < 1 or measurement_insts < 1:
+         raise ValueError("warmup_insts and measurement_insts must be positive")
+     if workloads is not None:
+         selected_workloads = list(workloads)
+@@ -240,7 +241,7 @@ def run_configs(
+                 print(" ".join(command_for_paper(
+                     output, workload, config, checkpoint_root, simpoint_root,
+                     pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
+-                    checkpoint_kind, 0, warmup_insts, measurement_insts,
++                    checkpoint_kind, test_insts, warmup_insts, measurement_insts,
+                     simpoint_id=simpoint_id,
+                     fec_btb_entries=fec_btb_entries,
+                     fec_btb_branch_policy=fec_btb_branch_policy,
+@@ -263,6 +264,7 @@ def run_configs(
+         jobs_limit=jobs,
+         timeout=timeout, force=force,
+         checkpoint_kind=checkpoint_kind,
++        test_insts=test_insts,
+         warmup_insts=warmup_insts,
+         measurement_insts=measurement_insts,
+         fec_btb_entries=fec_btb_entries,
+diff --git a/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py b/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py
+index 5d3fcd8c83..160ea3cf4d 100644
+--- a/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py
++++ b/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py
+@@ -13,8 +13,44 @@ import matplotlib
+ 
+ matplotlib.use("Agg")
+ import matplotlib.pyplot as plt
++from matplotlib.ticker import PercentFormatter
+ 
+ BUCKETS = ("1", "2", "3", "4", "5-8", "9-16", "17+")
++DEFAULT_WORKLOADS = frozenset((
++    "verilator", "kafka.final", "benchbase-tpcc2.no_security_features",
++    "tomcat.dacapo-new", "benchbase-ycsb", "benchbase-twitter",
++    "benchbase-voter", "benchbase-smallbank", "benchbase-tatp",
++    "benchbase-sibench", "benchbase-noop",
++))
++
++
++def measurement_fec_count(stats_path: Path) -> int | None:
++    prefix = (
++        "board.cache_hierarchy.l1icaches1.prefetcher."
++        "prefetchers1.finalizedFECs"
++    )
++    if not stats_path.is_file():
++        return None
++    value = None
++    for line in stats_path.read_text(errors="replace").splitlines():
++        fields = line.split()
++        if len(fields) >= 2 and fields[0] == prefix:
++            try:
++                value = int(float(fields[1]))
++            except ValueError:
++                continue
++    return value
++
++
++def measurement_start_tick(stats_path: Path) -> int:
++    text = stats_path.read_text(errors="replace")
++    if text.count("Begin Simulation Statistics") < 2:
++        return -1
++    for line in text.splitlines():
++        fields = line.split()
++        if len(fields) >= 2 and fields[0] == "finalTick":
++            return int(fields[1])
++    raise ValueError(f"missing warmup finalTick in {stats_path}")
+ 
+ 
+ def bucket(n: int) -> str:
+@@ -33,22 +69,35 @@ def main() -> int:
+     p = argparse.ArgumentParser(description=__doc__)
+     p.add_argument("--root", type=Path, required=True)
+     p.add_argument("--out", type=Path)
++    p.add_argument("--workload", action="append",
++                   help="Workload to include; repeatable for a strict matrix")
+     args = p.parse_args()
+     out = args.out or args.root / "analysis"
+     out.mkdir(parents=True, exist_ok=True)
++    selected_workloads = set(args.workload) if args.workload else DEFAULT_WORKLOADS
+     events: list[dict[str, object]] = []
+     for db in sorted(args.root.glob("*/pdip/simpoint-*/pdip-debug.sqlite.core1")):
+         workload, simpoint = db.parents[2].name, db.parent.name
++        if selected_workloads is not None and workload not in selected_workloads:
++            continue
+         try:
+             with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
+                 columns = {r[1] for r in conn.execute("PRAGMA table_info(passive_fec_events)")}
+                 required = {"training_eligible", "sampled", "trained"}
+                 if not required <= columns:
+                     continue
+-                rows = conn.execute(
++                stats = db.parent / "stats.txt"
++                expected = measurement_fec_count(stats)
++                start_tick = measurement_start_tick(stats)
++                query = (
+                     "SELECT epoch,tick,physical_line,trigger_addr,target_pc,cause,"
+-                    "stall_cycles,training_eligible,sampled,trained FROM passive_fec_events "
+-                    "ORDER BY id").fetchall()
++                    "stall_cycles,training_eligible,sampled,trained "
++                    "FROM passive_fec_events WHERE tick > ? ORDER BY id"
++                )
++                rows = conn.execute(query, (start_tick,)).fetchall()
++                if expected is not None and len(rows) != expected:
++                    raise ValueError(f"{db}: measurement FEC rows={len(rows)}, "
++                                     f"stats finalizedFECs={expected}")
+         except sqlite3.Error:
+             continue
+         for row in rows:
+@@ -59,6 +108,11 @@ def main() -> int:
+                 (workload, simpoint, *row))))
+     if not events:
+         raise SystemExit(f"no active coverage events found below {args.root}")
++    if selected_workloads is not None:
++        seen_workloads = {str(event["workload"]) for event in events}
++        missing = sorted(selected_workloads - seen_workloads)
++        if missing:
++            raise SystemExit("missing workload event databases: " + ", ".join(missing))
+     write(out / "active-fec-events.csv", events)
+     by_line: dict[tuple[str, str, int], list[dict[str, object]]] = defaultdict(list)
+     for e in events:
+@@ -75,46 +129,74 @@ def main() -> int:
+         })
+     write(out / "active-fec-line-coverage.csv", line_rows)
+     total_stall = sum(int(e["stall_cycles"]) for e in events)
++    total_events = len(events)
++    total_lines = len(line_rows)
+     summary = []
+     for b in BUCKETS:
+         lines = [r for r in line_rows if r["frequency_bucket"] == b]
++        line_keys = {
++            (str(r["workload"]), str(r["simpoint"]),
++             int(str(r["physical_line"]), 16))
++            for r in lines
++        }
++        bucket_events = sum(int(r["frequency"]) for r in lines)
++        bucket_stall = sum(int(r["stall_cycles"]) for r in lines)
++        gated_stall = {}
++        for field in ("training_eligible", "sampled", "trained"):
++            gated_stall[field] = sum(
++                int(e["stall_cycles"])
++                for e in events
++                if (str(e["workload"]), str(e["simpoint"]),
++                    int(e["physical_line"])) in line_keys
++                and int(e[field]))
++        eligible_events = sum(int(r["eligible_events"]) for r in lines)
++        sampled_events = sum(int(r["sampled_events"]) for r in lines)
++        trained_events = sum(int(r["trained_events"]) for r in lines)
+         summary.append({
+-            "frequency_bucket": b, "unique_lines": len(lines),
+-            "events": sum(int(r["frequency"]) for r in lines),
+-            "stall_cycles": sum(int(r["stall_cycles"]) for r in lines),
+-            "stall_fraction": sum(int(r["stall_cycles"]) for r in lines) / max(1, total_stall),
+-            "eligible_events": sum(int(r["eligible_events"]) for r in lines),
+-            "sampled_events": sum(int(r["sampled_events"]) for r in lines),
+-            "trained_events": sum(int(r["trained_events"]) for r in lines),
++            "frequency_bucket": b,
++            "unique_lines": len(lines),
++            "unique_line_fraction": len(lines) / max(1, total_lines),
++            "events": bucket_events,
++            "event_fraction": bucket_events / max(1, total_events),
++            "stall_cycles": bucket_stall,
++            "stall_fraction": bucket_stall / max(1, total_stall),
++            "eligible_events": eligible_events,
++            "eligible_event_fraction": eligible_events / max(1, total_events),
++            "eligible_stall_cycles": gated_stall["training_eligible"],
++            "eligible_stall_fraction": gated_stall["training_eligible"] /
++                max(1, total_stall),
++            "sampled_events": sampled_events,
++            "sampled_event_fraction": sampled_events / max(1, total_events),
++            "sampled_stall_cycles": gated_stall["sampled"],
++            "sampled_stall_fraction": gated_stall["sampled"] /
++                max(1, total_stall),
++            "trained_events": trained_events,
++            "trained_event_fraction": trained_events / max(1, total_events),
++            "trained_stall_cycles": gated_stall["trained"],
++            "trained_stall_fraction": gated_stall["trained"] /
++                max(1, total_stall),
+         })
+     write(out / "active-frequency-coverage-summary.csv", summary)
+     fig, axis = plt.subplots(figsize=(9, 4.8))
+     x = list(range(len(BUCKETS)))
+     width = 0.19
+     for offset, field, label, color in (
+-            (-1.5, "stall_cycles", "Observed FEC stall", "#4c78a8"),
+-            (-0.5, "eligible_stall_cycles", "Training-eligible stall", "#f58518"),
+-            (0.5, "sampled_stall_cycles", "Sampled stall", "#54a24b"),
+-            (1.5, "trained_stall_cycles", "Trained stall", "#e45756")):
+-        # Recompute gated stall totals from event-level data for this bucket.
+-        values = []
+-        for b in BUCKETS:
+-            selected_lines = { (str(r["workload"]), str(r["simpoint"]),
+-                                int(str(r["physical_line"]), 16))
+-                               for r in line_rows if r["frequency_bucket"] == b }
+-            values.append(sum(int(e["stall_cycles"]) for e in events
+-                              if (str(e["workload"]), str(e["simpoint"]),
+-                                  int(e["physical_line"])) in selected_lines
+-                              and (field == "stall_cycles" or
+-                                   int(e[{"eligible_stall_cycles": "training_eligible",
+-                                          "sampled_stall_cycles": "sampled",
+-                                          "trained_stall_cycles": "trained"}[field]]))))
+-        axis.bar([i + offset * width for i in x], values, width=width,
+-                 label=label, color=color)
++            (-1.5, "stall_fraction", "Observed FEC stall", "#4c78a8"),
++            (-0.5, "eligible_stall_fraction", "Training-eligible stall", "#f58518"),
++            (0.5, "sampled_stall_fraction", "Sampled stall", "#54a24b"),
++            (1.5, "trained_stall_fraction", "Trained stall", "#e45756")):
++        values = [float(row[field]) for row in summary]
++        bars = axis.bar([i + offset * width for i in x], values, width=width,
++                        label=label, color=color)
++        axis.bar_label(bars, padding=2, fontsize=8,
++                       labels=[f"{value:.1%}" if value >= 0.01 else ""
++                               for value in values])
+     axis.set_xticks(x, BUCKETS)
+     axis.set_xlabel("FEC-line frequency")
+-    axis.set_ylabel("Decode stall cycles")
+-    axis.set_title("Active PDIP 25% training coverage by FEC-line frequency")
++    axis.set_ylabel("Percentage of all FEC stall")
++    axis.set_ylim(0, 1.0)
++    axis.yaxis.set_major_formatter(PercentFormatter(1.0))
++    axis.set_title("Active PDIP 25% coverage by FEC-line frequency")
+     axis.legend(frameon=False, ncol=2)
+     axis.grid(axis="y", alpha=0.25)
+     axis.set_axisbelow(True)
+diff --git a/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py b/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py
+index 43f9d07734..d7180b9d40 100644
+--- a/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py
++++ b/util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py
+@@ -6,6 +6,7 @@ from __future__ import annotations
+ import argparse
+ import csv
+ from collections import Counter, defaultdict
++import math
+ import sqlite3
+ from pathlib import Path
+ 
+@@ -13,11 +14,57 @@ import matplotlib
+ 
+ matplotlib.use("Agg")
+ import matplotlib.pyplot as plt
++from matplotlib.ticker import PercentFormatter
+ 
+ 
+ CAUSES = ("no_control_flow", "last_taken", "resteer",
+           "direction_mispredict", "btb_target_miss")
++BRANCH_TYPES = ("NoBranch", "Return", "CallDirect", "CallIndirect",
++                "DirectCond", "DirectUncond", "IndirectCond",
++                "IndirectUncond")
++REFILL_LATENCY_BUCKETS = ("no_evidence", "0-10", "11-20", "21-50",
++                          "51-100", "101+")
++LINE_HISTORY_CLASSES = ("first", "recurrent")
+ FREQUENCY_BUCKETS = ("1", "2", "3", "4", "5-8", "9-16", "17+")
++TARGET_LINE_FREQUENCY_BUCKETS = ("1", "2-4", "5-8", "9-16", "17+")
++FANOUT_BUCKETS = ("1", "2", "3-4", "5-8", "9-16", "17+")
++LOW_RELATION_MAX_FREQUENCY = 16
++RECURRENT_TARGET_MIN_FREQUENCY = 17
++DEFAULT_WORKLOADS = frozenset((
++    "verilator", "kafka.final", "benchbase-tpcc2.no_security_features",
++    "tomcat.dacapo-new", "benchbase-ycsb", "benchbase-twitter",
++    "benchbase-voter", "benchbase-smallbank", "benchbase-tatp",
++    "benchbase-sibench", "benchbase-noop",
++))
++
++
++def measurement_fec_count(stats_path: Path) -> int | None:
++    prefix = (
++        "board.cache_hierarchy.l1icaches1.prefetcher."
++        "prefetchers1.finalizedFECs"
++    )
++    if not stats_path.is_file():
++        return None
++    value = None
++    for line in stats_path.read_text(errors="replace").splitlines():
++        fields = line.split()
++        if len(fields) >= 2 and fields[0] == prefix:
++            try:
++                value = int(float(fields[1]))
++            except ValueError:
++                continue
++    return value
++
++
++def sqlite_addr(value: object) -> int:
++    number = int(value)
++    return number if number >= 0 else number + (1 << 64)
++
++
++def optional_addr(value: object) -> int | None:
++    if value is None or int(value) == -1:
++        return None
++    return sqlite_addr(value)
+ 
+ 
+ def frequency_bucket(count: int) -> str:
+@@ -30,13 +77,39 @@ def frequency_bucket(count: int) -> str:
+     return "17+"
+ 
+ 
+-def read_events(root: Path) -> tuple[list[dict[str, object]], list[str], set[str]]:
++def target_line_frequency_bucket(count: int) -> str:
++    if count == 1:
++        return "1"
++    if count <= 4:
++        return "2-4"
++    if count <= 8:
++        return "5-8"
++    if count <= 16:
++        return "9-16"
++    return "17+"
++
++
++def fanout_bucket(count: int) -> str:
++    if count <= 2:
++        return str(count)
++    if count <= 4:
++        return "3-4"
++    if count <= 8:
++        return "5-8"
++    if count <= 16:
++        return "9-16"
++    return "17+"
++
++
++def read_events(root: Path, selected_workloads: set[str] | None = None) -> tuple[list[dict[str, object]], list[str], set[str]]:
+     events: list[dict[str, object]] = []
+     missing: list[str] = []
+     seen_workloads: set[str] = set()
+     for db in sorted(root.glob(
+             "*/pdip-monitor/simpoint-*/pdip-debug.sqlite.core1")):
+         workload = db.parents[2].name
++        if selected_workloads is not None and workload not in selected_workloads:
++            continue
+         simpoint = db.parent.name
+         try:
+             with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
+@@ -46,25 +119,94 @@ def read_events(root: Path) -> tuple[list[dict[str, object]], list[str], set[str
+                     missing.append(f"{workload}/{simpoint}: no passive_fec_events")
+                     continue
+                 seen_workloads.add(workload)
+-                rows = conn.execute(
+-                    "SELECT epoch,tick,physical_line,trigger_addr,target_pc,cause,"
+-                    "timely_selected,stall_cycles,backend_stalled,high_cost,valid_trigger "
+-                    "FROM passive_fec_events ORDER BY id").fetchall()
++                timing_columns = {
++                    "ftq_insert_tick", "miss_tick", "refill_tick",
++                    "predicted_target", "second_target",
++                }
++                prediction_fields = (
++                    "ftq_insert_tick", "miss_tick", "refill_tick",
++                    "predicted_target", "second_target")
++                has_prediction_fields = timing_columns <= columns
++                attribution_columns = (
++                    "trigger_branch_type", "trigger_predicted_taken",
++                    "trigger_actual_taken", "trigger_primary_btb_hit",
++                    "trigger_primary_btb_valid", "trigger_victim_btb_hit",
++                    "trigger_victim_btb_valid", "miss_service_cycles",
++                    "refill_latency_bucket", "line_history_class",
++                )
++                expected = measurement_fec_count(db.parent / "stats.txt")
++                select_fields = [
++                    "epoch", "tick", "physical_line", "trigger_addr",
++                    "target_pc", "cause", "timely_selected", "stall_cycles",
++                    "backend_stalled", "high_cost", "valid_trigger",
++                ]
++                select_fields.extend(
++                    field if field in columns else "-1 AS " + field
++                    for field in (prediction_fields if has_prediction_fields
++                                  else ())
++                )
++                if not has_prediction_fields:
++                    select_fields.extend(
++                        "-1 AS " + field for field in (
++                            "ftq_insert_tick", "miss_tick", "refill_tick",
++                            "predicted_target", "second_target"))
++                select_fields.extend(
++                    field if field in columns else "-1 AS " + field
++                    for field in attribution_columns
++                )
++                base_columns = "SELECT " + ",".join(select_fields) + \
++                    " FROM passive_fec_events ORDER BY id"
++                query = base_columns
++                if expected is not None:
++                    selected = base_columns.split(" FROM ", 1)[0]
++                    selected = selected.replace("SELECT ", "", 1)
++                    query = (
++                        f"SELECT {selected} FROM (SELECT {selected} FROM "
++                        "passive_fec_events ORDER BY id DESC LIMIT ?) ORDER BY tick"
++                    )
++                    rows = conn.execute(query, (expected,)).fetchall()
++                else:
++                    rows = conn.execute(query).fetchall()
+         except sqlite3.Error as error:
+             missing.append(f"{workload}/{simpoint}: {error}")
+             continue
+         for row in rows:
++            base = row[:11]
+             (epoch, tick, line, trigger, target_pc, cause, timely, stall,
+-             backend, high_cost, valid_trigger) = row
++             backend, high_cost, valid_trigger) = base
++            prediction = row[11:16]
++            (ftq_insert_tick, miss_tick, refill_tick, predicted_target,
++             second_target) = prediction
++            attribution = row[16:26]
++            (branch_type, pred_taken, actual_taken, primary_hit,
++             primary_valid, victim_hit, victim_valid, service_cycles,
++             latency_bucket, line_history) = attribution
++
+             events.append({
+                 "workload": workload, "simpoint": simpoint,
+                 "epoch": int(epoch), "tick": int(tick),
+-                "physical_line": int(line),
+-                "trigger_addr": int(trigger) if int(valid_trigger) else None,
+-                "target_pc": int(target_pc), "cause": str(cause),
++                "physical_line": sqlite_addr(line),
++                "trigger_addr": (sqlite_addr(trigger)
++                                 if int(valid_trigger) else None),
++                "target_pc": sqlite_addr(target_pc), "cause": str(cause),
+                 "timely_selected": int(timely), "stall_cycles": int(stall),
+                 "backend_stalled": int(backend),
+                 "high_cost": int(high_cost), "valid_trigger": int(valid_trigger),
++                "ftq_insert_tick": optional_addr(ftq_insert_tick),
++                "miss_tick": optional_addr(miss_tick),
++                "refill_tick": optional_addr(refill_tick),
++                "predicted_target": optional_addr(predicted_target),
++                "second_target": optional_addr(second_target),
++                "trigger_branch_type": int(branch_type),
++                "trigger_predicted_taken": int(pred_taken),
++                "trigger_actual_taken": int(actual_taken),
++                "trigger_primary_btb_hit": int(primary_hit),
++                "trigger_primary_btb_valid": int(primary_valid),
++                "trigger_victim_btb_hit": int(victim_hit),
++                "trigger_victim_btb_valid": int(victim_valid),
++                "miss_service_cycles": int(service_cycles),
++                "refill_latency_bucket": int(latency_bucket),
++                "line_history_class": int(line_history),
+             })
+     return events, missing, seen_workloads
+ 
+@@ -76,13 +218,17 @@ def write_csv(path: Path, rows: list[dict[str, object]], fields: tuple[str, ...]
+         writer.writerows(rows)
+ 
+ 
+-def save_bar_plot(path: Path, title: str, ylabel: str,
+-                  labels: list[str], values: list[int]) -> None:
++def save_percentage_bar_plot(path: Path, title: str, ylabel: str,
++                             labels: list[str], values: list[float],
++                             colors: str | list[str] = "#4c78a8") -> None:
+     fig, axis = plt.subplots(figsize=(9, 4.8))
+-    bars = axis.bar(labels, values, color="#4c78a8", width=0.68)
+-    axis.bar_label(bars, padding=2, fontsize=8)
++    bars = axis.bar(labels, values, color=colors, width=0.68)
++    axis.bar_label(bars, padding=2, fontsize=8,
++                   labels=[f"{value:.1%}" for value in values])
+     axis.set_title(title)
+     axis.set_ylabel(ylabel)
++    axis.set_ylim(0, max(1.0, max(values, default=0.0) * 1.18))
++    axis.yaxis.set_major_formatter(PercentFormatter(1.0))
+     axis.grid(axis="y", alpha=0.25)
+     axis.set_axisbelow(True)
+     axis.spines[["top", "right"]].set_visible(False)
+@@ -92,6 +238,557 @@ def save_bar_plot(path: Path, title: str, ylabel: str,
+     plt.close(fig)
+ 
+ 
++def prediction_quality(events: list[dict[str, object]]) -> list[dict[str, object]]:
++    template = lambda: {
++        "events": 0, "valid_trigger_events": 0, "predicted_events": 0,
++        "top1_hits": 0, "top2_hits": 0, "timing_events": 0,
++        "top1_timing_events": 0, "top2_timing_events": 0,
++        "stall_cycles": 0, "top1_stall": 0,
++        "timing_stall": 0, "top1_timing_stall": 0,
++        "top2_timing_stall": 0, "timely_top1_hits": 0,
++        "timely_top2_hits": 0, "timely_any_hits": 0,
++        "timely_stall": 0, "timely_any_stall": 0,
++        "lead_ticks": 0, "service_ticks": 0,
++    }
++    grouped: dict[str, dict[str, int]] = defaultdict(template)
++    fields_available = any(
++        event["ftq_insert_tick"] is not None for event in events)
++
++    for event in events:
++        groups = (grouped[str(event["workload"])], grouped["All"])
++        predicted = event["predicted_target"]
++        second = event["second_target"]
++        target = int(event["target_pc"])
++        stall = int(event["stall_cycles"])
++        for group in groups:
++            group["events"] += 1
++            group["stall_cycles"] += stall
++            if event["valid_trigger"]:
++                group["valid_trigger_events"] += 1
++            if predicted is None:
++                continue
++            group["predicted_events"] += 1
++            top1 = int(predicted) == target
++            top2 = top1 or (second is not None and int(second) == target)
++            if top1:
++                group["top1_hits"] += 1
++                group["top1_stall"] += stall
++            if top2:
++                group["top2_hits"] += 1
++            insert_tick = event["ftq_insert_tick"]
++            miss_tick = event["miss_tick"]
++            refill_tick = event["refill_tick"]
++            if (insert_tick is None or miss_tick is None or refill_tick is None
++                    or int(miss_tick) < int(insert_tick)
++                    or int(refill_tick) < int(miss_tick)):
++                continue
++            lead = int(miss_tick) - int(insert_tick)
++            service = int(refill_tick) - int(miss_tick)
++            group["timing_events"] += 1
++            group["timing_stall"] += stall
++            group["lead_ticks"] += lead
++            group["service_ticks"] += service
++            if top1:
++                group["top1_timing_events"] += 1
++                group["top1_timing_stall"] += stall
++            if top2:
++                group["top2_timing_events"] += 1
++                group["top2_timing_stall"] += stall
++            if lead >= service:
++                group["timely_any_hits"] += 1
++                group["timely_any_stall"] += stall
++                if top1:
++                    group["timely_top1_hits"] += 1
++                    group["timely_stall"] += stall
++                if top2:
++                    group["timely_top2_hits"] += 1
++
++    def ratio(numerator: int, denominator: int) -> float:
++        return numerator / denominator if denominator else 0.0
++
++    rows = []
++    for workload in sorted(grouped):
++        group = grouped[workload]
++        predicted = group["predicted_events"]
++        top1 = group["top1_hits"]
++        rows.append({
++            "workload": workload,
++            "events": group["events"],
++            "valid_trigger_events": group["valid_trigger_events"],
++            "predicted_events": predicted,
++            "proxy_prediction_coverage": ratio(
++                predicted, group["valid_trigger_events"]),
++            "top1_hits": top1,
++            "proxy_top1_accuracy": ratio(top1, predicted),
++            "top2_hits": group["top2_hits"],
++            "proxy_top2_accuracy": ratio(group["top2_hits"], predicted),
++            "top2_only_hits": group["top2_hits"] - top1,
++            "wrong_top2": predicted - group["top2_hits"],
++            "no_prediction": (group["valid_trigger_events"] - predicted),
++            "timing_events": group["timing_events"],
++            "proxy_timing_coverage": ratio(group["timing_events"], predicted),
++            "top1_timing_events": group["top1_timing_events"],
++            "proxy_top1_accuracy_given_timing": ratio(
++                group["top1_timing_events"], group["timing_events"]),
++            "top2_timing_events": group["top2_timing_events"],
++            "proxy_top2_accuracy_given_timing": ratio(
++                group["top2_timing_events"], group["timing_events"]),
++            "timely_top1_hits": group["timely_top1_hits"],
++            "proxy_timely_top1_rate": ratio(
++                group["timely_top1_hits"], predicted),
++            "proxy_timely_top1_given_timing": ratio(
++                group["timely_top1_hits"], group["timing_events"]),
++            "proxy_timely_top1_given_top1_timing": ratio(
++                group["timely_top1_hits"], group["top1_timing_events"]),
++            "proxy_timely_top1_given_top1": ratio(
++                group["timely_top1_hits"], group["top1_hits"]),
++            "timely_top2_hits": group["timely_top2_hits"],
++            "proxy_timely_top2_rate": ratio(
++                group["timely_top2_hits"], predicted),
++            "proxy_timely_top2_given_timing": ratio(
++                group["timely_top2_hits"], group["timing_events"]),
++            "proxy_timely_top2_given_top2_timing": ratio(
++                group["timely_top2_hits"], group["top2_timing_events"]),
++            "proxy_timely_top2_given_top2": ratio(
++                group["timely_top2_hits"], group["top2_hits"]),
++            "timely_any_hits": group["timely_any_hits"],
++            "proxy_overall_timely_rate": ratio(
++                group["timely_any_hits"], group["timing_events"]),
++            "proxy_overall_timely_all_predicted": ratio(
++                group["timely_any_hits"], predicted),
++            "stall_cycles": group["stall_cycles"],
++            "proxy_top1_stall_coverage": ratio(
++                group["top1_stall"], group["stall_cycles"]),
++            "timing_stall_cycles": group["timing_stall"],
++            "proxy_timing_stall_coverage": ratio(
++                group["timing_stall"], group["stall_cycles"]),
++            "top1_timing_stall_cycles": group["top1_timing_stall"],
++            "top2_timing_stall_cycles": group["top2_timing_stall"],
++            "proxy_timely_stall_coverage": ratio(
++                group["timely_stall"], group["stall_cycles"]),
++            "proxy_overall_timely_stall_coverage": ratio(
++                group["timely_any_stall"], group["stall_cycles"]),
++            "proxy_timely_stall_given_timing": ratio(
++                group["timely_stall"], group["timing_stall"]),
++            "mean_lead_ticks": ratio(group["lead_ticks"],
++                                      group["timing_events"]),
++            "mean_service_ticks": ratio(group["service_ticks"],
++                                         group["timing_events"]),
++            "prediction_fields_available": int(fields_available),
++        })
++    workload_rows = [row for row in rows if row["workload"] != "All"]
++    percentage_fields = (
++        "proxy_prediction_coverage", "proxy_top1_accuracy",
++        "proxy_top2_accuracy", "proxy_top1_accuracy_given_timing",
++        "proxy_top2_accuracy_given_timing", "proxy_timing_coverage",
++        "proxy_timely_top1_rate", "proxy_timely_top2_rate",
++        "proxy_timely_top1_given_timing",
++        "proxy_timely_top1_given_top1_timing",
++        "proxy_timely_top1_given_top1",
++        "proxy_timely_top2_given_timing",
++        "proxy_timely_top2_given_top2_timing",
++        "proxy_timely_top2_given_top2",
++        "proxy_overall_timely_rate", "proxy_top1_stall_coverage",
++        "proxy_timing_stall_coverage", "proxy_timely_stall_coverage",
++        "proxy_overall_timely_stall_coverage",
++        "proxy_timely_stall_given_timing",
++        "proxy_overall_timely_all_predicted",
++    )
++    geomean = {"workload": "GeoMean"}
++    for field in percentage_fields:
++        values = [float(row[field]) for row in workload_rows]
++        geomean[field] = math.prod(values) ** (1.0 / len(values)) \
++            if values and all(value > 0 for value in values) else 0.0
++    geomean["prediction_fields_available"] = int(fields_available)
++    rows.append(geomean)
++    return rows
++
++
++def plot_trigger_timeliness(path: Path,
++                            rows: list[dict[str, object]]) -> None:
++    rows = [row for row in rows
++            if row["workload"] not in ("All", "GeoMean")]
++    labels = [str(row["workload"]) for row in rows] + ["GeoMean"]
++
++    def geo(field: str) -> float:
++        values = [float(row[field]) for row in rows]
++        return math.prod(values) ** (1.0 / len(values)) \
++            if values and all(value > 0 for value in values) else 0.0
++
++    metrics = (
++        (("proxy_top1_accuracy", "Top-1 accuracy", "#4c78a8"),
++         ("proxy_top2_accuracy", "Top-1 or Top-2 accuracy", "#f58518")),
++        (("proxy_timely_top1_given_top1",
++          "Timely / Top-1 correct", "#54a24b"),
++         ("proxy_timely_top2_given_top2",
++          "Timely / Top-1-or-Top-2 correct", "#72b7b2")),
++        (("proxy_overall_timely_all_predicted",
++          "Timely / all predicted (correctness ignored)", "#e45756"),
++         ("proxy_overall_timely_rate",
++          "Timely / timing available (correctness ignored)", "#b279a2")),
++    )
++    figure, axes = plt.subplots(1, 3, figsize=(20, 5.8))
++    positions = list(range(len(labels)))
++    for axis, panel_metrics, title in zip(
++            axes, metrics,
++            ("Accuracy (predicted-event denominator)",
++             "Timeliness among correct predictions",
++             "Overall timeliness (correctness ignored)")):
++        width = 0.7 / len(panel_metrics)
++        for index, (field, label, color) in enumerate(panel_metrics):
++            values = [float(row[field]) for row in rows] + [geo(field)]
++            offset = (index - (len(panel_metrics) - 1) / 2) * width
++            bars = axis.bar([position + offset for position in positions],
++                            values, width=width, label=label, color=color)
++            axis.bar_label(bars, padding=2, fontsize=6,
++                           labels=[f"{value:.1%}" for value in values])
++        axis.set_xticks(positions, labels, rotation=35, ha="right")
++        axis.set_ylim(0, 1.08)
++        axis.set_ylabel("Percentage")
++        axis.set_title(title)
++        axis.yaxis.set_major_formatter(PercentFormatter(1.0))
++        axis.legend(frameon=False, fontsize=8)
++        axis.grid(axis="y", alpha=0.25)
++        axis.set_axisbelow(True)
++        axis.spines[["top", "right"]].set_visible(False)
++    figure.suptitle(
++        "Trigger accuracy and proxy timeliness (all values are percentages)")
++    figure.tight_layout()
++    figure.savefig(path, dpi=200)
++    figure.savefig(path.with_suffix(".pdf"))
++    plt.close(figure)
++
++
++def plot_prediction_quality(path: Path, rows: list[dict[str, object]]) -> None:
++    rows = [row for row in rows if row["workload"] != "All"]
++    labels = [str(row["workload"]) for row in rows]
++    positions = list(range(len(labels)))
++    figure, axes = plt.subplots(1, 3, figsize=(19, 5.6))
++    width = 0.32
++    for axis, metrics, title in (
++            (axes[0], (
++                ("proxy_top1_accuracy", "Top-1 correct", "#4c78a8"),
++                ("proxy_top2_accuracy", "Top-1 or Top-2 hit", "#f58518"),
++            ), "Shadow accuracy (denominator: predicted events)"),
++            (axes[1], (
++                ("proxy_timing_coverage", "Timing available / predicted", "#b279a2"),
++                ("proxy_timely_top1_given_timing",
++                 "Timely Top-1 / timing available", "#54a24b"),
++                ("proxy_timely_top1_given_top1_timing",
++                 "Timely / Top-1 + timing", "#e45756"),
++            ), "Proxy timeliness (denominators shown in legend)")):
++        local_width = 0.25 if len(metrics) == 3 else width
++        offsets = [
++            (index - (len(metrics) - 1) / 2) * local_width
++            for index in range(len(metrics))]
++        for offset, (field, label, color) in zip(offsets, metrics):
++            values = [float(row[field]) for row in rows]
++            bars = axis.bar([x + offset for x in positions], values,
++                            width=local_width, label=label, color=color)
++            axis.bar_label(bars, padding=2, fontsize=6,
++                           labels=[f"{value:.0%}" for value in values])
++        axis.set_xticks(positions, labels, rotation=35, ha="right")
++        axis.set_ylim(0, 1.08)
++        axis.set_ylabel("Percentage")
++        axis.set_title(title)
++        axis.yaxis.set_major_formatter(PercentFormatter(1.0))
++        axis.legend(frameon=False, fontsize=8)
++        axis.grid(axis="y", alpha=0.25)
++        axis.set_axisbelow(True)
++        axis.spines[["top", "right"]].set_visible(False)
++    axis = axes[2]
++    for offset, field, label, color in (
++            (-0.16, "proxy_timely_top1_rate",
++             "Timely Top-1 / all predicted", "#54a24b"),
++            (0.16, "proxy_timely_stall_coverage",
++             "Timely stall / all FEC stall", "#e45756")):
++        values = [float(row[field]) for row in rows]
++        bars = axis.bar([x + offset for x in positions], values,
++                        width=0.3, label=label, color=color)
++        axis.bar_label(bars, padding=2, fontsize=6,
++                       labels=[f"{value:.1%}" for value in values])
++    axis.set_xticks(positions, labels, rotation=35, ha="right")
++    axis.set_ylim(0, 1.08)
++    axis.set_ylabel("Percentage")
++    axis.set_title("End-to-end proxy coverage")
++    axis.yaxis.set_major_formatter(PercentFormatter(1.0))
++    axis.legend(frameon=False, fontsize=8)
++    axis.grid(axis="y", alpha=0.25)
++    axis.set_axisbelow(True)
++    axis.spines[["top", "right"]].set_visible(False)
++    figure.tight_layout()
++    figure.savefig(path, dpi=200)
++    figure.savefig(path.with_suffix(".pdf"))
++    plt.close(figure)
++
++
++def plot_prediction_breakdown(path: Path,
++                              rows: list[dict[str, object]]) -> None:
++    rows = sorted(rows, key=lambda row: (
++        0 if row["workload"] == "All" else 1, str(row["workload"])))
++    rows = [row for row in rows if row["workload"] != "GeoMean"]
++    labels = [str(row["workload"]) for row in rows]
++    denominator = [max(1, int(row["valid_trigger_events"])) for row in rows]
++    categories = (
++        ("top1_hits", "Top-1 correct", "#4c78a8"),
++        ("top2_only_hits", "Top-2 only", "#f58518"),
++        ("wrong_top2", "Wrong in Top-2", "#e45756"),
++        ("no_prediction", "No prediction", "#bab0ab"),
++    )
++    figure, axis = plt.subplots(figsize=(12, 6.2))
++    left = [0.0] * len(rows)
++    positions = list(range(len(rows)))
++    for field, label, color in categories:
++        values = [int(row[field]) / total for row, total in zip(rows, denominator)]
++        axis.barh(positions, values, left=left, height=0.68,
++                  label=label, color=color)
++        left = [previous + value for previous, value in zip(left, values)]
++    axis.set_yticks(positions, labels)
++    axis.invert_yaxis()
++    axis.set_xlim(0, 1)
++    axis.set_xlabel("Percentage of valid-trigger FEC events")
++    axis.set_title("Where the shadow trigger target prediction is correct")
++    axis.xaxis.set_major_formatter(PercentFormatter(1.0))
++    axis.legend(loc="lower right", frameon=False)
++    axis.grid(axis="x", alpha=0.25)
++    axis.set_axisbelow(True)
++    axis.spines[["top", "right"]].set_visible(False)
++    figure.tight_layout()
++    figure.savefig(path, dpi=200)
++    figure.savefig(path.with_suffix(".pdf"))
++    plt.close(figure)
++
++
++def low_relation_target_frequency_summary(
++        relation_rows: list[dict[str, object]], all_stall_cycles: int,
++        all_event_count: int) -> list[dict[str, object]]:
++    summaries = {
++        bucket: {
++            "unique_target_lines": set(), "relations": 0,
++            "relation_events": 0, "stall_cycles": 0,
++            "low_relations": 0, "low_relation_events": 0,
++            "low_stall_cycles": 0,
++        }
++        for bucket in TARGET_LINE_FREQUENCY_BUCKETS
++    }
++    for row in relation_rows:
++        bucket = target_line_frequency_bucket(
++            int(row["physical_line_frequency"]))
++        summary = summaries[bucket]
++        summary["unique_target_lines"].add((
++            str(row["workload"]), str(row["simpoint"]),
++            str(row["target_line"])))
++        summary["relations"] += 1
++        summary["relation_events"] += int(row["relation_frequency"])
++        summary["stall_cycles"] += int(row["stall_cycles"])
++        if int(row["relation_frequency"]) <= LOW_RELATION_MAX_FREQUENCY:
++            summary["low_relations"] += 1
++            summary["low_relation_events"] += int(row["relation_frequency"])
++            summary["low_stall_cycles"] += int(row["stall_cycles"])
++    return [{
++        "target_line_frequency_bucket": bucket,
++        "unique_target_lines": len(summaries[bucket]["unique_target_lines"]),
++        "all_relations": summaries[bucket]["relations"],
++        "low_frequency_relations": summaries[bucket]["low_relations"],
++        "all_relation_events": summaries[bucket]["relation_events"],
++        "relation_events": summaries[bucket]["low_relation_events"],
++        "all_stall_cycles": summaries[bucket]["stall_cycles"],
++        "stall_cycles": summaries[bucket]["low_stall_cycles"],
++        "low_relation_fraction": (
++            summaries[bucket]["low_relations"] /
++            max(1, summaries[bucket]["relations"])),
++        "low_event_fraction": (
++            summaries[bucket]["low_relation_events"] /
++            max(1, summaries[bucket]["relation_events"])),
++        "low_stall_fraction": (
++            summaries[bucket]["low_stall_cycles"] /
++            max(1, summaries[bucket]["stall_cycles"])),
++        "low_stall_of_all_fec": (
++            summaries[bucket]["low_stall_cycles"] /
++            max(1, all_stall_cycles)),
++        "all_event_fraction": (
++            summaries[bucket]["relation_events"] /
++            max(1, all_event_count)),
++    } for bucket in TARGET_LINE_FREQUENCY_BUCKETS]
++
++
++def plot_low_relation_target_frequency(
++        path: Path, rows: list[dict[str, object]]) -> None:
++    labels = [str(row["target_line_frequency_bucket"]) for row in rows]
++    figure, axes = plt.subplots(2, 2, figsize=(13, 8.2))
++    plots = (
++        (axes[0, 0], "low_relation_fraction",
++         "Low relations / all relations in bucket",
++         "Structural share", "#4c78a8"),
++        (axes[0, 1], "low_event_fraction",
++         "Low-relation events / all relation events in bucket",
++         "Dynamic event share", "#f58518"),
++        (axes[1, 0], "low_stall_fraction",
++         "Low-relation stall / all relation stall in bucket",
++         "Within-bucket stall share", "#54a24b"),
++        (axes[1, 1], "low_stall_of_all_fec",
++         "Low-relation stall / all FEC stall",
++         "Global stall contribution", "#e45756"),
++    )
++    for axis, field, ylabel, title, color in plots:
++        values = [float(row[field]) for row in rows]
++        bars = axis.bar(labels, values, color=color, width=0.68)
++        axis.bar_label(bars, padding=2, fontsize=8,
++                       labels=[f"{value:.2%}" for value in values])
++        axis.set_title(title)
++        axis.set_ylabel(ylabel)
++        axis.set_ylim(0, max(1.0, max(values, default=0.0) * 1.18))
++        axis.yaxis.set_major_formatter(PercentFormatter(1.0))
++        axis.grid(axis="y", alpha=0.25)
++        axis.set_axisbelow(True)
++        axis.spines[["top", "right"]].set_visible(False)
++    figure.suptitle(
++        "Low-frequency relation (frequency <= 16) share by target-line recurrence")
++    figure.tight_layout()
++    figure.savefig(path, dpi=200)
++    figure.savefig(path.with_suffix(".pdf"))
++    plt.close(figure)
++
++
++def low_relation_recurrent_target_summary(
++        relation_rows: list[dict[str, object]]) -> list[dict[str, object]]:
++    counts: dict[str, dict[str, int]] = defaultdict(
++        lambda: {"low_relations": 0, "recurrent_target_relations": 0})
++    for row in relation_rows:
++        if int(row["relation_frequency"]) > LOW_RELATION_MAX_FREQUENCY:
++            continue
++        workload = str(row["workload"])
++        counts[workload]["low_relations"] += 1
++        if int(row["physical_line_frequency"]) >= RECURRENT_TARGET_MIN_FREQUENCY:
++            counts[workload]["recurrent_target_relations"] += 1
++
++    rows = []
++    for workload in sorted(counts):
++        low_relations = counts[workload]["low_relations"]
++        recurrent = counts[workload]["recurrent_target_relations"]
++        rows.append({
++            "workload": workload,
++            "relation_frequency_threshold": LOW_RELATION_MAX_FREQUENCY,
++            "target_frequency_threshold": RECURRENT_TARGET_MIN_FREQUENCY,
++            "low_frequency_relations": low_relations,
++            "recurrent_target_relations": recurrent,
++            "recurrent_target_fraction": recurrent / max(1, low_relations),
++        })
++
++    all_low = sum(int(row["low_frequency_relations"]) for row in rows)
++    all_recurrent = sum(int(row["recurrent_target_relations"]) for row in rows)
++    ratios = [float(row["recurrent_target_fraction"]) for row in rows]
++    geomean = math.prod(ratios) ** (1.0 / len(ratios)) \
++        if ratios and all(ratio > 0 for ratio in ratios) else 0.0
++    rows.append({
++        "workload": "All",
++        "relation_frequency_threshold": LOW_RELATION_MAX_FREQUENCY,
++        "target_frequency_threshold": RECURRENT_TARGET_MIN_FREQUENCY,
++        "low_frequency_relations": all_low,
++        "recurrent_target_relations": all_recurrent,
++        "recurrent_target_fraction": all_recurrent / max(1, all_low),
++    })
++    rows.append({
++        "workload": "GeoMean",
++        "relation_frequency_threshold": LOW_RELATION_MAX_FREQUENCY,
++        "target_frequency_threshold": RECURRENT_TARGET_MIN_FREQUENCY,
++        "low_frequency_relations": "",
++        "recurrent_target_relations": "",
++        "recurrent_target_fraction": geomean,
++    })
++    return rows
++
++
++def plot_low_relation_recurrent_target(
++        path: Path, rows: list[dict[str, object]]) -> None:
++    plot_rows = [row for row in rows
++                 if row["workload"] not in ("All", "GeoMean")]
++    labels = [str(row["workload"]) for row in plot_rows] + ["GeoMean"]
++    values = [float(row["recurrent_target_fraction"]) for row in plot_rows]
++    geomean = math.prod(values) ** (1.0 / len(values)) \
++        if values and all(value > 0 for value in values) else 0.0
++    values.append(geomean)
++
++    figure, axis = plt.subplots(figsize=(14, 5.4))
++    bars = axis.bar(labels, values, color="#4c78a8", width=0.68)
++    axis.bar_label(bars, padding=2, fontsize=8,
++                   labels=[f"{value:.1%}" for value in values])
++    axis.set_title(
++        "Low-frequency relations whose target line is recurrent (<=16 / 17+)")
++    axis.set_ylabel("Percentage of relations with frequency <=16")
++    axis.set_ylim(0, max(1.0, max(values, default=0.0) * 1.18))
++    axis.yaxis.set_major_formatter(PercentFormatter(1.0))
++    axis.tick_params(axis="x", rotation=35)
++    axis.grid(axis="y", alpha=0.25)
++    axis.set_axisbelow(True)
++    axis.spines[["top", "right"]].set_visible(False)
++    figure.tight_layout()
++    figure.savefig(path, dpi=200)
++    figure.savefig(path.with_suffix(".pdf"))
++    plt.close(figure)
++
++
++def fan_in_fan_out_summary(
++        relation_rows: list[dict[str, object]]) -> list[dict[str, object]]:
++    target_triggers: dict[tuple[str, str, str], set[str]] = defaultdict(set)
++    trigger_targets: dict[tuple[str, str, str], set[str]] = defaultdict(set)
++    for row in relation_rows:
++        workload = str(row["workload"])
++        simpoint = str(row["simpoint"])
++        trigger = str(row["trigger_addr"])
++        target = str(row["target_line"])
++        target_triggers[(workload, simpoint, target)].add(trigger)
++        trigger_targets[(workload, simpoint, trigger)].add(target)
++
++    summary: dict[str, dict[str, int]] = {
++        bucket: {"target_lines": 0, "trigger_keys": 0}
++        for bucket in FANOUT_BUCKETS
++    }
++    for triggers in target_triggers.values():
++        summary[fanout_bucket(len(triggers))]["target_lines"] += 1
++    for targets in trigger_targets.values():
++        summary[fanout_bucket(len(targets))]["trigger_keys"] += 1
++    return [{
++        "fanout_bucket": bucket,
++        "target_lines": summary[bucket]["target_lines"],
++        "trigger_keys": summary[bucket]["trigger_keys"],
++        "target_line_fraction": summary[bucket]["target_lines"] /
++        max(1, sum(item["target_lines"] for item in summary.values())),
++        "trigger_key_fraction": summary[bucket]["trigger_keys"] /
++        max(1, sum(item["trigger_keys"] for item in summary.values())),
++    } for bucket in FANOUT_BUCKETS]
++
++
++def plot_fan_in_fan_out(path: Path,
++                        rows: list[dict[str, object]]) -> None:
++    labels = [str(row["fanout_bucket"]) for row in rows]
++    figure, axes = plt.subplots(1, 2, figsize=(12, 4.8))
++    plots = (
++        (axes[0], "target_line_fraction", "Percentage of target lines",
++         "Target fan-in: triggers per target", "#4c78a8"),
++        (axes[1], "trigger_key_fraction", "Percentage of trigger keys",
++         "Trigger fan-out: targets per trigger", "#f58518"),
++    )
++    for axis, field, ylabel, title, color in plots:
++        values = [float(row[field]) for row in rows]
++        bars = axis.bar(labels, values, color=color, width=0.68)
++        axis.bar_label(bars, padding=2, fontsize=8,
++                       labels=[f"{value:.1%}" for value in values])
++        axis.set_title(title)
++        axis.set_ylabel(ylabel)
++        axis.set_ylim(0, max(1.0, max(values, default=0.0) * 1.18))
++        axis.yaxis.set_major_formatter(PercentFormatter(1.0))
++        axis.grid(axis="y", alpha=0.25)
++        axis.set_axisbelow(True)
++        axis.spines[["top", "right"]].set_visible(False)
++    figure.suptitle(
++        "Trigger-target fragmentation (percentage within each object type)")
++    figure.tight_layout()
++    figure.savefig(path, dpi=200)
++    figure.savefig(path.with_suffix(".pdf"))
++    plt.close(figure)
++
++
+ def main() -> int:
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("--root", type=Path, required=True,
+@@ -104,10 +801,11 @@ def main() -> int:
+     out = args.out or args.root / "analysis"
+     out.mkdir(parents=True, exist_ok=True)
+ 
+-    events, missing, seen_workloads = read_events(args.root)
+-    if args.workload:
++    selected_workloads = set(args.workload) if args.workload else DEFAULT_WORKLOADS
++    events, missing, seen_workloads = read_events(args.root, selected_workloads)
++    if selected_workloads:
+         missing.extend(f"{workload}: no passive event database"
+-                       for workload in args.workload
++                       for workload in sorted(selected_workloads)
+                        if workload not in seen_workloads)
+     if not seen_workloads:
+         raise SystemExit(f"no passive FEC events found below {args.root}")
+@@ -117,10 +815,20 @@ def main() -> int:
+         "stall_cycles", "backend_stalled", "high_cost", "valid_trigger",
+     )
+     write_csv(out / "fec-events.csv", events, event_fields)
++    prediction_rows = prediction_quality(events)
++    write_csv(out / "trigger-prediction-summary.csv", prediction_rows,
++              tuple(prediction_rows[0]))
++    if prediction_rows[0]["prediction_fields_available"]:
++        plot_trigger_timeliness(out / "trigger-timeliness.png", prediction_rows)
++        plot_prediction_quality(out / "trigger-prediction-quality.png",
++                                prediction_rows)
++        plot_prediction_breakdown(
++            out / "trigger-prediction-breakdown.png", prediction_rows)
+ 
+     line_counts: Counter[tuple[str, str, int]] = Counter()
+     relation_counts: Counter[tuple[str, str, int | None, int]] = Counter()
+     relation_causes: dict[tuple[str, str, int | None, int], Counter[str]] = defaultdict(Counter)
++    relation_stalls: Counter[tuple[str, str, int | None, int]] = Counter()
+     for event in events:
+         scope = (str(event["workload"]), str(event["simpoint"]))
+         line_counts[(*scope, int(event["physical_line"]))] += 1
+@@ -131,6 +839,7 @@ def main() -> int:
+                     int(event["physical_line"]))
+         relation_counts[relation] += 1
+         relation_causes[relation][str(event["cause"])] += 1
++        relation_stalls[relation] += int(event["stall_cycles"])
+ 
+     lines_by_scope: dict[tuple[str, str], Counter[int]] = defaultdict(Counter)
+     line_triggers: dict[tuple[str, str, int], set[int]] = defaultdict(set)
+@@ -185,19 +894,31 @@ def main() -> int:
+                                  int((len(ordered) - 1) * quantile))])
+ 
+     frequency_rows = []
++    total_unique_lines = sum(item["unique_lines"]
++                             for item in frequency_summary.values())
++    total_events = len(events)
++    total_stall_cycles = sum(int(event["stall_cycles"])
++                             for event in events)
++    overall_mean_stall = total_stall_cycles / max(1, total_events)
+     for bucket, summary in frequency_summary.items():
+         event_stalls = summary["per_event_stalls"]
+         line_stalls_for_bucket = summary["per_line_stalls"]
+         frequency_rows.append({
+             "frequency_bucket": bucket,
+             "unique_lines": summary["unique_lines"],
++            "unique_line_fraction": (summary["unique_lines"] /
++                                      max(1, total_unique_lines)),
+             "dynamic_events": summary["events"],
++            "event_fraction": summary["events"] / max(1, total_events),
+             "total_stall_cycles": summary["total_stall_cycles"],
+             "stall_fraction": (summary["total_stall_cycles"] /
+-                               max(1, sum(int(event["stall_cycles"])
+-                                          for event in events))),
++                               max(1, total_stall_cycles)),
+             "mean_stall_per_event": (sum(event_stalls) / len(event_stalls)
+                                      if event_stalls else 0),
++            "mean_stall_per_event_vs_all": (
++                (sum(event_stalls) / len(event_stalls)) /
++                max(1e-12, overall_mean_stall)
++                if event_stalls else 0),
+             "mean_cumulative_stall_per_line": (
+                 sum(line_stalls_for_bucket) / len(line_stalls_for_bucket)
+                 if line_stalls_for_bucket else 0),
+@@ -208,53 +929,154 @@ def main() -> int:
+         })
+     write_csv(out / "fec-frequency-stall-summary.csv", frequency_rows,
+               tuple(frequency_rows[0]))
+-    save_bar_plot(out / "fec-line-frequency-breakdown",
+-                  "Physical FEC lines by recurrence frequency",
+-                  "Unique physical lines", list(FREQUENCY_BUCKETS),
+-                  [int(row["unique_lines"]) for row in frequency_rows])
+-    save_bar_plot(out / "fec-stall-per-event-by-frequency",
+-                  "Mean FEC decode stall per event by line frequency",
+-                  "Mean decode stall cycles per event", list(FREQUENCY_BUCKETS),
+-                  [int(round(float(row["mean_stall_per_event"])))
+-                   for row in frequency_rows])
++    figure, axes = plt.subplots(1, 3, figsize=(15, 4.8))
++    for axis, field, title, ylabel, color in (
++            (axes[0], "unique_line_fraction", "Unique physical lines",
++             "Percentage of all physical lines", "#4c78a8"),
++            (axes[1], "event_fraction", "Dynamic FEC events",
++             "Percentage of all FEC events", "#f58518"),
++            (axes[2], "stall_fraction", "Decode stall cycles",
++             "Percentage of all FEC stall", "#e45756")):
++        values = [float(row[field]) for row in frequency_rows]
++        bars = axis.bar(list(FREQUENCY_BUCKETS), values, color=color, width=0.68)
++        axis.bar_label(bars, padding=2, fontsize=8,
++                       labels=[f"{value:.1%}" for value in values])
++        axis.set_title(title)
++        axis.set_ylabel(ylabel)
++        axis.set_ylim(0, 1.0)
++        axis.yaxis.set_major_formatter(PercentFormatter(1.0))
++        axis.grid(axis="y", alpha=0.25)
++        axis.set_axisbelow(True)
++        axis.spines[["top", "right"]].set_visible(False)
++    figure.suptitle("FEC frequency breakdown: object, event, and stall shares")
++    figure.tight_layout()
++    figure.savefig(out / "fec-line-frequency-breakdown.png", dpi=200)
++    figure.savefig(out / "fec-line-frequency-breakdown.pdf")
++    plt.close(figure)
++    save_percentage_bar_plot(
++        out / "fec-stall-per-event-by-frequency",
++        "Per-event stall intensity relative to the all-event mean",
++        "Mean stall per event / all-event mean",
++        list(FREQUENCY_BUCKETS),
++        [float(row["mean_stall_per_event_vs_all"])
++         for row in frequency_rows])
+ 
+     cause_counts: Counter[str] = Counter()
+     for event in events:
+         cause_counts[str(event["cause"])] += 1
+-    cause_rows = [{"cause": cause, "events": cause_counts[cause],
+-                   "stall_cycles": sum(int(e["stall_cycles"]) for e in events
+-                                       if e["cause"] == cause)}
+-                  for cause in CAUSES]
++    cause_rows = [{
++        "cause": cause,
++        "events": cause_counts[cause],
++        "event_fraction": cause_counts[cause] / max(1, total_events),
++        "stall_cycles": sum(int(e["stall_cycles"]) for e in events
++                             if e["cause"] == cause),
++        "stall_fraction": sum(int(e["stall_cycles"]) for e in events
++                               if e["cause"] == cause) /
++        max(1, total_stall_cycles),
++    } for cause in CAUSES]
+     write_csv(out / "trigger-cause-summary.csv", cause_rows,
+-              ("cause", "events", "stall_cycles"))
+-    save_bar_plot(out / "trigger-cause-events",
+-                  "Passive PDIP FEC events by current trigger cause",
+-                  "FEC events", [str(row["cause"]) for row in cause_rows],
+-                  [int(row["events"]) for row in cause_rows])
+-    save_bar_plot(out / "trigger-cause-stall-cycles",
+-                  "FEC decode stall by current trigger cause",
+-                  "Decode stall cycles", [str(row["cause"]) for row in cause_rows],
+-                  [int(row["stall_cycles"]) for row in cause_rows])
++              tuple(cause_rows[0]))
++    save_percentage_bar_plot(
++        out / "trigger-cause-events",
++        "FEC cause distribution by event",
++        "Percentage of all FEC events",
++        [str(row["cause"]) for row in cause_rows],
++        [float(row["event_fraction"]) for row in cause_rows])
++    save_percentage_bar_plot(
++        out / "trigger-cause-stall-cycles",
++        "FEC cause distribution by decode stall",
++        "Percentage of all FEC stall",
++        [str(row["cause"]) for row in cause_rows],
++        [float(row["stall_fraction"]) for row in cause_rows])
++
++    def categorical_rows(field: str, labels: tuple[str, ...],
++                         unknown_label: str = "unknown") -> list[dict[str, object]]:
++        counts: Counter[str] = Counter()
++        stalls: Counter[str] = Counter()
++        for event in events:
++            value = int(event[field])
++            label = labels[value] if 0 <= value < len(labels) else unknown_label
++            counts[label] += 1
++            stalls[label] += int(event["stall_cycles"])
++        ordered = list(labels)
++        if counts[unknown_label] and unknown_label not in ordered:
++            ordered.append(unknown_label)
++        return [{
++            "category": label,
++            "events": counts[label],
++            "event_fraction": counts[label] / max(1, total_events),
++            "stall_cycles": stalls[label],
++            "stall_fraction": stalls[label] / max(1, total_stall_cycles),
++        } for label in ordered]
++
++    branch_rows = categorical_rows("trigger_branch_type", BRANCH_TYPES)
++    write_csv(out / "trigger-branch-type-summary.csv", branch_rows,
++              tuple(branch_rows[0]))
++    save_percentage_bar_plot(
++        out / "trigger-branch-type-stall-cycles",
++        "FEC trigger branch type by decode stall",
++        "Percentage of all FEC stall",
++        [str(row["category"]) for row in branch_rows],
++        [float(row["stall_fraction"]) for row in branch_rows])
++
++    cross_counts: Counter[tuple[str, str]] = Counter()
++    cross_stalls: Counter[tuple[str, str]] = Counter()
++    for event in events:
++        cause = str(event["cause"])
++        branch_index = int(event["trigger_branch_type"])
++        branch = (BRANCH_TYPES[branch_index]
++                  if 0 <= branch_index < len(BRANCH_TYPES) else "unknown")
++        cross_counts[(cause, branch)] += 1
++        cross_stalls[(cause, branch)] += int(event["stall_cycles"])
++    cross_rows = [{
++        "cause": cause,
++        "trigger_branch_type": branch,
++        "events": cross_counts[(cause, branch)],
++        "event_fraction": cross_counts[(cause, branch)] / max(1, total_events),
++        "stall_cycles": cross_stalls[(cause, branch)],
++        "stall_fraction": cross_stalls[(cause, branch)] /
++        max(1, total_stall_cycles),
++    } for cause in CAUSES for branch in BRANCH_TYPES
++      if cross_counts[(cause, branch)] or cross_stalls[(cause, branch)]]
++    write_csv(out / "trigger-cause-branch-type-summary.csv", cross_rows,
++              tuple(cross_rows[0]) if cross_rows else (
++                  "cause", "trigger_branch_type", "events", "event_fraction",
++                  "stall_cycles", "stall_fraction"))
++
++    latency_rows = categorical_rows("refill_latency_bucket",
++                                    REFILL_LATENCY_BUCKETS)
++    write_csv(out / "refill-latency-summary.csv", latency_rows,
++              tuple(latency_rows[0]))
++    save_percentage_bar_plot(
++        out / "refill-latency-stall-cycles",
++        "FEC stall by measured demand refill latency",
++        "Percentage of all FEC stall",
++        [str(row["category"]) for row in latency_rows],
++        [float(row["stall_fraction"]) for row in latency_rows])
++    history_rows = categorical_rows("line_history_class", LINE_HISTORY_CLASSES)
++    write_csv(out / "fec-line-history-summary.csv", history_rows,
++              tuple(history_rows[0]))
++    save_percentage_bar_plot(
++        out / "fec-line-history-stall-cycles",
++        "FEC stall by physical-line history",
++        "Percentage of all FEC stall",
++        [str(row["category"]) for row in history_rows],
++        [float(row["stall_fraction"]) for row in history_rows])
+ 
+     relation_rows = []
+     for relation, count in relation_counts.items():
+         workload, simpoint, trigger, target_pc = relation
+         line_count = lines_by_scope[(workload, simpoint)]
+-        same_line_events = [event for event in events
+-                            if event["workload"] == workload
+-                            and event["simpoint"] == simpoint
+-                            and event["trigger_addr"] == trigger
+-                            and event["physical_line"] == target_pc]
+-        line_frequency = line_count[int(same_line_events[0]["physical_line"])]
+-        physical_line = int(same_line_events[0]["physical_line"])
++        physical_line = int(target_pc)
++        line_frequency = line_count[physical_line]
+         line_fanin = len(line_triggers[(workload, simpoint, physical_line)])
+         trigger_fanout = len(trigger_lines[(workload, simpoint, trigger)]) if trigger is not None else 0
+         cause = relation_causes[relation].most_common(1)[0][0]
+         relation_rows.append({
+             "workload": workload, "simpoint": simpoint,
+             "trigger_addr": "" if trigger is None else hex(trigger),
+-            "target_line": hex(target_pc), "relation_frequency": count,
+-            "stall_cycles": sum(int(e["stall_cycles"]) for e in same_line_events),
++            "target_line": hex(physical_line), "relation_frequency": count,
++            "stall_cycles": relation_stalls[relation],
+             "physical_line_frequency": line_frequency,
+             "line_trigger_fanin": line_fanin,
+             "trigger_target_fanout": trigger_fanout,
+@@ -283,8 +1105,26 @@ def main() -> int:
+         "trigger_misattributed",
+     )
+     write_csv(out / "trigger-target-relations.csv", relation_rows, fields)
+-    low = [row for row in relation_rows if int(row["relation_frequency"]) <= 4]
++    fan_rows = fan_in_fan_out_summary(relation_rows)
++    write_csv(out / "trigger-fan-in-fan-out-summary.csv", fan_rows,
++              tuple(fan_rows[0]))
++    plot_fan_in_fan_out(out / "trigger-fan-in-fan-out.png", fan_rows)
++    low = [row for row in relation_rows
++           if int(row["relation_frequency"]) <= LOW_RELATION_MAX_FREQUENCY]
+     write_csv(out / "low-frequency-relations.csv", low, fields)
++    low_target_frequency_rows = low_relation_target_frequency_summary(
++        relation_rows, total_stall_cycles, total_events)
++    write_csv(out / "low-relation-target-frequency-summary.csv",
++              low_target_frequency_rows,
++              tuple(low_target_frequency_rows[0]))
++    plot_low_relation_target_frequency(
++        out / "low-relation-target-frequency.png", low_target_frequency_rows)
++    recurrent_target_rows = low_relation_recurrent_target_summary(relation_rows)
++    write_csv(out / "low-frequency-relation-recurrent-target-summary.csv",
++              recurrent_target_rows, tuple(recurrent_target_rows[0]))
++    plot_low_relation_recurrent_target(
++        out / "low-frequency-relation-on-recurrent-target.png",
++        recurrent_target_rows)
+     low_classes: Counter[str] = Counter()
+     low_stalls: Counter[str] = Counter()
+     for row in low:
+@@ -297,25 +1137,48 @@ def main() -> int:
+         low_stalls["no_valid_trigger"] += sum(
+             int(event["stall_cycles"]) for event in no_trigger_events)
+     class_labels = sorted(low_classes)
+-    class_rows = [{"class": label, "relations_or_events": low_classes[label],
+-                   "stall_cycles": low_stalls[label]} for label in class_labels]
++    total_low_class_count = sum(low_classes.values())
++    total_low_class_stall = sum(low_stalls.values())
++    class_rows = [{
++        "class": label,
++        "relations_or_events": low_classes[label],
++        "relation_or_event_fraction": low_classes[label] /
++        max(1, total_low_class_count),
++        "stall_cycles": low_stalls[label],
++        "stall_fraction": low_stalls[label] / max(1, total_low_class_stall),
++    } for label in class_labels]
+     write_csv(out / "low-frequency-cause-summary.csv", class_rows,
+-              ("class", "relations_or_events", "stall_cycles"))
+-    save_bar_plot(out / "low-frequency-relation-counts",
+-                  "Low-frequency trigger-target relations by observed evidence",
+-                  "Relations or events", class_labels,
+-                  [low_classes[label] for label in class_labels])
+-    save_bar_plot(out / "low-frequency-relation-stall-cycles",
+-                  "Stall cost of low-frequency relations by observed evidence",
+-                  "Decode stall cycles", class_labels,
+-                  [low_stalls[label] for label in class_labels])
++              tuple(class_rows[0]))
++    save_percentage_bar_plot(
++        out / "low-frequency-relation-counts",
++        "Low-frequency relation evidence breakdown",
++        "Percentage of low-frequency relation evidence",
++        class_labels,
++        [float(row["relation_or_event_fraction"]) for row in class_rows])
++    save_percentage_bar_plot(
++        out / "low-frequency-relation-stall-cycles",
++        "Low-frequency relation stall breakdown",
++        "Percentage of low-frequency relation stall",
++        class_labels,
++        [float(row["stall_fraction"]) for row in class_rows])
+ 
+     print(f"events={len(events)} lines={len(line_counts)} relations={len(relation_counts)}")
+     print(f"wrote {out / 'fec-events.csv'}")
+     print(f"wrote {out / 'fec-frequency-stall-summary.csv'}")
+     print(f"wrote {out / 'trigger-cause-summary.csv'}")
+     print(f"wrote {out / 'trigger-target-relations.csv'}")
++    print(f"wrote {out / 'trigger-fan-in-fan-out-summary.csv'}")
++    print(f"wrote {out / 'trigger-fan-in-fan-out.png'}")
+     print(f"wrote {out / 'low-frequency-relations.csv'}")
++    print(f"wrote {out / 'low-relation-target-frequency-summary.csv'}")
++    print(f"wrote {out / 'low-relation-target-frequency.png'}")
++    print(f"wrote {out / 'trigger-prediction-summary.csv'}")
++    if prediction_rows[0]["prediction_fields_available"]:
++        print(f"wrote {out / 'trigger-timeliness.png'}")
++        print(f"wrote {out / 'trigger-prediction-quality.png'}")
++        print(f"wrote {out / 'trigger-prediction-breakdown.png'}")
++    print(f"wrote {out / 'low-frequency-relation-recurrent-target-summary.csv'}")
++    print(f"wrote {out / 'low-frequency-relation-on-recurrent-target.png'}")
+     print(f"wrote plots under {out}")
+     if missing:
+         print("database issues: " + " | ".join(missing))
+diff --git a/util/prefetch_reproduction/plots/05_smoke_setup/validate_prefetch_metrics_v2.py b/util/prefetch_reproduction/plots/05_smoke_setup/validate_prefetch_metrics_v2.py
+index 9a9d533905..0c58deabfe 100644
+--- a/util/prefetch_reproduction/plots/05_smoke_setup/validate_prefetch_metrics_v2.py
++++ b/util/prefetch_reproduction/plots/05_smoke_setup/validate_prefetch_metrics_v2.py
+@@ -85,7 +85,7 @@ def check_counts(c, stats, path):
+     return checks, ratios
+ 
+ 
+-def validate(run):
++def validate(run, mode="smoke"):
+     config = json.loads((run / "config.json").read_text())
+     fs = "board" in config
+     if fs:
+@@ -95,10 +95,18 @@ def validate(run):
+         status = json.loads((run / "exit-status.json").read_text())
+         require(status["complete"] and status["exit_code"] == 0,
+                 f"{run}: incomplete process")
+-        require(log.count("end of short instruction test") == 1,
+-                f"{run}: missing test marker")
+         argv = json.loads((run / "command.json").read_text())
+-        limit = int(argv[argv.index("--test-insts") + 1])
++        if mode == "formal":
++            require(log.count("end of SimPoint interval") == 1 and
++                    log.count("end of warmup, starting to simulate SimPoint") == 1,
++                    f"{run}: missing unique warmup/measurement markers")
++            require("--test-insts" not in argv, f"{run}: smoke used as formal")
++            limit = int(argv[argv.index("--measurement-insts") + 1])
++            warmup = int(argv[argv.index("--warmup-insts") + 1])
++        else:
++            require(log.count("end of short instruction test") == 1,
++                    f"{run}: missing test marker")
++            limit = int(argv[argv.index("--test-insts") + 1])
+     else:
+         core = config["system"]["cpu"]
+         cache = core["icache"]
+@@ -123,6 +131,11 @@ def validate(run):
+     require(not core["branchPred"]["enableFecBtb"], f"{run}: FEC-BTB enabled")
+     blocks = stats_blocks(run / "stats.txt")
+     require(blocks, f"{run}: no complete stats blocks")
++    if fs and mode == "formal":
++        require(len(blocks) >= 2, f"{run}: no warmup and measurement blocks")
++        insts_key = core["path"] + ".thread_0.numInsts"
++        require(warmup <= blocks[0][insts_key] <= warmup + 12,
++                f"{run}: wrong warmup instructions")
+     evidence = {"instances": [c["path"] for c in children], "blocks": []}
+     rows = []
+     for index, stats in enumerate(blocks):
+@@ -155,9 +168,9 @@ def validate(run):
+         require(total["demandEpisodes"] == sum(c["timelyEpisodes"] for c in current)
+                 + total["demandMissEpisodes"] + total["demandUnknownEpisodes"],
+                 f"{run}: coverage closure failure")
+-        if fs:
++        if fs and (mode == "smoke" or index == len(blocks) - 1):
+             insts = stats[core["path"] + ".thread_0.numInsts"]
+-            require(limit <= insts <= limit + 12, f"{run}: wrong test instructions")
++            require(limit <= insts <= limit + 12, f"{run}: wrong ROI instructions")
+         evidence["blocks"].append(block_checks)
+     if "reset" in run.name:
+         require(len(blocks) >= 2 and "explicit ROI reset" in log,
+@@ -173,12 +186,13 @@ def validate(run):
+ 
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--mode", choices=("smoke", "formal"), default="smoke")
+     parser.add_argument("--run-dir", action="append", type=Path, required=True)
+     parser.add_argument("--out", type=Path, required=True)
+     args = parser.parse_args()
+     rows, evidence = [], {}
+     for run in args.run_dir:
+-        current, checks = validate(run)
++        current, checks = validate(run, args.mode)
+         rows.extend(current)
+         evidence[str(run)] = checks
+     args.out.mkdir(parents=True, exist_ok=True)
+@@ -209,7 +223,8 @@ def main():
+         labels.append(case + " / " + short)
+     ax.set_yticks(range(len(rows)), labels)
+     ax.invert_yaxis()
+-    ax.set_xlabel("Accepted request outcomes (bounded smoke only)")
++    ax.set_xlabel("Accepted request outcomes (formal ROI)" if args.mode == "formal"
++                  else "Accepted request outcomes (bounded smoke only)")
+     ax.legend(ncol=3, fontsize=8)
+     fig.tight_layout()
+     for suffix in ("png", "pdf"):
+diff --git a/util/prefetch_reproduction/run_insight1_matrix.py b/util/prefetch_reproduction/run_insight1_matrix.py
+index 228c30a865..87e2d94515 100644
+--- a/util/prefetch_reproduction/run_insight1_matrix.py
++++ b/util/prefetch_reproduction/run_insight1_matrix.py
+@@ -13,16 +13,21 @@ import subprocess
+ import sys
+ import time
+ 
+-from common import WORKLOADS
+-
+-
+ GEM5_ROOT = Path(__file__).resolve().parents[2]
+ RESULTS_ROOT = GEM5_ROOT / "results/prefetch_reproduction"
+ RUNNER = GEM5_ROOT / "util/prefetch_reproduction/run_prefetchers.py"
+ ANALYZER = GEM5_ROOT / "util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py"
+ ACTIVE_ANALYZER = GEM5_ROOT / "util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py"
++CONTEXT_ANALYZER = GEM5_ROOT / "util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_context.py"
++LIFECYCLE_ANALYZER = GEM5_ROOT / "util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_lifecycle.py"
+ MAX_CONFIGS_PER_BATCH = 2
+ MAX_WORKLOAD_JOBS = 11
++INSIGHT1_WORKLOADS = (
++    "verilator", "kafka.final", "benchbase-tpcc2.no_security_features",
++    "tomcat.dacapo-new", "benchbase-ycsb", "benchbase-twitter",
++    "benchbase-voter", "benchbase-smallbank", "benchbase-tatp",
++    "benchbase-sibench", "benchbase-noop",
++)
+ 
+ 
+ def parser_for() -> argparse.ArgumentParser:
+@@ -30,7 +35,8 @@ def parser_for() -> argparse.ArgumentParser:
+     parser.add_argument("--batch", choices=("B0", "B1", "B2", "B3", "all"),
+                         default="all")
+     parser.add_argument("--out", type=Path,
+-                        default=RESULTS_ROOT / "06_running/insight1-matrix-v1")
++                        default=RESULTS_ROOT /
++                        "06_running/insight1-trigger-aggregation-v1")
+     parser.add_argument("--workload", action="append",
+                         help="Paper workload name; repeat to select a subset.")
+     parser.add_argument("--jobs", type=int, default=11,
+@@ -40,6 +46,10 @@ def parser_for() -> argparse.ArgumentParser:
+     parser.add_argument("--wait-for-passive", action="store_true",
+                         help="For B2, wait until all selected B1 passive runs validate.")
+     parser.add_argument("--timeout", type=int, default=7200)
++    parser.add_argument("--warmup-insts", type=int, default=10_000_000)
++    parser.add_argument("--measurement-insts", type=int, default=100_000_000)
++    parser.add_argument("--test-insts", type=int, default=0,
++                        help="Short smoke instruction count; use 100000 or 500000.")
+     parser.add_argument("--dry-run", action="store_true",
+                         help="Print planned commands without launching simulations.")
+     parser.add_argument("--include-conditional-b3", action="store_true",
+@@ -48,7 +58,9 @@ def parser_for() -> argparse.ArgumentParser:
+ 
+ 
+ def runner_command(output: Path, workloads: list[str], jobs: int,
+-                   timeout: int, config: str,
++                   timeout: int, config: str, warmup_insts: int,
++                   measurement_insts: int,
++                   test_insts: int = 0,
+                    debug_db: bool = False) -> list[str]:
+     command = [
+         sys.executable, str(RUNNER), "--checkpoint-kind", "simpoint",
+@@ -60,10 +72,15 @@ def runner_command(output: Path, workloads: list[str], jobs: int,
+         command.extend(("--workload", workload))
+     if debug_db:
+         command.append("--pdip-debug-db")
++    if test_insts:
++        command.extend(("--test-insts", str(test_insts)))
++    else:
++        command.extend(("--warmup-insts", str(warmup_insts),
++                        "--measurement-insts", str(measurement_insts)))
+     return command
+ 
+ 
+-def completed_runs(root: Path, workloads: list[str]) -> tuple[bool, list[str]]:
++def completed_runs(root: Path, workloads: list[str], test_insts: int = 0) -> tuple[bool, list[str]]:
+     missing: list[str] = []
+     for workload in workloads:
+         runs = sorted((root / workload / "pdip").glob("simpoint-*/"))
+@@ -71,7 +88,8 @@ def completed_runs(root: Path, workloads: list[str]) -> tuple[bool, list[str]]:
+             (run / "gem5.log").is_file()
+             and (run / "stats.txt").is_file()
+             and (run / "stats.txt").stat().st_size > 0
+-            and "end of SimPoint interval" in
++            and ("end of short instruction test" if test_insts else
++                 "end of SimPoint interval") in
+             (run / "gem5.log").read_text(errors="replace")
+             for run in runs
+         )
+@@ -80,7 +98,7 @@ def completed_runs(root: Path, workloads: list[str]) -> tuple[bool, list[str]]:
+     return not missing, missing
+ 
+ 
+-def completed_passive_runs(root: Path, workloads: list[str]) -> tuple[bool, list[str]]:
++def completed_passive_runs(root: Path, workloads: list[str], test_insts: int = 0) -> tuple[bool, list[str]]:
+     missing: list[str] = []
+     for workload in workloads:
+         runs = sorted((root / workload / "pdip-monitor").glob("simpoint-*/"))
+@@ -124,7 +142,8 @@ def completed_passive_runs(root: Path, workloads: list[str]) -> tuple[bool, list
+             log, stats = run / "gem5.log", run / "stats.txt"
+             dbs = run / "pdip-debug.sqlite.core1"
+             if not (log.is_file() and stats.is_file() and stats.stat().st_size
+-                    and "end of SimPoint interval" in log.read_text(errors="replace")
++                    and ("end of short instruction test" if test_insts else
++                         "end of SimPoint interval") in log.read_text(errors="replace")
+                     and dbs.is_file()):
+                 continue
+             try:
+@@ -161,14 +180,15 @@ def completed_passive_runs(root: Path, workloads: list[str]) -> tuple[bool, list
+ 
+ def run_experiment(name: str, command: list[str], output: Path,
+                    workloads: list[str], dry_run: bool,
+-                   passive: bool = False) -> bool:
++                   passive: bool = False, test_insts: int = 0) -> bool:
+     print(f"[{name}] START\n  {shlex.join(command)}", flush=True)
+     if dry_run:
+         print(f"[{name}] DRY-RUN (未启动)", flush=True)
+         return True
+     result = subprocess.run(command, cwd=GEM5_ROOT, check=False)
+-    complete, missing = (completed_passive_runs(output, workloads) if passive
+-                         else completed_runs(output, workloads))
++    complete, missing = (completed_passive_runs(output, workloads, test_insts)
++                         if passive else completed_runs(output, workloads,
++                                                        test_insts))
+     succeeded = result.returncode == 0 and complete
+     if succeeded and passive and name == "P-FREQ-TRIGGER":
+         analysis_command = [sys.executable, str(ANALYZER), "--root", str(output),
+@@ -182,6 +202,20 @@ def run_experiment(name: str, command: list[str], output: Path,
+         if not succeeded:
+             print(f"[{name}] 分析失败，exit={analysis_result.returncode}",
+                   file=sys.stderr, flush=True)
++        if succeeded:
++            context_command = [sys.executable, str(CONTEXT_ANALYZER),
++                               "--root", str(output),
++                               "--out", str(output / "analysis")]
++            for workload in workloads:
++                context_command.extend(("--workload", workload))
++            print(f"[{name}] CONTEXT-REPLAY\n  {shlex.join(context_command)}",
++                  flush=True)
++            context_result = subprocess.run(context_command, cwd=GEM5_ROOT,
++                                             check=False)
++            succeeded = context_result.returncode == 0
++            if not succeeded:
++                print(f"[{name}] context replay 分析失败，exit={context_result.returncode}",
++                      file=sys.stderr, flush=True)
+     if succeeded and name == "A-25P-COVERAGE":
+         analysis_command = [sys.executable, str(ACTIVE_ANALYZER),
+                             "--root", str(output), "--out", str(output / "analysis")]
+@@ -192,6 +226,18 @@ def run_experiment(name: str, command: list[str], output: Path,
+         if not succeeded:
+             print(f"[{name}] active coverage 分析失败，exit={analysis_result.returncode}",
+                   file=sys.stderr, flush=True)
++        if succeeded:
++            lifecycle_command = [sys.executable, str(LIFECYCLE_ANALYZER),
++                                 "--root", str(output),
++                                 "--out", str(output / "analysis")]
++            print(f"[{name}] LIFECYCLE\n  {shlex.join(lifecycle_command)}",
++                  flush=True)
++            lifecycle_result = subprocess.run(lifecycle_command, cwd=GEM5_ROOT,
++                                              check=False)
++            succeeded = lifecycle_result.returncode == 0
++            if not succeeded:
++                print(f"[{name}] lifecycle 分析失败，exit={lifecycle_result.returncode}",
++                      file=sys.stderr, flush=True)
+     if succeeded:
+         proof = ("完成标记、非空 stats.txt、FDIP+monitor 配置和非空 passive FEC 数据库"
+                  if passive else "完成标记和非空 stats.txt")
+@@ -215,6 +261,10 @@ def main() -> int:
+         parser.error(f"--jobs must be between 1 and {MAX_WORKLOAD_JOBS}")
+     if args.timeout < 0:
+         parser.error("--timeout must be non-negative")
++    if args.warmup_insts < 1 or args.measurement_insts < 1:
++        parser.error("warmup and measurement instructions must be positive")
++    if args.test_insts < 0:
++        parser.error("test instructions must be non-negative")
+ 
+     batches = ["B0", "B1", "B2"] if args.batch == "all" else [args.batch]
+ 
+@@ -225,7 +275,7 @@ def main() -> int:
+ 
+     passive_verified = False
+     for batch in batches:
+-        workloads = args.workload or list(WORKLOADS)
++        workloads = args.workload or list(INSIGHT1_WORKLOADS)
+         experiments: list[tuple[str, str, Path, list[str], bool]]
+         if batch == "B0":
+             smoke_workloads = args.workload or ["benchbase-noop"]
+@@ -243,7 +293,8 @@ def main() -> int:
+                       file=sys.stderr)
+                 return 2
+             complete, missing = completed_passive_runs(
+-                args.out.resolve() / "B1/P-FREQ-TRIGGER", workloads
++                args.out.resolve() / "B1/P-FREQ-TRIGGER", workloads,
++                args.test_insts
+             )
+             if args.wait_for_passive:
+                 while not complete:
+@@ -251,7 +302,8 @@ def main() -> int:
+                           flush=True)
+                     time.sleep(30)
+                     complete, missing = completed_passive_runs(
+-                        args.out.resolve() / "B1/P-FREQ-TRIGGER", workloads
++                        args.out.resolve() / "B1/P-FREQ-TRIGGER", workloads,
++                        args.test_insts
+                     )
+             if not complete:
+                 print("[B2] 未完成: B1 passive 数据缺失 workload="
+@@ -267,13 +319,19 @@ def main() -> int:
+         for name, config, output, experiment_workloads, passive in experiments:
+             command = runner_command(output, experiment_workloads,
+                                      args.jobs, args.timeout, config,
+-                                     debug_db=(batch == "B2"))
++                                     args.warmup_insts, args.measurement_insts,
++                                     args.test_insts,
++                                     # B1 passive traces are the primary offline
++                                     # observation artifact, so keep its SQLite
++                                     # debug database enabled as well.
++                                     debug_db=(batch in ("B0", "B1", "B2")))
+             runnable.append((name, output, experiment_workloads, command, passive))
+ 
+         results = []
+         with ThreadPoolExecutor(max_workers=MAX_CONFIGS_PER_BATCH) as pool:
+             futures = [pool.submit(run_experiment, name, command, output,
+-                                   experiment_workloads, args.dry_run, passive)
++                                   experiment_workloads, args.dry_run, passive,
++                                   args.test_insts)
+                        for name, output, experiment_workloads, command, passive
+                        in runnable]
+             for future in as_completed(futures):
+diff --git a/util/prefetch_reproduction/run_prefetchers.py b/util/prefetch_reproduction/run_prefetchers.py
+index 4e70221b12..c6d31bf49b 100644
+--- a/util/prefetch_reproduction/run_prefetchers.py
++++ b/util/prefetch_reproduction/run_prefetchers.py
+@@ -260,6 +260,11 @@ def main() -> int:
+         "--pdip-debug-db", action="store_true",
+         help="Write full PDIP target-dictionary SQLite trace per SimPoint.",
+     )
++    parser.add_argument(
++        "--pdip-debug-mode", choices=("full", "branch-events"),
++        default="full",
++        help="PDIP SQLite schema mode when --pdip-debug-db is enabled.",
++    )
+     parser.add_argument("--max-weight-only", action="store_true")
+     parser.add_argument(
+         "--quick-points", type=Path,
+@@ -284,6 +289,10 @@ def main() -> int:
+              (args.victim_btb_entries // 4 - 1))):
+         parser.error("--victim-btb-entries must be four times a power of two")
+     configs = args.config or list(CONFIGS)
++    if args.pdip_debug_mode == "branch-events" and (
++            configs != ["pdip"] or not args.pdip_debug_db or args.fec_monitor):
++        parser.error("--pdip-debug-mode branch-events requires exactly "
++                     "--config pdip and --pdip-debug-db, without --fec-monitor")
+     pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
+     pdip_options = (*pdip_options, "--pdip-key-mode", args.pdip_key_mode)
+     if args.call_cond_monitor:
+@@ -291,7 +300,9 @@ def main() -> int:
+             parser.error("--call-cond-monitor requires exactly --config pdip-monitor")
+         pdip_options = (*pdip_options, "--call-cond-monitor")
+     if args.pdip_debug_db:
+-        pdip_options = (*pdip_options, "--pdip-debug-db=@RUN_OUTPUT@")
++        pdip_options = (*pdip_options,
++                        "--pdip-debug-db=@RUN_OUTPUT@",
++                        "--pdip-debug-mode", args.pdip_debug_mode)
+     if args.fec_btb:
+         configs = [FEC_BTB_CONFIG if config == "pdip" else config for config in configs]
+     workloads = args.workload
