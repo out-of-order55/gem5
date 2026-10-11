@@ -1,5 +1,40 @@
 # 当前实验结果整理
 
+<!-- pdip-buffered-trigger:pdip-buffered-trigger-training-formal-v1-20261010-2105:begin -->
+## 已完成：PDIP 原始 trigger hist buffer（11 个固定代表点）
+
+- 类别：03_diagnostics；用户执行 wrapper 后完成 11/11，失败/重试 0、exit0，无本次 wrapper/runner/gem5 残留；运行时间 2026-10-10T21:44:25+08:00 至 2026-10-11T00:13:35+08:00。所有日志各有唯一 `end of SimPoint interval`，final stats/config/command/status 非空，10M warmup、100M core1 measurement。
+- 实际配置：FDIP+PDIP unified-trigger、512x8/tag10/train25%、BTB8192；buffer 6 个 FTQ 插入快照，service-latency deadline 40 cycles；source-relative/dictionary/timely-trigger/FEC-BTB/oracle/victim 关闭。原始 trigger 仍是 resteer/lastTaken，lookup/issue 不因 buffer 替换。
+- 构建 binary SHA256 预检记录为 `509298471ebd5d3377b0d46e2e8fb216cc8299bfbf5c5f0db17f2dd8a7deb260`，分析时 current binary 重算相同。正式启动时未冻结 source/config/input/binary 快照或按进程记录 binary hash，不把本组注册为 reusable baseline。历史 baseline binary 不同，本轮没有同 binary 的 buffering-disabled T0 arm，不混用旧数据或计算 speedup/GeoMean。
+- 验证通过：warmup/final metrics V2 生命周期闭合、独立 cache requestor accepted、Multi/child 求和与共享 demand denominator；IPC 从 final core1 committed instructions/cycles 重算。buffer `timely+fallback=selected=lead samples`，histogram >=40 bins 等于 timely。PDIP `queue=accepted+dropped`、`accepted=refills+inflight`、lookup hit/miss 闭合；sibench/tatp 各留 1 个 inflight，合计 2。
+- Hist buffer 合计：observed 1,355,417,300 个 FTQ 插入快照；selected 17,374,647 次，timely 1,788,313（10.2927%）、fallback 15,586,334（89.7073%）、noEligible 1、squashed 345,852,400；criticalBlocks 1,497,863、trainingEvents 372,065。observed 包含重复 trigger 地址；selected 在 I-cache miss 到达时计数，早于 FEC 高成本/后端停顿筛选，不能解释为最终训练 FEC 的及时率。
+- 实际 PDIP request metrics V2：Q=11,795,153，A=10,134,726，D=1,660,427；A=T 5,384,715 + L 1,452,548 + N 3,297,307 + P 156，O/X=0。pooled accuracy=(T+L)/A=67.4637%，timelyRate=T/(T+L)=78.7554%，timelyCoverage=timelyEpisodes/shared demandEpisodes=7.7101%。这些是实际 request/demand 供给比例，不能作为 hist buffer 的因果收益；legacy pfUnused 是共享计数，不单独归属 PDIP。
+
+| workload | SID | core1 IPC | buffer >=40 / selected | trainingEvents | V2 accuracy | V2 timelyRate | V2 timelyCoverage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| benchbase-noop | 0 | 0.359745 | 17.24% | 67,471 | 66.75% | 75.53% | 10.36% |
+| benchbase-sibench | 0 | 0.419436 | 7.62% | 65,289 | 67.00% | 78.45% | 9.07% |
+| benchbase-smallbank | 1 | 0.366533 | 7.92% | 86,550 | 63.72% | 77.66% | 11.12% |
+| benchbase-tatp | 0 | 0.398494 | 8.83% | 64,378 | 67.24% | 79.96% | 11.19% |
+| benchbase-tpcc2.no_security_features | 2 | 0.798959 | 22.82% | 13,192 | 37.24% | 87.91% | 4.84% |
+| benchbase-twitter | 3 | 0.750791 | 3.96% | 16,176 | 88.42% | 81.84% | 5.76% |
+| benchbase-voter | 3 | 0.612312 | 13.33% | 19,209 | 86.89% | 82.91% | 6.98% |
+| benchbase-ycsb | 3 | 0.813981 | 1.07% | 17,522 | 84.71% | 74.97% | 4.01% |
+| kafka.final | 2 | 0.731830 | 4.57% | 6,310 | 47.31% | 82.75% | 4.13% |
+| tomcat.dacapo-new | 1 | 0.802608 | 2.01% | 3,984 | 52.09% | 84.42% | 3.98% |
+| verilator | 0 | 0.959478 | 34.64% | 11,984 | 69.21% | 74.09% | 0.77% |
+
+- 观察：多数 cache miss 对应选择使用 fallback；保留的 6 个 FTQ 快照在这些时刻通常未达到 40-cycle deadline。无最终 FEC 训练的 timely/fallback 统计，因此不进一步归因；后续测量 buffer 的 IPC 作用需要同 binary、同输入和同区间的 unbuffered T0 对照。
+- 证据：[EXPERIMENT.md](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/EXPERIMENT.md)、[raw](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/formal/)、[逐 workload CSV](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/per-workload.csv)、[JSON](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/aggregate.json)、[buffer PNG](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/buffered-trigger-selection.png)、[IPC PNG](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/ipc-by-workload.png)、[request outcomes PNG](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/pdip-request-outcomes.png)。各图均有 PDF。初版派生数据保留在 analysis-initial-20261011，accepted 定义以 analysis/ 为准。
+- 启动：已完成的历史 wrapper 命令完整保留在 EXPERIMENT.md 和 launch-command.sh。重新运行必须新 ID/目录，不能覆盖本组。
+- 完成检查、CSV、绘图复核（从 `/data1/GB/gem5` 运行；后两步为同一分析命令）：
+
+```bash
+python3 -m json.tool results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/run-status.json
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_trigger_formal.py --root results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/formal --out /tmp/pdip-buffered-trigger-analysis-recheck-20261011
+```
+<!-- pdip-buffered-trigger:pdip-buffered-trigger-training-formal-v1-20261010-2105:end -->
+
 <!-- prefetch-metrics-v2:begin -->
 ## 已实施并通过短验证：各 child 独立 prefetchMetricsV2
 
