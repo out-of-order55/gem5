@@ -192,3 +192,216 @@ Target dictionary V1 将 Target 从 Trigger row 分离，通过共享 dictionary
 - [ ] 检查每个 workload 的 `gem5.log`、`stats.txt` 和完成标记。
 - [ ] 先完成 2x2 confidence/replacement 消融，再更改默认策略。
 - [ ] 不把 partial run、smoke 或 dictionary 分支写入当前 query-XOR 最终性能结论。
+## 13. 最新 PDIP hist-buffer 实现交接（2026-10-11）
+
+本节是当前 hist-buffer 实现和结果的交接入口。前面的 query-XOR、旧实验命令和 FEC 研究章节保留为历史记录；本轮使用 direct target encoding，正式启动遵循当前仓库的 wrapper 规则。
+
+### 13.1 目标和架构边界
+
+本轮实现把 CRFT 的“从历史记录中选择更及时 trigger”的思路加入 PDIP，但保留 PDIP 原有的 trigger 语义：
+
+```text
+原始 trigger 生成：resteer / lastTaken
+        -> FTQ insertion snapshot
+        -> 有界 hist buffer
+        -> I-cache miss 时选择更及时的 snapshot
+        -> 仅用于 FEC finalize/train 的 trigger 和 training key
+```
+
+`pdip.cc:2518-2528` 仍然先在 `resteerWindows[tid]` 非零时选 `resteerTriggers[tid]`，否则选 `lastTakenBranches[tid]`。buffer 保存这些原始结果的 FTQ insertion snapshot，在 miss 到达时完成选择，再由后续 finalize/train 消费已附着的 snapshot。
+
+以下路径保持原样：
+
+- FTQ lookup key 的生成和表查询；
+- PDIP issue、target decode、prefetch queue、translation 和 cache request；
+- `resteer`/`lastTaken` 的 cause 与 CFI metadata 产生逻辑；
+- 非 buffered 模式下的原有 finalize/train 行为。
+
+### 13.2 源码实现定位
+
+| 阶段 | 实现位置 | 交接要点 |
+| --- | --- | --- |
+| 原始 trigger 选择 | [`pdip.cc:2518`](../../src/mem/cache/prefetch/pdip.cc:2518) | 仍为 `resteer` 优先，否则 `lastTaken` |
+| snapshot 插入 | [`pdip.cc:2567`](../../src/mem/cache/prefetch/pdip.cc:2567) | 仅记录有效的 `resteer`/`lastTaken`，保存 trigger、cause、CFI metadata、FTQ number、thread 和 `readyTick` |
+| buffer 上限 | [`pdip.cc:2587`](../../src/mem/cache/prefetch/pdip.cc:2587) | 默认最多保留 6 个 snapshot，淘汰最旧记录 |
+| timely/fallback 选择 | [`pdip.cc:2684`](../../src/mem/cache/prefetch/pdip.cc:2684) | 从新到旧查找；先找满足 deadline 的最新记录，再找最早的 miss 前记录作为 fallback |
+| miss 关联 | [`pdip.cc:2728`](../../src/mem/cache/prefetch/pdip.cc:2728) | I-cache miss 到达时把选中的 snapshot 附着到 `MissState` |
+| training 使用 | [`pdip.cc:3029`](../../src/mem/cache/prefetch/pdip.cc:3029) | finalize/FEC training 使用 buffered trigger；高代价、backend-stall 等既有 gate 不变 |
+| unified training key | [`pdip.cc:1434`](../../src/mem/cache/prefetch/pdip.cc:1434) | buffered metadata 用于 `trainingKey()`；FTQ insertion lookup key 不被替换 |
+| squash 处理 | [`pdip.cc:3103`](../../src/mem/cache/prefetch/pdip.cc:3103) | 同 FTQ/thread 的历史记录标记为 squashed，后续不会被选择 |
+
+选择公式为：
+
+```text
+deadline = missTick - bufferedTriggerServiceLatency
+timely candidate: readyTick <= deadline
+fallback candidate: readyTick <= missTick，但没有 timely candidate
+```
+
+当前实现从最新 snapshot 向前搜索，并检查同一 thread、有效 trigger 和未 squash。满足 40-cycle deadline 时选择最新的 timely snapshot；没有满足 deadline 时选择 `readyTick <= missTick` 的最早有效 snapshot。有效 thread 没有可选历史时增加 `bufferedTriggerNoEligibleHistory`，finalize/train 回到当前 `state.trigger`；无效 thread 不进行 buffer 选择。
+
+这里的 `readyTick` 是 FTQ insertion 时间，不是 branch 信息最初产生的时间；service latency 由 `cyclesToTicks()` 转成 ticks 后参与比较，lead histogram 再按 `clockPeriod()` 转回 cycles。buffer 是每个 PDIP 实例的一条有界 deque，同一 trigger 地址在不同 FTQ 插入时可重复占用 slot；6 entries 不代表 6 个不同 branch。`resetStats()` 会清空 history，并清除活动/近期 FTQ 中 miss 的 buffered-valid 标记，预测表保留 warmup 状态，见 [`pdip.cc:1104`](../../src/mem/cache/prefetch/pdip.cc:1104)。
+
+### 13.3 配置和 target encoding
+
+命令行参数定义在 [`arguments.py:315`](../../gem5-configs/util/arguments.py:315)，经 [`svr-simpoint-run-x86.py:205`](../../gem5-configs/svr-simpoint-run-x86.py:205)、[`cache_configs.py:374`](../../gem5-configs/util/cache_configs.py:374) 和 [`Prefetcher.py`](../../src/mem/cache/prefetch/Prefetcher.py) 传到 C++：
+
+```bash
+--pdip-buffered-trigger-training
+--pdip-buffered-trigger-entries 6
+--pdip-buffered-trigger-service-latency 40
+```
+
+默认值是 buffer training 关闭、6 个 snapshot、40 cycles service-latency。`run_prefetchers.py` 的 `buffered-trigger` profile 会显式打开上述 buffer 参数。
+
+target encoding 是独立选项，不改变 hist-buffer 的 trigger 选择：
+
+- 默认使用 direct target encoding；
+- `--pdip-source-relative-target-encoding` 可选，用于 source-relative target encoding；
+- target dictionary 由 `--pdip-v1`/dictionary 参数独立控制；
+- 本轮正式 buffered run 使用 `source_relative_target_encoding=false`、`target_dictionary=false`、`timely_trigger=false`。
+
+正式配置仍是 FDIP + PDIP、`pdip_key_mode=unified-trigger`、512 sets x 8 ways、10-bit tag、25% training、primary BTB 8192。target encoding、timely trigger、FEC-BTB、victim-BTB 和 oracle 模式没有混入本轮结果。
+
+### 13.4 正式实验和验证结果
+
+完整实验记录、用户启动命令、实际配置和完成门禁见 [`pdip-buffered-trigger-training-formal-v1-20261010-2105/EXPERIMENT.md`](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/EXPERIMENT.md)。正式矩阵使用 11 个固定 SimPoint，10M warmup + 100M measurement，11/11 完成，wrapper exit 0，无失败、重试或残留进程。
+
+用户实际启动时间为 `2026-10-10T21:44:25+08:00`，完成时间为 `2026-10-11T00:13:35+08:00`；timeout 为每任务 24000 秒、wrapper wall timeout 604800 秒，并发 11。本次交接只更新文档，没有启动或重跑模拟。
+
+实验记录的源码是 `304e81ce6e66d7467bfe688c23554e33e3e4465f` 加当时工作区修改，实际 binary 为 `/data1/GB/gem5/build/X86/gem5.fast`；本次核对 SHA256 仍为 `509298471ebd5d3377b0d46e2e8fb216cc8299bfbf5c5f0db17f2dd8a7deb260`。hist-buffer 源码/配置仍包含未提交修改，本次文档提交不能作为独立源码快照。该正式 run 没有冻结完整的启动前 source/config/input/binary 副本，也没有逐进程 binary hash；重建和新实验前必须另外冻结这些输入。
+
+前置 smoke 记录见 [`pdip-buffered-trigger-training-v1-20261010-2058/EXPERIMENT.md`](06_running/pdip-buffered-trigger-training-v1-20261010-2058/EXPERIMENT.md)：compression 10K instruction test 完成，最终代码 smoke 的 `observed=17497`、`selected=19`、`timely=16`、`fallback=3`、`noEligible=1`、`squashed=4086`、`lead samples=19`。这是历史 smoke 证据，本次没有重新执行 smoke 或 build。
+
+buffer 计数来自最终 measurement stats block 的 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`；IPC 使用 core1 的指令数和 cycles：
+
+| counter | value | meaning |
+| --- | ---: | --- |
+| `bufferedTriggerObserved` | 1,355,417,300 | FTQ insertion snapshots；不是 distinct trigger 数 |
+| `bufferedTriggerSelected` | 17,374,647 | miss 到达时选中的 snapshot 数 |
+| `bufferedTriggerTimelySelected` | 1,788,313 | 40-cycle deadline 内的选择，10.2927% of selected |
+| `bufferedTriggerFallback` | 15,586,334 | 只有 miss 前历史、但没有达到 40-cycle deadline |
+| `bufferedTriggerNoEligibleHistory` | 1 | 没有有效历史记录 |
+| `bufferedTriggerSquashed` | 345,852,400 | 因 FTQ squash 被作废的历史记录 |
+| `bufferedTriggerLeadCycles::samples` | 17,374,647 | 与 selected 完全闭合 |
+
+验证关系通过：
+
+```text
+timely + fallback = selected
+lead histogram samples = selected
+lead bins >= 40 cycles = timely
+lead bins < 40 cycles = fallback
+```
+
+选择函数在代码中跳过已标记为 squashed 的 history entry。上述计数闭合不单独证明 selection 之后所有 copied snapshot 的 squash 生命周期。
+
+注意 `selected` 统计发生在 FEC eligibility/filter 之前，因此 `10.2927%` 是 buffer selection timeliness，不是最终训练事件的及时率。正式 run 的既有 PDIP FEC 计数为 `criticalBlocks=1,497,863`、`trainingEvents=372,065`，两者不能与 selected 直接作同分母比较。
+
+源码内部的 `timely_trigger` 布尔变量在存在 buffered snapshot 时也会置 true，包括 fallback；不能拿它或 legacy `resteerTriggers/lastTakenTriggers` 反推最终训练的 timely/fallback breakdown。本轮没有该 breakdown 的独立计数。
+
+独立的 V2 request outcome 为：
+
+| metric | value |
+| --- | ---: |
+| dequeued | 11,795,153 |
+| accepted | 10,134,726 |
+| duplicate dropped | 1,660,427 |
+| timely useful | 5,384,715 |
+| late useful | 1,452,548 |
+| unused | 3,297,307 |
+| pending | 156 |
+| accuracy `(timelyUseful+lateUseful)/accepted` | 67.4637% |
+| timely rate `timelyUseful/(timelyUseful+lateUseful)` | 78.7554% |
+| timely coverage `timelyEpisodes/demandEpisodes` | 7.7101% |
+
+V2 验收满足 `dequeued=accepted+duplicateDropped`、`accepted=timelyUseful+lateUseful+unused+pending`（本轮 otherClosed/unknown 均为 0）。coverage 使用同一 cache 的 demand episode 分母，包含单独记账的 carry-in timely supply；它不是 demand miss reduction。legacy `pfUnused` 为共享统计，不用于 PDIP 独立准确率。
+
+逐 workload 原始数据和图表位于：
+
+- [`analysis/per-workload.csv`](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/per-workload.csv)
+- [`analysis/aggregate.json`](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/aggregate.json)
+- [`analysis/buffered-trigger-selection.png`](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/buffered-trigger-selection.png)
+- [`analysis/pdip-request-outcomes.png`](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/pdip-request-outcomes.png)
+
+### 13.5 与原版 PDIP 的历史对比边界
+
+历史对比使用 [`pdip-crft-metrics-v2-11workloads-20261009-2254`](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/) 的原版 PDIP arm。输入 workload、SimPoint、ROI 和配置门禁匹配，但 binary 不同：
+
+```text
+original: 58984cfc851a89d55650c460d2c03464b46b8e42675355c2d144d412c104df59
+buffered: 509298471ebd5d3377b0d46e2e8fb216cc8299bfbf5c5f0db17f2dd8a7deb260
+```
+
+所以以下 IPC 只能作为历史参考，不能作为同 binary 的 buffer 因果 speedup，也不能注册为新的 reusable baseline。speedup 定义为 `IPC_buffered / IPC_original - 1`，图和表直接显示百分比变化，不显示 100% 基线：
+
+| workload | hist-buffer IPC speedup |
+| --- | ---: |
+| noop | +0.127% |
+| sibench | -0.038% |
+| smallbank | +0.449% |
+| tatp | +1.446% |
+| tpcc2 | -2.570% |
+| twitter | +1.264% |
+| voter | +1.330% |
+| ycsb | +3.248% |
+| kafka | +0.126% |
+| tomcat | +0.003% |
+| verilator | -0.358% |
+| GeoMean | +0.448% |
+
+逐 workload 的 V2 accuracy 和 timelyRate（百分比，格式为原版 -> hist-buffer）为：
+
+| workload | accuracy | timelyRate |
+| --- | ---: | ---: |
+| noop | 65.829% -> 66.751% | 75.378% -> 75.533% |
+| sibench | 66.430% -> 66.997% | 78.355% -> 78.452% |
+| smallbank | 62.717% -> 63.717% | 78.069% -> 77.659% |
+| tatp | 66.818% -> 67.242% | 79.932% -> 79.961% |
+| tpcc2 | 37.743% -> 37.241% | 88.023% -> 87.912% |
+| twitter | 86.906% -> 88.417% | 83.130% -> 81.845% |
+| voter | 87.881% -> 86.889% | 84.671% -> 82.907% |
+| ycsb | 87.067% -> 84.707% | 75.210% -> 74.970% |
+| kafka | 48.852% -> 47.313% | 87.694% -> 82.747% |
+| tomcat | 58.081% -> 52.094% | 86.374% -> 84.419% |
+| verilator | 68.741% -> 69.211% | 77.329% -> 74.092% |
+| GeoMean | 65.147% -> 64.414% | 81.157% -> 79.938% |
+
+这里的 `GeoMean` 是 11 个 workload 百分比的几何均值；raw-counter pooled 结果则为 accuracy `67.1935% -> 67.4637%`、timelyRate `79.1509% -> 78.7554%`。完整原始数据见 [`historical-pdip-comparison-20261011/per-workload.csv`](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/historical-pdip-comparison-20261011/per-workload.csv)，带数值和 GeoMean 的 grouped bar 图见 [`metric-bars-speedup-geomean-20261011/metric-bars-speedup-geomean.png`](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/historical-pdip-comparison-20261011/metric-bars-speedup-geomean-20261011/metric-bars-speedup-geomean.png)。
+
+对比分析记录明确标记 `controlled_buffer_comparison=false`：本轮没有同 binary、同输入且仅关闭 hist buffer 的 T0 对照。不要把 workload 间 IPC 差异归因于 buffer；TPCC2 的 `-2.570%` 和 YCSB 的 `+3.248%` 都只能作为待复现实验现象。
+
+### 13.6 复现命令
+
+正式实验的完整用户启动命令保存在上面的 `EXPERIMENT.md`。分析和图表可在不启动 gem5 的情况下重建到新的临时目录：
+
+```bash
+cd /data1/GB/gem5
+
+python3 -m json.tool \
+  results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/run-status.json
+
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_trigger_formal.py \
+  --root results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/formal \
+  --out /tmp/pdip-buffered-trigger-analysis-recheck-20261011
+
+python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_buffered_historical.py \
+  --original-root results/prefetch_reproduction/06_running/pdip-crft-metrics-v2-11workloads-20261009-2254 \
+  --buffered-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105 \
+  --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 \
+  --out /tmp/pdip-buffered-historical-comparison-recheck-20261011
+
+python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_buffered_historical_bars.py \
+  --analysis results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/historical-pdip-comparison-20261011 \
+  --out /tmp/pdip-buffered-metric-bars-speedup-recheck-20261011
+```
+
+这些命令读取已完成结果，写出派生分析/图表；示例 `/tmp/` 目录若已存在，应另选新 `--out`。归档的 `run-status.json` 保留启动时的 `06_running/` 路径，wrapper 的 `status` 子命令只接受运行目录；查看 JSON 不能替代完整 analyzer 门禁。若要重新测量，必须新建带时间戳的 `06_running/` 目录、重新填写 `EXPERIMENT.md`，并由用户通过 `run_experiment.sh run` 启动。
+
+### 13.7 下一步交接动作
+
+1. **重测共同 baseline 并建立受控对照**：共同 baseline 始终是既定 FDIP+PDIP unified-trigger T0；在同一冻结 source/binary/input 上重测 T0（buffer off）和 buffer on 两个 arm，均完成 11/11，共 22/22 后才能评估 buffer speedup。通过 `pdip_baseline.py` 和实际 `config.json` 验证 T0，不能用历史测量替代新 binary 的 baseline。
+2. **保持统计分母分离**：同时报告 snapshot observed/selected/timely/fallback、FEC eligible/training 和 V2 request outcome，不把 buffer timely selection 当作 final training timeliness。
+3. **可选 buffer 参数消融**：后续可比较 entries `1/3/6/12` 与 service latency `20/40/60`，观察 timely selection、training coverage、replacement 和 request outcomes；这是建议，尚未准备或启动对应矩阵。
+4. **保留 target encoding 独立变量**：先完成 direct encoding 的 buffer 对照，再单独评估 source-relative 或 target dictionary，避免把 encoding layout 与 trigger timing 混成一个结论。
+5. **结果登记**：受控矩阵通过 completion、stats、closure、binary provenance 和 residual-process 门禁后，再更新 `EXPERIMENT_RESULTS.md` 和 baseline registry；当前历史 speedup 不满足 reusable baseline 条件。
