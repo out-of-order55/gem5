@@ -1,11 +1,73 @@
 # 当前实验结果整理
 
+<!-- pdip-buffered-historical:20261011:begin -->
+## 用户请求比较：hist buffer PDIP 与原版 PDIP 的历史数据
+
+- 分析完成；这是不同 binary 的历史观察比较，未启动新实验，不注册 reusable baseline、不发布受控总体 speedup/GeoMean。原版 V2 矩阵 22/22、本轮 buffered 11/11 均完成；选取原版 PDIP 的 11 个对应 SimPoint。
+- 原版采用 [PDIP T0 / CRFT V2 矩阵](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/EXPERIMENT.md) 的 PDIP arm，冻结 binary SHA256 `58984cfc851a89d55650c460d2c03464b46b8e42675355c2d144d412c104df59` 已重算；每个 workload 的原始 committed instructions/cycles 均精确等于 [2026-10-08 baseline](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/formal/analysis/per-workload.csv)。
+- Buffered binary 预检 SHA256 `509298471ebd5d3377b0d46e2e8fb216cc8299bfbf5c5f0db17f2dd8a7deb260`。两边 workload/SID、输入路径、10M/100M 区间、实际 FDIP 参数和除 buffer 外的 PDIP 参数一致；buffered 未冻结启动时输入，因此不声称外部输入内容逐字节相同。均使用默认 physical target encoding，source-relative/dictionary 关闭。
+- 原始 stats 的 warmup/final V2、cache requestor 和 Multi/child 闭合复核通过；buffered 的 buffer/queue/refill/lookup gate 通过，无相关 runner/gem5 残留。IPC 统一用 final core1 committed instructions/cycles；下列差值为 `(buffered IPC / historical T0 IPC - 1) * 100%`。
+
+| workload | SID | 原版 IPC | hist buf IPC | 历史 IPC 差值 |
+| --- | ---: | ---: | ---: | ---: |
+| benchbase-noop | 0 | 0.359289 | 0.359745 | +0.127% |
+| benchbase-sibench | 0 | 0.419597 | 0.419436 | -0.038% |
+| benchbase-smallbank | 1 | 0.364894 | 0.366533 | +0.449% |
+| benchbase-tatp | 0 | 0.392812 | 0.398494 | +1.446% |
+| benchbase-tpcc2.no_security_features | 2 | 0.820038 | 0.798959 | -2.570% |
+| benchbase-twitter | 3 | 0.741421 | 0.750791 | +1.264% |
+| benchbase-voter | 3 | 0.604272 | 0.612312 | +1.330% |
+| benchbase-ycsb | 3 | 0.788377 | 0.813981 | +3.248% |
+| kafka.final | 2 | 0.730906 | 0.731830 | +0.126% |
+| tomcat.dacapo-new | 1 | 0.802586 | 0.802608 | +0.003% |
+| verilator | 0 | 0.962929 | 0.959478 | -0.358% |
+
+- 观察：8/11 IPC 上升、3/11 下降；YCSB +3.248%，TATP +1.446%，Voter +1.330%，Twitter +1.264%；TPCC2 -2.570%，Verilator -0.358%，Sibench -0.038%。Tomcat +0.003%，数值基本持平。这些差异尚未隔离 binary/source 的影响。
+
+V2 逐 workload（原版 → hist buf，百分数；并非 legacy useful/issued）：
+
+| workload | accuracy | timelyRate | timelyCoverage |
+| --- | ---: | ---: | ---: |
+| benchbase-noop | 65.83% → 66.75% | 75.38% → 75.53% | 9.94% → 10.36% |
+| benchbase-sibench | 66.43% → 67.00% | 78.36% → 78.45% | 8.96% → 9.07% |
+| benchbase-smallbank | 62.72% → 63.72% | 78.07% → 77.66% | 10.75% → 11.12% |
+| benchbase-tatp | 66.82% → 67.24% | 79.93% → 79.96% | 11.04% → 11.19% |
+| benchbase-tpcc2.no_security_features | 37.74% → 37.24% | 88.02% → 87.91% | 4.82% → 4.84% |
+| benchbase-twitter | 86.91% → 88.42% | 83.13% → 81.84% | 5.51% → 5.76% |
+| benchbase-voter | 87.88% → 86.89% | 84.67% → 82.91% | 7.21% → 6.98% |
+| benchbase-ycsb | 87.07% → 84.71% | 75.21% → 74.97% | 3.96% → 4.01% |
+| kafka.final | 48.85% → 47.31% | 87.69% → 82.75% | 3.51% → 4.13% |
+| tomcat.dacapo-new | 58.08% → 52.09% | 86.37% → 84.42% | 4.49% → 3.98% |
+| verilator | 68.74% → 69.21% | 77.33% → 74.09% | 0.79% → 0.77% |
+
+按 raw counts 合并后的 V2 比率（不取 workload 算术平均）：
+
+| 指标 | 原版 | hist buf | 差值（百分点） |
+| --- | ---: | ---: | ---: |
+| accuracy | 67.1935% | 67.4637% | +0.2702 |
+| timelyRate | 79.1509% | 78.7554% | -0.3955 |
+| timelyCoverage | 7.5562% | 7.7101% | +0.1539 |
+
+- 定义：accuracy=(timelyUseful+lateUseful)/accepted；timelyRate=timelyUseful/(timelyUseful+lateUseful)；timelyCoverage=timelyEpisodes/shared demandEpisodes。原版 T/L/A=5,264,384/1,386,690/9,898,382，本轮=5,384,715/1,452,548/10,134,726；carry-in 仅在其独立 counters/coverage 中体现，不混入 accepted 的 accuracy。
+- 解释：准确率和及时供给占比略升，但 pooled timelyRate 略降，不能称为全面改善预取及时性。buffer >=40-cycle 选择仅占 miss attachment 的10.2927%，不是最终 FEC 训练的及时率，也不能据此归因 IPC。受控结论需要同 binary、冻结输入、相同 ROI 的 buffer on/off 重新测量。
+- 产物：[逐 workload CSV](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/historical-pdip-comparison-20261011/per-workload.csv)、[summary](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/historical-pdip-comparison-20261011/summary.json)、[validation](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/historical-pdip-comparison-20261011/validation.json)、[IPC PNG](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/historical-pdip-comparison-20261011/ipc-comparison.png)、[V2 PNG](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/historical-pdip-comparison-20261011/v2-comparison.png)，图均有 PDF。只画 absolute IPC/实际 V2 比率；本轮未满足同 binary baseline 复用门槛，不画总体 normalized performance。
+- launch：不适用，复用完成的 raw 进行历史分析；历史启动记录在各自 EXPERIMENT.md。completion check 由下述 analyzer 的 complete/scope/process/raw gates 完成。CSV/figure 复核命令（从 `/data1/GB/gem5` 执行，输出到临时目录以保留归档）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_buffered_historical.py \
+  --original-root results/prefetch_reproduction/06_running/pdip-crft-metrics-v2-11workloads-20261009-2254 \
+  --buffered-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105 \
+  --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 \
+  --out /tmp/pdip-buffered-historical-comparison-recheck-20261011
+```
+<!-- pdip-buffered-historical:20261011:end -->
+
 <!-- pdip-buffered-trigger:pdip-buffered-trigger-training-formal-v1-20261010-2105:begin -->
 ## 已完成：PDIP 原始 trigger hist buffer（11 个固定代表点）
 
 - 类别：03_diagnostics；用户执行 wrapper 后完成 11/11，失败/重试 0、exit0，无本次 wrapper/runner/gem5 残留；运行时间 2026-10-10T21:44:25+08:00 至 2026-10-11T00:13:35+08:00。所有日志各有唯一 `end of SimPoint interval`，final stats/config/command/status 非空，10M warmup、100M core1 measurement。
 - 实际配置：FDIP+PDIP unified-trigger、512x8/tag10/train25%、BTB8192；buffer 6 个 FTQ 插入快照，service-latency deadline 40 cycles；source-relative/dictionary/timely-trigger/FEC-BTB/oracle/victim 关闭。原始 trigger 仍是 resteer/lastTaken，lookup/issue 不因 buffer 替换。
-- 构建 binary SHA256 预检记录为 `509298471ebd5d3377b0d46e2e8fb216cc8299bfbf5c5f0db17f2dd8a7deb260`，分析时 current binary 重算相同。正式启动时未冻结 source/config/input/binary 快照或按进程记录 binary hash，不把本组注册为 reusable baseline。历史 baseline binary 不同，本轮没有同 binary 的 buffering-disabled T0 arm，不混用旧数据或计算 speedup/GeoMean。
+- 构建 binary SHA256 预检记录为 `509298471ebd5d3377b0d46e2e8fb216cc8299bfbf5c5f0db17f2dd8a7deb260`，分析时 current binary 重算相同。正式启动时未冻结 source/config/input/binary 快照或按进程记录 binary hash，不把本组注册为 reusable baseline。历史 baseline binary 不同，本轮没有同 binary 的 buffering-disabled T0 arm，不将历史差值作为本轮受控 speedup/GeoMean；用户请求的跨 binary 历史比较见前述比较记录。
 - 验证通过：warmup/final metrics V2 生命周期闭合、独立 cache requestor accepted、Multi/child 求和与共享 demand denominator；IPC 从 final core1 committed instructions/cycles 重算。buffer `timely+fallback=selected=lead samples`，histogram >=40 bins 等于 timely。PDIP `queue=accepted+dropped`、`accepted=refills+inflight`、lookup hit/miss 闭合；sibench/tatp 各留 1 个 inflight，合计 2。
 - Hist buffer 合计：observed 1,355,417,300 个 FTQ 插入快照；selected 17,374,647 次，timely 1,788,313（10.2927%）、fallback 15,586,334（89.7073%）、noEligible 1、squashed 345,852,400；criticalBlocks 1,497,863、trainingEvents 372,065。observed 包含重复 trigger 地址；selected 在 I-cache miss 到达时计数，早于 FEC 高成本/后端停顿筛选，不能解释为最终训练 FEC 的及时率。
 - 实际 PDIP request metrics V2：Q=11,795,153，A=10,134,726，D=1,660,427；A=T 5,384,715 + L 1,452,548 + N 3,297,307 + P 156，O/X=0。pooled accuracy=(T+L)/A=67.4637%，timelyRate=T/(T+L)=78.7554%，timelyCoverage=timelyEpisodes/shared demandEpisodes=7.7101%。这些是实际 request/demand 供给比例，不能作为 hist buffer 的因果收益；legacy pfUnused 是共享计数，不单独归属 PDIP。

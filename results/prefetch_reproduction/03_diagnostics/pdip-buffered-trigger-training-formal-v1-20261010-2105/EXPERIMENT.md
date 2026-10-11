@@ -103,6 +103,26 @@ util/prefetch_reproduction/run_experiment.sh run \
 - PDIP request outcomes: dequeued=11,795,153; accepted=10,134,726; duplicateDropped=1,660,427; timelyUseful=5,384,715; lateUseful=1,452,548; unused=3,297,307; pending=156; otherClosed/unknown=0. V2 pooled accuracy=(T+L)/A=67.4637%; timelyRate=T/(T+L)=78.7554%.
 - Evidence links: `run-status.json`, `formal/<workload>/pdip/simpoint-<sid>/`, `analysis/per-workload.csv`, `analysis/aggregate.json`, `analysis/buffered-trigger-selection.png`, `analysis/ipc-by-workload.png`, `analysis/pdip-request-outcomes.png`.
 - Interpretation: the buffer selects original resteer/lastTaken snapshots and its counters close. Most selected misses use the fallback because the retained six snapshots do not meet the 40-cycle deadline. This does not measure the final FEC training split or an IPC improvement over unbuffered PDIP.
-- Causal/performance claims and limits: raw per-workload IPC only; no same-binary buffering-disabled T0 comparison. No performance delta, speedup, GeoMean, or reusable baseline registration.
+- Causal/performance claims and limits: no same-binary buffering-disabled T0 comparison, controlled speedup/GeoMean, or reusable baseline registration. The explicitly requested historical per-workload comparison is recorded below.
 - Provenance limits: binary SHA256 was recorded before launch and the current build binary independently matches it during this analysis. The formal run did not freeze a pre-launch source/config/binary/input snapshot or record a per-process binary hash; this archive does not retroactively claim those stronger guarantees. Quick-point historical performance/weight columns only select workload/SID and are not used as current measurement data.
 - Analysis revision: the initial analysis is retained at `analysis-initial-20261011/`; `analysis/` is the accepted V2-aware result. Script syntax check, full analysis execution, independent V2 closure checks, and PNG visual checks passed. No simulator source or raw statistics changed during analysis.
+
+## Historical original-PDIP comparison (2026-10-11)
+
+- Analysis completed at 2026-10-11T13:13:40+08:00. No new simulation was launched.
+- Reference: PDIP arm of `pdip-crft-metrics-v2-11workloads-20261009-2254`, accepted 22/22 matrix, frozen binary SHA256 `58984cfc851a89d55650c460d2c03464b46b8e42675355c2d144d412c104df59` independently matches preflight. All 11 raw instructions/cycles match the canonical 2026-10-08 baseline CSV exactly.
+- Gate: original/buffered workload/SID, command input paths and ROI, actual FDIP parameters and non-buffer PDIP parameters match; warmup/final V2, requestor, Multi/child, buffered selection and PDIP lifecycle checks pass. No owned runner/gem5 process remains.
+- Historical per-workload IPC increases on 8 representatives and decreases on 3; largest increase YCSB +3.248%, largest decrease TPCC2 -2.570%. Different binaries prevent isolating the buffer effect.
+- Pooled V2 accuracy 67.1935% -> 67.4637%, timelyRate 79.1509% -> 78.7554%, timelyCoverage 7.5562% -> 7.7101%. Raw counters were pooled before forming ratios; no legacy/V2 or pooled/arithmetic-mean mixing.
+- Outputs: `analysis/historical-pdip-comparison-20261011/{per-workload.csv,summary.json,validation.json,ipc-comparison.png,ipc-comparison.pdf,v2-comparison.png,v2-comparison.pdf}`. Chinese tables and interpretation are in the unified EXPERIMENT_RESULTS.md.
+- Validation: analyzer execution and syntax check passed; independent CSV IPC calculation, accepted lifecycle closure, pooled counter sums, four figure artifacts and visual inspection passed. No raw results or simulator source changed.
+- Limits: no matched binary or frozen buffered input snapshot, no causal IPC claim, normalized overall speedup/GeoMean, or reusable baseline registration. Existing source/binary provenance limitations remain.
+- Completion checking, CSV and plot regeneration (from `/data1/GB/gem5`; write to a separate temporary directory):
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_buffered_historical.py \
+  --original-root results/prefetch_reproduction/06_running/pdip-crft-metrics-v2-11workloads-20261009-2254 \
+  --buffered-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105 \
+  --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 \
+  --out /tmp/pdip-buffered-historical-comparison-recheck-20261011
+```
