@@ -126,3 +126,6 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_buffered_hi
   --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 \
   --out /tmp/pdip-buffered-historical-comparison-recheck-20261011
 ```
+
+- Additional change figure: `analysis/historical-pdip-comparison-20261011/metric-changes-20261011-verified/metric-changes.png` and `.pdf`, with derived CSV and source/script SHA256 provenance. All 11 workload changes independently reconstructed from V2 counts and core1 instructions/cycles; Chinese font and value labels visually checked. No aggregate normalized performance added.
+- Figure regeneration: `python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_buffered_historical_changes.py --analysis results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/analysis/historical-pdip-comparison-20261011 --out /tmp/pdip-buffered-metric-changes-recheck-20261011`. First font-missing export was excluded and replaced by this verified figure.
