@@ -293,6 +293,7 @@ class PriorityDirectedPrefetcher : public Base
     struct MissState {
         RequestPtr request;
         Tick statsEpoch = 0;
+        ThreadID tid = InvalidThreadID;
         Addr pc = MaxAddr;
         Addr address = MaxAddr;
         Tick missTick = MaxTick;
