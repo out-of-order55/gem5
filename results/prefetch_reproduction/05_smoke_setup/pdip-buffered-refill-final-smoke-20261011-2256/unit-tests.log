@@ -1,0 +1,27 @@
+Running main() from ext/googletest/googletest/src/gtest_main.cc
+[==========] Running 9 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 9 tests from PdipBufferedTrigger
+[ RUN      ] PdipBufferedTrigger.EachRefillChoosesItsOwnLatestTimelyTrigger
+[       OK ] PdipBufferedTrigger.EachRefillChoosesItsOwnLatestTimelyTrigger (0 ms)
+[ RUN      ] PdipBufferedTrigger.ExactLeadBoundaryIsTimely
+[       OK ] PdipBufferedTrigger.ExactLeadBoundaryIsTimely (0 ms)
+[ RUN      ] PdipBufferedTrigger.NoTimelyCandidateUsesEarliestPreMissRecord
+[       OK ] PdipBufferedTrigger.NoTimelyCandidateUsesEarliestPreMissRecord (0 ms)
+[ RUN      ] PdipBufferedTrigger.IneligibleRecordsAreExcludedFromBothBranches
+[       OK ] PdipBufferedTrigger.IneligibleRecordsAreExcludedFromBothBranches (0 ms)
+[ RUN      ] PdipBufferedTrigger.EmptyOrEntirelyPostMissHistoryHasNoSelection
+[       OK ] PdipBufferedTrigger.EmptyOrEntirelyPostMissHistoryHasNoSelection (0 ms)
+[ RUN      ] PdipBufferedTrigger.MissingOrReversedRefillHasNoSelection
+[       OK ] PdipBufferedTrigger.MissingOrReversedRefillHasNoSelection (0 ms)
+[ RUN      ] PdipBufferedTrigger.NegativeDeadlineDoesNotMakeTickZeroTimely
+[       OK ] PdipBufferedTrigger.NegativeDeadlineDoesNotMakeTickZeroTimely (0 ms)
+[ RUN      ] PdipBufferedTrigger.ZeroLatencyAndEqualTicksPreferLatestInsertion
+[       OK ] PdipBufferedTrigger.ZeroLatencyAndEqualTicksPreferLatestInsertion (0 ms)
+[ RUN      ] PdipBufferedTrigger.LargeTickValuesDoNotOverflow
+[       OK ] PdipBufferedTrigger.LargeTickValuesDoNotOverflow (0 ms)
+[----------] 9 tests from PdipBufferedTrigger (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 9 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 9 tests.

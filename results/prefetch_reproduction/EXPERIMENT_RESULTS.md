@@ -1713,3 +1713,32 @@ python3 util/prefetch_reproduction/plots/04_btb_fec_btb/plot_fec_btb_bim_validat
 - 记录：[EXPERIMENT.md](03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/EXPERIMENT.md)、[CSV](03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/analysis/comparison.csv)、[PNG](03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/analysis/comparison.png)、[validation](03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/analysis/validation.json)。launch：`for arm in legacy-crft crft pdip; do bash results/prefetch_reproduction/03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/launch.sh "$arm" formal || exit; done`（归档结果脚本拒绝覆盖，重新启动必须新ID/目录）；completion：`rg -n 'end of SimPoint interval|fatal:|panic:|Assertion|Traceback' results/prefetch_reproduction/03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/formal/*/benchbase-tpcc2.no_security_features/simpoint-2/gem5.log`；CSV/PNG/PDF：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_crft_shared_fdip.py --root results/prefetch_reproduction/03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025`。
 - 合理性边界：与PDIP保持相同FDIP路径、参数、Multi仲裁和cache/MSHR接收通路合理；轮询起点和probe回调顺序作为额外变量保留历史配置。初始化造成重复FTQ回调只是历史兼容行为，不是两个硬件请求端口或有效吞吐模型。另记录已有 `fdp.hh operator==(const int&)` 地址窄化问题，未在本次恢复中修改或作性能归因。
 <!-- crft-shared-fdip:crft-pdip-shared-fdip-restore-20261007-2025:end -->
+
+<!-- pdip-buffered-refill-final-smoke-20261011-2256:begin -->
+## 已完成：PDIP buf trigger 按本次 refill latency 选择（实现验证）
+
+- 类别：05_smoke_setup；[EXPERIMENT.md](05_smoke_setup/pdip-buffered-refill-final-smoke-20261011-2256/EXPERIMENT.md)。正式矩阵未启动，本条只报告短测试。
+- 选择时机：`notifyFill()` 关联当前 demand miss 后，以 `refillTick - missTick` 作为本次需要的 lead；选择最新的 timely snapshot，无 timely 时选择最早的 pre-miss snapshot。兼容的固定 service-latency 参数不参与算法。同一 miss 只执行一次选择。
+- Build/静态检查通过；实际 binary SHA256 `5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757`。选择 helper 的 9/9 边界测试通过，覆盖不同 refill latency 选择不同 trigger、exact boundary、fallback、无证据、候选过滤及 Tick 边界。
+- functional compression 10K 指令，buffer-on/off 两臂，jobs1，timeout120，2/2 exit0、唯一 `end of short instruction test`、失败/重试0、owned残留进程0。配置及统计实例为 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`，unified-trigger、512x8/tag10/train25%/BTB8192，inactive-core计数0。
+
+| workload / arm | observed | selected | timely | fallback | no eligible | squashed | lead samples |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| compression / buffer-on | 17497 | 14 | 14 | 0 | 4 | 4086 | 14 |
+| compression / buffer-off | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- `timely + fallback = selected = histogram samples = numeric bin sum` 闭合。开启时13个 timely 选择的 lead 小于40 cycles，故不可用固定40-cycle阈值重算当前及时率。当前smoke的fallback为0，fallback正确性由同一个helper的单元测试覆盖。候选范围是refill回调时仍在有界history中的记录。
+- [逐arm CSV](05_smoke_setup/pdip-buffered-refill-final-smoke-20261011-2256/analysis/per-workload.csv)、[validation.json](05_smoke_setup/pdip-buffered-refill-final-smoke-20261011-2256/analysis/validation.json)、[PNG](05_smoke_setup/pdip-buffered-refill-final-smoke-20261011-2256/analysis/selection-smoke.png)、[PDF](05_smoke_setup/pdip-buffered-refill-final-smoke-20261011-2256/analysis/selection-smoke.pdf)。仅报告counter/wiring，无IPC speedup、GeoMean、coverage或因果收益结论。
+- 正式analyzer默认按measured-refill读运行时timely计数；历史数据显式使用`--trigger-latency-mode historical-fixed-40`，不能从兼容config字段推断算法。历史11/11只读复核通过，原产物保持不变。
+
+从仓库根目录运行；重跑smoke应另选新的06_running ID/目录，下面两条保留原始启动argv：
+
+```bash
+python3 util/prefetch_reproduction/run_prefetchers.py --checkpoint-kind functional --config pdip --pdip-profile buffered-trigger --workload compression --test-insts 10000 --jobs 1 --timeout 120 --out results/prefetch_reproduction/06_running/pdip-buffered-refill-final-smoke-20261011-2256/buffer-on --force
+python3 util/prefetch_reproduction/run_prefetchers.py --checkpoint-kind functional --config pdip --pdip-profile baseline --workload compression --test-insts 10000 --jobs 1 --timeout 120 --out results/prefetch_reproduction/06_running/pdip-buffered-refill-final-smoke-20261011-2256/buffer-off --force
+rg -n 'end of short instruction test|fatal:|panic:|Traceback' results/prefetch_reproduction/05_smoke_setup/pdip-buffered-refill-final-smoke-20261011-2256/buffer-*/compression/pdip/simpoint-0/gem5.log
+python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py --root results/prefetch_reproduction/05_smoke_setup/pdip-buffered-refill-final-smoke-20261011-2256 --out /tmp/pdip-buffered-refill-final-smoke-recheck-20261011
+```
+
+最后一条同时生成验证JSON、CSV与PNG/PDF；输出目录已存在时另选路径。正式实验由用户执行wrapper，须同binary重测既定T0与buffer-on，不复用旧binary的baseline。
+<!-- pdip-buffered-refill-final-smoke-20261011-2256:end -->

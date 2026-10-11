@@ -31,6 +31,13 @@ PDIP_PROFILES = {
         8,
         ("--pdip-training-probability", "25", "--pdip-timely-trigger"),
     ),
+    "buffered-trigger": (
+        512,
+        8,
+        ("--pdip-training-probability", "25",
+         "--pdip-buffered-trigger-training",
+         "--pdip-buffered-trigger-entries", "6"),
+    ),
     "source-relative-targets": (
         512,
         8,

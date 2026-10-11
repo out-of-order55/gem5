@@ -1,0 +1,35 @@
+{
+  "valid": true,
+  "completed_runs": 2,
+  "expected_runs": 2,
+  "instance": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+  "stats_block": "only/final short-test block",
+  "rows": [
+    {
+      "workload": "compression",
+      "arm": "buffer-on",
+      "bufferedTriggerObserved": 17497,
+      "bufferedTriggerSelected": 14,
+      "bufferedTriggerTimelySelected": 14,
+      "bufferedTriggerFallback": 0,
+      "bufferedTriggerNoEligibleHistory": 4,
+      "bufferedTriggerSquashed": 4086,
+      "bufferedTriggerLeadCycles::samples": 14,
+      "timely_lead_below_40": 13
+    },
+    {
+      "workload": "compression",
+      "arm": "buffer-off",
+      "bufferedTriggerObserved": 0,
+      "bufferedTriggerSelected": 0,
+      "bufferedTriggerTimelySelected": 0,
+      "bufferedTriggerFallback": 0,
+      "bufferedTriggerNoEligibleHistory": 0,
+      "bufferedTriggerSquashed": 0,
+      "bufferedTriggerLeadCycles::samples": 0,
+      "timely_lead_below_40": 0
+    }
+  ],
+  "performance_claim": null,
+  "limits": "Fallback and per-event timing boundaries are covered by C++ unit tests. Smoke checks integration and counter closure."
+}

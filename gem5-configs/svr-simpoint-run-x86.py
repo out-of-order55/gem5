@@ -200,6 +200,11 @@ board = X86Board(
         pdip_timely_trigger_history_entries=(
             args.pdip_timely_trigger_history_entries
         ),
+        pdip_buffered_trigger_training=args.pdip_buffered_trigger_training,
+        pdip_buffered_trigger_entries=args.pdip_buffered_trigger_entries,
+        pdip_buffered_trigger_service_latency=(
+            args.pdip_buffered_trigger_service_latency
+        ),
         pdip_v1=args.pdip_v1,
         pdip_target_dictionary_entries=args.pdip_target_dictionary_entries,
         pdip_target_dictionary_assoc=args.pdip_target_dictionary_assoc,

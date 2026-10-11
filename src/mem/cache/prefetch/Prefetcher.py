@@ -909,6 +909,17 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     timely_trigger_history_entries = Param.Unsigned(
         64, "Same-thread FTQ lookup history retained for timely PDIP training"
     )
+    buffered_trigger_training = Param.Bool(
+        False,
+        "Select the most timely original resteer/lastTaken trigger from a bounded training buffer",
+    )
+    buffered_trigger_entries = Param.Unsigned(
+        6, "Number of original PDIP trigger instances retained for training"
+    )
+    buffered_trigger_service_latency = Param.Cycles(
+        40,
+        "Legacy compatibility parameter; buffered trigger selection uses each miss refill latency",
+    )
     target_mask_bits = Param.Unsigned(4, "Contiguous lines per target")
     target_dictionary = Param.Bool(
         False, "Store shared target addresses in the PDIP V1 dictionary"

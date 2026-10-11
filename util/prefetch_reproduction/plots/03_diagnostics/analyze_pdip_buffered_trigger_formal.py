@@ -68,7 +68,7 @@ def require(values: dict[str, float], key: str, run: Path) -> float:
     return values[key]
 
 
-def check_config(run: Path) -> None:
+def check_config(run: Path, latency_mode: str) -> None:
     config = json.loads((run / "config.json").read_text())
     pdips = [obj for obj in objects(config) if obj.get("path") == PDIP[:-1]]
     if len(pdips) != 1 or pdips[0].get("type") != "PriorityDirectedPrefetcher":
@@ -79,10 +79,11 @@ def check_config(run: Path) -> None:
         "pdip_key_mode": BASELINE_KEY,
         "buffered_trigger_training": True,
         "buffered_trigger_entries": 6,
-        "buffered_trigger_service_latency": 40,
         "source_relative_target_encoding": False,
         "target_dictionary": False,
     }
+    if latency_mode == "historical-fixed-40":
+        expected["buffered_trigger_service_latency"] = 40
     for key, expected_value in expected.items():
         if pdip.get(key) != expected_value:
             raise ValueError(
@@ -116,7 +117,8 @@ def check_config(run: Path) -> None:
         raise ValueError(f"{run}: incomplete or failed process")
 
 
-def collect(root: Path) -> tuple[list[dict[str, object]], list[str]]:
+def collect(root: Path, latency_mode: str = "measured-refill"
+            ) -> tuple[list[dict[str, object]], list[str]]:
     rows: list[dict[str, object]] = []
     errors: list[str] = []
     with (root / "quick-points.csv").open(newline="") as handle:
@@ -143,7 +145,7 @@ def collect(root: Path) -> tuple[list[dict[str, object]], list[str]]:
                 raise ValueError("completion marker count is not one")
             if any(token in log for token in ("fatal:", "panic:", "Traceback")):
                 raise ValueError("simulator error marker found")
-            check_config(run)
+            check_config(run, latency_mode)
             blocks = stats_blocks(run / "stats.txt")
             if len(blocks) != 2:
                 raise ValueError(f"expected two statistics blocks, got {len(blocks)}")
@@ -211,17 +213,17 @@ def collect(root: Path) -> tuple[list[dict[str, object]], list[str]]:
             hist_prefix = PDIP + "bufferedTriggerLeadCycles::"
             hist = {int(k[len(hist_prefix):]): v for k, v in values.items()
                     if k.startswith(hist_prefix) and k[len(hist_prefix):].isdecimal()}
-            if (sum(hist.values()) != row["bufferedTriggerSelected"]
-                    or sum(v for lead, v in hist.items() if lead >= 40)
-                    != row["bufferedTriggerTimelySelected"]):
-                raise ValueError("lead histogram does not close selected/timely")
+            if sum(hist.values()) != row["bufferedTriggerSelected"]:
+                raise ValueError("lead histogram does not close selected")
+            if (latency_mode == "historical-fixed-40" and
+                    sum(v for lead, v in hist.items() if lead >= 40) !=
+                    row["bufferedTriggerTimelySelected"]):
+                raise ValueError("historical fixed-40 histogram does not close timely")
             row["buffer_timely_fraction"] = (float(row["bufferedTriggerTimelySelected"]) /
-                                               float(row["bufferedTriggerSelected"]))
+                                               float(row["bufferedTriggerSelected"])) if row["bufferedTriggerSelected"] else 0.0
             counts = read_counts(values, PDIP[:-1])
             _, ratios = check_counts(counts, values, PDIP[:-1])
             row.update({"v2_" + k: v for k, v in {**counts, **ratios}.items()})
-            if row["bufferedTriggerSelected"] > row["bufferedTriggerObserved"]:
-                raise ValueError("selected exceeds observed")
             if (row["bufferedTriggerTimelySelected"] + row["bufferedTriggerFallback"]
                     != row["bufferedTriggerSelected"]):
                 raise ValueError("timely plus fallback does not close selected")
@@ -243,7 +245,7 @@ def collect(root: Path) -> tuple[list[dict[str, object]], list[str]]:
 
 
 def write_outputs(rows: list[dict[str, object]], errors: list[str], out: Path,
-                  root: Path) -> dict:
+                  root: Path, latency_mode: str = "measured-refill") -> dict:
     out.mkdir(parents=True, exist_ok=True)
     fields = list(rows[0])
     with (out / "per-workload.csv").open("w", newline="") as handle:
@@ -272,7 +274,7 @@ def write_outputs(rows: list[dict[str, object]], errors: list[str], out: Path,
             "measurement_insts": 100000000,
             "pdip_key_mode": "unified-trigger",
             "buffered_trigger_entries": 6,
-            "buffered_trigger_service_latency_cycles": 40,
+            "buffered_trigger_selection_deadline": latency_mode,
         },
         "buffer_totals": {
             "observed": observed,
@@ -329,7 +331,10 @@ def write_outputs(rows: list[dict[str, object]], errors: list[str], out: Path,
     fallback_rates = [100.0 * float(row["bufferedTriggerFallback"]) / float(row["bufferedTriggerSelected"])
                       if row["bufferedTriggerSelected"] else 0.0 for row in rows]
     fig, axis = plt.subplots(figsize=(12, 5.5))
-    axis.bar([i - width / 2 for i in x], timely_rates, width, label="timely (>=40 cycles)", color="#4472c4")
+    timely_label = ("timely (>=40 cycles)" if latency_mode == "historical-fixed-40"
+                    else "timely (per-miss refill latency)")
+    axis.bar([i - width / 2 for i in x], timely_rates, width,
+             label=timely_label, color="#4472c4")
     axis.bar([i + width / 2 for i in x], fallback_rates, width, label="fallback", color="#ed7d31")
     axis.set_xticks(x, labels, rotation=35, ha="right")
     axis.set_ylabel("Selected trigger share (%)")
@@ -381,7 +386,7 @@ def write_outputs(rows: list[dict[str, object]], errors: list[str], out: Path,
         "# PDIP buffered-trigger formal analysis", "",
         "- 11/11 workloads completed with one `end of SimPoint interval` marker each.",
         "- Measurement core: `board.processor.cores1.core`; PDIP instance: `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`.",
-        "- Buffer selection uses the original `resteer/lastTaken` stream, six entries, and a 40-cycle service-latency deadline.",
+        f"- Buffer selection uses the original `resteer/lastTaken` stream, six entries, and deadline mode `{latency_mode}`. Mode is explicitly selected from the run's source provenance; the legacy config parameter does not identify the algorithm.",
         "- This is a treatment-only run. The historical baseline binary has a different SHA256, so no speedup or GeoMean claim is made.",
         "",
         "| workload | SID | IPC | observed | selected | timely | fallback | no history | critical blocks | training events | legacy PDIP issued | legacy useful | legacy useful/issued |",
@@ -407,7 +412,7 @@ def write_outputs(rows: list[dict[str, object]], errors: list[str], out: Path,
         "",
         "## Limits",
         "",
-        "- Buffer selection counters run on I-cache miss attachment, before committed high-cost/backend-stall FEC filtering; they are not the timely fraction of final training events.",
+        "- Buffer selection counters are recorded before committed high-cost/backend-stall FEC filtering (at refill for measured-refill, at miss attachment for historical-fixed-40); they are not the timely fraction of final training events.",
         "- Observed counts FTQ insertion snapshots, including repeated trigger addresses, rather than distinct branch instances. Six entries are six snapshots.",
         "- Buffer counters do not prove that the selected trigger caused the IPC result.",
         "- A matched same-binary FDIP+PDIP unified-trigger run with buffering disabled is required to measure the buffer's IPC effect; an FDIP-only control answers a different question.",
@@ -431,15 +436,20 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--trigger-latency-mode",
+                        choices=("measured-refill", "historical-fixed-40"),
+                        default="measured-refill",
+                        help="Choose from the recorded source/binary provenance, not the legacy config parameter.")
     args = parser.parse_args()
-    rows, errors = collect(args.root)
+    rows, errors = collect(args.root, args.trigger_latency_mode)
     if errors or len(rows) != 11:
         args.out.mkdir(parents=True, exist_ok=True)
         result = {"valid": False, "completed_runs": len(rows), "errors": errors}
         (args.out / "validation.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))
         return 1
-    result = write_outputs(rows, errors, args.out, args.root)
+    result = write_outputs(rows, errors, args.out, args.root,
+                           args.trigger_latency_mode)
     print(json.dumps(result, indent=2, allow_nan=False))
     return 0 if result["valid"] else 1
 

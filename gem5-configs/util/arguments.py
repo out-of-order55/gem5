@@ -312,6 +312,28 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-buffered-trigger-training",
+    action="store_true",
+    help=("Select the most timely original resteer/lastTaken trigger from a "
+          "bounded buffer when training PDIP."),
+)
+
+parser.add_argument(
+    "--pdip-buffered-trigger-entries",
+    type=int,
+    default=6,
+    help="Number of original PDIP trigger instances retained for training.",
+)
+
+parser.add_argument(
+    "--pdip-buffered-trigger-service-latency",
+    type=int,
+    default=40,
+    help=("Legacy compatibility value; buffered trigger selection uses the "
+          "current miss's measured refill latency."),
+)
+
+parser.add_argument(
     "--pdip-v1",
     action="store_true",
     help="Use the shared-target dictionary implemented in pdip_v1.cc.",

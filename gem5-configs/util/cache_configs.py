@@ -141,6 +141,9 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_targets_per_entry=2,
         pdip_timely_trigger=False,
         pdip_timely_trigger_history_entries=64,
+        pdip_buffered_trigger_training=False,
+        pdip_buffered_trigger_entries=6,
+        pdip_buffered_trigger_service_latency=40,
         pdip_v1=False,
         pdip_target_dictionary_entries=2048,
         pdip_target_dictionary_assoc=4,
@@ -183,6 +186,11 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_timely_trigger = pdip_timely_trigger
         self._pdip_timely_trigger_history_entries = (
             pdip_timely_trigger_history_entries
+        )
+        self._pdip_buffered_trigger_training = pdip_buffered_trigger_training
+        self._pdip_buffered_trigger_entries = pdip_buffered_trigger_entries
+        self._pdip_buffered_trigger_service_latency = (
+            pdip_buffered_trigger_service_latency
         )
         self._pdip_v1 = pdip_v1
         self._pdip_target_dictionary_entries = pdip_target_dictionary_entries
@@ -360,6 +368,15 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         timely_trigger=self._pdip_timely_trigger,
                         timely_trigger_history_entries=(
                             self._pdip_timely_trigger_history_entries
+                        ),
+                        buffered_trigger_training=(
+                            self._pdip_buffered_trigger_training
+                        ),
+                        buffered_trigger_entries=(
+                            self._pdip_buffered_trigger_entries
+                        ),
+                        buffered_trigger_service_latency=(
+                            self._pdip_buffered_trigger_service_latency
                         ),
                         target_dictionary=self._pdip_v1,
                         target_dictionary_entries=(

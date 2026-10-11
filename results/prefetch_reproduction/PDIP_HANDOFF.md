@@ -204,11 +204,11 @@ Target dictionary V1 将 Target 从 Trigger row 分离，通过共享 dictionary
 原始 trigger 生成：resteer / lastTaken
         -> FTQ insertion snapshot
         -> 有界 hist buffer
-        -> I-cache miss 时选择更及时的 snapshot
+        -> 对应 refill 事件后按本次 latency 选择 snapshot
         -> 仅用于 FEC finalize/train 的 trigger 和 training key
 ```
 
-`pdip.cc:2518-2528` 仍然先在 `resteerWindows[tid]` 非零时选 `resteerTriggers[tid]`，否则选 `lastTakenBranches[tid]`。buffer 保存这些原始结果的 FTQ insertion snapshot，在 miss 到达时完成选择，再由后续 finalize/train 消费已附着的 snapshot。
+`pdip.cc:2518-2528` 仍然先在 `resteerWindows[tid]` 非零时选 `resteerTriggers[tid]`，否则选 `lastTakenBranches[tid]`。buffer 保存这些原始结果的 FTQ insertion snapshot，在对应 demand miss 的 refill 事件到达后完成选择，再由后续 finalize/train 消费已附着的 snapshot。
 
 以下路径保持原样：
 
@@ -224,23 +224,26 @@ Target dictionary V1 将 Target 从 Trigger row 分离，通过共享 dictionary
 | 原始 trigger 选择 | [`pdip.cc:2518`](../../src/mem/cache/prefetch/pdip.cc:2518) | 仍为 `resteer` 优先，否则 `lastTaken` |
 | snapshot 插入 | [`pdip.cc:2567`](../../src/mem/cache/prefetch/pdip.cc:2567) | 仅记录有效的 `resteer`/`lastTaken`，保存 trigger、cause、CFI metadata、FTQ number、thread 和 `readyTick` |
 | buffer 上限 | [`pdip.cc:2587`](../../src/mem/cache/prefetch/pdip.cc:2587) | 默认最多保留 6 个 snapshot，淘汰最旧记录 |
-| timely/fallback 选择 | [`pdip.cc:2684`](../../src/mem/cache/prefetch/pdip.cc:2684) | 从新到旧查找；先找满足 deadline 的最新记录，再找最早的 miss 前记录作为 fallback |
-| miss 关联 | [`pdip.cc:2728`](../../src/mem/cache/prefetch/pdip.cc:2728) | I-cache miss 到达时把选中的 snapshot 附着到 `MissState` |
+| timely/fallback 选择 | [`pdip.cc:2687`](../../src/mem/cache/prefetch/pdip.cc:2687)、[`pdip_buffered_trigger.hh`](../../src/mem/cache/prefetch/pdip_buffered_trigger.hh) | 在对应 refill 事件之后，从新到旧查找；先找满足本次 refill latency deadline 的最新记录，再找最早的 miss 前记录作为 fallback |
+| miss 关联 | [`pdip.cc:2723`](../../src/mem/cache/prefetch/pdip.cc:2723)、[`pdip.cc:3540`](../../src/mem/cache/prefetch/pdip.cc:3540) | `notifyFill()` 记录该 miss 的 refill tick 后，把按本次 refill latency 选出的 snapshot 附着到 `MissState`；每个 miss 只选择一次 |
 | training 使用 | [`pdip.cc:3029`](../../src/mem/cache/prefetch/pdip.cc:3029) | finalize/FEC training 使用 buffered trigger；高代价、backend-stall 等既有 gate 不变 |
 | unified training key | [`pdip.cc:1434`](../../src/mem/cache/prefetch/pdip.cc:1434) | buffered metadata 用于 `trainingKey()`；FTQ insertion lookup key 不被替换 |
 | squash 处理 | [`pdip.cc:3103`](../../src/mem/cache/prefetch/pdip.cc:3103) | 同 FTQ/thread 的历史记录标记为 squashed，后续不会被选择 |
 
-选择公式为：
+选择发生在对应 demand miss 的 refill 事件已经观测到之后，使用该事件自身的实际 latency。选择公式为：
 
 ```text
-deadline = missTick - bufferedTriggerServiceLatency
-timely candidate: readyTick <= deadline
+refillLatency = refillTick - missTick
+deadline = missTick - refillLatency
+timely candidate: missTick - readyTick >= refillLatency（等价于 readyTick <= deadline）
 fallback candidate: readyTick <= missTick，但没有 timely candidate
 ```
 
-当前实现从最新 snapshot 向前搜索，并检查同一 thread、有效 trigger 和未 squash。满足 40-cycle deadline 时选择最新的 timely snapshot；没有满足 deadline 时选择 `readyTick <= missTick` 的最早有效 snapshot。有效 thread 没有可选历史时增加 `bufferedTriggerNoEligibleHistory`，finalize/train 回到当前 `state.trigger`；无效 thread 不进行 buffer 选择。
+当前实现从最新 snapshot 向前搜索，并检查同一 thread、有效 trigger 和未 squash。满足本次 refill latency deadline 时选择最新的 timely snapshot；没有满足 deadline 时选择 `readyTick <= missTick` 的最早有效 snapshot。有效 thread 没有可选历史时增加 `bufferedTriggerNoEligibleHistory`，finalize/train 回到当前 `state.trigger`；无效 thread 不进行 buffer 选择。没有 refill 证据时不进行 buffered 选择，也不增加 selection 计数。
 
-这里的 `readyTick` 是 FTQ insertion 时间，不是 branch 信息最初产生的时间；service latency 由 `cyclesToTicks()` 转成 ticks 后参与比较，lead histogram 再按 `clockPeriod()` 转回 cycles。buffer 是每个 PDIP 实例的一条有界 deque，同一 trigger 地址在不同 FTQ 插入时可重复占用 slot；6 entries 不代表 6 个不同 branch。`resetStats()` 会清空 history，并清除活动/近期 FTQ 中 miss 的 buffered-valid 标记，预测表保留 warmup 状态，见 [`pdip.cc:1104`](../../src/mem/cache/prefetch/pdip.cc:1104)。
+候选来自 refill 回调时仍保留的有界 history；refill 之前已经被容量淘汰的 snapshot 不会再参与选择。实现直接比较 tick 间隔，避免负 deadline 被截为零后把 tick 0 候选误判为 timely。request-owned miss 跨 `resetStats()` 时也清除旧 selection 标记。最终 build、9/9 边界测试、buffer-on/off 2/2 smoke 和闭合证据见 [`pdip-buffered-refill-final-smoke-20261011-2256/EXPERIMENT.md`](05_smoke_setup/pdip-buffered-refill-final-smoke-20261011-2256/EXPERIMENT.md)；开启时 `selected=14, timely=14, fallback=0, samples=14`，关闭时所有 buffer 计数为 0。仅验证实现，没有当前版本正式性能结果。
+
+这里的 `readyTick` 是 FTQ insertion 时间，不是 branch 信息最初产生的时间；`refillLatency` 直接由当前 miss 的两个事件 tick 相减得到，lead histogram 再按 `clockPeriod()` 转回 cycles。buffer 是每个 PDIP 实例的一条有界 deque，同一 trigger 地址在不同 FTQ 插入时可重复占用 slot；6 entries 不代表 6 个不同 branch。`resetStats()` 会清空 history，并清除活动/近期 FTQ 中 miss 的 buffered-valid 标记，预测表保留 warmup 状态，见 [`pdip.cc:1104`](../../src/mem/cache/prefetch/pdip.cc:1104)。
 
 ### 13.3 配置和 target encoding
 
@@ -249,10 +252,9 @@ fallback candidate: readyTick <= missTick，但没有 timely candidate
 ```bash
 --pdip-buffered-trigger-training
 --pdip-buffered-trigger-entries 6
---pdip-buffered-trigger-service-latency 40
 ```
 
-默认值是 buffer training 关闭、6 个 snapshot、40 cycles service-latency。`run_prefetchers.py` 的 `buffered-trigger` profile 会显式打开上述 buffer 参数。
+默认值是 buffer training 关闭、6 个 snapshot。`run_prefetchers.py` 的 `buffered-trigger` profile 会显式打开 buffer 参数。`--pdip-buffered-trigger-service-latency` 仍作为兼容参数保留，但不再参与 trigger 选择；当前算法只使用每个 miss 的实际 refill latency。
 
 target encoding 是独立选项，不改变 hist-buffer 的 trigger 选择：
 
@@ -263,24 +265,24 @@ target encoding 是独立选项，不改变 hist-buffer 的 trigger 选择：
 
 正式配置仍是 FDIP + PDIP、`pdip_key_mode=unified-trigger`、512 sets x 8 ways、10-bit tag、25% training、primary BTB 8192。target encoding、timely trigger、FEC-BTB、victim-BTB 和 oracle 模式没有混入本轮结果。
 
-### 13.4 正式实验和验证结果
+### 13.4 历史正式实验和验证结果（固定 latency 版本）
 
-完整实验记录、用户启动命令、实际配置和完成门禁见 [`pdip-buffered-trigger-training-formal-v1-20261010-2105/EXPERIMENT.md`](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/EXPERIMENT.md)。正式矩阵使用 11 个固定 SimPoint，10M warmup + 100M measurement，11/11 完成，wrapper exit 0，无失败、重试或残留进程。
+完整实验记录、用户启动命令、实际配置和完成门禁见 [`pdip-buffered-trigger-training-formal-v1-20261010-2105/EXPERIMENT.md`](03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/EXPERIMENT.md)。这组正式矩阵是在本次 refill-latency 改动之前运行的固定 service-latency 版本，使用 11 个固定 SimPoint，10M warmup + 100M measurement，11/11 完成，wrapper exit 0，无失败、重试或残留进程。它保留作历史参考，不是当前实现的验证结果。
 
-用户实际启动时间为 `2026-10-10T21:44:25+08:00`，完成时间为 `2026-10-11T00:13:35+08:00`；timeout 为每任务 24000 秒、wrapper wall timeout 604800 秒，并发 11。本次交接只更新文档，没有启动或重跑模拟。
+历史正式矩阵的用户实际启动时间为 `2026-10-10T21:44:25+08:00`，完成时间为 `2026-10-11T00:13:35+08:00`；timeout 为每任务 24000 秒、wrapper wall timeout 604800 秒，并发 11。本次改动只重建并运行短 smoke，没有重跑正式矩阵。
 
-实验记录的源码是 `304e81ce6e66d7467bfe688c23554e33e3e4465f` 加当时工作区修改，实际 binary 为 `/data1/GB/gem5/build/X86/gem5.fast`；本次核对 SHA256 仍为 `509298471ebd5d3377b0d46e2e8fb216cc8299bfbf5c5f0db17f2dd8a7deb260`。hist-buffer 源码/配置仍包含未提交修改，本次文档提交不能作为独立源码快照。该正式 run 没有冻结完整的启动前 source/config/input/binary 副本，也没有逐进程 binary hash；重建和新实验前必须另外冻结这些输入。
+历史实验记录的源码是 `304e81ce6e66d7467bfe688c23554e33e3e4465f` 加当时工作区修改，binary SHA256 为 `509298471ebd5d3377b0d46e2e8fb216cc8299bfbf5c5f0db17f2dd8a7deb260`。当前 binary 已重建，不能用当前路径上的 executable 代表历史正式 run。该正式 run 没有冻结完整的启动前 source/config/input/binary 副本，也没有逐进程 binary hash；新实验必须另外冻结这些输入。
 
-前置 smoke 记录见 [`pdip-buffered-trigger-training-v1-20261010-2058/EXPERIMENT.md`](06_running/pdip-buffered-trigger-training-v1-20261010-2058/EXPERIMENT.md)：compression 10K instruction test 完成，最终代码 smoke 的 `observed=17497`、`selected=19`、`timely=16`、`fallback=3`、`noEligible=1`、`squashed=4086`、`lead samples=19`。这是历史 smoke 证据，本次没有重新执行 smoke 或 build。
+前置 smoke 记录见 [`pdip-buffered-trigger-training-v1-20261010-2058/EXPERIMENT.md`](06_running/pdip-buffered-trigger-training-v1-20261010-2058/EXPERIMENT.md)：compression 10K instruction test 完成，使用的是旧固定 latency 选择代码。本次当前实现的 smoke 记录见 [`pdip-buffered-trigger-refill-latency-smoke-20261011-2223/EXPERIMENT.md`](06_running/pdip-buffered-trigger-refill-latency-smoke-20261011-2223/EXPERIMENT.md)，其 `observed=17497`、`selected=14`、`timely=14`、`fallback=0`、`noEligible=4`、`squashed=4086`、`lead samples=14`，并已重新构建和运行。
 
 buffer 计数来自最终 measurement stats block 的 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`；IPC 使用 core1 的指令数和 cycles：
 
 | counter | value | meaning |
 | --- | ---: | --- |
 | `bufferedTriggerObserved` | 1,355,417,300 | FTQ insertion snapshots；不是 distinct trigger 数 |
-| `bufferedTriggerSelected` | 17,374,647 | miss 到达时选中的 snapshot 数 |
-| `bufferedTriggerTimelySelected` | 1,788,313 | 40-cycle deadline 内的选择，10.2927% of selected |
-| `bufferedTriggerFallback` | 15,586,334 | 只有 miss 前历史、但没有达到 40-cycle deadline |
+| `bufferedTriggerSelected` | 17,374,647 | miss 到达时选中的 snapshot 数（旧版本） |
+| `bufferedTriggerTimelySelected` | 1,788,313 | 旧版本固定 40-cycle deadline 内的选择，10.2927% of selected |
+| `bufferedTriggerFallback` | 15,586,334 | 旧版本只有 miss 前历史、但没有达到固定 40-cycle deadline |
 | `bufferedTriggerNoEligibleHistory` | 1 | 没有有效历史记录 |
 | `bufferedTriggerSquashed` | 345,852,400 | 因 FTQ squash 被作废的历史记录 |
 | `bufferedTriggerLeadCycles::samples` | 17,374,647 | 与 selected 完全闭合 |
@@ -290,9 +292,16 @@ buffer 计数来自最终 measurement stats block 的 `board.cache_hierarchy.l1i
 ```text
 timely + fallback = selected
 lead histogram samples = selected
+```
+
+旧版本中：
+
+```text
 lead bins >= 40 cycles = timely
 lead bins < 40 cycles = fallback
 ```
+
+当前实现的 timely/fallback 分类必须按每个 miss 的 `refillLatency` 重新统计，不能复用本表的 40-cycle 分界。
 
 选择函数在代码中跳过已标记为 squashed 的 history entry。上述计数闭合不单独证明 selection 之后所有 copied snapshot 的 squash 生命周期。
 
@@ -383,6 +392,7 @@ python3 -m json.tool \
 
 python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_trigger_formal.py \
   --root results/prefetch_reproduction/03_diagnostics/pdip-buffered-trigger-training-formal-v1-20261010-2105/formal \
+  --trigger-latency-mode historical-fixed-40 \
   --out /tmp/pdip-buffered-trigger-analysis-recheck-20261011
 
 python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_buffered_historical.py \
@@ -402,6 +412,6 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_buffered_histo
 
 1. **重测共同 baseline 并建立受控对照**：共同 baseline 始终是既定 FDIP+PDIP unified-trigger T0；在同一冻结 source/binary/input 上重测 T0（buffer off）和 buffer on 两个 arm，均完成 11/11，共 22/22 后才能评估 buffer speedup。通过 `pdip_baseline.py` 和实际 `config.json` 验证 T0，不能用历史测量替代新 binary 的 baseline。
 2. **保持统计分母分离**：同时报告 snapshot observed/selected/timely/fallback、FEC eligible/training 和 V2 request outcome，不把 buffer timely selection 当作 final training timeliness。
-3. **可选 buffer 参数消融**：后续可比较 entries `1/3/6/12` 与 service latency `20/40/60`，观察 timely selection、training coverage、replacement 和 request outcomes；这是建议，尚未准备或启动对应矩阵。
+3. **可选 buffer 参数消融**：后续可比较 entries `1/3/6/12`，观察 timely selection、training coverage、replacement 和 request outcomes。service latency 始终使用本次 refill 的实际值，兼容参数不作为消融变量；尚未准备或启动对应矩阵。
 4. **保留 target encoding 独立变量**：先完成 direct encoding 的 buffer 对照，再单独评估 source-relative 或 target dictionary，避免把 encoding layout 与 trigger timing 混成一个结论。
 5. **结果登记**：受控矩阵通过 completion、stats、closure、binary provenance 和 residual-process 门禁后，再更新 `EXPERIMENT_RESULTS.md` 和 baseline registry；当前历史 speedup 不满足 reusable baseline 条件。

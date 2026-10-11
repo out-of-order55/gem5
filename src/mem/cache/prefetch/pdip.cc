@@ -24,6 +24,7 @@
 #include "mem/cache/prefetch/fec_coarse_cause.hh"
 #include "mem/cache/prefetch/fec_line_monitor.hh"
 #include "mem/cache/prefetch/call_cond_monitor.hh"
+#include "mem/cache/prefetch/pdip_buffered_trigger.hh"
 #include "params/PriorityDirectedPrefetcher.hh"
 
 namespace gem5
@@ -114,6 +115,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       targetsPerEntry(p.targets_per_entry),
       timelyTrigger(p.timely_trigger),
       timelyTriggerHistoryEntries(p.timely_trigger_history_entries),
+      bufferedTriggerTraining(p.buffered_trigger_training),
+      bufferedTriggerEntries(p.buffered_trigger_entries),
       targetMaskBits(p.target_mask_bits),
       targetDictionaryEnabled(p.target_dictionary),
       targetDictionaryEntries(p.target_dictionary_entries),
@@ -146,6 +149,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0 ||
              timelyTriggerHistoryEntries == 0,
              "PDIP table dimensions must be non-zero");
+    fatal_if(bufferedTriggerTraining && bufferedTriggerEntries == 0,
+             "PDIP buffered trigger entries must be non-zero");
     fatal_if(tagBits == 0 || tagBits > 63, "PDIP tag_bits must be in [1, 63]");
     fatal_if(useTriggerPosition && blkSize != 64,
              "PDIP explicit trigger position requires 64-byte cache lines");
@@ -1070,6 +1075,22 @@ PriorityDirectedPrefetcher::resetStats()
     admissionTargetTriggers.clear();
     admissionPendingFirstLookup.clear();
     activeFirstLookupTick.clear();
+    // The buffered trigger is an observation-window selector, not predictor
+    // state. Reset it with the statistics interval so selected/observed
+    // counters cannot mix warmup and measurement records.
+    bufferedTriggerHistory.clear();
+    for (auto &[ftn, state] : ftqs) {
+        for (auto &miss : state.misses) {
+            miss.bufferedTriggerValid = false;
+            miss.bufferedTriggerSelectionDone = false;
+        }
+    }
+    for (auto &state : recentFtqs) {
+        for (auto &miss : state.misses) {
+            miss.bufferedTriggerValid = false;
+            miss.bufferedTriggerSelectionDone = false;
+        }
+    }
     // FTQ key history is functional predictor state and survives reset.
     callStacks.fill({});
     controlContexts.fill(ControlContext{});
@@ -1392,13 +1413,19 @@ PriorityDirectedPrefetcher::lookupKey(const FTQState &state,
 
 Addr
 PriorityDirectedPrefetcher::trainingKey(const FTQState &state,
-                                         Addr baselineTrigger) const
+                                         Addr baselineTrigger,
+                                         const BufferedPdipTrigger *buffered) const
 {
     if (pdipKeyMode == "baseline")
         return baselineTrigger;
+    if (buffered) {
+        return predictorKey(buffered->trigger, buffered->cause, buffered->cfiType,
+                            buffered->predictedSuccessor,
+                            buffered->previousCfi1, buffered->previousCfi2);
+    }
     return predictorKey(state.trigger, state.cause, state.cfiType,
-                         state.predictedSuccessor, state.previousCfi1,
-                         state.previousCfi2);
+                        state.predictedSuccessor, state.previousCfi1,
+                        state.previousCfi2);
 }
 
 uint8_t
@@ -2518,6 +2545,31 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     }
     const Addr table_lookup_key = lookupKey(state, lookup);
     state.insertTick = curTick();
+    if (bufferedTriggerTraining && state.trigger != MaxAddr &&
+        (state.resteerPath || state.cause == TriggerCause::LastTaken)) {
+        bufferedTriggerHistory.erase(std::remove_if(
+            bufferedTriggerHistory.begin(), bufferedTriggerHistory.end(),
+            [](const BufferedPdipTrigger &entry) { return entry.squashed; }),
+            bufferedTriggerHistory.end());
+        BufferedPdipTrigger buffered;
+        buffered.trigger = state.trigger;
+        buffered.triggerPaddr = state.triggerPaddr;
+        buffered.cause = state.cause;
+        buffered.triggerMetadata = state.triggerMetadata;
+        buffered.cfiType = state.cfiType;
+        buffered.predictedSuccessor = state.predictedSuccessor;
+        buffered.previousCfi1 = state.previousCfi1;
+        buffered.previousCfi2 = state.previousCfi2;
+        buffered.pathHash = state.pathHash;
+        buffered.ftn = state.ftn;
+        buffered.tid = state.tid;
+        buffered.readyTick = state.insertTick;
+        buffered.resteerPath = state.resteerPath;
+        bufferedTriggerHistory.push_back(std::move(buffered));
+        stats.bufferedTriggerObserved++;
+        while (bufferedTriggerHistory.size() > bufferedTriggerEntries)
+            bufferedTriggerHistory.pop_front();
+    }
     auto &applied_redirect = coarseRedirects[tid];
     if (!applied_redirect.consumed && applied_redirect.tick != MaxTick &&
         state.insertTick >= applied_redirect.tick) {
@@ -2608,6 +2660,60 @@ PriorityDirectedPrefetcher::selectTimelyTrigger(
     }
     stats.timelyTriggerNoEligibleHistory++;
     return false;
+}
+
+bool
+PriorityDirectedPrefetcher::selectBufferedTrigger(
+    ThreadID tid, const MissState &miss, BufferedPdipTrigger &selected)
+{
+    if (!bufferedTriggerTraining || tid == InvalidThreadID)
+        return false;
+
+    if (miss.missTick == MaxTick || miss.refillTick == MaxTick ||
+        miss.refillTick < miss.missTick)
+        return false;
+
+    // The trigger must precede this particular miss by the latency observed
+    // for its own refill. A fixed service-latency estimate cannot represent
+    // the event being trained and is intentionally not used here.
+    const auto selection = selectRefillTrigger(
+        bufferedTriggerHistory, miss.missTick, miss.refillTick,
+        [tid](const BufferedPdipTrigger &entry) {
+            return entry.tid == tid && !entry.squashed &&
+                entry.trigger != MaxAddr &&
+                (entry.resteerPath || entry.cause == TriggerCause::LastTaken);
+        });
+    if (selection.trigger) {
+        selected = *selection.trigger;
+        stats.bufferedTriggerSelected++;
+        if (selection.timely)
+            stats.bufferedTriggerTimelySelected++;
+        else
+            stats.bufferedTriggerFallback++;
+        stats.bufferedTriggerLeadCycles.sample(
+            (miss.missTick - selected.readyTick) / clockPeriod());
+        return true;
+    }
+    stats.bufferedTriggerNoEligibleHistory++;
+    return false;
+}
+
+void
+PriorityDirectedPrefetcher::resolveBufferedTrigger(MissState &miss)
+{
+    if (!bufferedTriggerTraining || miss.bufferedTriggerSelectionDone)
+        return;
+    if (miss.tid == InvalidThreadID || miss.missTick == MaxTick ||
+        miss.refillTick == MaxTick ||
+        miss.refillTick < miss.missTick)
+        return;
+    miss.bufferedTriggerSelectionDone = true;
+
+    BufferedPdipTrigger selected;
+    if (selectBufferedTrigger(miss.tid, miss, selected)) {
+        miss.bufferedTrigger = std::move(selected);
+        miss.bufferedTriggerValid = true;
+    }
 }
 
 void
@@ -2900,9 +3006,13 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
                 record_fec_event(state.trigger, state.trigger != MaxAddr, false);
             continue;
         }
-        Addr training_trigger = state.trigger;
-        const bool timely_trigger = timelyTrigger &&
-            selectTimelyTrigger(state, miss, training_trigger);
+        const BufferedPdipTrigger *buffered_trigger =
+            miss.bufferedTriggerValid ? &miss.bufferedTrigger : nullptr;
+        Addr training_trigger = buffered_trigger ? buffered_trigger->trigger :
+            state.trigger;
+        bool timely_trigger = buffered_trigger != nullptr;
+        if (!buffered_trigger && timelyTrigger)
+            timely_trigger = selectTimelyTrigger(state, miss, training_trigger);
         if (training_trigger == MaxAddr) {
             if (!monitorOnly)
                 record_fec_event(training_trigger, false, false);
@@ -2922,7 +3032,8 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         }
         stats.criticalBlocks++;
         if (!timely_trigger) {
-            if (state.resteerPath)
+            if (buffered_trigger ? buffered_trigger->resteerPath :
+                                   state.resteerPath)
                 stats.resteerTriggers++;
             else
                 stats.lastTakenTriggers++;
@@ -2933,7 +3044,8 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             record_fec_event(training_trigger, true, false);
             continue;
         }
-        const Addr table_training_key = trainingKey(state, training_trigger);
+        const Addr table_training_key = trainingKey(
+            state, training_trigger, buffered_trigger);
         recordActivePhysicalObservation(table_training_key,
                                         blockAddress(miss.address));
         // Relative coding is entirely virtual: both `trigger` and `miss.pc`
@@ -2976,6 +3088,15 @@ PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
         for (auto &entry : timelyTriggerHistory) {
             if (entry.ftn == ft->ftNum())
                 entry.squashed = true;
+        }
+    }
+    if (bufferedTriggerTraining) {
+        for (auto &entry : bufferedTriggerHistory) {
+            if (entry.ftn == ft->ftNum() && entry.tid == ft->getTid() &&
+                !entry.squashed) {
+                entry.squashed = true;
+                stats.bufferedTriggerSquashed++;
+            }
         }
     }
     auto state = ftqs.find(ft->ftNum());
@@ -3189,6 +3310,7 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
         }
         MissState miss;
         miss.statsEpoch = requestStatsEpoch;
+        miss.tid = tid;
         miss.pc = block;
         miss.address = paddr;
         miss.missTick = curTick();
@@ -3212,6 +3334,7 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
         });
         if (known == matched_state->misses.end()) {
             MissState miss;
+            miss.tid = tid;
             miss.request = req;
             miss.pc = block;
             miss.address = paddr;
@@ -3238,6 +3361,7 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
             });
             if (known == state->misses.end()) {
                 MissState miss;
+                miss.tid = tid;
                 miss.request = req;
                 miss.pc = block;
                 miss.address = paddr;
@@ -3392,6 +3516,7 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
         }
         if (auto *miss = findDecodeStallMiss(target->req)) {
             miss->refillTick = curTick();
+            resolveBufferedTrigger(*miss);
             if (miss->coarse.prefetchIssueTick != MaxTick &&
                 miss->coarse.prefetchArrivalTick == MaxTick)
                 miss->coarse.prefetchArrivalTick = curTick();
@@ -3682,6 +3807,8 @@ PriorityDirectedPrefetcher::findDecodeStallMiss(const RequestPtr &req)
             miss.lastDecodeStallTick = 0;
             miss.hasStallControl = false;
             miss.backendStalled = false;
+            miss.bufferedTriggerValid = false;
+            miss.bufferedTriggerSelectionDone = false;
         }
         return &miss;
     }
@@ -4808,6 +4935,20 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Timely-trigger FECs without an FTQ lookup early enough"),
       ADD_STAT(timelyTriggerLeadCycles, statistics::units::Cycle::get(),
                "Actual miss lead of selected timely FTQ lookup keys"),
+      ADD_STAT(bufferedTriggerObserved, statistics::units::Count::get(),
+               "Original resteer/lastTaken trigger instances inserted into the training buffer"),
+      ADD_STAT(bufferedTriggerSelected, statistics::units::Count::get(),
+               "FEC misses assigned a trigger from the bounded training buffer"),
+      ADD_STAT(bufferedTriggerTimelySelected, statistics::units::Count::get(),
+               "Buffered triggers meeting the measured refill-latency deadline"),
+      ADD_STAT(bufferedTriggerFallback, statistics::units::Count::get(),
+               "Buffered trigger selections using the earliest pre-miss fallback"),
+      ADD_STAT(bufferedTriggerNoEligibleHistory, statistics::units::Count::get(),
+               "FEC misses without an eligible buffered trigger"),
+      ADD_STAT(bufferedTriggerSquashed, statistics::units::Count::get(),
+               "Buffered trigger instances invalidated by FTQ squash"),
+      ADD_STAT(bufferedTriggerLeadCycles, statistics::units::Cycle::get(),
+               "Miss lead cycles of selected buffered triggers"),
       ADD_STAT(resteerTriggers, statistics::units::Count::get(),
                "FEC blocks trained from a mispredict trigger"),
       ADD_STAT(lastTakenTriggers, statistics::units::Count::get(),
@@ -5117,6 +5258,7 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
     fecTargetsPerTrigger.init(1);
     fecTargetFrequency.init(1);
     timelyTriggerLeadCycles.init(1);
+    bufferedTriggerLeadCycles.init(1);
     fecMaskBitEvents.init(4).flags(total | pdf);
     fecMaskPatterns.init(16).flags(total | pdf);
     for (size_t bit = 0; bit < 4; ++bit)

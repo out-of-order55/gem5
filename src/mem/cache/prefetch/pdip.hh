@@ -245,6 +245,25 @@ class PriorityDirectedPrefetcher : public Base
         uint64_t itlbDecodeStallCycles = 0;
         bool opportunity = false;
     };
+    // A bounded history of the original PDIP trigger stream.  The trigger
+    // source remains resteer/lastTaken; this record only lets training select
+    // the history instance that was ready early enough for the miss.
+    struct BufferedPdipTrigger {
+        Addr trigger = MaxAddr;
+        Addr triggerPaddr = MaxAddr;
+        TriggerCause cause = TriggerCause::NoControlFlow;
+        TriggerMetadata triggerMetadata;
+        uint8_t cfiType = 0;
+        Addr predictedSuccessor = MaxAddr;
+        Addr previousCfi1 = MaxAddr;
+        Addr previousCfi2 = MaxAddr;
+        uint64_t pathHash = 0;
+        o3::FTSeqNum ftn = 0;
+        ThreadID tid = InvalidThreadID;
+        Tick readyTick = MaxTick;
+        bool resteerPath = false;
+        bool squashed = false;
+    };
     struct ResidencyEvidence {
         Tick fill = MaxTick;
         Tick removal = MaxTick;
@@ -288,6 +307,9 @@ class PriorityDirectedPrefetcher : public Base
         ControlContext demandControl;
         ControlContext stallControl;
         bool hasStallControl = false;
+        bool bufferedTriggerValid = false;
+        bool bufferedTriggerSelectionDone = false;
+        BufferedPdipTrigger bufferedTrigger;
         bool finalized = false;
         CoarseEvidence coarse;
     };
@@ -453,6 +475,9 @@ class PriorityDirectedPrefetcher : public Base
     void retireOldFTQs();
     bool selectTimelyTrigger(const FTQState &state, const MissState &miss,
                              Addr &trigger);
+    bool selectBufferedTrigger(ThreadID tid, const MissState &miss,
+                               BufferedPdipTrigger &selected);
+    void resolveBufferedTrigger(MissState &miss);
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
     bool enqueue(Addr address, Addr trigger, Addr originTarget, ThreadID tid,
                  o3::FTSeqNum ftn, uint8_t targetOffset,
@@ -475,7 +500,8 @@ class PriorityDirectedPrefetcher : public Base
                       Addr predictedSuccessor, Addr previousCfi1,
                       Addr previousCfi2) const;
     Addr lookupKey(const FTQState &state, Addr baselineLookup) const;
-    Addr trainingKey(const FTQState &state, Addr baselineTrigger) const;
+    Addr trainingKey(const FTQState &state, Addr baselineTrigger,
+                     const BufferedPdipTrigger *buffered = nullptr) const;
     unsigned targetEncodingWidth(Addr source, Addr target) const;
     unsigned targetCapacity(unsigned code_bits) const;
     uint8_t maxTargetConfidence() const;
@@ -558,6 +584,8 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned targetsPerEntry;
     const bool timelyTrigger;
     const unsigned timelyTriggerHistoryEntries;
+    const bool bufferedTriggerTraining;
+    const unsigned bufferedTriggerEntries;
     const unsigned targetMaskBits;
     const bool targetDictionaryEnabled;
     const unsigned targetDictionaryEntries;
@@ -692,6 +720,7 @@ class PriorityDirectedPrefetcher : public Base
     std::unordered_map<o3::FTSeqNum, FTQState *> recentFtqIndex;
     static constexpr size_t RecentFTQWindow = 128;
     std::deque<TimelyTriggerHistory> timelyTriggerHistory;
+    std::deque<BufferedPdipTrigger> bufferedTriggerHistory;
     // Only instructions on these lines can finalize an FEC.  This keeps the
     // commit probe from scanning every live and recently consumed FTQ entry.
     std::unordered_map<Addr, unsigned> pendingMissBlocks;
@@ -952,6 +981,13 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar timelyTriggerNoRefill;
         statistics::Scalar timelyTriggerNoEligibleHistory;
         statistics::SparseHistogram timelyTriggerLeadCycles;
+        statistics::Scalar bufferedTriggerObserved;
+        statistics::Scalar bufferedTriggerSelected;
+        statistics::Scalar bufferedTriggerTimelySelected;
+        statistics::Scalar bufferedTriggerFallback;
+        statistics::Scalar bufferedTriggerNoEligibleHistory;
+        statistics::Scalar bufferedTriggerSquashed;
+        statistics::SparseHistogram bufferedTriggerLeadCycles;
         statistics::Scalar resteerTriggers;
         statistics::Scalar lastTakenTriggers;
         statistics::Scalar targetAddressOverflows;
