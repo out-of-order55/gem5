@@ -1,7 +1,7 @@
 # Experiment record
 
 Experiment ID: `pdip-buffered-refill-pair-v1-20261011-233254`
-Status: incomplete pair; T0 raw11/11,wrapperorphaned;buffer-on0/11,notlaunched
+Status: measurements complete22/22; analysis v2 evidence acceptance passed; T0 supervisor orphaned record retained
 Preflight: `2026-10-11T23:37:04+08:00`
 
 This parent groups two user-launched wrapper experiments,`t0` and `buffer-on`; each has a completed template in its `EXPERIMENT.md`. Same frozen binary,source snapshot,configuration,runner,selection and recorded external inputs. See `provenance.json`.22runs,10Mwarmup+100Mmeasurement,timeout24000,jobs16cap,armssequential.
@@ -54,3 +54,24 @@ util/prefetch_reproduction/run_experiment.sh run \
   python3 "$PDIP_RUN/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_pdip_buffered_refill_arm.py" \
   --root "$PDIP_RUN" --arm buffer-on --jobs 16 --timeout 24000
 ```
+
+
+Analysis v2 final acceptance (2026-10-12, Asia/Shanghai): 22/22 tasks passed exit0, unique markers, exact frozen scope, actual configurations, 10M warmup/100M measurement, V2/requestor/Multi/child closures, PDIP queue/accepted/refill/inflight/lookup and buffer histogram closures. Failures0,retries0,SQL disabled,no owned processes. All frozen SHA256 and 70 external stat identities unchanged. The original frozen analysis and status records remain unchanged.
+
+The v2 analysis ID is `pdip-buffered-refill-pair-analysis-v2-20261012-1600`; new outputs are `analysis-v2-20261012-1600/`. T0 original wrapper remains orphaned with an unobserved supervisor exit/end; completion is reconciled from all11 successful child tasks and their evidence, without inventing supervisor exit0. T0 began2026-10-12T09:10:25+08:00,last task ended11:40:15+08:00. Buffer-on began12:33:31+08:00,wrapper ended15:03:42+08:00(exit0). These times are measurements, not analysis completion time.
+
+The legacy fills=acceptedRefills gate compared different cohorts. V2 now checks acceptedRefills=V2.fillSamples and accepted=V2.accepted; legacy carry-in delta is separately bounded by warmup-end inflight. Sibench T0 hasdelta2,inflight2; all other21runsdelta0. No simulator/statistics definition,binary,input,ROI or workload was changed. This is an analysis-definition correction and evidence recovery, with its own ID/output, not a reusable baseline registration.
+
+IPC ratio GeoMean=0.998446134(change−0.1553866%),6/11 improved. Pooled accuracy=67.193547%→66.947523%(−0.246024pp),timelyRate=79.150886%→78.510484%(−0.640402pp). Full per-workload evidence and limitations are recorded only in the unified EXPERIMENT_RESULTS.md. The experiment is archived under03_diagnostics after these gates pass; raw command/status paths retain their original launch location.
+
+Validation: py_compile passed; full22/22 acceptance passed; 3 negative scenarios (missing task,failed supervisor,incomplete buffer-on) rejected with no aggregate output; figure inspected. Copyable completion/analysis/figure command (new output directory on each replay):
+
+```bash
+cd /data1/GB/gem5
+PDIP_RUN=results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_refill_pair_v2.py --root "$PDIP_RUN" --out /tmp/pdip-buffered-refill-pair-analysis-v2-recheck-20261012 --analysis-id pdip-buffered-refill-pair-analysis-v2-recheck-20261012
+```
+
+Expected outputs: per-workload.csv(withIPCGeoMean),raw-counts.csv,buffer-selection.csv,validation.json,completion-reconciliation.json,pdip-comparison.png/.pdf,analysis-sha256.json. Archived-path replay verifies reproducibility; historic run commands remain in launch-command.sh and must not overwrite accepted results.
+
+Archive replay passed22/22; per-workload/raw-counts/buffer-selection CSV SHA256 are identical before/after relocation. Evidence: analysis-v2-20261012-1600/archived-path-validation.json.

@@ -1745,65 +1745,79 @@ python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_r
 
 
 <!-- pdip-buffered-refill-pair-v1-20261011-233254:start -->
-### 未完成对照：PDIP 按本次 refill latency，T0 原始运行 11/11，buffer-on 0/11
+### 已完成：PDIP 按本次 refill latency 的 buffer-on 与 baseline T0 对照
 
-- 类别：03_diagnostics；运行目录：[pdip-buffered-refill-pair-v1-20261011-233254](06_running/pdip-buffered-refill-pair-v1-20261011-233254/)。T0 和 buffer-on 分别有完整 EXPERIMENT.md；用户在 `2026-10-12T09:10:25+08:00` 启动 T0，截至 2026-10-12T12:00+08:00，T0 原始运行 11/11 已结束，wrapper 状态为 orphaned（未记录 runner/wrapper exit）；顺序流程未进入 buffer-on，第二臂没有 run-status.json 或 gem5.log。目前没有 owned 运行进程，尚未达到22/22最终验收。
-- 目的：在同一冻结 binary/config/input 上测量 buffer 开关。T0 保持 FDIP+PDIP unified-trigger、512x8/tag10/train25%/BTB8192；buffer-on 只开启 6-entry history training，按每个 miss 的实际 refill latency 选择。其余 source-relative、dictionary、timely-trigger、FEC-BTB、oracle、victim-BTB 均关闭，正式 SQL 关闭。
-- 范围：固定 quick-points 的 11 个 workload/SID；两臂顺序运行，各 11/11，共 22/22；10M warmup + 100M measurement；每任务 timeout 24000 秒、wrapper wall timeout 604800 秒；jobs16 上限，每臂最多 11 个实际任务。
-- 来源：source `cb16ed33417ddac06c6c26e6a60bbefa27df58fd` + 已记录的工作区修改；冻结 binary SHA256 `5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757`。Binary/config/runner/selection/analysis 复制并校验；共享 checkpoint/kernel/disk/cluster 全文件 SHA256 和 stat identity 见 provenance.json，启动和最终分析拒绝输入变化。
-- 统计实例：`board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`，读取最终 measurement block；buffer selected=timely+fallback=lead samples=histogram sum，T0 buffer 计数为 0；同时验证 V2 请求生命周期、requestor/Multi/children、PDIP queue/refill/inflight/lookup。core1 IPC=instructions/cycles。
-- 前置证据：同 binary final smoke 2/2 和 shared selector unit 9/9 已通过；本次不重复 smoke。正式实验与分析尚无性能结果，不引用历史 binary 的 baseline。
-- 完成门禁：两臂每项唯一 `end of SimPoint interval`、正确配置/ROI、完整 raw stats/config/command/status、wrapper exit0、统计闭合、冻结输入/配置/命令对齐、无 owned runner/gem5 残留；22/22 全部通过后才输出受控比较。Formal analyzer 目前仅静态验证，首次完整执行须在新矩阵完成后验收。
+- 类别：03_diagnostics；[完整实验目录](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/)。两臂 22/22 任务 exit0、唯一 warmup/SimPoint 完成标记、实际 config、10M/100M ROI、V2 请求生命周期、requestor/Multi/children、queue/refill/inflight/lookup 和 buffer histogram 闭合通过；无 SQL 输出，无 owned launcher/runner/gem5 残留；失败0、重试0。T0 用户启动于 `2026-10-12T09:10:25+08:00`，最后任务结束 `11:40:15+08:00`；buffer-on 用户启动于 `12:33:31+08:00`，wrapper 正常结束于 `15:03:42+08:00`。
+- 对照：T0 为 FDIP+PDIP unified-trigger、512 sets × 8 ways、10-bit tag、25% training、BTB8192，关闭 buf trigger；buffer-on 只开启6-entry history training，按每个 miss 的实际 `refillTick-missTick` 选择。完整config除buffer开关和readfile输出路径一致，readfile内容一致；source-relative、dictionary、timely-trigger、FEC-BTB/oracle/victim-BTB均关闭。相同binary SHA256 `5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757`，相同冻结配置、runner、11个quick workload/SID及70个外部输入身份。
+- 分析版本：`pdip-buffered-refill-pair-analysis-v2-20261012-1600`，新分析定义单独输出至 `analysis-v2-20261012-1600`，原冻结分析器与旧输出保留。原门禁中的两项改为有证据的恢复规则：T0 supervisor仍为orphaned，exit_code/ended_at缺失；不伪造wrapper exit0，使用全部11项per-task退出、标记、scope和统计证据恢复测量完成。跨cohort legacy fills=acceptedRefills等式改为同cohort `pdipAcceptedRefills=prefetchMetricsV2.fillSamples`；legacy差值须在warmup末inflight范围内。Sibench T0差值2与warmup末inflight2一致，其余21项差值0。该修改不改变simulator/statistic/binary/measurement，不将本次数据登记为reusable baseline。
+- 验证：新版脚本py_compile通过，22/22全数据验收通过；缺失任务、失败supervisor、buffer-on未完成3个反例均拒绝且不创建比较输出；归档后22/22重跑验收通过，三个CSV与归档前逐字节相同；[搬迁验证](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/archived-path-validation.json)。逐项与文件hash证据见[validation.json](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/validation.json)、[完成恢复依据](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/completion-reconciliation.json)、[反例验收](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/negative-gate-validation.json)。
 
-从 `/data1/GB/gem5` 执行。这个脚本由用户启动，内部依次调用两个 `run_experiment.sh run`，完整 wrapper 命令见两个 arm 的 EXPERIMENT.md：
+**结果：IPC GeoMean −0.1554%；6/11 workload提升，5/11下降。准确率7/11上升、4/11下降；及时率2/11上升、9/11下降。此次未观察到整体性能收益。**
+
+指标仅使用 measurement core1 PDIP实例 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1` 的最终measurement block。Accuracy=`(timelyUseful+lateUseful)/accepted`；timelyRate=`timelyUseful/(timelyUseful+lateUseful)`；IPC=`core1 commitStats0.numInsts/numCycles`。及时率分母为有用预取，不能替代及时有用数量或trigger选择timely比例。
+
+| workload / SID | accuracy T0 → on | Δ accuracy (pp) | timely T0 → on | Δ timely (pp) | IPC T0 → on | IPC变化 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator / 0 | 68.741% → 69.336% | +0.595 | 77.329% → 75.196% | -2.133 | 0.962929 → 0.961146 | -0.185% |
+| kafka / 2 | 48.852% → 39.179% | -9.673 | 87.694% → 88.216% | +0.521 | 0.730906 → 0.700038 | -4.223% |
+| tpcc2 / 2 | 37.743% → 37.355% | -0.388 | 88.023% → 87.047% | -0.976 | 0.820038 → 0.799698 | -2.480% |
+| tomcat / 1 | 58.081% → 50.013% | -8.068 | 86.374% → 83.194% | -3.180 | 0.802586 → 0.796133 | -0.804% |
+| ycsb / 3 | 87.067% → 87.484% | +0.417 | 75.210% → 74.546% | -0.665 | 0.788377 → 0.805261 | +2.142% |
+| twitter / 3 | 86.906% → 85.727% | -1.178 | 83.130% → 82.085% | -1.044 | 0.741421 → 0.746696 | +0.711% |
+| voter / 3 | 87.881% → 88.408% | +0.527 | 84.671% → 80.804% | -3.867 | 0.604272 → 0.608984 | +0.780% |
+| smallbank / 1 | 62.717% → 63.340% | +0.623 | 78.069% → 77.359% | -0.710 | 0.364894 → 0.366017 | +0.308% |
+| tatp / 0 | 66.818% → 67.238% | +0.420 | 79.932% → 79.221% | -0.711 | 0.392812 → 0.398145 | +1.358% |
+| sibench / 0 | 66.430% → 67.127% | +0.698 | 78.355% → 79.059% | +0.704 | 0.419597 → 0.424585 | +1.189% |
+| noop / 0 | 65.829% → 66.384% | +0.555 | 75.378% → 74.898% | -0.480 | 0.359289 → 0.358094 | -0.333% |
+| GeoMean | — | — | — | — | normalized ratio 0.998446 | -0.1554% |
+
+按raw请求计数求和后计算（不是workload百分比平均，也不是GeoMean）：
+
+| metric | T0 | buffer-on |
+| --- | ---: | ---: |
+| accepted | 9,898,382 | 9,983,270 |
+| timelyUseful | 5,264,384 | 5,247,289 |
+| lateUseful | 1,386,690 | 1,436,263 |
+| unused | 3,247,141 | 3,299,538 |
+| otherClosed | 0 | 0 |
+| unknown | 0 | 0 |
+| pending | 167 | 180 |
+| trainingEvents | 397,281 | 392,464 |
+| accuracy_pct | 67.193547% | 66.947523% |
+| timely_rate_pct | 79.150886% | 78.510484% |
+
+汇总accuracy 67.193547% → 66.947523%（−0.246024pp）；timelyRate 79.150886% → 78.510484%（−0.640402pp）。Unknown=0；pending分别167和180，仍保留在accepted分母内。所有逐workload原始计数及生命周期分母见[raw-counts.csv](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/raw-counts.csv)。
+
+Kafka IPC−4.223%、accuracy−9.673pp，同时accepted 206934→284102、unused 105825→172772；有用请求增加幅度小于请求规模增加。Tomcat accuracy−8.068pp，unused 59855→84706。YCSB IPC+2.142%、TATP+1.358%、Sibench+1.189%。这些是关联观测；不能仅据这些计数把IPC变化归因于污染、带宽、分支行为或某个trigger样本，尚缺事件级因果证据。
+
+buffer选择本身：按raw事件求和，selected=7,719,001、timely=5,924,967、fallback=1,794,034，timely/selected=76.7582%。NoEligibleHistory=5,656,472，占已计数的selected+noEligible事件42.2899%；它说明许多选择事件没有可用候选。此比例不代表所有refill或最终训练；selected发生在refill、trainingEvents另有correct-path/FEC/cost/probability等筛选。候选受refill时仍保留的6项history约束，不能把该策略理解成能访问已淘汰的过去trigger。
+
+| workload / SID | selected | timely | fallback | noEligible | timely/selected | noEligible/(selected+noEligible) | trainingEvents |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator / 0 | 471,592 | 410,119 | 61,473 | 86,625 | 86.965% | 15.518% | 12,495 |
+| kafka / 2 | 222,853 | 160,324 | 62,529 | 158,267 | 71.942% | 41.527% | 6,038 |
+| tpcc2 / 2 | 175,133 | 138,034 | 37,099 | 125,516 | 78.817% | 41.748% | 13,338 |
+| tomcat / 1 | 129,910 | 91,289 | 38,621 | 107,604 | 70.271% | 45.304% | 4,241 |
+| ycsb / 3 | 532,216 | 413,701 | 118,515 | 362,210 | 77.732% | 40.496% | 21,824 |
+| twitter / 3 | 510,961 | 398,496 | 112,465 | 361,500 | 77.990% | 41.435% | 18,752 |
+| voter / 3 | 628,188 | 493,557 | 134,631 | 334,639 | 78.568% | 34.756% | 17,528 |
+| smallbank / 1 | 1,428,738 | 1,066,720 | 362,018 | 1,237,767 | 74.662% | 46.419% | 90,611 |
+| tatp / 0 | 1,326,559 | 1,010,722 | 315,837 | 1,048,481 | 76.191% | 44.146% | 68,478 |
+| sibench / 0 | 1,451,125 | 1,112,070 | 339,055 | 1,106,275 | 76.635% | 43.258% | 69,367 |
+| noop / 0 | 841,726 | 629,935 | 211,791 | 727,588 | 74.838% | 46.363% | 69,792 |
+
+[逐workload比较CSV](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/per-workload.csv)、[buffer事件CSV](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/buffer-selection.csv)、[比较图PNG](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/pdip-comparison.png)、[PDF](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/pdip-comparison.pdf)。只有IPC normalized ratios用GeoMean。范围为11个选定SimPoint，每workload一个代表点，未做多seed重复或全SimPoint加权；不代表online77矩阵或所有负载的结论。
+
+命令从 `/data1/GB/gem5` 执行。实际用户启动wrapper命令保留于归档目录的两臂 `launch-command.sh` 和 `EXPERIMENT.md`，其中06_running路径是实际运行时原路径，属于历史记录。不要向现有结果目录重新发起run。SQL关闭，SQLite integrity不适用。
 
 ```bash
-sh results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/launch-user.sh
-util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/t0 --follow
-util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on --follow
-python3 results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_refill_pair.py --root results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254 --out results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/analysis
+PDIP_RUN=results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254
+util/prefetch_reproduction/run_experiment.sh status --out "$PDIP_RUN/t0"
+util/prefetch_reproduction/run_experiment.sh status --out "$PDIP_RUN/buffer-on"
+# 完成检查、分析CSV、图PNG/PDF和恢复依据一次生成；每次使用新输出目录
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_refill_pair_v2.py \
+  --root "$PDIP_RUN" --out /tmp/pdip-buffered-refill-pair-analysis-v2-recheck-20261012 \
+  --analysis-id pdip-buffered-refill-pair-analysis-v2-recheck-20261012
 ```
 
-最后一条在两臂完成后执行，同时生成 `analysis/per-workload.csv`、`validation.json`、`ipc-speedup.png/.pdf`，逐 workload 和 IPC ratio GeoMean 仅在全门禁通过后写出。计数分母与性能分母分离，不用 fixed40 histogram 推断当前 timely，也不把 buffer selection 当作最终训练及时率；本矩阵不代表 online77-runmatrix 验收或 reusable baseline 注册。
-
-
-- 2026-10-12 launcher 修复：原脚本未转发 `--resume`，重复执行会遇到已有 run-status.json；现支持已有 arm 续接、已完成 arm 跳过、未开始 arm 的用户启动以及并发 launch shell 检查。原 shell 存活时仅监控当前臂，后续臂仍由原 shell 启动。stopped/orphaned/dead runner 不自动重启，不覆盖结果。验证为 `sh -n` 与 8 个 mock-wrapper 场景（[证据 JSON](06_running/pdip-buffered-refill-pair-v1-20261011-233254/launch-resume-validation.json)）；没有 agent 启动的正式进程。Frozen binary/config/runner/input 保持一致。
-
-```bash
-cd /data1/GB/gem5
-sh results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/launch-user.sh --resume
-```
-
-
-- 2026-10-12 数据核查：T0 每项 exit0、唯一 warmup/SimPoint marker、10M/100M ROI、实际基准配置、V2/requestor/Multi/children closure 均通过。只整理以下逐 workload 原始 T0 指标，**没有 buf-vs-T0 差异或 pooled/GeoMean 结果**。准确率为 `(timelyUseful+lateUseful)/accepted`，及时率为 `timelyUseful/(timelyUseful+lateUseful)`，IPC 为 core1 committed instructions/cycles；不是 buffer trigger timely-selection ratio。
-
-| workload | T0 accuracy | T0 timely rate | T0 IPC |
-| --- | ---: | ---: | ---: |
-| verilator | 68.741% | 77.329% | 0.962929 |
-| kafka | 48.852% | 87.694% | 0.730906 |
-| tpcc2 | 37.743% | 88.023% | 0.820038 |
-| tomcat | 58.081% | 86.374% | 0.802586 |
-| ycsb | 87.067% | 75.210% | 0.788377 |
-| twitter | 86.906% | 83.130% | 0.741421 |
-| voter | 87.881% | 84.671% | 0.604272 |
-| smallbank | 62.717% | 78.069% | 0.364894 |
-| tatp | 66.818% | 79.932% | 0.392812 |
-| sibench | 66.430% | 78.355% | 0.419597 |
-| noop | 65.829% | 75.378% | 0.359289 |
-
-- Sibench 的 legacy `pdipPrefetchFills=2059238` 包含2个warmup carry-in；`pdipAcceptedRefills=2059236` 属于当前measurement accepted cohort；warmup末inflight=2。源码 `resetStats()` 保留 inflight provenance 并将requestLifecycle entries设为unmeasured；`notifyFill()` legacy event继续增加，故跨cohort要求fills=refills是analyzer错误，不是V2闭合失败。未修改simulator或混用历史数据。
-- [可用逐workload CSV](06_running/pdip-buffered-refill-pair-v1-20261011-233254/analysis-readiness-20261012-1205/available-per-workload.csv)、[readiness JSON](06_running/pdip-buffered-refill-pair-v1-20261011-233254/analysis-readiness-20261012-1205/readiness.json)、[完成状态图](06_running/pdip-buffered-refill-pair-v1-20261011-233254/analysis-readiness-20261012-1205/completion-status.png)、同名PDF。检查脚本语法、11/11原始验证、图像检查通过；没有agent正式启动。
-
-```bash
-python3 util/prefetch_reproduction/plots/03_diagnostics/inspect_pdip_buffered_refill_readiness.py --root results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254 --out /tmp/pdip-buffered-refill-readiness-recheck-20261012
-cd /data1/GB/gem5
-PDIP_RUN=results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254
-util/prefetch_reproduction/run_experiment.sh run \
-  --out "$PDIP_RUN/buffer-on" --expected-runs 11 --jobs 16 \
-  --interval 30 --wall-timeout 604800 -- \
-  python3 "$PDIP_RUN/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_pdip_buffered_refill_arm.py" \
-  --root "$PDIP_RUN" --arm buffer-on --jobs 16 --timeout 24000
-```
-
-第二条完整wrapper由用户执行，只补跑未开始的buffer-on；T0 supervisorbookkeeping还需依据保留的per-run退出证据修复后再最终验收。当前旧pairedanalyzer的legacy fill等式需按accepted cohort语义修正，不能直接声称全门禁通过。
 <!-- pdip-buffered-refill-pair-v1-20261011-233254:end -->

@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "scenarios": [
+    {
+      "scenario": "missing-task",
+      "passed": true,
+      "exit_code": 1,
+      "expected_error": "incomplete wrapper scope",
+      "comparison_output_created": false
+    },
+    {
+      "scenario": "failed-supervisor",
+      "passed": true,
+      "exit_code": 1,
+      "expected_error": "failed supervisor",
+      "comparison_output_created": false
+    },
+    {
+      "scenario": "buffer-incomplete",
+      "passed": true,
+      "exit_code": 1,
+      "expected_error": "failed supervisor",
+      "comparison_output_created": false
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "valid": true,
+  "archived_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254",
+  "replay_output": "/tmp/pdip-buffered-refill-pair-analysis-v2-recheck-20261012",
+  "csv_sha256": {
+    "per-workload.csv": "d4a1e7f94708fa7d757d3b2728d9ecce4b5d7cc07c30ea306eabf38dc71769de",
+    "raw-counts.csv": "44e8065becda81a1f5c10bdd2919c15d34d39c9674f3698f8e13a43c5bdbf861",
+    "buffer-selection.csv": "4b2f5bf0aa5ae721a23084f0c611d8120f7bfd088c8cd37476e90db242edacd1"
+  },
+  "completed_runs": 22
+}
