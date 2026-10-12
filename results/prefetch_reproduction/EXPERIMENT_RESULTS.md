@@ -1747,7 +1747,7 @@ python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_r
 <!-- pdip-buffered-refill-pair-v1-20261011-233254:start -->
 ### 已准备，待用户启动：PDIP 按本次 refill latency 的受控对照
 
-- 类别：03_diagnostics；运行目录：[pdip-buffered-refill-pair-v1-20261011-233254](06_running/pdip-buffered-refill-pair-v1-20261011-233254/)。T0 和 buffer-on 分别有完整 EXPERIMENT.md，尚未启动正式进程，当前 0/22。
+- 类别：03_diagnostics；运行目录：[pdip-buffered-refill-pair-v1-20261011-233254](06_running/pdip-buffered-refill-pair-v1-20261011-233254/)。T0 和 buffer-on 分别有完整 EXPERIMENT.md；用户在 `2026-10-12T09:10:25+08:00` 启动 T0，原顺序 launcher 仍在运行，buffer-on 待 T0 完成后自动启动；当前进度以各臂 run-status.json 为准，尚未达到 22/22 最终验收。
 - 目的：在同一冻结 binary/config/input 上测量 buffer 开关。T0 保持 FDIP+PDIP unified-trigger、512x8/tag10/train25%/BTB8192；buffer-on 只开启 6-entry history training，按每个 miss 的实际 refill latency 选择。其余 source-relative、dictionary、timely-trigger、FEC-BTB、oracle、victim-BTB 均关闭，正式 SQL 关闭。
 - 范围：固定 quick-points 的 11 个 workload/SID；两臂顺序运行，各 11/11，共 22/22；10M warmup + 100M measurement；每任务 timeout 24000 秒、wrapper wall timeout 604800 秒；jobs16 上限，每臂最多 11 个实际任务。
 - 来源：source `cb16ed33417ddac06c6c26e6a60bbefa27df58fd` + 已记录的工作区修改；冻结 binary SHA256 `5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757`。Binary/config/runner/selection/analysis 复制并校验；共享 checkpoint/kernel/disk/cluster 全文件 SHA256 和 stat identity 见 provenance.json，启动和最终分析拒绝输入变化。
@@ -1765,4 +1765,12 @@ python3 results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20
 ```
 
 最后一条在两臂完成后执行，同时生成 `analysis/per-workload.csv`、`validation.json`、`ipc-speedup.png/.pdf`，逐 workload 和 IPC ratio GeoMean 仅在全门禁通过后写出。计数分母与性能分母分离，不用 fixed40 histogram 推断当前 timely，也不把 buffer selection 当作最终训练及时率；本矩阵不代表 online77-runmatrix 验收或 reusable baseline 注册。
+
+
+- 2026-10-12 launcher 修复：原脚本未转发 `--resume`，重复执行会遇到已有 run-status.json；现支持已有 arm 续接、已完成 arm 跳过、未开始 arm 的用户启动以及并发 launch shell 检查。原 shell 存活时仅监控当前臂，后续臂仍由原 shell 启动。stopped/orphaned/dead runner 不自动重启，不覆盖结果。验证为 `sh -n` 与 8 个 mock-wrapper 场景（[证据 JSON](06_running/pdip-buffered-refill-pair-v1-20261011-233254/launch-resume-validation.json)）；没有 agent 启动的正式进程。Frozen binary/config/runner/input 保持一致。
+
+```bash
+cd /data1/GB/gem5
+sh results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/launch-user.sh --resume
+```
 <!-- pdip-buffered-refill-pair-v1-20261011-233254:end -->

@@ -1,0 +1,17 @@
+{
+  "checks_passed": [
+    "fresh",
+    "resume_t0_complete",
+    "resume_both_complete",
+    "resume_live_runner",
+    "stopped_does_not_launch_next",
+    "unknown_option",
+    "legacy_owner_running",
+    "locked_owner_running"
+  ],
+  "count": 8,
+  "shell_syntax": true,
+  "formal_process_launched_by_agent": false,
+  "scope": "mock wrapper only; no real runner/gem5/status changes",
+  "checked_at": "2026-10-12T09:42:27+0800"
+}

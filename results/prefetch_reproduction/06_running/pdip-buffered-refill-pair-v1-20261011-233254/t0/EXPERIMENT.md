@@ -3,11 +3,11 @@
 ## Identity and timing
 
 - Experiment ID: `pdip-buffered-refill-pair-v1-20261011-233254/t0`
-- Status: `planned`; prepared only, no formal process launched
+- Status: `running`; user-executed wrapper, T0 runner active
 - Purpose: Measure fixed unified-trigger T0 with buffer training disabled in a matched two-arm comparison.
 - Hypothesis or question: Per-refill trigger selection changes training timeliness and IPC relative to the fixed T0 on the same binary and inputs.
 - Preflight time (ISO 8601 with timezone): `2026-10-11T23:37:04+08:00`
-- Start time (ISO 8601 with timezone): planned after `2026-10-11T23:37:04+08:00`; actual user launch is recorded in `run-status.json.started_at`
+- Start time (ISO 8601 with timezone): `2026-10-12T09:10:25+08:00` (actual user launch; run-status.json.started_at)
 - End time (ISO 8601 with timezone): pending user launch and completion; record from wrapper after acceptance
 - Replacement experiment, if rejected: none
 
@@ -80,8 +80,8 @@ util/prefetch_reproduction/run_experiment.sh run \
 
 ## Final result
 
-- Final status: planned,awaiting user-executed wrapper
-- Completed/total:0/11thisarm,0/22pair; no formalprocess launched
+- Final status: running; await completion and paired acceptance
+- Completed/total: live progress in run-status.json; complete counts do not establish final acceptance
 - Failed or retried workloads: notapplicablebeforelaunch
 - Evidence links: `../provenance.json`, `../preparation-validation.json`, linked finalsmoke; rawresults afteruserlaunch
 - Interpretation: preflight prepared; static/dry-run readiness does not imply simulatorcompletion

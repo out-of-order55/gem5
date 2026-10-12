@@ -1,7 +1,7 @@
 # Experiment record
 
 Experiment ID: `pdip-buffered-refill-pair-v1-20261011-233254`
-Status: prepared,notlaunched
+Status: running; user launched T0 at `2026-10-12T09:10:25+08:00`; buffer-on awaits original sequential launcher
 Preflight: `2026-10-11T23:37:04+08:00`
 
 This parent groups two user-launched wrapper experiments,`t0` and `buffer-on`; each has a completed template in its `EXPERIMENT.md`. Same frozen binary,source snapshot,configuration,runner,selection and recorded external inputs. See `provenance.json`.22runs,10Mwarmup+100Mmeasurement,timeout24000,jobs16cap,armssequential.
@@ -23,3 +23,11 @@ python3 results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20
 ```
 
 Finalsmoke2/2andunit9/9passed. Formalpairedanalysis is not yet validated on this new matrix. No performance claim.
+
+
+Launcher correction (2026-10-12): `launch-user.sh --resume` now handles existing status records. A live original launch shell is detected and monitored without scheduling a second arm; otherwise existing arms use wrapper `run --resume`, and only absent arms receive new `run` commands. Concurrent updated launch shells are blocked by flock. Stopped/dead runs are not restarted or overwritten. Eight mocked wrapper scenarios and `sh -n` passed; see `launch-resume-validation.json`. Frozen binary/config/runner/input hashes are unchanged.
+
+```bash
+cd /data1/GB/gem5
+sh results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/launch-user.sh --resume
+```
