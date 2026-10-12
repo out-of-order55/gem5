@@ -1901,3 +1901,59 @@ PDIP_GEM5_BIN="$PDIP_EVIDENCE/binary/gem5.fast" PDIP_GEM5_CONFIG="$PDIP_EVIDENCE
 rg -n 'end of short instruction test|fatal:|panic:|Traceback' "$PDIP_EVIDENCE"/buffer-*/compression/pdip/simpoint-0/gem5.log
 python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py --root "$PDIP_EVIDENCE" --out /tmp/pdip-redirect-margin-archive-recheck --redirect-events --queue-margin 10
 ```
+
+
+## pdip-redirect-margin-buf-v1-20261012-191723：buf trigger +10 cycles，11/11验收完成
+
+- 状态：**complete，11/11**；归档`03_diagnostics`。执行`2026-10-12T19:25:08+08:00`–`21:55:37+08:00`；wrapper complete/exit0，11项各unique warmup/`end of SimPoint interval`，两块正确ROI统计；0失败、0重试、无超时/cancel和残留进程。
+- 范围：仅buffer-on，11workload各1固定SimPoint，10Mwarmup+100Mmeasurement，jobs16、timeout24000；unified-trigger，512×8/tag10/train25%，BTB8192，buf6项、margin10cycles。无SQL/source-relative/timely-trigger/FEC/victim-BTB。Binary SHA256 `83a9c86802184c5aa0b6b1cbcc8a2e6b0550c51257bd2320ac2ca398bbfa5717`与accepted smoke一致，currenttask commit24f07a2797；[source/input provenance](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/provenance.json)。
+- 门禁：全部冻结文件hash/70外部input identities、actual config/core1 topology/ROI、FDIP/PDIP/Multi V2生命周期/共享分母/requestor、PDIP queue/accepted/refill/lookup、redirect admission和selector histogram闭合通过。core0/core2无lookup/selection/train；core1 lastTakenTriggers在所有warmup/final块为0。
+- 分析版本：`buffer-only-v2-numeric-histogram-labels`。冻结原分析器只接受纯数字bucket，漏掉Tomcat final `::1.08308e+06`的1个样本，得到250176而selected250177。源端SparseHist使用double和stringstream输出，因此大lead可能用科学计数法。新parser计入全部numeric labels后严格闭合250177=249672+505=samples=sum(bins)，没有放宽容差；坏bucket/非法count/故意损坏closure均拒绝。[parser验证](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721/parser-validation.json)。原分析器/provenance及所有raw数据、simulator/stat/binary/config/ROI不变，新分析ID/目录独立保存；无需模拟重跑。
+- [EXPERIMENT.md](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/EXPERIMENT.md)、[验收JSON](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721/validation.json)、[完成与逐run记录](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721/completion.json)、[逐workload全量CSV](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721/per-workload.csv)、[pooled raw totals](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721/totals.json)、[图PNG](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721/buffer-on.png)、[PDF](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721/buffer-on.pdf)。全数据验收、parser回归、图像检查通过；搬迁后重新验收和CSV一致性验证见[archive验证](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721/archive-validation.json)。
+
+测量取 `board.processor.cores1.core` committed inst/cycles及`board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1` final/secondstats块。accuracy=(timelyUseful+lateUseful)/accepted；timely/useful=timelyUseful/(timelyUseful+lateUseful)，二者分母不同。Pending保留在accepted分母内。
+
+| workload | IPC | PDIP accuracy | timely/useful | accepted | timely useful | late useful | unused | pending |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator | 0.967056 | 83.504% | 92.864% | 167,000 | 129,500 | 9,951 | 27,549 | 0 |
+| kafka | 0.700054 | 58.534% | 98.656% | 115,012 | 66,416 | 905 | 47,684 | 7 |
+| tpcc2 | 0.819477 | 43.455% | 95.362% | 114,961 | 47,639 | 2,317 | 64,999 | 6 |
+| tomcat | 0.801175 | 72.780% | 98.095% | 73,916 | 52,771 | 1,025 | 20,112 | 8 |
+| ycsb | 0.791188 | 91.706% | 95.284% | 301,005 | 263,023 | 13,017 | 24,961 | 4 |
+| twitter | 0.752079 | 93.921% | 94.859% | 334,811 | 298,294 | 16,165 | 20,350 | 2 |
+| voter | 0.621014 | 93.713% | 97.961% | 351,789 | 322,950 | 6,721 | 22,116 | 2 |
+| smallbank | 0.373601 | 86.101% | 92.762% | 2,140,226 | 1,709,389 | 133,372 | 297,457 | 8 |
+| tatp | 0.410188 | 86.866% | 94.249% | 1,531,855 | 1,254,125 | 76,532 | 201,183 | 15 |
+| sibench | 0.415620 | 90.054% | 95.057% | 1,569,216 | 1,343,282 | 69,853 | 156,077 | 4 |
+| noop | 0.377296 | 87.290% | 90.285% | 1,271,625 | 1,002,162 | 107,842 | 161,617 | 4 |
+
+合并原始请求计数：accepted=7,971,416；timelyUseful=6,489,551，lateUseful=437,700，unused=1,044,105，pending=60，unknown=otherClosed=0；sum严格等于accepted。Pooled accuracy=86.901135%，timely/useful=93.681476%；由raw counts计算，不对workload百分比做平均。TPCC2和Kafka accuracy较低，对应unused占比高；其timely/useful较高只反映有用请求的到达时机，不能说明所有发出的请求质量高。
+
+| workload | admitted redirects | first lookup | selected | timely selected | fallback | timely/selected | no history | no-source train |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator | 4,533,224 | 4,393,481 | 508,554 | 505,744 | 2,810 | 99.4475% | 17 | 0 |
+| kafka | 975,856 | 931,465 | 369,493 | 368,309 | 1,184 | 99.6796% | 141 | 20 |
+| tpcc2 | 1,184,223 | 1,140,226 | 276,609 | 273,840 | 2,769 | 98.9989% | 123 | 9 |
+| tomcat | 692,901 | 661,529 | 250,177 | 249,672 | 505 | 99.7981% | 107 | 7 |
+| ycsb | 934,105 | 894,922 | 824,716 | 824,671 | 45 | 99.9945% | 12 | 0 |
+| twitter | 991,794 | 957,217 | 834,483 | 834,442 | 41 | 99.9951% | 6 | 0 |
+| voter | 1,043,692 | 1,001,284 | 981,534 | 980,873 | 661 | 99.9327% | 145 | 12 |
+| smallbank | 4,645,760 | 4,408,939 | 2,367,298 | 2,357,046 | 10,252 | 99.5669% | 3,317 | 241 |
+| tatp | 3,624,616 | 3,418,906 | 1,885,488 | 1,882,131 | 3,357 | 99.8220% | 905 | 203 |
+| sibench | 3,391,858 | 3,207,167 | 2,306,126 | 2,305,692 | 434 | 99.9812% | 402 | 40 |
+| noop | 3,411,511 | 3,235,253 | 1,324,478 | 1,306,563 | 17,915 | 98.6474% | 1,844 | 27 |
+
+共admitted redirects=25,429,540，firstlookup=24,250,389；selected=11,928,956=11,888,983timely+39,973fallback，timely/selected=99.664908%。NoEligibleHistory=7,019（占selected+noHistory的0.058805%），noSourceTraining=559；originalRedirect训练桶全0。Selection在refill处计数，最终FEC eligible/sample训练另有过滤，不能把selected当成训练数或prefetch请求数。高selector timely占比也不是实际prefetch timelyRate；相应分母和所有raw字段在CSV中保留。
+
+本次只运行用户要求的buftrigger单臂，IPC是原始值；没有同binary的新T0，所以不报告speedup/GeoMean，也无法据此证明性能改善或+10cycles独立作用。旧测量未混入，不登记reusablebaseline、不宣称77矩阵完成。一workload仅一个选择点，无multiseed/所有SimPoint加权。大lead的科学计数法bucket标签受gem5打印精度限制，计数闭合精确，不能恢复该样本精确cycle值。
+
+以下只读取归档数据并写独立派生目录，完成检查、CSV和PNG/PDF一并生成，不启动gem5：
+
+```bash
+cd /data1/GB/gem5
+PDIP_RUN=results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_margin_buf.py \
+  --root "$PDIP_RUN" --out /tmp/pdip-redirect-margin-buf-recheck-new
+```
+
+启动仅历史记录：原用户`launch-user.sh`通过wrapper运行buffer-on，jobs16、timeout24000；exact argv保留于`buffer-on/launch-command.sh`与各run command.json。归档不能直接重跑覆盖；新增measurement须新timestamped06_running目录及预检。

@@ -1,0 +1,12 @@
+{
+  "valid": true,
+  "checked_at": "2026-10-12T22:13:59.620412+08:00",
+  "archived_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723",
+  "replay_output": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/archive-recheck-20261012-221131",
+  "replay_completed_runs": 11,
+  "all_raw_hashes_identical": true,
+  "per_workload_csv_identical": true,
+  "per_workload_csv_sha256": "1fc52cfff843ea6ad3b06c366170b8e89b1d7d7515a10550b624120bbbfcab77",
+  "frozen_input_hashes_passed": true,
+  "residual_processes": []
+}

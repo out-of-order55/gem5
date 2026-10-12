@@ -1,0 +1,42 @@
+{
+  "valid": true,
+  "tomcat_original_decimal_only_sum": 250176,
+  "tomcat_numeric_sum": 250177,
+  "tomcat_selected": 250177.0,
+  "scientific_bin": {
+    "1.08308e+06": 1
+  },
+  "negative_cases_rejected": [
+    [
+      "invalid",
+      1
+    ],
+    [
+      "nan",
+      1
+    ],
+    [
+      "-1",
+      1
+    ],
+    [
+      "1.5",
+      1
+    ],
+    [
+      "inf",
+      1
+    ],
+    [
+      "100",
+      -1
+    ],
+    [
+      "100",
+      0.5
+    ],
+    "corrupt histogram count rejected"
+  ],
+  "raw_stats_unmodified": true,
+  "closure_tolerance": 0
+}
