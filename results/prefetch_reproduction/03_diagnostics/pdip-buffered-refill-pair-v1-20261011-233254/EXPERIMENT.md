@@ -75,3 +75,5 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_re
 Expected outputs: per-workload.csv(withIPCGeoMean),raw-counts.csv,buffer-selection.csv,validation.json,completion-reconciliation.json,pdip-comparison.png/.pdf,analysis-sha256.json. Archived-path replay verifies reproducibility; historic run commands remain in launch-command.sh and must not overwrite accepted results.
 
 Archive replay passed22/22; per-workload/raw-counts/buffer-selection CSV SHA256 are identical before/after relocation. Evidence: analysis-v2-20261012-1600/archived-path-validation.json.
+
+Read-only architecture/data diagnosis2026-10-12: diagnosis-20261012-1635/diagnostic-validation.json validates22/22 original rawfilehashes and matched-refill selection partition. py_compile passed,figure checked. Whole-workload diagnostic CSV and copyable analysis/figure command recorded in unified EXPERIMENT_RESULTS.md. No new simulator run,source,binary,instrumentation changes. Source checked against frozencommit+patch. Limit: no final-training cohort or per-request selector-to-outcome causal link.

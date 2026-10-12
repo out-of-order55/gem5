@@ -1820,4 +1820,50 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_re
   --analysis-id pdip-buffered-refill-pair-analysis-v2-recheck-20261012
 ```
 
+
+**架构与数据诊断（2026-10-12，本次22/22既有数据，不新增模拟）：**
+
+冻结source commit `cb16ed33417ddac06c6c26e6a60bbefa27df58fd` 加 `source/working-source.patch` 已重构检查；当前相同行号的pdip selector/train/issue逻辑一致。本诊断不改模拟器。buf是在refill后改将来训练key，不是当前miss的即时加速：FTQ插入写入snapshot并query；demand miss记录missTick；refill记录refillTick并选择；commit确认correct-path/FEC，decode stall>highCostCycles、backend empty gate和25%采样后训练；未来FTQ query发出target。
+
+1. **候选保留不足是明确架构限制。** `notifyFTQInsert` 每次push一次，超过6项pop_front，readyTick为FTQ插入时间，而不是6个不同branch。refill才选择且不保留miss时的候选集。若L=refill−miss、trigger<=miss−L，那么refill−trigger>=2L；至少保留2L时间跨度才可能找到timely。后续FTQ可在miss→refill间挤掉候选；同一lastTaken在多个snapshot重复还会占位。miss100/refill130时须trigger<=70；早期68被挤出后无法恢复。6项覆盖的是事件数，不能保证时间跨度；需新事件证据区分历史淘汰、squash、无有效源。
+2. **fallback训练会保留不能满足latency条件的样本。** selector没有timely时取最早eligible；没有eligible时MissState无bufferedTrigger，finalizeFEC继续使用state.trigger。本次timely_trigger局部bool表示“有buffer snapshot”，fallback也为true，且不门控train；不能按此bool统计训练及时率。实际训练未分timely/fallback/original，selection不能直接替代final training cohort。
+3. **历史timing没有编码到未来lookup条件。** unified-trigger的predictorKey只保留trigger地址（本配置为cache-line），忽略snapshot里的pathHash/cfi/successor。training使用selected.trigger，未来query仍使用FTQ自己的state.trigger；没有保存selected动态FTQ序号/lead/latency并要求未来同一位置出现。相同地址的较早snapshot可产生相同key，改变timestamp不一定提前未来issue；改成更早的不同trigger又可能降低target路径条件性。上述precision/同key比例是架构风险，现无事件字段验证贡献。
+4. **选中不等于accepted，不等于ready。** 判定用miss−snapshot>=refill−miss，只用当次demand refill callback latency；下次预取还经历latency1cycle、PFQ、多prefetcher仲裁、MSHR admission、memory fill和cache whenReady。fill callback≠whenReady。若demand合并已有prefetch，miss→refill只是剩余latency，未必能估计从trigger新发一次的完整service时间。历史条件无queue/whenReady margin，也无未来路径/服务延迟保证。
+5. **本次direct layout没有confidence issue gate与unused负反馈。** issueTargets只有sourceRelativeTargetEncoding=true分支才按confidence筛target，本次false；updateTargetConfidence在false时直接return。每row2targets和4bit masks可覆盖更多lines，提早/弱相关target可在频繁trigger处重复issue，错误流量不会因为unused反馈被自动压低。row replacement会使用confidence，但不等价于按confidence过滤issue。
+
+选择闭合：buffer-on `refillProbeMatchedMisses=13,375,473=timely5,924,967+fallback1,794,034+noEligible5,656,472`，三类占44.2973%/13.4129%/42.2899%；这是全部matched refill cohort，不是final训练比例。timely/selected=76.7582%只条件于selected。训练总量397281→392464（−1.2125%）、eligible criticalBlocks1596721→1577845（−1.1822%），没有形成更多训练。必须新增final train按选择类型及key identity的事件关联，才能知道实际训练受影响比例。
+
+及时性分解：timelyUseful5,264,384→5,247,289（−0.3247%）；lateUseful1,386,690→1,436,263（+3.5749%）；lateMshr1,169,939→1,213,217、lateReady216,751→223,046。大部分迟到增量是demand先到、prefetch仍在MSHR，lateWait均值19.2596→19.2548cycles，说明迟到发生得更多，不是每次迟到都明显更久。accepted均值fill21.0384→21.1231cycles、PFQwait10.3418→11.0933cycles；prefetch延迟cohort与selection对应的demand refill不同，不能逐事件混比。
+
+| workload | accepted变化 | timelyUseful变化 | lateUseful变化 | unused变化 | PFQ wait cycles T0→on | fill cycles T0→on | PDIP row replacements T0→on |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator | -0.548% | -2.454% | +9.751% | -2.439% | 12.644→12.714 | 34.108→33.235 | 0→0 |
+| kafka | +37.291% | +10.760% | +5.442% | +63.262% | 5.252→4.019 | 18.135→16.961 | 7→10 |
+| tpcc2 | +10.003% | +7.665% | +17.744% | +10.687% | 16.272→17.540 | 23.114→23.386 | 2941→3321 |
+| tomcat | +18.670% | -1.577% | +26.035% | +41.519% | 4.471→4.433 | 16.805→16.578 | 0→0 |
+| ycsb | -1.900% | -2.301% | +1.213% | -5.076% | 6.743→6.301 | 16.472→16.074 | 0→0 |
+| twitter | +6.927% | +4.152% | +12.007% | +16.548% | 5.106→7.547 | 15.972→15.790 | 0→0 |
+| voter | -9.167% | -12.795% | +14.430% | -13.135% | 9.640→22.594 | 16.515→16.250 | 2→7 |
+| smallbank | +1.245% | +1.322% | +5.561% | -0.446% | 11.129→10.589 | 20.590→20.831 | 57→58 |
+| tatp | -0.700% | -0.966% | +3.465% | -1.955% | 9.964→10.818 | 17.573→17.550 | 148→114 |
+| sibench | -1.490% | +0.439% | -3.694% | -3.540% | 11.446→12.093 | 16.562→16.361 | 0→0 |
+| noop | +0.338% | +0.541% | +3.155% | -1.292% | 11.171→10.710 | 39.892→41.036 | 309→487 |
+
+Kafka accepted+37.29%、unused+63.26%，有用增幅较小；accuracy下降但timelyRate反而上升，故Kafka IPC−4.223%不能用“及时率下降”解释。Icache fetch stall+7.185%、commit branch mispredict+8.607%、L1I replacement+15.742%，均为相关变化，没有事件因果归因。下层prefetchfill18.136→16.961cycles、PFQ5.252→4.019cycles反而缩短，不能归因为普遍service变慢。Tomcat timely−1.577%、late+26.035%、unused+41.519%，fill及PFQ均未变慢，较符合发出位置/关联质量改变。
+
+Voter PFQ9.640→22.594cycles、timely−12.797%、late+14.428%，fill16.514→16.250cycles。PDIP queue压力是强相关线索；仍需按request事件的lookup/queue/accept/demand/ready关联验证，不能宣称已确定因果。Twitter queue5.106→7.547cycles同样上升。
+
+不能把table容量不足当作统一主因：Kafka row replacement7→10、Tomcat0→0、Voter2→7、YCSB0→0，损失可在基本没有row replacement时出现；TPCC2 2941→3321、Noop309→487则存在capacity压力线索。也不能把PDIP指标直接等价于整个frontend：FDIP同享cache/MSHR/Multi仲裁；例如YCSB PDIP及时下降但IPC+2.142%、FDIPtimely3,773,454→3,793,442，fetchIcacheStall几乎不变；Voter PDIPtimely下降但IPC+0.780%。未对性能瓶颈作排他因果归因。
+
+最优先的实现候选（尚未修改/验证）：miss时保留候选snapshot并在对应refill以实际latency选择，防止历史在等待期丢失；buffer容量基于时间跨度而非“6项等价6branches”；区分final training timely/fallback/original及same-key/moved-key；将PFQ及whenReady考虑到可达提前量；对提早trigger的路径准确性和unused设置独立质量约束。不能承诺仅增加entries就提升IPC，应先补最终训练来源/同key比例/lead余量/请求结果关联，再做受控消融。
+
+[全11-workload诊断CSV](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/diagnosis-20261012-1635/diagnostic-comparison.csv)、[原始诊断计数](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/diagnosis-20261012-1635/diagnostic-raw.csv)、[验证与计数定义](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/diagnosis-20261012-1635/diagnostic-validation.json)、[请求结果与队列图](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/diagnosis-20261012-1635/diagnostic-outcomes.png)、[PDF](03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/diagnosis-20261012-1635/diagnostic-outcomes.pdf)。py_compile、22/22 rawhash核验、matched-refill/histogram闭合、图像检查通过。
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/diagnose_pdip_buffered_refill_pair.py \
+  --root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 \
+  --accepted-analysis results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600 \
+  --out /tmp/pdip-buffered-refill-diagnosis-recheck-20261012 \
+  --analysis-id pdip-buffered-refill-diagnosis-recheck-20261012
+```
 <!-- pdip-buffered-refill-pair-v1-20261011-233254:end -->
