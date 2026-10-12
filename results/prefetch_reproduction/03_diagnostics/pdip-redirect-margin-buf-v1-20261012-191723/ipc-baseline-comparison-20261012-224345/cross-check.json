@@ -1,0 +1,7 @@
+{
+  "verified_workloads": 11,
+  "latest_t0_csv": "results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/per-workload.csv",
+  "baseline_ipc_exactly_matches_latest_t0": true,
+  "ipc_change_formulas_verified": true,
+  "figure_review": "all 11 workloads; absolute IPC; no clipped labels; different-binary limitation visible"
+}

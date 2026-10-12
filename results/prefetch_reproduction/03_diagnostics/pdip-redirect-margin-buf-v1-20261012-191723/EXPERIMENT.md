@@ -104,3 +104,18 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_ma
 The command checks completion, generates CSV/validation and PNG/PDF in one step. Use a new output directory each time. Raw launch commands retain the actual execution path after archival; never rerun into accepted outputs.
 
 Archived after11/11 completion,configuration/hash/ROI/closure and process gates. Raw wrapper/runner argv and provenance are retained at the original launch paths; frozen artifact bytes are unchanged. Start a new timestamped directory for any new measurement.
+
+
+## Additional historical IPC analysis requested by the user
+
+- Analysis completed: 2026-10-12T22:43:46+08:00; independent raw-count/formula and recent-T0 checks passed.
+- Compare this accepted buf-only arm against the registered FDIP+PDIP unified-trigger baseline `fdip-pdip-unified-nosql-11workload-20261008-160802`, using all 11 matching workload/SID pairs and final core1 instructions/cycles.
+- 70 accepted external content fingerprints match; both use 10M warmup/100M measurement. Actual core1 configuration, completion markers, raw hashes and both frozen binaries verified.
+- Baseline IPC exactly equals the more recent accepted T0 on all 11 workloads. Historical per-workload IPC increases on 7 workloads and decreases on 4; all values and interpretation are in the unified result log.
+- Binary SHA256 differs. This additional analysis does not change the accepted single-arm experiment, register a baseline, or establish causal trigger/+10 effects; no controlled aggregate speedup/GeoMean is reported.
+- Output: `ipc-baseline-comparison-20261012-224345/per-workload.csv`, `validation.json`, `cross-check.json`, `ipc-comparison.png` and `.pdf`. Figure reviewed; all 11 labels/values present.
+- Read-only completion/analysis/CSV/figure command, using a new output directory:
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_margin_ipc.py --registry results/prefetch_reproduction/01_baseline/registry/fdip-pdip-unified-nosql-11workload-20261008-160802.json --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 --buf-root results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723 --buf-analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721 --out /tmp/pdip-redirect-margin-ipc-baseline-recheck-new
+```

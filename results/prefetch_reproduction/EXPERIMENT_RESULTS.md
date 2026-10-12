@@ -1957,3 +1957,40 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_ma
 ```
 
 启动仅历史记录：原用户`launch-user.sh`通过wrapper运行buffer-on，jobs16、timeout24000；exact argv保留于`buffer-on/launch-command.sh`与各run command.json。归档不能直接重跑覆盖；新增measurement须新timestamped06_running目录及预检。
+
+
+<!-- pdip-redirect-margin-ipc-historical-comparison:begin -->
+### buf +10 cycles 与登记 baseline 的 IPC 历史比较（2026-10-12）
+
+用户要求分析 baseline IPC，追加只读对照；没有启动新模拟。本次 buf 11/11 与登记 FDIP+PDIP unified-trigger T0 baseline 的 PDIP 11/11 均已完成。baseline 版本为 `fdip-pdip-unified-nosql-11workload-20261008-160802`，不是 FDIP-only。其 raw instructions/cycles 重算的 IPC 在全部 11 workload 上与 `pdip-buffered-refill-pair-v1-20261011-233254` 的 accepted T0 完全一致。
+
+两组均取 core1、最终/第二个完整 stats block，10M warmup、100M measurement、相同 11 workload/SID。70 个外部输入的归档内容 SHA256 多重集合相同（路径迁移到 data2 不改变内容）；本次不重新读取大输入计算 hash。实际 `config.json` 验证统一表定义、512×8/tag10/train25%/BTB8192 和 disabled FEC/victim；buf 配置另有 6 history entries、queue margin10。原 stats/config/log 的 hash 与 accepted evidence 相符，实际冻结 binary hash 已重新计算。
+
+**这是不同 binary 的逐 workload 历史比较。** baseline SHA256 `1e179dae77ea62eb1144fa5ed01235f738875dbdf175bb8d6a81c7d8fe598503`；buf SHA256 `83a9c86802184c5aa0b6b1cbcc8a2e6b0550c51257bd2320ac2ca398bbfa5717`。差异=(IPC_buf/IPC_baseline−1)×100%，从未舍入的指令数/周期数计算。没有同 binary 的新 T0，不发布受控总体 speedup/GeoMean，不用于 reusable baseline，不将差异直接归因于 trigger 或 +10 cycles。
+
+| workload | SID | baseline IPC | buf +10 IPC | 历史差异 |
+| --- | ---: | ---: | ---: | ---: |
+| verilator | 0 | 0.962929 | 0.967056 | +0.429% |
+| kafka | 2 | 0.730906 | 0.700054 | -4.221% |
+| tpcc2 | 2 | 0.820038 | 0.819477 | -0.068% |
+| tomcat | 1 | 0.802586 | 0.801175 | -0.176% |
+| ycsb | 3 | 0.788377 | 0.791188 | +0.357% |
+| twitter | 3 | 0.741421 | 0.752079 | +1.437% |
+| voter | 3 | 0.604272 | 0.621014 | +2.770% |
+| smallbank | 1 | 0.364894 | 0.373601 | +2.386% |
+| tatp | 0 | 0.392812 | 0.410188 | +4.423% |
+| sibench | 0 | 0.419597 | 0.415620 | -0.948% |
+| noop | 0 | 0.359289 | 0.377296 | +5.012% |
+
+7 项上升、4 项下降。最大上升为 noop(+5.012%)、tatp(+4.423%)、voter(+2.770%)；最大下降为 Kafka(−4.221%)，其次 sibench(−0.948%)。TPCC2(−0.068%)、Tomcat(−0.176%)的差异较小。当前只能确认测量值的涨跌，单次/单 SimPoint 无误差区间，不能将小差异判断为统计上稳定的改善或退化，也不能从预取准确率/及时率直接推出 IPC 原因。
+
+产物：[完整精度 CSV](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/per-workload.csv)、[原始文件/配置/ROI 验证](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/validation.json)、[最近 T0 交叉验证](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/cross-check.json)、[absolute IPC PNG](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/ipc-comparison.png)、[PDF](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/ipc-comparison.pdf)。图包含全部 11 workload 的原始 IPC；不同 binary 限制下没有总体归一化性能行或 GeoMean。PNG 标签和所有数值已检查。
+
+复核/CSV/绘图命令（从 `/data1/GB/gem5` 执行，使用新的输出目录）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_margin_ipc.py --registry results/prefetch_reproduction/01_baseline/registry/fdip-pdip-unified-nosql-11workload-20261008-160802.json --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 --buf-root results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723 --buf-analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721 --out /tmp/pdip-redirect-margin-ipc-baseline-recheck-new
+```
+
+同一命令验证全部 22 个用于比较的 raw stats/config/log，生成 CSV/validation 及 PNG/PDF。正式 launch 不适用于本次只读分析；两组原 launch 命令仍保存在各自 `EXPERIMENT.md`，不重跑或覆盖原结果。
+<!-- pdip-redirect-margin-ipc-historical-comparison:end -->
