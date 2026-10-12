@@ -911,10 +911,13 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     )
     buffered_trigger_training = Param.Bool(
         False,
-        "Select the most timely original resteer/lastTaken trigger from a bounded training buffer",
+        "Lookup/train PDIP from applied branch redirects in a bounded history",
     )
     buffered_trigger_entries = Param.Unsigned(
-        6, "Number of original PDIP trigger instances retained for training"
+        6, "Number of applied branch redirect events retained for training"
+    )
+    buffered_trigger_queue_margin = Param.Cycles(
+        10, "PQ allowance added to each miss's measured miss-to-refill latency"
     )
     buffered_trigger_service_latency = Param.Cycles(
         40,

@@ -130,6 +130,9 @@ class DynInst : public ExecContext, public RefCounted
     // populated at Fetch and deliberately remain on the DynInst after the
     // cache line is evicted, so later mispredict/commit probes retain the
     // original refill attribution.
+    // Admission belongs to this dynamic branch, including duplicate probes
+    // after its history entry was replaced or after a stats reset.
+    bool pdipRedirectAdmitted = false;
     bool pdipPrefetchAtFetch = false;
     uint64_t pdipPrefetchResidencyId = 0;
     Addr pdipPrefetchPhysicalLine = 0;

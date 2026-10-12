@@ -1867,3 +1867,37 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/diagnose_pdip_buffered_r
   --analysis-id pdip-buffered-refill-diagnosis-recheck-20261012
 ```
 <!-- pdip-buffered-refill-pair-v1-20261011-233254:end -->
+
+
+## pdip-redirect-margin-final-smoke-20261012-183023：实际重定向 buf 与固定 +10 cycles
+
+- 状态：**complete，2/2 implementation smoke passed**；分类：`05_smoke_setup`。源码实现/build/短测试已验收；正式实验和性能验收是后续独立步骤。
+- 修改：实际应用的动态分支重定向只入队一次，首次FTQ lookup绑定时间；buffer-on lookup/train不使用last-taken。buf容量6，选择满足本次 `miss→refill + 10cycles` 的最近有效trigger，无timely时取最早有效pre-miss记录，无history时仅允许该miss原有有效redirect，否则跳过训练。+10是固定PQ余量。
+- 配置/输入：FDIP+PDIP unified-trigger，512×8，tag10，train25%，BTB8192，direct encoding，functional compression sid0，100K短测试；两臂顺序jobs1、timeout120s（为短测试限资源）。二进制SHA256 `83a9c86802184c5aa0b6b1cbcc8a2e6b0550c51257bd2320ac2ca398bbfa5717`；源commit `07e311bfc5ae1ce3a530061b102703d86ed760c2` 加本次task patch及保留的既有dirty修改。
+- 执行：buffer-on `2026-10-12T18:36:53+08:00`–`18:37:13+08:00`；buffer-off `18:37:39+08:00`–`18:37:59+08:00`。两项exit0，各唯一 `end of short instruction test`；无超时或重试，无本实验残留进程。
+- 构建及20/20 C++单测通过。实际config.json/topology、core1统计block、redirect admission、selection/histogram、Metrics V2闭合通过；归档后重跑验收通过。
+- 原始数据、配置、build/test日志及完整复制命令：[EXPERIMENT.md](05_smoke_setup/pdip-redirect-margin-final-smoke-20261012-183023/EXPERIMENT.md)。[逐workload CSV](05_smoke_setup/pdip-redirect-margin-final-smoke-20261012-183023/analysis/per-workload.csv)、[验收JSON](05_smoke_setup/pdip-redirect-margin-final-smoke-20261012-183023/analysis/validation.json)、[图PNG](05_smoke_setup/pdip-redirect-margin-final-smoke-20261012-183023/analysis/selection-smoke.png)、[PDF](05_smoke_setup/pdip-redirect-margin-final-smoke-20261012-183023/analysis/selection-smoke.pdf)。
+
+| workload | arm | admitted redirects | first lookup | selected | timely | fallback | lastTaken training | issued resteer targets |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| compression | buffer-on | 1641 | 1637 | 149 | 147 | 2 | 0 | 0 |
+| compression | buffer-off | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+
+计数取自 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1` 的唯一/final短测试统计块。buffer-on：`1674 seen = 1641 admitted + 33 ignored + 0 rejected + 0 duplicate`；`149 selected = 147 timely + 2 fallback = histogram samples = sum(bins)`；noEligibleHistory=1，squashed=123，FTQ insertions=117401。buffer-off所有buf专用计数为0；core0/core2可观测自身redirect，但lookup/selection/train必须为0，已核对。
+
+本次验证动态入队、选择和统计集成。buffer-on短测试的issued PDIP resteer targets为0，尚未验证buffer-on请求发出/使用收益或性能。边界/去重/容量/失效由20项C++单测覆盖。+10不能表示所有PQ拥塞或已经在途预取的完整service时间。没有GeoMean或性能比较；没有复用旧binary的T0数据，也未登记reusable baseline。
+
+以下均从 `/data1/GB/gem5` 执行。复现启动使用新时间戳目录并按本实验EXPERIMENT.md完成预检，避免覆盖已验收结果；短测试不使用正式实验wrapper。
+
+```bash
+PDIP_EVIDENCE="$PWD/results/prefetch_reproduction/05_smoke_setup/pdip-redirect-margin-final-smoke-20261012-183023"
+PDIP_SMOKE_OUT="$PWD/results/prefetch_reproduction/06_running/pdip-redirect-margin-smoke-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$PDIP_SMOKE_OUT"
+cp "$PDIP_EVIDENCE/EXPERIMENT.md" "$PDIP_SMOKE_OUT/EXPERIMENT.md"
+# 启动前更新复制文档的ID、时间、输出目录与源码信息；binary使用本条冻结版本。
+PDIP_GEM5_BIN="$PDIP_EVIDENCE/binary/gem5.fast" PDIP_GEM5_CONFIG="$PDIP_EVIDENCE/configuration/svr-simpoint-run-x86.py" python3 util/prefetch_reproduction/run_prefetchers.py --checkpoint-kind functional --config pdip --pdip-profile buffered-trigger --pdip-buffered-trigger-queue-margin 10 --workload compression --test-insts 100000 --jobs 1 --timeout 120 --out "$PDIP_SMOKE_OUT/buffer-on"
+PDIP_GEM5_BIN="$PDIP_EVIDENCE/binary/gem5.fast" PDIP_GEM5_CONFIG="$PDIP_EVIDENCE/configuration/svr-simpoint-run-x86.py" python3 util/prefetch_reproduction/run_prefetchers.py --checkpoint-kind functional --config pdip --pdip-profile baseline --workload compression --test-insts 100000 --jobs 1 --timeout 120 --out "$PDIP_SMOKE_OUT/buffer-off"
+# 既有归档数据的只读完成检查、CSV/验收及PNG/PDF生成：
+rg -n 'end of short instruction test|fatal:|panic:|Traceback' "$PDIP_EVIDENCE"/buffer-*/compression/pdip/simpoint-0/gem5.log
+python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py --root "$PDIP_EVIDENCE" --out /tmp/pdip-redirect-margin-archive-recheck --redirect-events --queue-margin 10
+```

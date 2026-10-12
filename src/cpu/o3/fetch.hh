@@ -206,6 +206,7 @@ class Fetch
     ProbePointArg<DynInstPtr> *ppCallCondPrediction;
     /** Notify when a squash redirect is applied to the fetch PC. */
     ProbePointArg<std::pair<DynInstPtr, Addr>> *ppFetchRedirect;
+    ProbePointArg<std::pair<ThreadID, uint64_t>> *ppFetchSquash;
     /** To probe when a fetch request is successfully sent. */
     ProbePointArg<RequestPtr> *ppFetchRequestSent;
 

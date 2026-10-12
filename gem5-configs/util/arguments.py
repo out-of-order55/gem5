@@ -314,15 +314,21 @@ parser.add_argument(
 parser.add_argument(
     "--pdip-buffered-trigger-training",
     action="store_true",
-    help=("Select the most timely original resteer/lastTaken trigger from a "
-          "bounded buffer when training PDIP."),
+    help="Lookup/train PDIP from a bounded history of applied branch redirects.",
 )
 
 parser.add_argument(
     "--pdip-buffered-trigger-entries",
     type=int,
     default=6,
-    help="Number of original PDIP trigger instances retained for training.",
+    help="Number of applied branch redirect events retained for training.",
+)
+
+parser.add_argument(
+    "--pdip-buffered-trigger-queue-margin",
+    type=int,
+    default=10,
+    help="PQ allowance in cycles added to this miss's measured refill latency.",
 )
 
 parser.add_argument(

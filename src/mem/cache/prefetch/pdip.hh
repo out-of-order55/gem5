@@ -28,6 +28,7 @@
 #include "mem/cache/prefetch/base.hh"
 #include "mem/cache/prefetch/pdip_v1.hh"
 #include "mem/cache/prefetch/pdip_request_lifecycle.hh"
+#include "mem/cache/prefetch/pdip_buffered_trigger.hh"
 
 struct sqlite3;
 
@@ -245,9 +246,8 @@ class PriorityDirectedPrefetcher : public Base
         uint64_t itlbDecodeStallCycles = 0;
         bool opportunity = false;
     };
-    // A bounded history of the original PDIP trigger stream.  The trigger
-    // source remains resteer/lastTaken; this record only lets training select
-    // the history instance that was ready early enough for the miss.
+    // One entry per applied dynamic branch redirect, bound to its first
+    // subsequent PDIP lookup. Shared validity survives history replacement.
     struct BufferedPdipTrigger {
         Addr trigger = MaxAddr;
         Addr triggerPaddr = MaxAddr;
@@ -260,7 +260,9 @@ class PriorityDirectedPrefetcher : public Base
         uint64_t pathHash = 0;
         o3::FTSeqNum ftn = 0;
         ThreadID tid = InvalidThreadID;
-        Tick readyTick = MaxTick;
+        uint64_t branchSeq = 0;
+        Tick redirectTick = MaxTick;
+        Tick lookupTick = MaxTick;
         bool resteerPath = false;
         bool squashed = false;
     };
@@ -310,7 +312,8 @@ class PriorityDirectedPrefetcher : public Base
         bool hasStallControl = false;
         bool bufferedTriggerValid = false;
         bool bufferedTriggerSelectionDone = false;
-        BufferedPdipTrigger bufferedTrigger;
+        bool bufferedTriggerTimely = false;
+        std::shared_ptr<BufferedPdipTrigger> bufferedTrigger;
         bool finalized = false;
         CoarseEvidence coarse;
     };
@@ -391,6 +394,7 @@ class PriorityDirectedPrefetcher : public Base
         Addr previousCfi2 = MaxAddr;
         uint64_t pathHash = 0;
         TriggerMetadata triggerMetadata;
+        std::shared_ptr<BufferedPdipTrigger> redirectTrigger;
         RedirectEvidence redirect;
         // FTQ distance from the BTB-miss resteer. NoBtbMissDistance denotes a
         // non-BTB-miss FTQ, so it must not contribute to this breakdown.
@@ -444,6 +448,7 @@ class PriorityDirectedPrefetcher : public Base
     void notifyMispredict(const o3::DynInstPtr &inst);
     void notifyFetchRedirect(
         const std::pair<o3::DynInstPtr, Addr> &redirect);
+    void notifyFetchSquash(const std::pair<ThreadID, uint64_t> &squash);
     void notifyFetch(const o3::DynInstPtr &inst);
     void notifyCommit(const o3::DynInstPtr &inst);
     void updateControlContext(const o3::DynInstPtr &inst);
@@ -477,7 +482,8 @@ class PriorityDirectedPrefetcher : public Base
     bool selectTimelyTrigger(const FTQState &state, const MissState &miss,
                              Addr &trigger);
     bool selectBufferedTrigger(ThreadID tid, const MissState &miss,
-                               BufferedPdipTrigger &selected);
+                               std::shared_ptr<BufferedPdipTrigger> &selected,
+                               bool &timely);
     void resolveBufferedTrigger(MissState &miss);
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
     bool enqueue(Addr address, Addr trigger, Addr originTarget, ThreadID tid,
@@ -587,6 +593,7 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned timelyTriggerHistoryEntries;
     const bool bufferedTriggerTraining;
     const unsigned bufferedTriggerEntries;
+    const Tick bufferedTriggerQueueMargin;
     const unsigned targetMaskBits;
     const bool targetDictionaryEnabled;
     const unsigned targetDictionaryEntries;
@@ -721,7 +728,9 @@ class PriorityDirectedPrefetcher : public Base
     std::unordered_map<o3::FTSeqNum, FTQState *> recentFtqIndex;
     static constexpr size_t RecentFTQWindow = 128;
     std::deque<TimelyTriggerHistory> timelyTriggerHistory;
-    std::deque<BufferedPdipTrigger> bufferedTriggerHistory;
+    BufferedRedirectHistory<BufferedPdipTrigger> bufferedTriggerHistory;
+    std::array<std::shared_ptr<BufferedPdipTrigger>, o3::MaxThreads>
+        currentRedirectTriggers;
     // Only instructions on these lines can finalize an FEC.  This keeps the
     // commit probe from scanning every live and recently consumed FTQ entry.
     std::unordered_map<Addr, unsigned> pendingMissBlocks;
@@ -983,6 +992,14 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar timelyTriggerNoEligibleHistory;
         statistics::SparseHistogram timelyTriggerLeadCycles;
         statistics::Scalar bufferedTriggerObserved;
+        statistics::Scalar bufferedRedirectSeen;
+        statistics::Scalar bufferedRedirectIgnored;
+        statistics::Scalar bufferedRedirectRejected;
+        statistics::Scalar bufferedRedirectDuplicate;
+        statistics::Scalar bufferedTriggerLookups;
+        statistics::Scalar bufferedTriggerNoSourceLookups;
+        statistics::Scalar bufferedTriggerOriginalRedirect;
+        statistics::Scalar bufferedTriggerNoSourceTraining;
         statistics::Scalar bufferedTriggerSelected;
         statistics::Scalar bufferedTriggerTimelySelected;
         statistics::Scalar bufferedTriggerFallback;

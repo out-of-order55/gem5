@@ -193,6 +193,8 @@ Fetch::regProbePoints()
         cpu->getProbeManager(), "CallCondPrediction");
     ppFetchRedirect = new ProbePointArg<std::pair<DynInstPtr, Addr>>(
         cpu->getProbeManager(), "FetchRedirect");
+    ppFetchSquash = new ProbePointArg<std::pair<ThreadID, uint64_t>>(
+        cpu->getProbeManager(), "FetchSquash");
     ppFetchRequestSent = new ProbePointArg<RequestPtr>(cpu->getProbeManager(),
                                                        "FetchRequest");
 
@@ -941,6 +943,7 @@ Fetch::checkSignalsAndUpdate(ThreadID tid)
         squashFromCommit(*fromCommit->commitInfo[tid].pc,
                          fromCommit->commitInfo[tid].doneSeqNum,
                          fromCommit->commitInfo[tid].squashInst, tid);
+        ppFetchSquash->notify({tid, fromCommit->commitInfo[tid].doneSeqNum});
         if (fromCommit->commitInfo[tid].mispredictInst) {
             ppFetchRedirect->notify(
                 {fromCommit->commitInfo[tid].mispredictInst,
@@ -966,6 +969,7 @@ Fetch::checkSignalsAndUpdate(ThreadID tid)
         squashFromDecode(*fromDecode->decodeInfo[tid].nextPC,
                          fromDecode->decodeInfo[tid].squashInst,
                          fromDecode->decodeInfo[tid].doneSeqNum, tid);
+        ppFetchSquash->notify({tid, fromDecode->decodeInfo[tid].doneSeqNum});
         if (fromDecode->decodeInfo[tid].branchMispredict &&
             fromDecode->decodeInfo[tid].mispredictInst) {
             ppFetchRedirect->notify(

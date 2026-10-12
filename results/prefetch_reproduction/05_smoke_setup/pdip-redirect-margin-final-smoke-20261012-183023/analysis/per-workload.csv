@@ -1,0 +1,3 @@
+workload,arm,test_insts,bufferedTriggerObserved,bufferedTriggerSelected,bufferedTriggerTimelySelected,bufferedTriggerFallback,bufferedTriggerNoEligibleHistory,bufferedTriggerSquashed,bufferedTriggerLeadCycles::samples,bufferedRedirectSeen,bufferedRedirectIgnored,bufferedRedirectRejected,bufferedRedirectDuplicate,bufferedTriggerLookups,bufferedTriggerNoSourceLookups,bufferedTriggerOriginalRedirect,bufferedTriggerNoSourceTraining,timely_lead_below_40
+compression,buffer-on,100000,1641,149,147,2,1,123,149,1674,33,0,0,1637,1046,0,0,
+compression,buffer-off,100000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0

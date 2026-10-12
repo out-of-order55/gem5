@@ -249,6 +249,8 @@ def main() -> int:
     parser.add_argument("--pdip-profile", choices=tuple(PDIP_PROFILES),
                         default="baseline",
                         help="PDIP table/training ablation profile.")
+    parser.add_argument("--pdip-buffered-trigger-queue-margin", type=int, default=10,
+                        help="PQ margin in cycles for the buffered-trigger profile.")
     parser.add_argument(
         "--pdip-key-mode",
         choices=("baseline", "unified-trigger", "t0c-context", "t1a-context",
@@ -285,6 +287,11 @@ def main() -> int:
         parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
     pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
+    if args.pdip_buffered_trigger_queue_margin < 0:
+        parser.error("--pdip-buffered-trigger-queue-margin must be nonnegative")
+    if args.pdip_profile == "buffered-trigger":
+        pdip_options = (*pdip_options, "--pdip-buffered-trigger-queue-margin",
+                        str(args.pdip_buffered_trigger_queue_margin))
     pdip_options = (*pdip_options, "--pdip-key-mode", args.pdip_key_mode)
     if args.call_cond_monitor:
         if configs != ["pdip-monitor"]:

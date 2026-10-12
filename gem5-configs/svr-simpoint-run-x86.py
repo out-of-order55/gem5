@@ -202,6 +202,7 @@ board = X86Board(
         ),
         pdip_buffered_trigger_training=args.pdip_buffered_trigger_training,
         pdip_buffered_trigger_entries=args.pdip_buffered_trigger_entries,
+        pdip_buffered_trigger_queue_margin=args.pdip_buffered_trigger_queue_margin,
         pdip_buffered_trigger_service_latency=(
             args.pdip_buffered_trigger_service_latency
         ),
