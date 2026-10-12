@@ -1745,9 +1745,9 @@ python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_r
 
 
 <!-- pdip-buffered-refill-pair-v1-20261011-233254:start -->
-### 已准备，待用户启动：PDIP 按本次 refill latency 的受控对照
+### 未完成对照：PDIP 按本次 refill latency，T0 原始运行 11/11，buffer-on 0/11
 
-- 类别：03_diagnostics；运行目录：[pdip-buffered-refill-pair-v1-20261011-233254](06_running/pdip-buffered-refill-pair-v1-20261011-233254/)。T0 和 buffer-on 分别有完整 EXPERIMENT.md；用户在 `2026-10-12T09:10:25+08:00` 启动 T0，原顺序 launcher 仍在运行，buffer-on 待 T0 完成后自动启动；当前进度以各臂 run-status.json 为准，尚未达到 22/22 最终验收。
+- 类别：03_diagnostics；运行目录：[pdip-buffered-refill-pair-v1-20261011-233254](06_running/pdip-buffered-refill-pair-v1-20261011-233254/)。T0 和 buffer-on 分别有完整 EXPERIMENT.md；用户在 `2026-10-12T09:10:25+08:00` 启动 T0，截至 2026-10-12T12:00+08:00，T0 原始运行 11/11 已结束，wrapper 状态为 orphaned（未记录 runner/wrapper exit）；顺序流程未进入 buffer-on，第二臂没有 run-status.json 或 gem5.log。目前没有 owned 运行进程，尚未达到22/22最终验收。
 - 目的：在同一冻结 binary/config/input 上测量 buffer 开关。T0 保持 FDIP+PDIP unified-trigger、512x8/tag10/train25%/BTB8192；buffer-on 只开启 6-entry history training，按每个 miss 的实际 refill latency 选择。其余 source-relative、dictionary、timely-trigger、FEC-BTB、oracle、victim-BTB 均关闭，正式 SQL 关闭。
 - 范围：固定 quick-points 的 11 个 workload/SID；两臂顺序运行，各 11/11，共 22/22；10M warmup + 100M measurement；每任务 timeout 24000 秒、wrapper wall timeout 604800 秒；jobs16 上限，每臂最多 11 个实际任务。
 - 来源：source `cb16ed33417ddac06c6c26e6a60bbefa27df58fd` + 已记录的工作区修改；冻结 binary SHA256 `5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757`。Binary/config/runner/selection/analysis 复制并校验；共享 checkpoint/kernel/disk/cluster 全文件 SHA256 和 stat identity 见 provenance.json，启动和最终分析拒绝输入变化。
@@ -1773,4 +1773,37 @@ python3 results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20
 cd /data1/GB/gem5
 sh results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254/launch-user.sh --resume
 ```
+
+
+- 2026-10-12 数据核查：T0 每项 exit0、唯一 warmup/SimPoint marker、10M/100M ROI、实际基准配置、V2/requestor/Multi/children closure 均通过。只整理以下逐 workload 原始 T0 指标，**没有 buf-vs-T0 差异或 pooled/GeoMean 结果**。准确率为 `(timelyUseful+lateUseful)/accepted`，及时率为 `timelyUseful/(timelyUseful+lateUseful)`，IPC 为 core1 committed instructions/cycles；不是 buffer trigger timely-selection ratio。
+
+| workload | T0 accuracy | T0 timely rate | T0 IPC |
+| --- | ---: | ---: | ---: |
+| verilator | 68.741% | 77.329% | 0.962929 |
+| kafka | 48.852% | 87.694% | 0.730906 |
+| tpcc2 | 37.743% | 88.023% | 0.820038 |
+| tomcat | 58.081% | 86.374% | 0.802586 |
+| ycsb | 87.067% | 75.210% | 0.788377 |
+| twitter | 86.906% | 83.130% | 0.741421 |
+| voter | 87.881% | 84.671% | 0.604272 |
+| smallbank | 62.717% | 78.069% | 0.364894 |
+| tatp | 66.818% | 79.932% | 0.392812 |
+| sibench | 66.430% | 78.355% | 0.419597 |
+| noop | 65.829% | 75.378% | 0.359289 |
+
+- Sibench 的 legacy `pdipPrefetchFills=2059238` 包含2个warmup carry-in；`pdipAcceptedRefills=2059236` 属于当前measurement accepted cohort；warmup末inflight=2。源码 `resetStats()` 保留 inflight provenance 并将requestLifecycle entries设为unmeasured；`notifyFill()` legacy event继续增加，故跨cohort要求fills=refills是analyzer错误，不是V2闭合失败。未修改simulator或混用历史数据。
+- [可用逐workload CSV](06_running/pdip-buffered-refill-pair-v1-20261011-233254/analysis-readiness-20261012-1205/available-per-workload.csv)、[readiness JSON](06_running/pdip-buffered-refill-pair-v1-20261011-233254/analysis-readiness-20261012-1205/readiness.json)、[完成状态图](06_running/pdip-buffered-refill-pair-v1-20261011-233254/analysis-readiness-20261012-1205/completion-status.png)、同名PDF。检查脚本语法、11/11原始验证、图像检查通过；没有agent正式启动。
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/inspect_pdip_buffered_refill_readiness.py --root results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254 --out /tmp/pdip-buffered-refill-readiness-recheck-20261012
+cd /data1/GB/gem5
+PDIP_RUN=results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254
+util/prefetch_reproduction/run_experiment.sh run \
+  --out "$PDIP_RUN/buffer-on" --expected-runs 11 --jobs 16 \
+  --interval 30 --wall-timeout 604800 -- \
+  python3 "$PDIP_RUN/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_pdip_buffered_refill_arm.py" \
+  --root "$PDIP_RUN" --arm buffer-on --jobs 16 --timeout 24000
+```
+
+第二条完整wrapper由用户执行，只补跑未开始的buffer-on；T0 supervisorbookkeeping还需依据保留的per-run退出证据修复后再最终验收。当前旧pairedanalyzer的legacy fill等式需按accepted cohort语义修正，不能直接声称全门禁通过。
 <!-- pdip-buffered-refill-pair-v1-20261011-233254:end -->

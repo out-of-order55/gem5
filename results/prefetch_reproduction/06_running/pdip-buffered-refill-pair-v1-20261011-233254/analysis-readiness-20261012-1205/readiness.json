@@ -1,0 +1,987 @@
+{
+  "raw_runs_validated": 11,
+  "expected_pair_runs": 22,
+  "comparison_available": false,
+  "pair_accepted": false,
+  "errors": [],
+  "wrapper_states": {
+    "t0": "orphaned",
+    "buffer-on": null
+  },
+  "metric_definitions": {
+    "accuracy": "(timelyUseful+lateUseful)/accepted",
+    "timelyRate": "timelyUseful/(timelyUseful+lateUseful)",
+    "ipc": "core1 committed instructions / cycles"
+  },
+  "limits": "Raw per-workload evidence only. No pair difference, pooled metric or GeoMean. Legacy fill events include carry-in; accepted_refills is the measured accepted cohort.",
+  "checks": {
+    "t0/formal/verilator/pdip/simpoint-0": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/kafka.final/pdip/simpoint-2": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/benchbase-tpcc2.no_security_features/pdip/simpoint-2": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/tomcat.dacapo-new/pdip/simpoint-1": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/benchbase-ycsb/pdip/simpoint-3": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/benchbase-twitter/pdip/simpoint-3": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/benchbase-voter/pdip/simpoint-3": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/benchbase-smallbank/pdip/simpoint-1": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/benchbase-tatp/pdip/simpoint-0": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/benchbase-sibench/pdip/simpoint-0": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "t0/formal/benchbase-noop/pdip/simpoint-0": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    }
+  }
+}

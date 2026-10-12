@@ -3,12 +3,12 @@
 ## Identity and timing
 
 - Experiment ID: `pdip-buffered-refill-pair-v1-20261011-233254/t0`
-- Status: `running`; user-executed wrapper, T0 runner active
+- Status: raw runs finished 11/11; supervisor `orphaned`, exit_code and ended_at unrecorded; paired acceptance pending
 - Purpose: Measure fixed unified-trigger T0 with buffer training disabled in a matched two-arm comparison.
 - Hypothesis or question: Per-refill trigger selection changes training timeliness and IPC relative to the fixed T0 on the same binary and inputs.
 - Preflight time (ISO 8601 with timezone): `2026-10-11T23:37:04+08:00`
 - Start time (ISO 8601 with timezone): `2026-10-12T09:10:25+08:00` (actual user launch; run-status.json.started_at)
-- End time (ISO 8601 with timezone): pending user launch and completion; record from wrapper after acceptance
+- End time (ISO 8601 with timezone): last successful task `2026-10-12T11:40:15+08:00`; wrapper end unrecorded
 - Replacement experiment, if rejected: none
 
 ## Source and binary
@@ -80,9 +80,32 @@ util/prefetch_reproduction/run_experiment.sh run \
 
 ## Final result
 
-- Final status: running; await completion and paired acceptance
+- Final status: raw11/11validated,V2passed; supervisorcompletion requires reconciliation; pairincomplete
 - Completed/total: live progress in run-status.json; complete counts do not establish final acceptance
 - Failed or retried workloads: notapplicablebeforelaunch
 - Evidence links: `../provenance.json`, `../preparation-validation.json`, linked finalsmoke; rawresults afteruserlaunch
 - Interpretation: preflight prepared; static/dry-run readiness does not imply simulatorcompletion
 - Causal/performance claims and limits: no currentperformance result; update onlyafterpairacceptance
+
+
+Readiness inspection (2026-10-12T12:00+08:00): raw T0 completed11/11,exit0,unique interval/warmup markers,V2 closure/config/ROI checks passed. Last task ended2026-10-12T11:40:15+08:00; wrapper status is orphaned,exit_code/ended_at absent. No owned launcher/runner/gem5 process found. Buffer-on has no run-status.json or gem5.log,0/11. Therefore pair11/22 raw runs,notaccepted; no accuracy/timeliness/IPC difference,pooledaggregate orGeoMean published.
+
+Source-grounded cohort note: Sibench warmup ends with2inflight requests; final pdipAcceptedRefills=2059236 and legacy pdipPrefetchFills=2059238. pdipRequestLifecycle reset excludes pre-reset requests from measured fills while notifyFill continues legacy fill events. V2 accuracy/timely counters close; the old analyzer's cross-cohort fills=refills equality is not a valid gate. Frozen binary/config/input were not changed.
+
+Inspection command:
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/inspect_pdip_buffered_refill_readiness.py --root results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254 --out /tmp/pdip-buffered-refill-readiness-recheck-20261012
+```
+
+Existing evidence: analysis-readiness-20261012-1205/readiness.json,available-per-workload.csv,completion-status.png/.pdf. To obtain the missing comparison data,userlaunch onlybuffer-on as below; T0 supervisorbookkeeping needs reconciliation from its per-run evidence before finalpairacceptance. Do not rerun into existingT0 data or reuse historicalfixed40buffer results.
+
+```bash
+cd /data1/GB/gem5
+PDIP_RUN=results/prefetch_reproduction/06_running/pdip-buffered-refill-pair-v1-20261011-233254
+util/prefetch_reproduction/run_experiment.sh run \
+  --out "$PDIP_RUN/buffer-on" --expected-runs 11 --jobs 16 \
+  --interval 30 --wall-timeout 604800 -- \
+  python3 "$PDIP_RUN/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_pdip_buffered_refill_arm.py" \
+  --root "$PDIP_RUN" --arm buffer-on --jobs 16 --timeout 24000
+```
