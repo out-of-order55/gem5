@@ -1,9 +1,11 @@
 # PDIP 当前设计交接文档
 
-更新时间：2026-09-21
+更新时间：2026-10-13
 仓库：`/data1/GB/gem5`
 
 本文是当前 PDIP 单 Trigger 多 Target 设计的交接入口，记录当前代码、面积模型、实验结果、已知问题和可复现实验命令。功能模型、逻辑位宽和最终 RTL 版图面积必须区分。
+
+**最新交接（2026-10-13，Asia/Shanghai）：请先阅读 [14.11：当前 buf-trigger 实现及正式运行交接](#pdip-source-line-current-handoff)。源分支行/源 FTQ 查询时间修正已构建并通过单测和统计 smoke；用户已启动新 buffer-on 正式组，17:45 检查为 9/11，尚未通过全组验收。前面的 query-XOR、第 13 节、14.1–14.9 为历史方案或历史测量；当前运行使用 block key、direct target encoding。**
 
 ## 1. 当前结论
 
@@ -441,3 +443,164 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_buffered_histo
 - 旧正式组 `pdip-ftq-lookup-buf-v1-20261013-141022` 因错误后继绑定已停止、rejected、排除并删除artifact。14.9的旧smoke仅证明当时实现闭合，不能证明源行绑定正确。没有启动新正式组，也没有修正后的IPC结论；正式组须新预检/ID并由用户执行wrapper，baseline复用规则不变。
 
 仅验证unified-trigger/block/direct profile；仍是refill时6条历史选择和固定+10余量，没有引入候选冻结、cache-ready或动态PQ估计。所有原有无关source/worktree/index改动保留。
+
+<a id="pdip-source-line-current-handoff"></a>
+
+### 14.11 buf-trigger 正式运行交接（2026-10-13 17:45，Asia/Shanghai）
+
+#### 当前实现
+
+本轮代码已经提交为 `ccda745ce2d544887daf3437c9d9bad1cf7d10b5`；准备运行记录随后提交为 `472ceb23d291147e4e05a6d1688cb71b4a7a3751`。核心语义如下：
+
+1. FTQ 插入时，PDIP 对当前 FTQ 插入项执行一次查表。查表 key 是该 FTQ 的实际 lookup key；`ftqInsertions = tableLookups = branchBlockLookups + nipLookups` 应成立。没有当前 redirect 时仍查表，Return 被忽略时也不把查询删掉。
+2. buf-trigger 只接收实际应用的动态 branch redirect。redirect 的 `trigger` 是源分支 PC 所在 cache line；不是 redirect 后 successor FTQ 的 target line。
+3. 源 FTQ 查询的 `ftNum/key/tick` 在 FTQ 查询处保存，Fetch 在 FTQ 被消费前复制到动态指令，redirect 通知从这条动态指令取回。这样同一个 PC 的不同动态实例不会混用时间，也不会把后继 FTQ 的查询时间借给源 redirect。
+4. buf 训练使用选中记录的 `tableKey`，即源分支行到目标行的 PDIP 关联。源查询 key 不等于源 branch line、查询时间缺失或查询时间晚于 redirect 时，记录保留为 redirect 事件，但没有可用 timing 证据，不参与 timely/fallback/original-source 训练。
+5. refill 选择扫描当前最多 6 个有效历史事件：在满足条件的候选中选最新源查询时间；没有 timely 候选时选最早有效的 pre-miss 查询。条件按 tick 直接比较：
+
+   ```text
+   required_lead = refillTick - missTick + cyclesToTicks(10)
+   timely = missTick - sourceLookupTick >= required_lead
+   ```
+
+   `--pdip-buffered-trigger-queue-margin 10` 表示 PQ 保守余量 10 cycles；溢出、MaxTick、未来查询和边界相等均有单测。
+
+#### 一个具体例子
+
+假定 redirect 源分支 PC 在 `0x1000` 行。它所属源 FTQ 曾在 `t=100` 查询 `0x1000`；redirect 在 `t=140` 应用；后继两个 FTQ 分别查询 `0x8000`、`0x8040`。
+
+```text
+源 FTQ 查询：key=0x1000，tick=100 → 保存到源动态指令
+redirect 入 buf：trigger=tableKey=0x1000，lookupTick=100
+后继 FTQ 查询：分别查询0x8000、0x8040，不改上面这条buf记录
+某FEC目标行：target=0x9000
+若选中该buf记录：训练0x1000 → 0x9000
+未来查询0x1000命中PDIP表：提出0x9000的预取候选
+```
+
+若 `miss=200`、`refill=250`、时间单位为 cycles，则所需提前量为 `50+10=60`；源查询提前量 `200−100=100`，满足timely条件。这里的训练目标是FEC target；它不必等于redirect target。
+
+FTQ自身的 lookup 地址由当前代码决定：有BTB预测出口分支时使用出口分支行，否则使用FTQ start/NIP行。不能简化成“一律查target行”，也不能把“实际redirect source PC”替换所有FTQ的查表key。若源FTQ实际查了另一行，本条source key不匹配，计入mismatch并排除其timing。
+
+#### 修改入口
+
+| 文件或函数 | 当前职责 |
+| --- | --- |
+| [ftq.hh](../../src/cpu/o3/ftq.hh) `FetchTarget::pdipLookupKey/pdipLookupTick` | 保存这条动态FTQ的实际查表快照 |
+| [dyn_inst.hh](../../src/cpu/o3/dyn_inst.hh) `pdipSourceFtqId/pdipSourceLookupKey/pdipSourceLookupTick` | 源查询快照随动态指令存活 |
+| [fetch.cc](../../src/cpu/o3/fetch.cc) `Fetch::fetch` | 在ppFetch通知及BAC更新前复制curFT快照 |
+| [pdip.cc](../../src/mem/cache/prefetch/pdip.cc) `notifyFTQInsert` | 插入项自身查表，在issueTargets前保存key/tick；删除后继FTQ绑定 |
+| 同文件 `notifyFetchRedirect` | 用实际源branch PC行建立buf事件，绑定动态指令的源查询证据 |
+| 同文件 `selectBufferedTrigger` / 训练gate | 用源查询时间选取，训练到选中的源tableKey；original fallback同样要求有效源证据 |
+| [pdip_buffered_trigger.hh](../../src/mem/cache/prefetch/pdip_buffered_trigger.hh) `bindSourceLookup/selectRefillTrigger` | key/time合法性、源查询时间乱序比较、去重与squash helper |
+| [生产helper单测](../../src/mem/cache/prefetch/pdip_buffered_trigger.test.cc) | 27个选择/绑定/动态实例/生命周期/边界用例 |
+| [smoke验证器](../../util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py) | 用--redirect-events --ftq-lookup --source-lookup执行新统计闭合 |
+| [正式分析器](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_margin_buf.py) | provenance的ftq_lookup=true、source_lookup=true开启对应完整验收 |
+
+#### 已验证证据
+
+- 新二进制：`results/prefetch_reproduction/05_smoke_setup/pdip-source-line-smoke-20261013-145928/binary/gem5.fast`，SHA256：`d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30`。
+- 构建 `scons build/X86/gem5.fast build/X86/mem/cache/prefetch/pdip_buffered_trigger.test.opt -j16` 通过；生产 helper 单测 **27/27** 通过。
+- compression 功能测试的 buffer-on/off 两臂各 100K 指令，**2/2** 通过；FTQ、source binding、admission、selector/histogram、V2 生命周期及所有 PDIP 实例的闭合检查通过。buffer-on core1 统计为：`ftqInsertions=tableLookups=117392`，`observed=1641=bound1559+missing0+mismatch82`，`selected=147=timely147+fallback0`；`noSourceLookups=1046`，`lastTakenTriggers=0`。这些是实现 smoke 证据，不能作为 IPC 结果。
+- 旧的 successor-binding 正式运行 `pdip-ftq-lookup-buf-v1-20261013-141022` 已停止、rejected 并排除；其 6/11 完成标记不得进入 aggregate。不要重启旧 launcher。
+
+smoke完整记录与复查命令：[EXPERIMENT.md](05_smoke_setup/pdip-source-line-smoke-20261013-145928/EXPERIMENT.md)；[27项单测日志](05_smoke_setup/pdip-source-line-smoke-20261013-145928/unit-tests.log)；[2/2统计验收](05_smoke_setup/pdip-source-line-smoke-20261013-145928/analysis/validation.json)。
+
+#### 当前正式运行状态
+
+实验目录：[`pdip-source-line-buf-v1-20261013-155021`](06_running/pdip-source-line-buf-v1-20261013-155021)。当前只运行 buffer-on，不启动第二个 T0 arm。
+
+- 配置：FDIP+PDIP `unified-trigger`，PDIP 512 sets × 8 ways，10-bit tag，training probability 25%，primary BTB 8192；buf entries 6，PQ margin 10 cycles，`ignore_returns=true`；block/direct encoding；source-relative、timely-trigger、FEC-BTB、ideal FEC-BTB、victim-BTB、SQL 关闭。
+- 输入：11 个冻结 quick SimPoint；10M warmup + 100M measurement；单任务 timeout 24000 s；jobs 16；wrapper wall timeout 604800 s。
+- Binary SHA256：`d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30`。已检查 27 个冻结 artifact hash 和 70 个外部 workload/checkpoint identity。
+- 用户wrapper开始时间：`2026-10-13T16:03:18+08:00`。
+- `2026-10-13T17:45:49+08:00` 检查时 wrapper 状态为 `running`，`9/11` 已完成，`failed=0`，剩余 `benchbase-smallbank` 和 `benchbase-sibench`；检查发现仍有实验相关进程，因此不能验收、归档或生成性能结论。以 wrapper 的最新状态为准。
+
+固定范围：
+
+| workload | SID | 17:45完成标记 |
+| --- | ---: | --- |
+| `verilator` | 0 | 有，最终验收待进行 |
+| `kafka.final` | 2 | 有，最终验收待进行 |
+| `benchbase-tpcc2.no_security_features` | 2 | 有，最终验收待进行 |
+| `tomcat.dacapo-new` | 1 | 有，最终验收待进行 |
+| `benchbase-ycsb` | 3 | 有，最终验收待进行 |
+| `benchbase-twitter` | 3 | 有，最终验收待进行 |
+| `benchbase-voter` | 3 | 有，最终验收待进行 |
+| `benchbase-smallbank` | 1 | 未完成 |
+| `benchbase-tatp` | 0 | 有，最终验收待进行 |
+| `benchbase-sibench` | 0 | 未完成 |
+| `benchbase-noop` | 0 | 有，最终验收待进行 |
+
+[EXPERIMENT.md](06_running/pdip-source-line-buf-v1-20261013-155021/EXPERIMENT.md)、[provenance.json](06_running/pdip-source-line-buf-v1-20261013-155021/provenance.json)、[preflight-validation.json](06_running/pdip-source-line-buf-v1-20261013-155021/preflight-validation.json) 保留配置/命令、input identity及准备验收；wrapper的 `buffer-on/run-status.json`、`launcher.log`、`progress.log` 是动态进度来源。
+
+#### 启动、监控和完成验收命令
+
+如果运行仍在继续：
+
+```bash
+cd /data1/GB/gem5
+util/prefetch_reproduction/run_experiment.sh status \
+  --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/buffer-on \
+  --follow
+```
+
+运行首次启动命令（仅供记录；当前实验已经启动，不要再次执行）：
+
+```bash
+cd /data1/GB/gem5
+bash results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/launch-user.sh
+```
+
+完成后先确认 wrapper `state=complete`、`complete=11/11`、`failed=0`，再执行分析：
+
+```bash
+cd /data1/GB/gem5
+python3 results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_margin_buf.py \
+  --root results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021 \
+  --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/analysis
+```
+
+分析器会检查 11/11 的 `end of SimPoint interval`、exit status、actual config、10M/100M ROI、两个 stats block、FTQ/source/admission/selector/V2 闭合、二进制和输入 hash、无残留进程，然后生成：
+
+- `analysis/per-workload.csv`
+- `analysis/validation.json`
+- `analysis/buffer-on.png`
+- `analysis/buffer-on.pdf`
+
+最终测量读取配置中的core1 `board.processor.cores1.core`；PDIP实例为 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`。每条run须有warmup及measurement两stats块，性能和请求结果使用第二/final measurement块。
+
+```text
+IPC = commitStats0.numInsts / numCycles
+accuracy = (V2 timely + V2 late) / V2 accepted
+timelyRate = V2 timely / (V2 timely + V2 late)
+source closure: observed = bound + sourceMissing + sourceMismatch
+  observed = bufferedTriggerObserved
+  bound = bufferedTriggerLookups
+  sourceMissing = bufferedTriggerSourceLookupMissing
+  sourceMismatch = bufferedTriggerSourceLookupMismatch
+admission: seen = observed + ignored + rejected + duplicate
+selection: selected = timelySelected + fallback = histogram samples = sum(numeric bins)
+```
+
+`bufferedTriggerLookups`在本版本计数redirect入队时绑定的源查询；旧版本计数首次后继FTQ绑定，不可跨版本直接比较。`bufferedTriggerNoSourceLookups`现在是“没有当前redirect仍执行的查询”，不是跳过的查询。
+
+accuracy/timelyRate的零分母及pending/unknown须保持显式，不能填成0或100%。计数需要时相加；pooled比例用原始分子/分母相加后计算。`timelySelected`是训练源选择结果，与实际prefetch及时有用是不同事件和分母。binding现在与redirect admission同次通知发生，因此source闭合在warmup和measurement两块都应成立；历史entry可跨stats reset保留。
+
+单臂只能报告原始 IPC、accuracy、timelyRate 和触发/训练计数，不能报告相对 baseline 的 IPC、speedup 或 GeoMean。若需要相对 IPC，必须用相同新 binary、相同 config/input/ROI 新跑 unified-trigger buffer-off/T0；不能混用旧 binary 或已 rejected 的结果。
+
+#### 交接限制
+
+- 当前只验证了 `unified-trigger`、block trigger、direct target encoding；context/source-relative/其他 profile 未验证。
+- PQ 余量现在采用固定 `+10 cycles`，没有实现 cache-ready、per-miss candidate freeze 或动态 PQ 估计。
+- mismatch 只表示没有匹配的真实源查询证据；当前未对每个 mismatch 做 BTB/FTQ 内部原因归因。
+- smoke 的 147 次及时选择和 1,559 次源绑定不是正式 workload 的性能承诺；正式运行完成前不得发布 Kafka、IPC、accuracy/timelyRate 或 GeoMean 结论。
+- 所有已有无关 source、configuration、results 和真实 index 暂存改动必须保留；本节新增内容不要 broad add 或 reset。
+
+#### 下一位执行者的具体步骤
+
+1. 先用status刷新运行状态，不重复launch、不停止有效组、不改冻结binary/input/config，不在运行中移动或重命名输出。
+2. 全部完成后用上面的冻结分析器验收；若失败，先定位gate和原始证据。统计实现或配置失效需按AGENTS停止/作废，新ID重新build+smoke+正式测量，不能拼接旧新结果。
+3. 验收通过后记录完成时间、11/11、失败/重试及无残留，更新两级EXPERIMENT.md和[统一结果日志](EXPERIMENT_RESULTS.md)，报告完整逐workload CSV/PNG/PDF。
+4. 最后归档到 `results/prefetch_reproduction/03_diagnostics/pdip-source-line-buf-v1-20261013-155021` 并修正链接；保留原始执行命令路径。正式分析器要求新的--out，已有analysis时使用新的analysis-时间戳目录。
+5. 本轮用户范围仅buf-trigger；若随后要求相对base的IPC，再准备同binary的T0预检和用户wrapper命令。当前既没有新T0测量也没有可发布的normalized IPC/GeoMean。

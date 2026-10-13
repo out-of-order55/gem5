@@ -2236,7 +2236,7 @@ python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_r
 <!-- pdip-source-line-buf-v1-20261013-155021:begin -->
 ### 源分支行/源FTQ时间修正后的 buf-trigger 正式运行准备（2026-10-13）
 
-状态：planned，未启动，0/11；prepare时间2026-10-13T15:50:21.888535+08:00。只运行buf-trigger；新源行修正ccda745ce2，固定miss-refill+10cycles。新目录：[EXPERIMENT.md](06_running/pdip-source-line-buf-v1-20261013-155021/EXPERIMENT.md)，全部完成验收后归类03_diagnostics。
+状态：running；用户wrapper于2026-10-13T16:03:18+08:00启动。2026-10-13T17:45:49+08:00检查为9/11完成标记、failed0，Smallbank/Sibench仍未完成，存在实验进程，尚未最终验收；prepare时间2026-10-13T15:50:21.888535+08:00。只运行buf-trigger；新源行修正ccda745ce2，固定miss-refill+10cycles。新目录：[EXPERIMENT.md](06_running/pdip-source-line-buf-v1-20261013-155021/EXPERIMENT.md)，全部完成验收后归类03_diagnostics。
 
 配置：FDIP+PDIP unified-trigger，512×8、tag10、training25%、BTB8192；buffer6、margin10cycles、ignore_returns=true；block/direct，source-relative/timely/FEC/ideal/victim/SQL关闭。Frozen binary SHA256 d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30，与accepted源行smoke一致；actual8相关source hash未变。源key/time只来自该动态分支自身源FTQ，missing/mismatch不借用后继时间；每个FTQ仍查询自身key。
 
@@ -2261,4 +2261,7 @@ python3 results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-2026101
 ~~~
 
 预期输出analysis/per-workload.csv、validation.json、buffer-on.png/.pdf。未产生本轮正式性能数据；旧错误后继绑定组rejected，不重启。
+
+交接状态（2026-10-13T17:45:49+08:00）：新binary hash及8个相关source hash未变；wrapper进度与逐run marker一致。代码修正和27/27单测、2/2统计smoke已验收；正式单臂尚未验收，不发布partial aggregate。下一步只刷新状态，11/11且runner/gem5退出后运行上面的冻结分析器，更新完成记录并归档03_diagnostics。最新实现/源时间示例、剩余任务及复制命令集中于[PDIP_HANDOFF.md 14.11](PDIP_HANDOFF.md#pdip-source-line-current-handoff)。
+
 <!-- pdip-source-line-buf-v1-20261013-155021:end -->
