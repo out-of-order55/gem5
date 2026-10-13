@@ -117,6 +117,15 @@ def sparse_histogram_bins(stats, prefix):
     return bins
 
 
+def check_ftq_lookup(stats, prefix=PDIP + "."):
+    count = lambda name: stats[prefix + name]
+    require(count("tableLookups") == count("ftqInsertions") ==
+            count("branchBlockLookups") + count("nipLookups"),
+            "FTQ insertion/query closure")
+    require(0 <= count("bufferedTriggerNoSourceLookups") <= count("tableLookups"),
+            "no-redirect query count outside total queries")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Validate 11 buffer-on workloads; no baseline comparison.")
     parser.add_argument("--root", type=Path, required=True)
@@ -203,6 +212,8 @@ def main():
             require(c("pdipAcceptedRefills") == c("prefetchMetricsV2.fillSamples") and
                     c("pdipAccepted") == c("prefetchMetricsV2.accepted"), "measured cohort closure")
             require(c("tableLookups") == c("predictorHits") + c("predictorMisses"), "lookup closure")
+            if manifest.get("ftq_lookup", False):
+                check_ftq_lookup(block)
             bins = sparse_histogram_bins(block, PDIP + ".bufferedTriggerLeadCycles::")
             evidence.setdefault("buffer_histograms", []).append({
                 "stats_block": len(evidence["buffer_histograms"]),
@@ -240,6 +251,9 @@ def main():
                      "instructions": int(final[CORE + "commitStats0.numInsts"]), "cycles": int(final[CORE + "numCycles"]),
                      **{k: v for k, v in m.items() if k not in ("test", "prefetcher", "instance")},
                      **{n: int(final[PDIP + "." + n]) for n in EXTRA}, **buffer, **redirects,
+                     **({n: int(final[PDIP + "." + n]) for n in
+                          ("ftqInsertions", "branchBlockLookups", "nipLookups")}
+                        if manifest.get("ftq_lookup", False) else {}),
                      "legacy_fill_carry_in": delta})
     require(not owned_processes(root), "owned process appeared during acceptance")
     args.out.mkdir(parents=True)
@@ -249,6 +263,9 @@ def main():
                   "checks": checks, "input_hashes": hashes, "owned_processes": [],
                   "comparison": None, "baseline_registration": False,
                   "analysis_version": "buffer-only-v2-numeric-histogram-labels",
+                  "ftq_lookup": manifest.get("ftq_lookup", False),
+                  "no_source_lookup_meaning": ("query performed without redirect; not skipped"
+                      if manifest.get("ftq_lookup", False) else "legacy implementation"),
                   "analysis_script_sha256": digest(Path(__file__)),
                   "frozen_original_analyzer_sha256": digest(root / "runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_margin_buf.py"),
                   "validated_at": datetime.now(timezone.utc).astimezone().isoformat(),

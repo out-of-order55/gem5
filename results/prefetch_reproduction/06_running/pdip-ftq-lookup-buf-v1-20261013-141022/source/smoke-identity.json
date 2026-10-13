@@ -1,0 +1,7 @@
+{
+  "experiment_id": "pdip-ftq-lookup-fix-smoke-20261013-132600",
+  "prepared_at": "2026-10-13T13:29:54.619768+08:00",
+  "source_commit": "96b810374fd0cad0edc7fe5fc533f7adf10b11d4",
+  "branch": "pdip",
+  "root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-ftq-lookup-fix-smoke-20261013-132600"
+}

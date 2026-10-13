@@ -2164,3 +2164,35 @@ python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_r
 
 完成检查、CSV/PNG/PDF生成使用最后一条命令。正式launch不适用于这次源码修正/短测试，未启动Kafka或11-workload矩阵；没有新IPC/GeoMean。Context/source-relative arms未验证；仍仅6条事件refill时选取、固定+10余量，不引入候选冻结/cache-ready/adaptive PQ。全部未关联源改动和用户index保持。
 <!-- pdip-ftq-lookup-fix-20261013:end -->
+
+
+<!-- pdip-ftq-lookup-buf-v1-20261013-141022:begin -->
+### FTQ 自身查询修正后的 buf-trigger 正式运行准备（2026-10-13）
+
+- 状态：planned，尚未启动，0/11；用户延续仅运行 buf-trigger 的范围。
+- 目的：测量修正代码的逐workload原始IPC、PDIP accuracy/timelyRate 和trigger选择；没有本轮T0，旧binary结果不作为共同baseline。
+- 输出：[pdip-ftq-lookup-buf-v1-20261013-141022](06_running/pdip-ftq-lookup-buf-v1-20261013-141022/EXPERIMENT.md)，验收后归类03_diagnostics。
+- source：e0967b28fe及保留的dirty依赖；冻结smoke验证binary SHA256 `0bbef5aeb75e2299bc48165718390dd7cca6e549c81bff5682dbfaacec96e047`，无需重建。
+- 配置：FDIP+PDIP unified-trigger，512×8，tag10，training25%，BTB8192；buf6，PQ margin10cycles，ignore_returns=true；direct encoding，source-relative/timely-trigger/FEC/victim/SQL关闭。
+- 范围：11固定quick SimPoint，10M warmup+100M measurement，jobs16，上限16，单任务timeout24000s，wrapper wall604800s。
+- 指标来源：core1 `commitStats0.numInsts/numCycles` 的IPC；`board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.prefetchMetricsV2` 的请求结果，accuracy=(timely+late)/accepted，timelyRate=timely/(timely+late)；最终measurement stats块。
+- 本轮修改统计含义：bufferedTriggerNoSourceLookups 是无redirect仍执行的FTQ查询；新分析gate检查 `tableLookups=ftqInsertions=branchBlockLookups+nipLookups`。与旧同名计数分版本。
+- 已检查：两份preflight、11dry-run命令、27冻结artifact hashes、70外部identity、Python/shell语法；accepted2/2smoke重解析、查询闭合和损坏计数拒绝；21/21生产helper单测沿用同binary证据。
+- 正式门禁：用户执行wrapper；11/11独有completion marker、exit0、actual config/ROI、两stats块、redirect/selector/histogram/V2闭合、输入hash及无残留进程。全部通过后输出逐workload CSV及PNG/PDF；单臂没有speedup/GeoMean或因果归因。
+
+启动（wrapper完整参数见EXPERIMENT.md；该脚本exec同一wrapper）：
+
+```bash
+cd /data1/GB/gem5
+bash results/prefetch_reproduction/06_running/pdip-ftq-lookup-buf-v1-20261013-141022/launch-user.sh
+```
+
+监控、完整验收/CSV/绘图：
+
+```bash
+util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-ftq-lookup-buf-v1-20261013-141022/buffer-on --follow
+python3 results/prefetch_reproduction/06_running/pdip-ftq-lookup-buf-v1-20261013-141022/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_margin_buf.py --root results/prefetch_reproduction/06_running/pdip-ftq-lookup-buf-v1-20261013-141022 --out results/prefetch_reproduction/06_running/pdip-ftq-lookup-buf-v1-20261013-141022/analysis
+```
+
+预期输出：analysis/per-workload.csv、validation.json、buffer-on.png/.pdf。未产生正式测量或性能结论。
+<!-- pdip-ftq-lookup-buf-v1-20261013-141022:end -->
