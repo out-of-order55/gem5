@@ -1,0 +1,10 @@
+{
+  "valid": true,
+  "workload_count": 11,
+  "output_rows": 12,
+  "independent_decimal_precision": 64,
+  "independent_geomean_ratio": "1.010060312684352791273529889782180756676041295353655665769313796",
+  "geomean_ratio_verified": true,
+  "source_workload_values_unchanged": true,
+  "figure_review": "11 workloads plus GeoMean; IPC and percentage labels legible; no clipping; historical comparison noted"
+}

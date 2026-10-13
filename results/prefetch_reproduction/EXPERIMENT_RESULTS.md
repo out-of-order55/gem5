@@ -1994,3 +1994,28 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_ma
 
 同一命令验证全部 22 个用于比较的 raw stats/config/log，生成 CSV/validation 及 PNG/PDF。正式 launch 不适用于本次只读分析；两组原 launch 命令仍保存在各自 `EXPERIMENT.md`，不重跑或覆盖原结果。
 <!-- pdip-redirect-margin-ipc-historical-comparison:end -->
+
+
+<!-- pdip-redirect-margin-geomean-20261013:begin -->
+### 用户要求的完整 IPC / GeoMean 图（2026-10-13）
+
+按用户明确请求，在上述已验收历史 IPC 对照上追加全部 11 workload + GeoMean 图；两组均全量完成，未启动模拟。上栏为 baseline / buf 的原始 IPC（含各组 IPC 的几何均值），下栏为逐 workload 相对变化，所有柱标注数值。GeoMean 以每 workload 等权计算 `exp(sum(log(IPC_buf/IPC_baseline))/11)`，从精确 committed instructions/cycles 得到比值，不能对百分比直接取几何平均。
+
+| 统计 | baseline | buf +10 cycles |
+| --- | ---: | ---: |
+| IPC GeoMean | 0.598592209455 | 0.604614234253 |
+| IPC 比值 GeoMean | 1.000000× | **1.010060312684×** |
+| GeoMean 相对变化 | 0% | **+1.006031268435%** |
+
+这是用户要求的不同 binary 历史数学汇总：不代表同 binary 受控因果收益，未改变 baseline 注册或原测量。各 workload 等权，未按完整 workload / 多 SimPoint 权重加权。所有单项变化沿用上一表；原始事件/cycle 计数没有采用 GeoMean。
+
+图与完整数值：[PNG](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/geomean-20261013-110058/ipc-geomean.png)、[PDF](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/geomean-20261013-110058/ipc-geomean.pdf)、[12 行 CSV](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/geomean-20261013-110058/ipc-geomean.csv)、[provenance](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/geomean-20261013-110058/provenance.json)、[独立核验](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345/geomean-20261013-110058/plot-validation.json)。输入的 22 个 run × stats/config/log 共 66 个 raw hash 均匹配此前 accepted evidence；11 项 IPC 从未舍入的指令数/周期数重算；12 行输出和 GeoMean ratio 通过独立 64 位十进制精度计算校验。PNG 中文、数值与布局已目视检查。
+
+绘图/CSV/核验命令（从 `/data1/GB/gem5` 执行，另选新输出目录）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_redirect_margin_geomean.py --analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345 --out /tmp/pdip-redirect-margin-geomean-recheck-new
+```
+
+该命令只读既有数据并生成 PNG/PDF/CSV/provenance；正式 launch 不适用于本次绘图。
+<!-- pdip-redirect-margin-geomean-20261013:end -->

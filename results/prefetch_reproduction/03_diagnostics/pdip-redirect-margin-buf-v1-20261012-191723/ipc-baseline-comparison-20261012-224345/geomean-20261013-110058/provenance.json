@@ -1,0 +1,23 @@
+{
+  "created_at": "2026-10-13T03:01:00.290679+00:00",
+  "source_analysis": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345",
+  "source_csv_sha256": "9028d40458bcdb4ead4e7f3ed4138cd258bec0fde499f30c9256dd9e8cc18eb7",
+  "source_validation_sha256": "3a76d2b2a79de91e28b9625de73f6b57ed99b09787e777c41c33fdcbf5618a2a",
+  "script_sha256": "62983daa9f00ef3e0b14a108b98250901af72cf038cd685a56d05b986657a345",
+  "accepted_raw_files_rechecked": 66,
+  "workload_count": 11,
+  "output_rows": 12,
+  "geomean": {
+    "workload": "GeoMean",
+    "label": "GeoMean",
+    "sid": "",
+    "baseline_ipc": 0.5985922094551053,
+    "buf_ipc": 0.6046142342526412,
+    "historical_ipc_ratio": 1.0100603126843528,
+    "historical_ipc_change_pct": 1.0060312684352812
+  },
+  "formula": "exp(sum(log(IPC_buf/IPC_baseline))/11); change_pct=(GeoMean-1)*100",
+  "same_binary": false,
+  "weighting": "equal weight per selected workload/SimPoint",
+  "limits": "User-requested historical mathematical summary; not controlled causal speedup or reusable baseline."
+}

@@ -119,3 +119,16 @@ Archived after11/11 completion,configuration/hash/ROI/closure and process gates.
 ```bash
 python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_margin_ipc.py --registry results/prefetch_reproduction/01_baseline/registry/fdip-pdip-unified-nosql-11workload-20261008-160802.json --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 --buf-root results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723 --buf-analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721 --out /tmp/pdip-redirect-margin-ipc-baseline-recheck-new
 ```
+
+
+## User-requested historical GeoMean figure (2026-10-13)
+
+- The user explicitly requested a complete GeoMean plot of the accepted IPC comparison. Added all 11 workload values plus GeoMean, with absolute IPC and relative IPC change panels.
+- Equal-weight IPC ratio GeoMean = 1.0100603126843528x (+1.0060312684352812%); baseline IPC GeoMean = 0.5985922094551053, buf IPC GeoMean = 0.6046142342526412.
+- This is a historical mathematical summary across different binaries, without controlled causal attribution, full-workload/SimPoint weighting or baseline registration. No simulation launched and no accepted measurement changed.
+- Output: `ipc-baseline-comparison-20261012-224345/geomean-20261013-110058/`; CSV has 12 rows, all 66 accepted raw stats/config/log hashes rechecked. Independent 64-digit Decimal formula check and figure review passed.
+- Reproduce figure/CSV/provenance in a new output directory:
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_redirect_margin_geomean.py --analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345 --out /tmp/pdip-redirect-margin-geomean-recheck-new
+```
