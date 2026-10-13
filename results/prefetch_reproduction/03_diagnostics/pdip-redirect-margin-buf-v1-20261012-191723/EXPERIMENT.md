@@ -146,3 +146,18 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_redirect_margi
 ```bash
 python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_margin_metrics.py --t0-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 --t0-analysis results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600 --buf-root results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723 --buf-analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721 --ipc-comparison results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345 --out /tmp/pdip-redirect-margin-metrics-baseline-recheck-new
 ```
+
+
+## Kafka raw-counter IPC diagnosis (2026-10-13)
+
+- Read-only diagnosis of Kafka SimPoint2 from accepted old paired 22/22 and new buf 11/11 experiments; no simulator/statistics changes or simulation launch.
+- Final core1 block, 10M warmup / 100M measurement. Three task markers/exit0/ROI/config and both blocks' V2 closures rechecked; accepted raw and frozen binary hashes match, external input fingerprints and guest script content match.
+- T0 IPC=0.730906096028; old buf=0.700038231188 (-4.223233%); new buf=0.700054476839 (-4.221010%). New buf uses 3,315 fewer cycles than old buf. The loss predates the new redirect/+10 version; there is no independent +10 ablation.
+- New vs T0: non-user instructions +4,325,131; committed returns +188,161; return errors +186,325, all branch errors +184,301. User-work composition differs despite the fixed full-system 100M-instruction ROI. Do not attribute this to a specific scheduler/GC event or RAS damage without event-level evidence.
+- PDIP timelyUseful=88,652 -> 66,416 and timelyCoverage=3.513813% -> 2.442244%, while accuracy/timely rate improve. Return ignore/reset followed by no-source lookup gate explains lookup shrinkage. Overall Multi timelyCoverage rises slightly; old buf already lost IPC with more timely useful requests.
+- Mean PDIP PQ delay falls 5.252456 -> 3.718394 cycles. I-cache miss rate/mean latency do not worsen. I-cache stalls, wrong-path and rename serialize stalls rise, as does data-side demand miss cost. These counters overlap and cannot additively partition the extra 6,029,545 CPU cycles.
+- Outputs: `kafka-diagnosis-20261013-124100/` (3-arm metrics CSV, 107-field comparison CSV, 250 selected raw stat paths/counts, PNG/PDF, validation and independent-validation). Independent raw text / Decimal precision64 verification and figure review passed. Full Chinese interpretation remains in the single unified `EXPERIMENT_RESULTS.md`.
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/diagnose_pdip_kafka_ipc.py --old-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 --old-analysis results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600 --new-root results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723 --new-analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721 --out /tmp/pdip-kafka-diagnosis-recheck-new
+```

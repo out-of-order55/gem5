@@ -1,0 +1,338 @@
+{
+  "valid": true,
+  "generated_at": "2026-10-13T04:38:48.361704+00:00",
+  "measurement": "kafka.final / SimPoint 2; core1; final second stats block; 10M warmup / 100M measurement",
+  "complete_input_experiments": {
+    "old": "22/22",
+    "new": "11/11"
+  },
+  "diagnosed_runs": 3,
+  "same_binary_t0_old_buf": true,
+  "same_binary_t0_new_buf": false,
+  "external_fingerprints_match": 70,
+  "guest_readfile_sha256": "d89f2d4e9b6789964b7b5f491f6cf244981ada399d9996e3c772559400ebc85f",
+  "raw_sha256": {
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600/validation.json": "5b0e7c88caf3ee4db463ea546cec896a5e1cee7a2c0805aeddf638103ed0cbfa",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/provenance.json": "62a660697ed35f4b961487d49e313878d722d6a59c7eac75cc8d474310a8826e",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/binary/gem5.fast": "5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721/validation.json": "94862b2d62a11c2f62ed132a9557de039ae618e1a877f5eb4ff8f783789b191a",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/provenance.json": "114a2d1eb2a0e356d7e61678881991096b348b6e14b4fbc68df2e93a9461225e",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/binary/gem5.fast": "83a9c86802184c5aa0b6b1cbcc8a2e6b0550c51257bd2320ac2ca398bbfa5717",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/runtime/util/prefetch_reproduction/plots/05_smoke_setup/validate_prefetch_metrics_v2.py": "952707b5892ac59576146d45b96f20274ac86fda993dfaf039166dedc6cfd807",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/runtime/util/prefetch_reproduction/plots/05_smoke_setup/validate_prefetch_metrics_v2.py": "952707b5892ac59576146d45b96f20274ac86fda993dfaf039166dedc6cfd807",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/t0/formal/kafka.final/pdip/simpoint-2/gem5.log": "f2e4d4676f6e547e127a8e2297735c77b8a45cd2f3f003a2e1395e6a6bee43c9",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/t0/formal/kafka.final/pdip/simpoint-2/stats.txt": "f3639a8948a7ab709ded745109461f4077757571615bfe639eb2b683cdadbc71",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/t0/formal/kafka.final/pdip/simpoint-2/config.json": "ef9d7e9f176f92b7dcbe4dc7e5064fb8a4ee9dc0dbc11f5199d2ceeaa7a82723",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/t0/formal/kafka.final/pdip/simpoint-2/config.ini": "4ccfbe87bf56480721ed9f17821bbb9f9971b2b5b4bb587a88553633e389121e",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/t0/formal/kafka.final/pdip/simpoint-2/command.json": "a009d5827790e8c48118405be3c4f213bae61e44186d0b566bb9f75b129521c2",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/t0/formal/kafka.final/pdip/simpoint-2/command.sh": "2d020c657b52eaab9e0d32efd5f4a14b30a468d7860e753cab81b21911480572",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/t0/formal/kafka.final/pdip/simpoint-2/exit-status.json": "59a62f089c2bac06676d5f6ea8797a95edd8f1cae4329f9d1693de1d78c0036c",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/t0/formal/kafka.final/pdip/simpoint-2/time.txt": "6f13398b2330746097f5c6c15cbabab94793983a749d11a11a666ca606b27d8a",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/t0/formal/kafka.final/pdip/simpoint-2/readfile_0x1439067b40d44c89": "d89f2d4e9b6789964b7b5f491f6cf244981ada399d9996e3c772559400ebc85f",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on/formal/kafka.final/pdip/simpoint-2/gem5.log": "55b8789b805af41a69b82a4c23cacac616ee8a38bce19b8a4e773b3363ae6b9c",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on/formal/kafka.final/pdip/simpoint-2/stats.txt": "933161c54d1dfb46d79bd2f5e0e6ca09ec89537e7f1504d77ebd548dc43318d8",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on/formal/kafka.final/pdip/simpoint-2/config.json": "5d7b3d21c0fd2d99fab8575022c8c2c951be7bc5e72b8e03919876510f12313f",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on/formal/kafka.final/pdip/simpoint-2/config.ini": "0f2b397597e3a2ca859ac71d62928f71f5b5fb0a557460ace4077e14d7bdb4ae",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on/formal/kafka.final/pdip/simpoint-2/command.json": "8abe3ddda9ff7bf723a12fc55dd00e2a7f4280f8c5badca4cfc8edb9c15ca8e7",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on/formal/kafka.final/pdip/simpoint-2/command.sh": "40aeff75476399d9af9b387cc923cf8065376e4818e27d28512cd1c8acb3c274",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on/formal/kafka.final/pdip/simpoint-2/exit-status.json": "533335a9d590e449986e3d0caa85124cb8f7994852b08437375294ac38f7bf06",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on/formal/kafka.final/pdip/simpoint-2/time.txt": "e45e4470b038caaf6fa295d42be253a37dfd331232a879625ef3ceeae6c9c908",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/buffer-on/formal/kafka.final/pdip/simpoint-2/readfile_0x1439067b40d44c89": "d89f2d4e9b6789964b7b5f491f6cf244981ada399d9996e3c772559400ebc85f",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/buffer-on/formal/kafka.final/pdip/simpoint-2/gem5.log": "1b26c48da5a22769488be37de769e29d094ae64a55a4324dd0205f8f6466d214",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/buffer-on/formal/kafka.final/pdip/simpoint-2/stats.txt": "c5f036aa7e6eb4943a3163de2231101f496fb2995552cb5494f6734b0210795a",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/buffer-on/formal/kafka.final/pdip/simpoint-2/config.json": "9b9d6ee0fa5ccdb59e5b29b6b8121ed01737c1a3788c9b04106eaf9480f798fa",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/buffer-on/formal/kafka.final/pdip/simpoint-2/config.ini": "666fa9297d4015258043781732652866481f46da92378f782ec107078cc065b4",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/buffer-on/formal/kafka.final/pdip/simpoint-2/command.json": "7ae348e5ef7938779186141d83c0806726708f6293e925b9e03d9da50eb56492",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/buffer-on/formal/kafka.final/pdip/simpoint-2/command.sh": "f1bb299f276793a4b10c435663cf0ed112e200ced4f8ca6b955d8dcaead7f640",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/buffer-on/formal/kafka.final/pdip/simpoint-2/exit-status.json": "0641602fe7c9bc49010219383bd9511304230dae1276e3aa4f077a60815957d4",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/buffer-on/formal/kafka.final/pdip/simpoint-2/time.txt": "fecd8b52458fc4a32efbcaab58efb07f4aa35d2be34f7d4e9d9c3acc3eaae3c9",
+    "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/buffer-on/formal/kafka.final/pdip/simpoint-2/readfile_0x1439067b40d44c89": "d89f2d4e9b6789964b7b5f491f6cf244981ada399d9996e3c772559400ebc85f",
+    "/data1/GB/gem5/util/prefetch_reproduction/plots/03_diagnostics/diagnose_pdip_kafka_ipc.py": "dd1cba5515e9b0ded3ea241e57e03c6d4e419ccab06f0ade09832c2b64ee61c3"
+  },
+  "v2_checks": {
+    "t0": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "old_buf": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    },
+    "new_buf": {
+      "instances": [
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+        "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1"
+      ],
+      "blocks": [
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        },
+        {
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          },
+          "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1": {
+            "dequeue_closure": true,
+            "duplicate_bins": true,
+            "accepted_closure": true,
+            "late_bins": true,
+            "other_bins": true,
+            "use_samples": true,
+            "candidate_closure": true,
+            "translation_closure": true,
+            "prequeue_closure": true,
+            "pfq_closure": true,
+            "accuracy": true,
+            "dequeueEffectiveness": true,
+            "timelyRate": true,
+            "timelyYield": true,
+            "duplicateDropRate": true,
+            "unresolvedRate": true,
+            "timelyCoverage": true
+          }
+        }
+      ]
+    }
+  },
+  "new_vs_t0_ipc_pct": -4.22100997055389,
+  "old_vs_t0_ipc_pct": -4.223232643404362,
+  "new_vs_old_ipc_pct": 0.0023206805907172168,
+  "new_vs_t0_extra_cycles": 6029545,
+  "new_vs_old_extra_cycles": -3315,
+  "formulas": {
+    "accuracy_pct": "100*(timelyUseful+lateUseful)/accepted",
+    "timely_rate_pct": "100*timelyUseful/(timelyUseful+lateUseful)",
+    "timely_coverage_pct": "100*timelyEpisodes/demandEpisodes; includes carry-in",
+    "mean_pq_cycles": "pfqWaitTicks/pfqDequeued/core clock period; dequeued cohort",
+    "mean_fill_cycles": "acceptToFillTicks/fillSamples/core clock period"
+  },
+  "limits": [
+    "Historical new-buf comparison across different binaries, without independent +10 ablation.",
+    "100M full-system macro instructions do not freeze Kafka user work or the dynamic instruction mix.",
+    "Stall counters overlap; their differences cannot be added to partition extra CPU cycles.",
+    "No event-level evidence isolates scheduler, GC, RAS damage, cache pollution or individual blocking prefetches.",
+    "Only Kafka is diagnosed; all-workload performance and GeoMean figures remain in the accepted comparison.",
+    "External input hashes compared from accepted provenance; large external inputs not reread."
+  ]
+}

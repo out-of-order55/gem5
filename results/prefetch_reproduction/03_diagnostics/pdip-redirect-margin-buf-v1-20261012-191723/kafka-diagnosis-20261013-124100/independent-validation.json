@@ -1,0 +1,13 @@
+{
+  "valid": true,
+  "method": "Independent raw text block selection and Decimal precision 64, compared with all selected CSV counts and derived ratios.",
+  "runs": 3,
+  "raw_counters": 250,
+  "comparison_fields": 107,
+  "figure_review": "PNG checked for layout, labels, numerical values and scope.",
+  "csv_sha256": {
+    "kafka-metrics.csv": "341c3163b59aa4e5ad877adda09b4c0f0ae9bcf16c04bf7e4c0ffbe663627a7d",
+    "kafka-comparison.csv": "e5ba62d0c90f8af5e5d51330062c037b5cd48869982cc9b30283aa13cd45e547",
+    "selected-raw-stats.csv": "2106ea88cfaba7d86696f16433a8c08c4d95503e090867ebb47c9eb205e39b2b"
+  }
+}

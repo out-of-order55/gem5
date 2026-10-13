@@ -2063,3 +2063,70 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_ma
 
 同一命令生成两组 PNG/PDF、CSV、raw counts 和 validation；正式 launch 不适用于本次只读历史分析。
 <!-- pdip-redirect-margin-metrics-comparison-20261013:end -->
+
+
+<!-- pdip-kafka-ipc-diagnosis-20261013:begin -->
+### Kafka 的 buf IPC 下降诊断（2026-10-13）
+
+状态：既有完整实验的只读单 workload 诊断，未启动模拟、未修改模拟器或统计实现。输入为 `pdip-buffered-refill-pair-v1-20261011-233254` accepted 22/22 中的 T0/old buffer-on，以及 `pdip-redirect-margin-buf-v1-20261012-191723` accepted 11/11 中的 new buffer-on；Kafka SID=2、core1、第二个/最终完整 stats block、10M warmup/100M measurement。原全 workload/GeoMean 图仍在上节，本诊断不形成新的 workload 总体汇总。
+
+三个任务均有唯一 warmup/end-of-SimPoint marker、exit0、有效两块 ROI、正确配置及两块 FDIP/PDIP/Multi V2/requestor/shared-demand 闭合。24 个 accepted 原文件 hash、两份冻结 binary hash、同一冻结 V2 validator 重新验证；70 个外部输入归档内容指纹相同，大外部输入不重新读取。三个 guest readfile 的内容 SHA256 相同：`d89f2d4e9b6789964b7b5f491f6cf244981ada399d9996e3c772559400ebc85f`；启动内容为 DaCapo Java11 `taskset --cpu-list 1 java -XX:UseAVX=0 -jar dacapo.jar kafka -n 5`。T0/old buf 同 binary `5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757`，new buf 为 `83a9c86802184c5aa0b6b1cbcc8a2e6b0550c51257bd2320ac2ca398bbfa5717`。原 T0 supervisor orphaned 状态与先前 task-level 恢复验收策略保持不变。
+
+| Kafka SID2 指标 | T0 | 上一版 buf | 新 buf +10 |
+| --- | ---: | ---: | ---: |
+| committed macro instructions | 100,000,000 | 100,000,000 | 100,000,000 |
+| cycles | 136,816,481 | 142,849,341 | 142,846,026 |
+| 精确计数重算 IPC | 0.730906096028 | 0.700038231188 | 0.700054476839 |
+| 相对 T0 IPC 变化 | 0% | −4.223233% | −4.221010% |
+| 用户态指令 | 69,381,096 | 65,210,302 | 65,055,965 |
+| 非用户态指令 | 30,618,904 | 34,789,698 | 34,944,035 |
+| committed Return | 1,752,894 | 1,937,191 | 1,941,055 |
+| Return misprediction | 1,713,036 | 1,896,164 | 1,899,361 |
+| 全部 committed 分支错误 | 2,299,760 | 2,484,354 | 2,484,061 |
+| Return 错误率 | 97.726160% | 97.882140% | 97.851993% |
+| DirectCond 分支错误 | 497,643 | 487,643 | 484,002 |
+| commitSquashedInsts | 77,323,126 | 84,210,932 | 85,639,142 |
+| fetchStats0.icacheStallCycles | 35,406,485 | 37,950,511 | 37,760,074 |
+| rename.status::SerializeStall | 15,680,461 | 18,081,202 | 17,993,077 |
+
+**约 4.22% 下降在上一版 buf 就已存在。** 新 buf 相对 T0 多 6,029,545 cycles（+4.407%），但相对 old buf 少 3,315 cycles，IPC +0.002321%。这是两个 buf 版本的历史近似相等结果，不能据此测出 +10 的独立影响；尤其不能把全部 −4.22% 归因于新增 queue margin。
+
+**动态指令构成变化是最强诊断线索。** 固定 100M 是 core1 全系统 macro instructions，并非固定 100M Kafka 用户工作量。new buf 比 T0 的用户态少 4,325,131，非用户态相应增加；Return 多 188,161（+10.734%）。新增 committed 分支错误为 184,301，其中 Return 错误增加 186,325，其他分支错误净减少 2,024；条件分支错误也下降。Return 错误率本来接近 98%，变化只有 +0.125833pp。将 Return 错误增量作计数恒等式拆分：`baseline_error_rate * delta_return_count + new_return_count * delta_error_rate` = 183,882.52 + 2,442.48，约 98.69% 来自执行的 Return 数量增加，而非错误率恶化。此为事件数算术分解，不是 cycle 因果分解，也不证明 buf 损坏 RAS/TAGE。更多非用户态指令也可能是变慢后定时中断/调度时序变化的结果；现有汇总计数不能判定此处的因果方向。
+
+上述变化伴随 squashed instructions +8,316,016、fetch instructions +11,978,338、I-cache stall +2,353,589 cycles、SerializeStall +2,312,616 cycles。该方向与更多重定向/错误路径/执行开销一致，但不同流水级停顿重叠，不能相加来分摊多出的 6.03M CPU cycles。现有统计无法定位线程调度、GC、系统调用或具体控制流变化；不得把其中任意一个假设当成已验证根因。
+
+| PDIP / 预取指标 | T0 | 上一版 buf | 新 buf +10 |
+| --- | ---: | ---: | ---: |
+| PDIP accepted | 206,934 | 284,102 | 115,012 |
+| PDIP timelyUseful | 88,652 | 98,191 | 66,416 |
+| PDIP lateUseful | 12,440 | 13,117 | 905 |
+| PDIP unused | 105,825 | 172,772 | 47,684 |
+| PDIP accuracy | 48.852291% | 39.178886% | 58.533892% |
+| PDIP timelyRate | 87.694377% | 88.215582% | 98.655694% |
+| PDIP timelyCoverage | 3.513813% | 3.320531% | 2.442244% |
+| PDIP mean PQ wait (cycles) | 5.252456 | 4.019073 | 3.718394 |
+| PDIP mean acceptance→fill (cycles) | 18.135247 | 16.961323 | 20.523248 |
+| FDIP accepted | 3,525,615 | 4,048,552 | 3,677,347 |
+| FDIP timelyUseful | 1,867,819 | 2,256,991 | 2,051,737 |
+| Multi timelyCoverage | 77.545586% | 79.642656% | 77.886766% |
+
+accuracy=(timelyUseful+lateUseful)/accepted；timelyRate=timelyUseful/(timelyUseful+lateUseful)；timelyCoverage=timelyEpisodes/demandEpisodes，episode 分子含 carry-in。mean PQ wait=`pfqWaitTicks/pfqDequeued/500`，只统计 dequeue cohort；acceptance→fill=`acceptToFillTicks/fillSamples/500`，不同请求 cohort，不等同于 trigger 的 miss→refill interval。
+
+**新 buf 的 PDIP 质量提高，但帮助的请求量减少。** 相对 T0，PDIP accepted −44.42%、timelyUseful −25.08%、全部 useful 从 101,092 减至 67,321；及时覆盖 3.514%→2.442%。不能用 accuracy/timelyRate 上升推导 IPC 上升。FDIP timelyUseful 却增加，总 Multi timelyCoverage 77.546%→77.887%，所以不能声称 FDIP+PDIP 总及时覆盖下降。old buf 的 timelyUseful 比 T0 更多，但 IPC 同样下降约 4.22%，说明新 buf 的收缩不足以独占解释整段降幅。
+
+源码存在明确 lookup 收缩路径：`src/mem/cache/prefetch/pdip.cc:4066` 的 `ignoreReturns && inst->isReturn()` 增加 ignored 并清空 `currentRedirectTriggers[tid]`；`pdip.cc:2650` 在 buffer-on 且没有 current trigger 时增加 noSourceLookups 并返回。本轮 Kafka：redirectSeen=3,039,028、ignored=2,048,462（67.405%）、rejected=13,434、duplicate=1,276、admitted=975,856；FTQ insertions=95,574,546、noSourceLookups=72,178,526（75.521%）、tableLookups=23,396,020，对照 T0 tableLookups=89,197,675。新 trainingEvents=6,927（T0=6,242），noEligibleHistory=141、noSourceTraining=20，因此主要门控收缩在 lookup 范围，不能误诊为大量训练无历史而丢失。Return 多的执行流更容易遇到此门控，关键 miss 上的作用仍缺事件级证据。
+
+**不支持平均 PQ 更拥堵或 I-cache refill 普遍变慢的解释。** PDIP PQ wait 5.252→3.718 cycles，FDIP 为 9.635→10.181；均值无法排除尾部/关键请求。L1I demand miss 数 469,241→493,197，但访问 29,945,875→31,888,088，miss rate 1.566964%→1.546650%，平均 demand miss 17.798→17.716 cycles，平均 demand MSHR miss 29.032→28.990。L1D demand misses 1,620,424→1,793,501（+10.681%），平均 demand miss 84.752→97.749 cycles；true demand MSHR misses 719,272→721,537、其平均服务 83.819→88.493 cycles。数据侧也有额外开销，受变化的执行内容影响，不能直接认定为 PDIP 引起的 cache pollution。
+
+计数语义核对：`commit.cc:1351` 按 `cpu->inUserMode(tid)` 区分用户态 macro instructions；`bpred_unit.cc:565` 按 committed branch type 累计 mispredicted，`condIncorrect` 在所有类型 mispredict 时增加，不应解读为纯条件分支错误；`metrics_v2.hh:104` 的 PQ wait 只含成功 dequeued stage。当前这些定义与归档旧版源一致；新 pdip/fetch/dyn_inst 源 hash 与归档 configured source 一致。本诊断不修 RAS、不更改 ignore_returns，也不调整 margin；下一步定位应优先获得执行流变化和 no-source 关键 miss 的证据，而非仅按这 4.22% 回退 +10。
+
+产物：[诊断 PNG](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/kafka-diagnosis.png)、[PDF](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/kafka-diagnosis.pdf)、[三臂完整 CSV](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/kafka-metrics.csv)、[107 项差异 CSV](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/kafka-comparison.csv)、[250 个原始计数/路径](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/selected-raw-stats.csv)、[配置/hash/闭合验证](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/validation.json)、[独立64位 Decimal 验证](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/independent-validation.json)。PNG 数字与布局目视检查通过，250 个原计数及所有派生 rate/latency/IPC 重新从 raw text 独立核验。
+
+复核完成门槛、生成 CSV/PNG/PDF 的同一只读命令（从 `/data1/GB/gem5` 执行，另选新输出目录）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/diagnose_pdip_kafka_ipc.py --old-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 --old-analysis results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600 --new-root results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723 --new-analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721 --out /tmp/pdip-kafka-diagnosis-recheck-new
+```
+
+正式 launch 不适用于既有数据诊断；原 launch 命令保留于两实验的 `EXPERIMENT.md`。不同 binary 的新 buf 历史比较、单次/单 SimPoint、变化的动态执行流限制了因果解释；不登记 reusable baseline、不发布各因素的 cycle 贡献比例。
+<!-- pdip-kafka-ipc-diagnosis-20261013:end -->
