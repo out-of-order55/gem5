@@ -426,3 +426,18 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_buffered_histo
 - `bufferedTriggerNoSourceLookups` 从“无 redirect 而跳过查询”改为“无 redirect 仍执行的查询”，需要按 binary/统计版本区分；旧结果保留为先前实现的历史证据，不能作为修正代码的性能结果或 reusable baseline。
 - 已通过 `gem5.fast` 构建、21/21生产 helper单测、compression两臂各100K短测试2/2及配置/统计闭合。buffer-on `tableLookups=ftqInsertions=117392`，其中1046次没有当前 redirect；Return ignored33次；selected148=timely146+fallback2。buffer-off全部专用buf计数零，`tableLookups=ftqInsertions=117401`。
 - 新 binary SHA256：`0bbef5aeb75e2299bc48165718390dd7cca6e549c81bff5682dbfaacec96e047`。证据：[EXPERIMENT.md](05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/EXPERIMENT.md)；统一结果记录在 `EXPERIMENT_RESULTS.md`。本次未启动 Kafka 或正式矩阵，尚无修正后的 IPC 结论。
+
+
+### 14.10 redirect 源行及源 FTQ 查询时间修正（2026-10-13）
+
+本节替代14.9中“绑定redirect之后首次FTQ key/time”的实现要求。用户明确：buf训练key应为redirect源分支PC所在行，不能是target行；每个FTQ仍以自己的插入项查表，buf用于选择具有合适提前量的训练源。
+
+- 在实际FTQ查表处保存 `pdipLookupKey/pdipLookupTick`；Fetch在源FTQ移除前将ftNum/key/tick复制到该动态指令；实际redirect从该指令读取源查询证据，避免同PC不同动态事件混用。
+- buf `tableKey=blockAddress(redirect source PC)`，`lookupTick=source FTQ query tick`。仅在真实source query key匹配、query tick≤redirect tick时绑定；不使用redirect后的后继FTQ或target key/time。缺失/不匹配计数明确保留，不参与timing选择和original fallback。
+- 每个FTQ仍独立查询自身key。refill按所有最多6条有效源查询时间选最新timely，否则最早pre-miss fallback；条件仍为 `missTick−sourceLookupTick >= refillTick−missTick+cyclesToTicks(10)`，无需源查询顺序等于redirect入队顺序。
+- 新增 `bufferedTriggerSourceLookupMissing/Mismatch`；`bufferedTriggerLookups`改为redirect入队时源查询绑定次数。闭合observed=bound+missing+mismatch；专用counter按本binary版本解释。
+- 构建通过，生产helper单测27/27；compression两臂各100K短测试2/2、actual config、FTQ查询/source/admission/selection/histogram/V2闭合通过，无残留。core1 on：FTQ查询117392，observed1641=bound1559+missing0+mismatch82，selected147=timely147+fallback0。82个mismatch的具体原因未逐事件追踪，不归因BTB。
+- 新binary SHA256：`d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30`。证据和可复制命令：[EXPERIMENT.md](05_smoke_setup/pdip-source-line-smoke-20261013-145928/EXPERIMENT.md)；逐workload CSV/PNG/PDF及拒绝记录统一在[EXPERIMENT_RESULTS.md](EXPERIMENT_RESULTS.md)。
+- 旧正式组 `pdip-ftq-lookup-buf-v1-20261013-141022` 因错误后继绑定已停止、rejected、排除并删除artifact。14.9的旧smoke仅证明当时实现闭合，不能证明源行绑定正确。没有启动新正式组，也没有修正后的IPC结论；正式组须新预检/ID并由用户执行wrapper，baseline复用规则不变。
+
+仅验证unified-trigger/block/direct profile；仍是refill时6条历史选择和固定+10余量，没有引入候选冻结、cache-ready或动态PQ估计。所有原有无关source/worktree/index改动保留。

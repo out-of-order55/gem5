@@ -1295,6 +1295,11 @@ Fetch::fetch(bool &status_change)
             DynInstPtr instruction = buildInst(
                     tid, staticInst, curMacroop, this_pc, *next_pc, true);
 
+            if (curFT) {
+                instruction->pdipSourceFtqId = curFT->ftNum();
+                instruction->pdipSourceLookupKey = curFT->pdipLookupKey;
+                instruction->pdipSourceLookupTick = curFT->pdipLookupTick;
+            }
             ppFetch->notify(instruction);
             numInst++;
 

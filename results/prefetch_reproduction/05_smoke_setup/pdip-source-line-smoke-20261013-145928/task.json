@@ -1,0 +1,18 @@
+{
+  "prepared": "2026-10-13T14:59:28.614988+08:00",
+  "source_base": "f4e1fab239d2e6a01c6b74930b589407b7a25725",
+  "task_files": [
+    "src/cpu/o3/ftq.hh",
+    "src/cpu/o3/dyn_inst.hh",
+    "src/cpu/o3/fetch.cc",
+    "src/mem/cache/prefetch/pdip.cc",
+    "src/mem/cache/prefetch/pdip.hh",
+    "src/mem/cache/prefetch/pdip_buffered_trigger.hh",
+    "src/mem/cache/prefetch/pdip_buffered_trigger.test.cc",
+    "src/mem/cache/prefetch/Prefetcher.py",
+    "util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py",
+    "util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_margin_buf.py",
+    "results/prefetch_reproduction/EXPERIMENT_RESULTS.md",
+    "results/prefetch_reproduction/PDIP_HANDOFF.md"
+  ]
+}

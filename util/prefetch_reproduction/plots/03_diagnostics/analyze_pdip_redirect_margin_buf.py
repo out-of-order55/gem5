@@ -126,6 +126,13 @@ def check_ftq_lookup(stats, prefix=PDIP + "."):
             "no-redirect query count outside total queries")
 
 
+def check_source_lookup(stats, prefix=PDIP + "."):
+    count = lambda name: stats[prefix + name]
+    require(count("bufferedTriggerObserved") == sum(count(n) for n in
+            ("bufferedTriggerLookups", "bufferedTriggerSourceLookupMissing",
+             "bufferedTriggerSourceLookupMismatch")), "source-query binding closure")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Validate 11 buffer-on workloads; no baseline comparison.")
     parser.add_argument("--root", type=Path, required=True)
@@ -214,6 +221,8 @@ def main():
             require(c("tableLookups") == c("predictorHits") + c("predictorMisses"), "lookup closure")
             if manifest.get("ftq_lookup", False):
                 check_ftq_lookup(block)
+            if manifest.get("source_lookup", False):
+                check_source_lookup(block)
             bins = sparse_histogram_bins(block, PDIP + ".bufferedTriggerLeadCycles::")
             evidence.setdefault("buffer_histograms", []).append({
                 "stats_block": len(evidence["buffer_histograms"]),
@@ -238,6 +247,8 @@ def main():
                 require(block[prefix + "bufferedRedirectSeen"] == sum(block[prefix + n] for n in
                         ("bufferedTriggerObserved", "bufferedRedirectIgnored", "bufferedRedirectRejected", "bufferedRedirectDuplicate")),
                         "service CPU redirect closure")
+                if manifest.get("source_lookup", False):
+                    check_source_lookup(block, prefix)
         final = blocks[-1]
         ipc = final[CORE + "commitStats0.numInsts"] / final[CORE + "numCycles"]
         require(math.isclose(ipc, final[CORE + "ipc"], abs_tol=1e-6), "IPC mismatch")
@@ -254,6 +265,10 @@ def main():
                      **({n: int(final[PDIP + "." + n]) for n in
                           ("ftqInsertions", "branchBlockLookups", "nipLookups")}
                         if manifest.get("ftq_lookup", False) else {}),
+                     **({n: int(final[PDIP + "." + n]) for n in
+                          ("bufferedTriggerSourceLookupMissing",
+                           "bufferedTriggerSourceLookupMismatch")}
+                        if manifest.get("source_lookup", False) else {}),
                      "legacy_fill_carry_in": delta})
     require(not owned_processes(root), "owned process appeared during acceptance")
     args.out.mkdir(parents=True)
@@ -264,6 +279,7 @@ def main():
                   "comparison": None, "baseline_registration": False,
                   "analysis_version": "buffer-only-v2-numeric-histogram-labels",
                   "ftq_lookup": manifest.get("ftq_lookup", False),
+                  "source_lookup": manifest.get("source_lookup", False),
                   "no_source_lookup_meaning": ("query performed without redirect; not skipped"
                       if manifest.get("ftq_lookup", False) else "legacy implementation"),
                   "analysis_script_sha256": digest(Path(__file__)),

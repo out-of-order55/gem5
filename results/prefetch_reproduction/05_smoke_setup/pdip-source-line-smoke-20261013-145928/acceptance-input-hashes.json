@@ -1,0 +1,28 @@
+{
+  "checked_at": "2026-10-13T15:17:54.384373+08:00",
+  "source_unchanged": true,
+  "binary_sha256": "d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30",
+  "files": {
+    "analysis/validation.json": "0e20b11d9988c1fbe4d1a7c6cc802e618e9ff6f7ba23509a6f8ae79d7d61bae8",
+    "analysis/selection-smoke.pdf": "2c11666bb1a7393b804cc0eed295dd808b142ded90ee4e3d006a729d78883804",
+    "analysis/per-workload.csv": "e79358a9051dea5e1a99e9163d03a0eaf4cffba110aa32d8f417eee9b6d63f75",
+    "analysis/selection-smoke.png": "8971dfc4b603e3ca924526796de1f535a6d2104a21a61c462e2f3a48522b71db",
+    "configured-source-sha256.json": "1e191bcf55c5dc6af53cc1c6501d3dd90e275e05d0b4e6756e414a387db27956",
+    "binary-sha256.txt": "9e4df6cc60a1b43451bd611d48522972403a65df00023065f32de8660444aed2",
+    "unit-tests.log": "38d0a19a178c46305dde3d1fd51127b4e61a5c137e1ca58ec9bb07935cb2d199",
+    "build.log": "3168a85f20dffee871386d30c5fc0030dff39c8cf500ee9b5e9f0bdcea32cfb1",
+    "smoke-commands.json": "09029e6d0e9f598d481847af0da84dbaee41424e018f58814ec58b72494c6d9d",
+    "buffer-on/compression/pdip/simpoint-0/stats.txt": "c5817a72b27d7cc81db5419c87c3935c13a192eb4856122801f15643b48bed04",
+    "buffer-on/compression/pdip/simpoint-0/gem5.log": "230ddcd7cb8e5c42c2f67aea5b8dc09af76d39a7da3f8c8612144cbb43e5acb0",
+    "buffer-on/compression/pdip/simpoint-0/config.json": "e4782ff1c27330f51d67c9408545543aceef6186f61b8059cd71ffc116840825",
+    "buffer-on/compression/pdip/simpoint-0/config.ini": "8f26837a330dbd0071f945c1589d85331210ce8680fcace0d33db649acb9ed6b",
+    "buffer-on/compression/pdip/simpoint-0/command.json": "e2c39f95253ed0146f6b3016605ab6e15a91cd586264c0c3d5e878884f6b9ae9",
+    "buffer-on/compression/pdip/simpoint-0/exit-status.json": "d93e37dd7a9b4d25269f298ac5cba9216dd8b84a633044189f59a28ba79faf3e",
+    "buffer-off/compression/pdip/simpoint-0/stats.txt": "632ddba545f3262673a732e2dfcbcfce38034763057ed322523d58126fbd7f1f",
+    "buffer-off/compression/pdip/simpoint-0/gem5.log": "47d09a026ff1677ba84924e65a749318a2eb93d30f706d0a5abf1721f8b2204f",
+    "buffer-off/compression/pdip/simpoint-0/config.json": "c0ed498f64580ecfa7b1efef07333a302b0cd272b29785c4f06f339959b3d7c9",
+    "buffer-off/compression/pdip/simpoint-0/config.ini": "54ea8e2c29afdb6663e3f2831c9e1407eaac9b6158480b9124f9a908e615c8bb",
+    "buffer-off/compression/pdip/simpoint-0/command.json": "02514eda23118d7b5afabdca2bb980ade30cff5ae41fae95b01965b0c5af138c",
+    "buffer-off/compression/pdip/simpoint-0/exit-status.json": "69fa4641bc9c6c7214ec1d514dd85911347d9f49eba854cc20c7148bae631c13"
+  }
+}

@@ -1,0 +1,48 @@
+Global frequency set at 1000000000000 ticks per second
+src/mem/dram_interface.cc:690: warn: DRAM device capacity (8192 Mbytes) does not match the address range assigned (4096 Mbytes)
+src/sim/kernel_workload.cc:46: info: kernel located at: /data2/cpu_workload/gem5/server_workload/kernel/amd64/kernel
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:24] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:40] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:24] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:40] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:24] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:40] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/dev/serial/terminal.cc:174: warn: Sockets disabled, not accepting terminal connections
+src/mem/coherent_xbar.cc:140: warn: CoherentXBar board.cache_hierarchy.mmubuses0 has no snooping ports attached!
+src/mem/coherent_xbar.cc:140: warn: CoherentXBar board.cache_hierarchy.mmubuses1 has no snooping ports attached!
+src/mem/coherent_xbar.cc:140: warn: CoherentXBar board.cache_hierarchy.mmubuses2 has no snooping ports attached!
+src/dev/intel_8254_timer.cc:128: warn: Reading current count from inactive timer.
+src/base/remote_gdb.cc:418: warn: Sockets disabled, not accepting gdb connections
+src/sim/globals.cc:91: warn: **********************************************************
+src/sim/globals.cc:92: warn: !!! Checkpoint is missing the following version tags:
+src/sim/globals.cc:96: warn:   x86-legacy-float-aliases
+src/sim/globals.cc:100: warn: You might experience some issues when restoring and should run the checkpoint upgrader (util/cpt_upgrader.py) on your checkpoint
+src/sim/globals.cc:103: warn: **********************************************************
+src/sim/serialize.hh:363: warn: optional parameter board:quiesceEndTick_2 not present
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 25.1.0.1
+gem5 compiled Oct 13 2026 15:08:06
+gem5 started Oct 13 2026 15:10:20
+gem5 executing on devjz-ubt20-s01, pid 2867485
+command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/buffer-on/compression/pdip/simpoint-0 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/configuration/svr-simpoint-run-x86.py --workload compression --sid 0 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64/disk.img --checkpoint-dir /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/buffer-on/.paper-links/checkpoints --simpoint-dir /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/buffer-on/.paper-links/simpoints --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-key-mode unified-trigger --btb-entries 8192 --l2-rp lru --pdip --test-insts 100000
+
+info: Standard input is not a terminal, disabling listeners.
+Starting SimPoint 0 short test: instructions=100000, PDIP enabled
+warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'
+warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'
+warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'
+warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'
+src/sim/power_state.cc:105: warn: PowerState: Already in the requested power state, request ignored
+warn: No behavior was set by the user for simpoint begin. Default behavior is resetting the stats and continuing.
+src/dev/x86/pc.cc:117: warn: Don't know what interrupt to clear for console.
+end of short instruction test
+Ran SimPoint 0 with weight 1.0

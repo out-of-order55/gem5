@@ -19,10 +19,12 @@ REDIRECT_FIELDS = (
     "bufferedTriggerNoSourceLookups", "bufferedTriggerOriginalRedirect",
     "bufferedTriggerNoSourceTraining",
 )
+SOURCE_FIELDS = ("bufferedTriggerSourceLookupMissing",
+                 "bufferedTriggerSourceLookupMismatch")
 
 
 def check_run(root, arm, enabled, redirect_mode=False, queue_margin=10,
-              ftq_lookup=False):
+              ftq_lookup=False, source_lookup=False):
     run = root / arm / "compression/pdip/simpoint-0"
     log = (run / "gem5.log").read_text()
     if log.count("end of short instruction test") != 1 or any(
@@ -73,7 +75,8 @@ def check_run(root, arm, enabled, redirect_mode=False, queue_margin=10,
     if redirect_mode:
         argv = json.loads((run / "command.json").read_text())
         row["test_insts"] = int(argv[argv.index("--test-insts") + 1])
-    fields = BUFFER_FIELDS + (REDIRECT_FIELDS if redirect_mode else ())
+    fields = (BUFFER_FIELDS + (REDIRECT_FIELDS if redirect_mode else ()) +
+              (SOURCE_FIELDS if source_lookup else ()))
     for field in fields:
         value = values[PDIP + "." + field]
         if value < 0 or not value.is_integer():
@@ -95,6 +98,8 @@ def check_run(root, arm, enabled, redirect_mode=False, queue_margin=10,
         observation = {"bufferedTriggerObserved", "bufferedTriggerSquashed",
                        "bufferedRedirectSeen", "bufferedRedirectIgnored",
                        "bufferedRedirectRejected", "bufferedRedirectDuplicate"}
+        if source_lookup:
+            observation.update(SOURCE_FIELDS)
         zero_fields = tuple(field for field in fields if not (
             redirect_mode and enabled and field in observation))
         if any(values[prefix + field] != 0 for field in zero_fields):
@@ -106,6 +111,10 @@ def check_run(root, arm, enabled, redirect_mode=False, queue_margin=10,
                     "bufferedTriggerObserved", "bufferedRedirectIgnored",
                     "bufferedRedirectRejected", "bufferedRedirectDuplicate")):
                 raise ValueError(f"{arm}: CPU{idle} redirect closure failed")
+        if source_lookup and values[prefix + "bufferedTriggerObserved"] != sum(
+                values[prefix + field] for field in
+                ("bufferedTriggerLookups", *SOURCE_FIELDS)):
+            raise ValueError(f"{arm}: CPU{idle} source-query closure failed")
     if enabled:
         if not (row["bufferedTriggerObserved"] > 0 and selected > 0 and
                 row["bufferedTriggerTimelySelected"] > 0):
@@ -116,6 +125,9 @@ def check_run(root, arm, enabled, redirect_mode=False, queue_margin=10,
     else:
         row["timely_lead_below_40"] = 0
     if redirect_mode:
+        if source_lookup and row["bufferedTriggerObserved"] != sum(
+                row[field] for field in ("bufferedTriggerLookups", *SOURCE_FIELDS)):
+            raise ValueError(f"{arm}: source-query closure failed")
         if row["bufferedRedirectSeen"] != sum(row[field] for field in (
                 "bufferedTriggerObserved", "bufferedRedirectIgnored",
                 "bufferedRedirectRejected", "bufferedRedirectDuplicate")):
@@ -147,11 +159,15 @@ def main():
     parser.add_argument("--queue-margin", type=int, default=10)
     parser.add_argument("--ftq-lookup", action="store_true",
                         help="Require every FTQ to query, including no-redirect FTQs.")
+    parser.add_argument("--source-lookup", action="store_true",
+                        help="Check source-branch query binding and unavailable evidence.")
     args = parser.parse_args()
     if args.ftq_lookup and not args.redirect_events:
         parser.error("--ftq-lookup requires --redirect-events")
-    rows = [check_run(args.root, "buffer-on", True, args.redirect_events, args.queue_margin, args.ftq_lookup),
-            check_run(args.root, "buffer-off", False, args.redirect_events, args.queue_margin, args.ftq_lookup)]
+    if args.source_lookup and not args.ftq_lookup:
+        parser.error("--source-lookup requires --ftq-lookup")
+    rows = [check_run(args.root, "buffer-on", True, args.redirect_events, args.queue_margin, args.ftq_lookup, args.source_lookup),
+            check_run(args.root, "buffer-off", False, args.redirect_events, args.queue_margin, args.ftq_lookup, args.source_lookup)]
     args.out.mkdir(parents=True, exist_ok=True)
     with (args.out / "per-workload.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
@@ -162,6 +178,7 @@ def main():
               "rows": rows, "performance_claim": None,
               "redirect_events": args.redirect_events,
               "ftq_lookup": args.ftq_lookup,
+              "source_lookup": args.source_lookup,
               "no_source_lookup_meaning": ("query performed without redirect; not skipped"
                                             if args.ftq_lookup else "historical skipped queries"),
               "queue_margin_cycles": args.queue_margin if args.redirect_events else None,

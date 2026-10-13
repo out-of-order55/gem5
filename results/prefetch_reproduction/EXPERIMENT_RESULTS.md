@@ -2196,3 +2196,38 @@ python3 results/prefetch_reproduction/06_running/pdip-ftq-lookup-buf-v1-20261013
 
 预期输出：analysis/per-workload.csv、validation.json、buffer-on.png/.pdf。未产生正式测量或性能结论。
 <!-- pdip-ftq-lookup-buf-v1-20261013-141022:end -->
+
+
+<!-- pdip-source-line-fix-20261013:rejection -->
+### 拒绝 FTQ 后继行绑定实验（2026-10-13）
+
+`pdip-ftq-lookup-buf-v1-20261013-141022` 使用 e0967b28fe 的错误训练key/time：把redirect源分支记录绑定到redirect后的首个FTQ，而不是源分支PC所在行及源查询时间。用户澄清后，该正式组在2026-10-13T15:01:41.470757+08:00停止，停止时6/11有completion marker，wrapper stopped，已核对无该组runner/gem5残留。整组 rejected，全部原始/派生值排除任何aggregate/IPC/accuracy结论；按AGENTS无效代码规则删除该组artifact，拒绝原因及终止证据保留于新[source-line smoke](05_smoke_setup/pdip-source-line-smoke-20261013-145928/rejected-formal.json)。替代修正验证目录：`pdip-source-line-smoke-20261013-145928`；尚未启动替代正式测量。先前e0967短测试仅验证当时后继绑定的内部闭合，其“源行绑定正确”的解释撤回。
+
+
+<!-- pdip-source-line-fix-20261013:accepted -->
+### PDIP buf 源分支行及源 FTQ 查询时间修正（2026-10-13）
+
+状态：源码/构建/统计smoke accepted；27/27生产helper单测、compression SID0两臂各100K短测试2/2通过。开始2026-10-13T14:59:28.614988+08:00，结束验收2026-10-13T15:17:54.384373+08:00；失败0、重试0、目标组无残留。旧后继绑定正式组rejected，未启动新正式测量。
+
+修正：每个FTQ仍以其插入项自身key查表；该实际key/tick经源FTQ→动态指令传递到redirect。buf训练key固定为redirect源分支PC所在行，时间仅允许绑定匹配的源查询，禁止借用后继/target FTQ。源证据missing/mismatch不参与timing选择。比较所有最多6条源时间，选最近timely，否则最早有效pre-miss fallback；`miss−sourceLookup >= refill−miss+10cycles` 保留。
+
+配置：FDIP+PDIP unified-trigger，512×8、tag10、training25%、BTB8192；buffer6、margin10、ignore_returns=true；block/direct，source-relative/timely/FEC/victim/SQL关闭。Binary SHA256 `d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30`。Source base f4e1fab239加本次patch及已保留dirty依赖，actual source/binary/config hash均有记录。
+
+| workload/arm | FTQ插入=查询 | observed | 源绑定 | missing | mismatch | selected | timely | fallback | trainingEvents |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| compression/buffer-on | 117392 | 1641 | 1559 | 0 | 82 | 147 | 147 | 0 | 7 |
+| compression/buffer-off | 117401 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 7 |
+
+指标来自core1 PDIP `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1` 唯一/final短测试stats块，actual config已核对。源绑定闭合1641=1559+0+82；admission1674=1641+ignored33；selector147=147+0=histogram samples=sum bins；FTQ查询、全部PDIP实例source closure及V2生命周期闭合通过。没有当前redirect仍查询1046次，lastTakenTriggers0；服务core0缺失源查询858且不查询/选择/训练，core2为0。
+
+82个mismatch表示缺少匹配的真实源查询证据，不能为它填后继时间；具体触发原因未逐事件追踪。只有27单测和短测试证据，不能推出IPC收益，context/source-relative未验证。计数不作GeoMean；没有新正式IPC/accuracy/timelyRate对照。
+
+证据/完整重跑命令：[EXPERIMENT.md](05_smoke_setup/pdip-source-line-smoke-20261013-145928/EXPERIMENT.md)；原始两臂目录：[buffer-on](05_smoke_setup/pdip-source-line-smoke-20261013-145928/buffer-on)、[buffer-off](05_smoke_setup/pdip-source-line-smoke-20261013-145928/buffer-off)；[逐workload CSV](05_smoke_setup/pdip-source-line-smoke-20261013-145928/analysis/per-workload.csv)；[PNG](05_smoke_setup/pdip-source-line-smoke-20261013-145928/analysis/selection-smoke.png)、[PDF](05_smoke_setup/pdip-source-line-smoke-20261013-145928/analysis/selection-smoke.pdf)。短测试launch使用冻结runner/binary和新的输出目录，完整命令见EXPERIMENT.md；正式launch不适用本次smoke。
+
+完成检查、分析/CSV及绘图使用同一条只读命令：
+
+```bash
+cd /data1/GB/gem5
+python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py --root results/prefetch_reproduction/05_smoke_setup/pdip-source-line-smoke-20261013-145928 --out /tmp/pdip-source-line-analysis-recheck-20261013-new --redirect-events --queue-margin 10 --ftq-lookup --source-lookup
+```
+<!-- pdip-source-line-fix-20261013:end -->

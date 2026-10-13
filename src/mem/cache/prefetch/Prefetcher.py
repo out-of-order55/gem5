@@ -897,7 +897,7 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "PDIP table key: baseline, unified-trigger, t0c-context, "
         "t1a-context, t1b-context, t1-context, t2-context, or t3-context; "
         "default unified-trigger queries the inserted FTQ key; training uses "
-        "the saved FTQ key selected by the training policy",
+        "that FTQ key or a selected redirect source-branch key",
     )
     target_address_bits = Param.Unsigned(
         34, "Physical-address bits stored for each PDIP target"
@@ -912,7 +912,8 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     )
     buffered_trigger_training = Param.Bool(
         False,
-        "Lookup/train PDIP from applied branch redirects in a bounded history",
+        "Select training source branches by their original FTQ query time; "
+        "each FTQ still queries its own key",
     )
     buffered_trigger_entries = Param.Unsigned(
         6, "Number of applied branch redirect events retained for training"

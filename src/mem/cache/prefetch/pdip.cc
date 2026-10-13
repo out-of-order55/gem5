@@ -2561,19 +2561,6 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     const Addr table_lookup_key = lookupKey(state, lookup);
     state.tableLookupKey = table_lookup_key;
     state.insertTick = curTick();
-    if (bufferedTriggerTraining && state.redirectTrigger &&
-        (!useTriggerPosition || branch_lookup) &&
-        bufferedTriggerHistory.bindLookup(state.redirectTrigger,
-                                          table_lookup_key, curTick())) {
-        auto &event = *state.redirectTrigger;
-        event.ftn = state.ftn;
-        event.cfiType = state.cfiType;
-        event.predictedSuccessor = state.predictedSuccessor;
-        event.previousCfi1 = state.previousCfi1;
-        event.previousCfi2 = state.previousCfi2;
-        event.pathHash = state.pathHash;
-        stats.bufferedTriggerLookups++;
-    }
     auto &applied_redirect = coarseRedirects[tid];
     if (!applied_redirect.consumed && applied_redirect.tick != MaxTick &&
         state.insertTick >= applied_redirect.tick) {
@@ -2638,6 +2625,8 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
         stats.branchBlockLookups++;
     else
         stats.nipLookups++;
+    ft->pdipLookupKey = table_lookup_key;
+    ft->pdipLookupTick = curTick();
     issueTargets(table_lookup_key, tid, ft->ftNum());
 }
 
@@ -4061,6 +4050,18 @@ PriorityDirectedPrefetcher::notifyFetchRedirect(
             event->redirectTick = curTick();
             event->trigger = useTriggerPosition ? inst->pcState().instAddr() :
                 blockAddress(inst->pcState().instAddr());
+            event->tableKey = event->trigger;
+            event->ftn = inst->pdipSourceFtqId;
+            if (bufferedTriggerHistory.bindSourceLookup(
+                    event, inst->pdipSourceLookupKey,
+                    inst->pdipSourceLookupTick)) {
+                stats.bufferedTriggerLookups++;
+            } else if (inst->pdipSourceLookupKey == MaxAddr ||
+                       inst->pdipSourceLookupTick == MaxTick) {
+                stats.bufferedTriggerSourceLookupMissing++;
+            } else {
+                stats.bufferedTriggerSourceLookupMismatch++;
+            }
             const auto pa = fetchPcToPaddr[tid].find(
                 blockAddress(inst->pcState().instAddr()));
             event->triggerPaddr = pa == fetchPcToPaddr[tid].end() ? MaxAddr :
@@ -4069,6 +4070,7 @@ PriorityDirectedPrefetcher::notifyFetchRedirect(
             event->resteerPath = true;
             auto &metadata = event->triggerMetadata;
             metadata.branchType = branch_prediction::getBranchType(inst->staticInst);
+            event->cfiType = metadata.branchType;
             metadata.predictedTaken = inst->readPredTaken() ? 1 : 0;
             metadata.actualTaken = (inst->isUncondCtrl() ||
                                     inst->pcState().branching()) ? 1 : 0;
@@ -5028,7 +5030,11 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(bufferedRedirectDuplicate, statistics::units::Count::get(),
                "Repeated notifications of an already admitted dynamic branch"),
       ADD_STAT(bufferedTriggerLookups, statistics::units::Count::get(),
-               "Redirect events bound to their first available FTQ lookup"),
+               "Redirect events bound to the exact source-branch FTQ query"),
+      ADD_STAT(bufferedTriggerSourceLookupMissing, statistics::units::Count::get(),
+               "Admitted redirects without a source FTQ query snapshot"),
+      ADD_STAT(bufferedTriggerSourceLookupMismatch, statistics::units::Count::get(),
+               "Admitted redirects whose FTQ did not query the source branch key"),
       ADD_STAT(bufferedTriggerNoSourceLookups, statistics::units::Count::get(),
                "Buffered-arm FTQ queries performed without a current redirect"),
       ADD_STAT(bufferedTriggerOriginalRedirect, statistics::units::Count::get(),

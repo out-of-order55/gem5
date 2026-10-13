@@ -128,6 +128,11 @@ class FetchTarget
     int callCondDirection = -1, callCondConfidence = -1;
     bool callCondEarlyDetected = false;
 
+    // Exact PDIP query made when this dynamic FTQ entry was inserted.
+    // Copy it to fetched instructions before the FTQ can be consumed.
+    Addr pdipLookupKey = MaxAddr;
+    Tick pdipLookupTick = MaxTick;
+
     /* Start address of the basic block */
     Addr
     startAddress()

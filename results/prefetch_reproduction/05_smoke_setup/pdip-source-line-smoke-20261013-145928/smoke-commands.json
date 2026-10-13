@@ -1,0 +1,60 @@
+{
+  "buffer-on": {
+    "env": {
+      "PDIP_REPO_ROOT": "/data1/GB/gem5",
+      "PDIP_GEM5_BIN": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/binary/gem5.fast",
+      "PDIP_GEM5_CONFIG": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/configuration/svr-simpoint-run-x86.py"
+    },
+    "argv": [
+      "python3",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/runner/run_prefetchers.py",
+      "--checkpoint-kind",
+      "functional",
+      "--config",
+      "pdip",
+      "--pdip-profile",
+      "buffered-trigger",
+      "--pdip-buffered-trigger-queue-margin",
+      "10",
+      "--workload",
+      "compression",
+      "--test-insts",
+      "100000",
+      "--jobs",
+      "1",
+      "--timeout",
+      "120",
+      "--out",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/buffer-on"
+    ]
+  },
+  "buffer-off": {
+    "env": {
+      "PDIP_REPO_ROOT": "/data1/GB/gem5",
+      "PDIP_GEM5_BIN": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/binary/gem5.fast",
+      "PDIP_GEM5_CONFIG": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/configuration/svr-simpoint-run-x86.py"
+    },
+    "argv": [
+      "python3",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/runner/run_prefetchers.py",
+      "--checkpoint-kind",
+      "functional",
+      "--config",
+      "pdip",
+      "--pdip-profile",
+      "baseline",
+      "--pdip-buffered-trigger-queue-margin",
+      "10",
+      "--workload",
+      "compression",
+      "--test-insts",
+      "100000",
+      "--jobs",
+      "1",
+      "--timeout",
+      "120",
+      "--out",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/buffer-off"
+    ]
+  }
+}

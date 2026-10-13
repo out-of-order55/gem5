@@ -38,15 +38,16 @@ class BufferedRedirectHistory
         return true;
     }
 
-    // Keep identity and timing from the same real FTQ query. Later FTQs
-    // associated with the redirect must not overwrite either field.
-    bool bindLookup(const Entry &entry, Addr table_key, Tick now)
+    // Require the source branch's exact FTQ query. A successor query, even
+    // from the same thread or PC recurrence, cannot supply its timestamp.
+    bool bindSourceLookup(const Entry &entry, Addr query_key, Tick query_tick)
     {
         if (!entry || entry->squashed || entry->lookupTick != MaxTick ||
-            table_key == MaxAddr || now == MaxTick)
+            entry->trigger == MaxAddr || query_key != entry->trigger ||
+            query_tick == MaxTick || query_tick > entry->redirectTick)
             return false;
-        entry->tableKey = table_key;
-        entry->lookupTick = now;
+        entry->tableKey = entry->trigger;
+        entry->lookupTick = query_tick;
         return true;
     }
 
@@ -80,8 +81,8 @@ struct RefillTriggerSelection
     bool timely = false;
 };
 
-// History is ordered by insertion time. Eligibility supplies the PDIP thread,
-// trigger-source, and squash checks; timestamps are compared in ticks.
+// Redirect insertion order need not match source FTQ query order. Compare all
+// eligible timestamps to select the latest timely or earliest fallback query.
 template <class Trigger, class Eligible, class LookupTick>
 RefillTriggerSelection<Trigger>
 selectRefillTrigger(const std::deque<Trigger> &history, Tick miss_tick,
@@ -97,18 +98,21 @@ selectRefillTrigger(const std::deque<Trigger> &history, Tick miss_tick,
     const bool overflow = queue_margin > MaxTick - service;
     const Tick required_lead = overflow ? MaxTick : service + queue_margin;
     const Trigger *fallback = nullptr;
+    const Trigger *timely = nullptr;
     for (auto it = history.rbegin(); it != history.rend(); ++it) {
         const Tick lookup = lookup_tick(*it);
         if (!eligible(*it) || lookup == MaxTick || lookup > miss_tick)
             continue;
         // Compare intervals directly: a negative deadline admits no timely
         // trigger, including a trigger inserted at tick zero.
-        if (!overflow && miss_tick - lookup >= required_lead)
-            return {&*it, true};
+        if (!overflow && miss_tick - lookup >= required_lead &&
+            (!timely || lookup > lookup_tick(*timely)))
+            timely = &*it;
         if (!fallback || lookup < lookup_tick(*fallback))
             fallback = &*it;
     }
-    return {fallback, false};
+    return timely ? RefillTriggerSelection<Trigger>{timely, true} :
+                    RefillTriggerSelection<Trigger>{fallback, false};
 }
 
 } // namespace prefetch

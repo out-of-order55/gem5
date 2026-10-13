@@ -133,6 +133,10 @@ class DynInst : public ExecContext, public RefCounted
     // Admission belongs to this dynamic branch, including duplicate probes
     // after its history entry was replaced or after a stats reset.
     bool pdipRedirectAdmitted = false;
+    // Source FTQ identity/query snapshot survives FTQ removal and redirect.
+    uint64_t pdipSourceFtqId = 0;
+    Addr pdipSourceLookupKey = MaxAddr;
+    Tick pdipSourceLookupTick = MaxTick;
     bool pdipPrefetchAtFetch = false;
     uint64_t pdipPrefetchResidencyId = 0;
     Addr pdipPrefetchPhysicalLine = 0;

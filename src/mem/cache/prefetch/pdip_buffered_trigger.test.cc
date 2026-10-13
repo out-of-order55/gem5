@@ -156,11 +156,30 @@ TEST(PdipBufferedTrigger, ZeroServiceStillRequiresQueueMargin)
     EXPECT_TRUE(result.timely);
 }
 
+TEST(PdipBufferedTrigger, RedirectOrderDoesNotReplaceLatestTimelyQuery)
+{
+    // An older source query can redirect after a newer source query.
+    const std::deque<Trigger> history{{60}, {20}, {95}, {50}};
+    const auto result = select(history, 100, 130, 10);
+    ASSERT_NE(result.trigger, nullptr);
+    EXPECT_EQ(result.trigger->lookupTick, 60);
+    EXPECT_TRUE(result.timely);
+}
+
+TEST(PdipBufferedTrigger, UnorderedSourceQueriesKeepEarliestFallback)
+{
+    const auto result = select({{95}, {85}, {90}}, 100, 130, 10);
+    ASSERT_NE(result.trigger, nullptr);
+    EXPECT_EQ(result.trigger->lookupTick, 85);
+    EXPECT_FALSE(result.timely);
+}
+
 struct Redirect
 {
     ThreadID tid = 0;
     uint64_t branchSeq = 0;
-    Addr pc = 0x1000;
+    Addr trigger = 0x1000;
+    Tick redirectTick = 50;
     Addr tableKey = MaxAddr;
     Tick lookupTick = MaxTick;
     bool squashed = false;
@@ -174,12 +193,12 @@ TEST(PdipBufferedRedirect, OneDynamicBranchIsAdmittedOnce)
     EXPECT_TRUE(history.admit(event, admitted, 6));
     EXPECT_FALSE(history.admit(event, admitted, 6));
     EXPECT_EQ(history.entries.size(), 1);
-    EXPECT_TRUE(history.bindLookup(event, 0x8000, 10));
+    EXPECT_TRUE(history.bindSourceLookup(event, 0x1000, 10));
     for (Tick ftq_tick : {20, 30, 40})
-        EXPECT_FALSE(history.bindLookup(event, 0x8040, ftq_tick));
+        EXPECT_FALSE(history.bindSourceLookup(event, 0x8040, ftq_tick));
     EXPECT_EQ(event->lookupTick, 10);
-    EXPECT_EQ(event->tableKey, 0x8000);
-    EXPECT_NE(event->tableKey, event->pc);
+    EXPECT_EQ(event->tableKey, 0x1000);
+    EXPECT_EQ(event->tableKey, event->trigger);
     EXPECT_EQ(history.entries.size(), 1);
 }
 
@@ -194,7 +213,7 @@ TEST(PdipBufferedRedirect, SamePcWithNewDynamicBranchUsesAnotherEntry)
     EXPECT_TRUE(history.admit(first, admitted_first, 6));
     EXPECT_TRUE(history.admit(second, admitted_second, 6));
     EXPECT_EQ(history.entries.size(), 2);
-    EXPECT_EQ(first->pc, second->pc);
+    EXPECT_EQ(first->trigger, second->trigger);
 }
 
 TEST(PdipBufferedRedirect, CapacityReplacementDoesNotEnableReadmission)
@@ -221,7 +240,7 @@ TEST(PdipBufferedRedirect, OlderRecoveryInvalidatesRetainedMissReferences)
     event->branchSeq = 100;
     bool admitted = false;
     history.admit(event, admitted, 1);
-    history.bindLookup(event, 0x8000, 10);
+    history.bindSourceLookup(event, 0x1000, 10);
     auto next = std::make_shared<Redirect>();
     next->branchSeq = 200;
     bool next_admitted = false;
@@ -232,8 +251,8 @@ TEST(PdipBufferedRedirect, OlderRecoveryInvalidatesRetainedMissReferences)
     EXPECT_FALSE(event->squashed);
     EXPECT_EQ(history.squash(0, 99), 1); // older recovery kills retained event
     EXPECT_TRUE(event->squashed);
-    EXPECT_FALSE(history.bindLookup(event, 0x8040, 20));
-    EXPECT_EQ(event->tableKey, 0x8000);
+    EXPECT_FALSE(history.bindSourceLookup(event, 0x8040, 20));
+    EXPECT_EQ(event->tableKey, 0x1000);
     EXPECT_EQ(history.squash(0, 99), 0);
 }
 
@@ -281,13 +300,66 @@ TEST(PdipBufferedRedirect, MissingLookupIdentityOrTimeDoesNotBind)
 {
     BufferedRedirectHistory<Redirect> history;
     auto event = std::make_shared<Redirect>();
-    EXPECT_FALSE(history.bindLookup(event, MaxAddr, 10));
-    EXPECT_FALSE(history.bindLookup(event, 0x8000, MaxTick));
+    EXPECT_FALSE(history.bindSourceLookup(event, MaxAddr, 10));
+    EXPECT_FALSE(history.bindSourceLookup(event, 0x1000, MaxTick));
     EXPECT_EQ(event->lookupTick, MaxTick);
     EXPECT_EQ(event->tableKey, MaxAddr);
-    EXPECT_TRUE(history.bindLookup(event, 0x8000, 10));
-    EXPECT_EQ(event->tableKey, 0x8000);
+    EXPECT_TRUE(history.bindSourceLookup(event, 0x1000, 10));
+    EXPECT_EQ(event->tableKey, 0x1000);
     EXPECT_EQ(event->lookupTick, 10);
+}
+
+TEST(PdipBufferedRedirect, SuccessorFtqCannotProvideSourceKeyOrTime)
+{
+    BufferedRedirectHistory<Redirect> history;
+    auto event = std::make_shared<Redirect>();
+    EXPECT_FALSE(history.bindSourceLookup(event, 0x8000, 10));
+    EXPECT_FALSE(history.bindSourceLookup(event, 0x8040, 20));
+    EXPECT_EQ(event->tableKey, MaxAddr);
+    EXPECT_EQ(event->lookupTick, MaxTick);
+    EXPECT_TRUE(history.bindSourceLookup(event, event->trigger, 5));
+    EXPECT_EQ(event->tableKey, 0x1000);
+    EXPECT_EQ(event->lookupTick, 5);
+}
+
+TEST(PdipBufferedRedirect, SourceQueryMustPrecedeAppliedRedirect)
+{
+    BufferedRedirectHistory<Redirect> history;
+    auto event = std::make_shared<Redirect>();
+    EXPECT_FALSE(history.bindSourceLookup(event, event->trigger, 51));
+    EXPECT_TRUE(history.bindSourceLookup(event, event->trigger, 50));
+}
+
+TEST(PdipBufferedRedirect, MissingSourceBranchCannotBeBound)
+{
+    BufferedRedirectHistory<Redirect> history;
+    EXPECT_FALSE(history.bindSourceLookup(nullptr, 0x1000, 10));
+    auto event = std::make_shared<Redirect>();
+    event->trigger = MaxAddr;
+    EXPECT_FALSE(history.bindSourceLookup(event, MaxAddr, 10));
+    EXPECT_EQ(event->lookupTick, MaxTick);
+}
+
+TEST(PdipBufferedRedirect, SamePcRecurrencesRetainTheirOwnSourceQueryTime)
+{
+    BufferedRedirectHistory<Redirect> history;
+    auto older = std::make_shared<Redirect>();
+    auto newer = std::make_shared<Redirect>();
+    older->branchSeq = 100;
+    newer->branchSeq = 200;
+    older->redirectTick = 60;
+    newer->redirectTick = 50;
+    bool old_admitted = false, new_admitted = false;
+    history.admit(newer, new_admitted, 2);
+    history.admit(older, old_admitted, 2);
+    EXPECT_TRUE(history.bindSourceLookup(older, older->trigger, 10));
+    EXPECT_TRUE(history.bindSourceLookup(newer, newer->trigger, 30));
+    const auto result = selectRefillTrigger(history.entries, 100, 160, 10,
+        [](const auto &event) { return !event->squashed; },
+        [](const auto &event) { return event->lookupTick; });
+    ASSERT_NE(result.trigger, nullptr);
+    EXPECT_EQ(*result.trigger, newer);
+    EXPECT_TRUE(result.timely);
 }
 
 } // anonymous namespace

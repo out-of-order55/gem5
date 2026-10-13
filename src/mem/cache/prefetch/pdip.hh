@@ -246,8 +246,8 @@ class PriorityDirectedPrefetcher : public Base
         uint64_t itlbDecodeStallCycles = 0;
         bool opportunity = false;
     };
-    // One entry per applied dynamic branch redirect, bound to its first
-    // subsequent PDIP lookup. Shared validity survives history replacement.
+    // One entry per applied dynamic branch redirect. Its query snapshot comes
+    // from the source instruction's FTQ, never a successor FTQ.
     struct BufferedPdipTrigger {
         Addr trigger = MaxAddr;
         Addr triggerPaddr = MaxAddr;
@@ -263,9 +263,8 @@ class PriorityDirectedPrefetcher : public Base
         uint64_t branchSeq = 0;
         Tick redirectTick = MaxTick;
         Tick lookupTick = MaxTick;
-        // The table key from the first FTQ insertion associated with this
-        // redirect.  The redirect trigger is used for timing eligibility;
-        // the FTQ lookup key is used for lookup and training identity.
+        // Source branch key. Timing is eligible only if that exact source
+        // FTQ queried this key; missing/mismatched evidence stays unbound.
         Addr tableKey = MaxAddr;
         bool resteerPath = false;
         bool squashed = false;
@@ -1002,6 +1001,8 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar bufferedRedirectRejected;
         statistics::Scalar bufferedRedirectDuplicate;
         statistics::Scalar bufferedTriggerLookups;
+        statistics::Scalar bufferedTriggerSourceLookupMissing;
+        statistics::Scalar bufferedTriggerSourceLookupMismatch;
         statistics::Scalar bufferedTriggerNoSourceLookups;
         statistics::Scalar bufferedTriggerOriginalRedirect;
         statistics::Scalar bufferedTriggerNoSourceTraining;

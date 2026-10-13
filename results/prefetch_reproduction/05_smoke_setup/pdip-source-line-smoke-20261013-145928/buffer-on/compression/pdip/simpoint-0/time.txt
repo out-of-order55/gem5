@@ -1,0 +1,23 @@
+	Command being timed: "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/buffer-on/compression/pdip/simpoint-0 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/configuration/svr-simpoint-run-x86.py --workload compression --sid 0 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64/disk.img --checkpoint-dir /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/buffer-on/.paper-links/checkpoints --simpoint-dir /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-source-line-smoke-20261013-145928/buffer-on/.paper-links/simpoints --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-key-mode unified-trigger --btb-entries 8192 --l2-rp lru --pdip --test-insts 100000"
+	User time (seconds): 16.04
+	System time (seconds): 2.42
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:18.51
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 3583596
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 26
+	Minor (reclaiming a frame) page faults: 907447
+	Voluntary context switches: 264
+	Involuntary context switches: 1823
+	Swaps: 0
+	File system inputs: 212560
+	File system outputs: 7184
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
