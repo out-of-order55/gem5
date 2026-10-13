@@ -132,3 +132,17 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_ma
 ```bash
 python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_redirect_margin_geomean.py --analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345 --out /tmp/pdip-redirect-margin-geomean-recheck-new
 ```
+
+
+## Accuracy / timely rate / IPC comparison requested by the user (2026-10-13)
+
+- Compare all 11 workloads and GeoMean against the accepted historical buffer-off T0 from `pdip-buffered-refill-pair-v1-20261011-233254`. Registered Oct8 baseline lacks V2 timelyUseful/lateUseful fields; T0 IPC exactly matches it on all workloads, so the V2-capable T0 is the common reference for all three metrics.
+- Source: final core1 PDIP child prefetchMetricsV2. accuracy=(timelyUseful+lateUseful)/accepted, timelyRate=timelyUseful/(timelyUseful+lateUseful); IPC=committed instructions/numCycles. pp denotes percentage-point difference, relative change is (buf/base-1)*100%.
+- Both configurations/ROI/input fingerprints verified; identical frozen V2 validator, accepted raw hashes and all 22 runs' FDIP/PDIP/Multi V2 closures rechecked. T0 supervisor orphaned state remains preserved under existing accepted task-level reconciliation.
+- GeoMean accuracy=65.146774% -> 78.860364% (+21.050299% relative); timelyRate=81.156815% -> 95.008576% (+17.067896% relative); IPC ratio=1.010060313x (+1.006031%). Rates improve on all workloads, IPC rises on 7 and falls on 4.
+- Different binaries; historical mathematical summary without controlled causality, reusable baseline registration or full-workload weighting. Rate GeoMean is not pooled request rate. No simulation launched.
+- Outputs `metrics-baseline-comparison-20261013-113433/`: two PNG/PDF comparison figures, 12-row per-workload.csv, 22-row raw-counts.csv, validation.json and independent-validation.json. Raw counts/rates/IPC/ratios/GeoMean independently checked at Decimal precision64; figures reviewed.
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_margin_metrics.py --t0-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 --t0-analysis results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600 --buf-root results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723 --buf-analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721 --ipc-comparison results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345 --out /tmp/pdip-redirect-margin-metrics-baseline-recheck-new
+```

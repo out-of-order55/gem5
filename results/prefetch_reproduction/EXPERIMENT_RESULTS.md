@@ -2019,3 +2019,47 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_redirect_margi
 
 该命令只读既有数据并生成 PNG/PDF/CSV/provenance；正式 launch 不适用于本次绘图。
 <!-- pdip-redirect-margin-geomean-20261013:end -->
+
+
+<!-- pdip-redirect-margin-metrics-comparison-20261013:begin -->
+### buf +10 相对 baseline：准确率、及时率、IPC 完整对照（2026-10-13）
+
+按用户请求追加三项共同口径对照，全 11 workload + GeoMean，未启动 gem5。PDIP 指标来自 core1 子对象 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.prefetchMetricsV2`，不是 FDIP/PDIP wrapper 合并值。
+
+登记的 2026-10-08 baseline 没有 V2 逐请求 timelyUseful/lateUseful 计数，旧 `pfUseful/pfIssued` 不与新 V2 accuracy 混算。因此采用最近已验收 `pdip-buffered-refill-pair-v1-20261011-233254` 的 buffer-off T0 作为三项指标共同基准；它仍是固定 FDIP+PDIP unified-trigger baseline 定义，不是该轮旧 buffer-on。其 11 项 IPC 全部与登记 baseline raw instructions/cycles 及此前历史 IPC 对照精确一致。
+
+T0 binary SHA256 `5661bb6e6a688ae10ba9368f809ead32ba8d51d2ee9dce80647fee35c2aec757`，新 buf `83a9c86802184c5aa0b6b1cbcc8a2e6b0550c51257bd2320ac2ca398bbfa5717`，两者不同。T0 原 supervisor 状态仍为 orphaned，依原 accepted v2 的 11 项子任务 exit0/unique markers/config/ROI/closure 恢复验收，不补造 supervisor exit；本次重新校验全部用于比较的 22 个 raw run。保持不同 binary 历史比较，不登记 reusable baseline 或声称受控因果收益。
+
+两组实际配置均验证 unified-trigger、512×8/tag10/train25%/BTB8192，core1 和固定 11 workload/SID、10M warmup/100M measurement 匹配；70 个外部内容指纹匹配。T0/新 buf 采用同一冻结 V2 validator（SHA256 `952707b5892ac59576146d45b96f20274ac86fda993dfaf039166dedc6cfd807`）；二进制及 stats/config/log/command/exit 的 accepted hash 重新验证，所有 FDIP/PDIP/Multi 两块 V2/requestor/shared-demand/lifecycle 闭合通过。
+
+准确率=(timelyUseful+lateUseful)/accepted，pending 保留在分母；及时率=timelyUseful/(timelyUseful+lateUseful)，只描述有用请求。IPC=final core1 committed instructions/numCycles。pp 为百分点差，IPC 相对变化=(buf/base−1)×100%。
+
+| workload | baseline → buf 准确率 | Δaccuracy (pp) | baseline → buf 及时率 | Δtimely (pp) | IPC 相对变化 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| verilator | 68.741% → 83.504% | +14.763 | 77.329% → 92.864% | +15.535 | +0.429% |
+| kafka | 48.852% → 58.534% | +9.682 | 87.694% → 98.656% | +10.961 | -4.221% |
+| tpcc2 | 37.743% → 43.455% | +5.712 | 88.023% → 95.362% | +7.339 | -0.068% |
+| tomcat | 58.081% → 72.780% | +14.699 | 86.374% → 98.095% | +11.721 | -0.176% |
+| ycsb | 87.067% → 91.706% | +4.639 | 75.210% → 95.284% | +20.074 | +0.357% |
+| twitter | 86.906% → 93.921% | +7.016 | 83.130% → 94.859% | +11.730 | +1.437% |
+| voter | 87.881% → 93.713% | +5.832 | 84.671% → 97.961% | +13.290 | +2.770% |
+| smallbank | 62.717% → 86.101% | +23.384 | 78.069% → 92.762% | +14.693 | +2.386% |
+| tatp | 66.818% → 86.866% | +20.048 | 79.932% → 94.249% | +14.317 | +4.423% |
+| sibench | 66.430% → 90.054% | +23.624 | 78.355% → 95.057% | +16.702 | -0.948% |
+| noop | 65.829% → 87.290% | +21.461 | 75.378% → 90.285% | +14.907 | +5.012% |
+| GeoMean | 65.147% → 78.860% | +13.714 | 81.157% → 95.009% | +13.852 | +1.006% |
+
+11 项 accuracy/timely 都上升，IPC 为 7 上升、4 下降。Kafka 的 accuracy +9.682pp、timely +10.961pp 而 IPC −4.221%；sibench accuracy +23.624pp、timely +16.702pp 而 IPC −0.948%。说明更高 accuracy/timely 与本次 IPC 变化并非一致，当前不能直接用它们作 IPC 因果归因。
+
+GeoMean 按每 workload 等权：accuracy 65.146774% → 78.860364%，相对变化 +21.050299%；timely 81.156815% → 95.008576%，相对变化 +17.067896%；IPC ratio 1.010060313×（+1.006031%）。Rate GeoMean 是 workload 描述性摘要，非按 raw 请求数合并后的 pooled rate；无全 workload/多 SimPoint 权重。所有 raw counts 仅在各 workload 原样保存，不对事件数取 GeoMean。
+
+产物：[准确率/及时率与 IPC 对照 PNG](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/metrics-baseline-comparison-20261013-113433/metrics-comparison.png)、[PDF](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/metrics-baseline-comparison-20261013-113433/metrics-comparison.pdf)、[三项相对变化 PNG](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/metrics-baseline-comparison-20261013-113433/relative-changes.png)、[PDF](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/metrics-baseline-comparison-20261013-113433/relative-changes.pdf)、[完整 12 行 CSV](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/metrics-baseline-comparison-20261013-113433/per-workload.csv)、[22 行 raw counts](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/metrics-baseline-comparison-20261013-113433/raw-counts.csv)、[accepted hash/闭合验证](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/metrics-baseline-comparison-20261013-113433/validation.json)、[独立64位精度验证](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/metrics-baseline-comparison-20261013-113433/independent-validation.json)。图像数值/布局目视检查通过；所有 rate/IPC/比例与独立 Decimal 计算一致。
+
+复核/CSV/绘图命令（从 `/data1/GB/gem5` 执行，使用新的输出目录）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_margin_metrics.py --t0-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 --t0-analysis results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254/analysis-v2-20261012-1600 --buf-root results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723 --buf-analysis results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/analysis-v2-20261012-220721 --ipc-comparison results/prefetch_reproduction/03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/ipc-baseline-comparison-20261012-224345 --out /tmp/pdip-redirect-margin-metrics-baseline-recheck-new
+```
+
+同一命令生成两组 PNG/PDF、CSV、raw counts 和 validation；正式 launch 不适用于本次只读历史分析。
+<!-- pdip-redirect-margin-metrics-comparison-20261013:end -->
