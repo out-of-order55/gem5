@@ -1,0 +1,42 @@
+{
+  "valid": true,
+  "script_sha256": "4a7b3ea38538801ef3c7094612531eb4d02343758c57492b68d6a8e5b5c0bee3",
+  "checks": [
+    {
+      "arm": "buffer-on",
+      "cpu": 0,
+      "valid_counts_pass": true,
+      "corrupted_counts_rejected": true
+    },
+    {
+      "arm": "buffer-on",
+      "cpu": 1,
+      "valid_counts_pass": true,
+      "corrupted_counts_rejected": true
+    },
+    {
+      "arm": "buffer-on",
+      "cpu": 2,
+      "valid_counts_pass": true,
+      "corrupted_counts_rejected": true
+    },
+    {
+      "arm": "buffer-off",
+      "cpu": 0,
+      "valid_counts_pass": true,
+      "corrupted_counts_rejected": true
+    },
+    {
+      "arm": "buffer-off",
+      "cpu": 1,
+      "valid_counts_pass": true,
+      "corrupted_counts_rejected": true
+    },
+    {
+      "arm": "buffer-off",
+      "cpu": 2,
+      "valid_counts_pass": true,
+      "corrupted_counts_rejected": true
+    }
+  ]
+}

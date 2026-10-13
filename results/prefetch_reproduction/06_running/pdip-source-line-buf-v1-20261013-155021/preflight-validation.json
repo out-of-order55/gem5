@@ -1,0 +1,65 @@
+{
+  "valid": true,
+  "checked_at": "2026-10-13T15:54:03.195831+08:00",
+  "experiment_id": "pdip-source-line-buf-v1-20261013-155021",
+  "preflight_documents": 2,
+  "python_syntax_files": 19,
+  "shell_syntax": true,
+  "dry_run_commands": 11,
+  "expected_scope": [
+    [
+      "benchbase-noop",
+      0
+    ],
+    [
+      "benchbase-sibench",
+      0
+    ],
+    [
+      "benchbase-smallbank",
+      1
+    ],
+    [
+      "benchbase-tatp",
+      0
+    ],
+    [
+      "benchbase-tpcc2.no_security_features",
+      2
+    ],
+    [
+      "benchbase-twitter",
+      3
+    ],
+    [
+      "benchbase-voter",
+      3
+    ],
+    [
+      "benchbase-ycsb",
+      3
+    ],
+    [
+      "kafka.final",
+      2
+    ],
+    [
+      "tomcat.dacapo-new",
+      1
+    ],
+    [
+      "verilator",
+      0
+    ]
+  ],
+  "source_lookup": true,
+  "ftq_lookup": true,
+  "queue_margin_cycles": 10,
+  "binary_sha256": "d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30",
+  "frozen_hashes_checked": 27,
+  "external_identities_checked": 70,
+  "completed_smoke": 2,
+  "unit_tests": 27,
+  "formal_processes_launched": false,
+  "owned_processes": []
+}

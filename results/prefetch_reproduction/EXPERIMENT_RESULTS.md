@@ -2231,3 +2231,34 @@ cd /data1/GB/gem5
 python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py --root results/prefetch_reproduction/05_smoke_setup/pdip-source-line-smoke-20261013-145928 --out /tmp/pdip-source-line-analysis-recheck-20261013-new --redirect-events --queue-margin 10 --ftq-lookup --source-lookup
 ```
 <!-- pdip-source-line-fix-20261013:end -->
+
+
+<!-- pdip-source-line-buf-v1-20261013-155021:begin -->
+### 源分支行/源FTQ时间修正后的 buf-trigger 正式运行准备（2026-10-13）
+
+状态：planned，未启动，0/11；prepare时间2026-10-13T15:50:21.888535+08:00。只运行buf-trigger；新源行修正ccda745ce2，固定miss-refill+10cycles。新目录：[EXPERIMENT.md](06_running/pdip-source-line-buf-v1-20261013-155021/EXPERIMENT.md)，全部完成验收后归类03_diagnostics。
+
+配置：FDIP+PDIP unified-trigger，512×8、tag10、training25%、BTB8192；buffer6、margin10cycles、ignore_returns=true；block/direct，source-relative/timely/FEC/ideal/victim/SQL关闭。Frozen binary SHA256 d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30，与accepted源行smoke一致；actual8相关source hash未变。源key/time只来自该动态分支自身源FTQ，missing/mismatch不借用后继时间；每个FTQ仍查询自身key。
+
+范围：11固定quick SimPoint，10M warmup＋100M measurement，jobs16上限16，单任务timeout24000s，wrapper wall604800s。具体workload/SID冻结在inputs/quick-points.csv；其中历史IPC列仅为选择来源，不作当前baseline。
+
+指标：core1 commitStats0.numInsts/numCycles的原始IPC；core1 PDIP board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1 的V2请求结果accuracy=(timely+late)/accepted、timelyRate=timely/(timely+late)；最终measurement块。新增sourceMissing/Mismatch及changed bound counter检查observed=bound+missing+mismatch，两stats块、所有PDIP实例均检查；同时FTQ 1:1、admission、selector/histogram和V2闭合。
+
+已准备并验证：两份完整preflight、19Python语法、shell语法、11dry-run实际argv、27冻结hash、70外部input identity，accepted源行27/27单测及2/2短测试重解析和source/FTQ闭合损坏拒绝；没有启动gem5。Formal gate：用户wrapper启动、11/11独有SimPoint marker、exit0、实际config/10M+100M ROI、2stats块、hash/closure检查及无残留，然后生成逐workload CSV与PNG/PDF。单臂没有相对baseline IPC/GeoMean或因果结论。
+
+用户启动命令（launch-user.sh exec同一完整wrapper，确切argv见EXPERIMENT.md）：
+
+~~~bash
+cd /data1/GB/gem5
+bash results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/launch-user.sh
+~~~
+
+监控及全部完成后的验收/CSV/绘图：
+
+~~~bash
+util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/buffer-on --follow
+python3 results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_margin_buf.py --root results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021 --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/analysis
+~~~
+
+预期输出analysis/per-workload.csv、validation.json、buffer-on.png/.pdf。未产生本轮正式性能数据；旧错误后继绑定组rejected，不重启。
+<!-- pdip-source-line-buf-v1-20261013-155021:end -->
