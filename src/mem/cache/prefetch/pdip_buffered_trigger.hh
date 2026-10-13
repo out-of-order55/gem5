@@ -38,10 +38,14 @@ class BufferedRedirectHistory
         return true;
     }
 
-    bool bindLookup(const Entry &entry, Tick now)
+    // Keep identity and timing from the same real FTQ query. Later FTQs
+    // associated with the redirect must not overwrite either field.
+    bool bindLookup(const Entry &entry, Addr table_key, Tick now)
     {
-        if (!entry || entry->squashed || entry->lookupTick != MaxTick)
+        if (!entry || entry->squashed || entry->lookupTick != MaxTick ||
+            table_key == MaxAddr || now == MaxTick)
             return false;
+        entry->tableKey = table_key;
         entry->lookupTick = now;
         return true;
     }

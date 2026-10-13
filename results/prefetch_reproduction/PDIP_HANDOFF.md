@@ -415,3 +415,14 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_buffered_histo
 3. **可选 buffer 参数消融**：后续可比较 entries `1/3/6/12`，观察 timely selection、training coverage、replacement 和 request outcomes。service latency 始终使用本次 refill 的实际值，兼容参数不作为消融变量；尚未准备或启动对应矩阵。
 4. **保留 target encoding 独立变量**：先完成 direct encoding 的 buffer 对照，再单独评估 source-relative 或 target dictionary，避免把 encoding layout 与 trigger timing 混成一个结论。
 5. **结果登记**：受控矩阵通过 completion、stats、closure、binary provenance 和 residual-process 门禁后，再更新 `EXPERIMENT_RESULTS.md` 和 baseline registry；当前历史 speedup 不满足 reusable baseline 条件。
+
+### 14.9 用户澄清后的 FTQ lookup 修正（2026-10-13）
+
+用户明确：查表使用当前 FTQ 插入项；buf 只为训练选择及时的历史 trigger。此前“lookup/训练都来自当前 redirect”的描述已被这次澄清替代，不应继续作为实现要求。
+
+- `unified-trigger` 查表 key 改为当前 FTQ 的实际 lookup 地址；没有当前 redirect 或 Return 被忽略时仍执行查询。
+- buf 继续每个实际动态分支重定向入队一次，首次关联 FTQ 插入时同时保存其实际查询 `tableKey` 和 `lookupTick`；后续 FTQ 查询各自的 key，不覆盖首次绑定。
+- refill 时仍按 `missTick-lookupTick >= refillTick-missTick+10cycles` 选择最近 timely / 最早 pre-miss fallback；训练使用被选记录保存的 `tableKey`，保证训练与未来 FTQ 查询地址一致。共同 buffer-off 的 unified-trigger 训练保存本 FTQ 查询 key，不能继续训练到被 lookup 忽略的 redirect/last-taken key。
+- `bufferedTriggerNoSourceLookups` 从“无 redirect 而跳过查询”改为“无 redirect 仍执行的查询”，需要按 binary/统计版本区分；旧结果保留为先前实现的历史证据，不能作为修正代码的性能结果或 reusable baseline。
+- 已通过 `gem5.fast` 构建、21/21生产 helper单测、compression两臂各100K短测试2/2及配置/统计闭合。buffer-on `tableLookups=ftqInsertions=117392`，其中1046次没有当前 redirect；Return ignored33次；selected148=timely146+fallback2。buffer-off全部专用buf计数零，`tableLookups=ftqInsertions=117401`。
+- 新 binary SHA256：`0bbef5aeb75e2299bc48165718390dd7cca6e549c81bff5682dbfaacec96e047`。证据：[EXPERIMENT.md](05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/EXPERIMENT.md)；统一结果记录在 `EXPERIMENT_RESULTS.md`。本次未启动 Kafka 或正式矩阵，尚无修正后的 IPC 结论。

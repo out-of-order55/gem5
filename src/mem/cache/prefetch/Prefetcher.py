@@ -896,7 +896,8 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "unified-trigger",
         "PDIP table key: baseline, unified-trigger, t0c-context, "
         "t1a-context, t1b-context, t1-context, t2-context, or t3-context; "
-        "default unified-trigger uses the same FTQ trigger for lookup/training",
+        "default unified-trigger queries the inserted FTQ key; training uses "
+        "the saved FTQ key selected by the training policy",
     )
     target_address_bits = Param.Unsigned(
         34, "Physical-address bits stored for each PDIP target"

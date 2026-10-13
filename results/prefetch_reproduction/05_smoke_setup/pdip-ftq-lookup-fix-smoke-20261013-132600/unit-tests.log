@@ -1,0 +1,54 @@
+Running main() from ext/googletest/googletest/src/gtest_main.cc
+[==========] Running 21 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 14 tests from PdipBufferedTrigger
+[ RUN      ] PdipBufferedTrigger.EachRefillChoosesItsOwnLatestTimelyTrigger
+[       OK ] PdipBufferedTrigger.EachRefillChoosesItsOwnLatestTimelyTrigger (0 ms)
+[ RUN      ] PdipBufferedTrigger.ExactLeadBoundaryIsTimely
+[       OK ] PdipBufferedTrigger.ExactLeadBoundaryIsTimely (0 ms)
+[ RUN      ] PdipBufferedTrigger.NoTimelyCandidateUsesEarliestPreMissRecord
+[       OK ] PdipBufferedTrigger.NoTimelyCandidateUsesEarliestPreMissRecord (0 ms)
+[ RUN      ] PdipBufferedTrigger.IneligibleRecordsAreExcludedFromBothBranches
+[       OK ] PdipBufferedTrigger.IneligibleRecordsAreExcludedFromBothBranches (0 ms)
+[ RUN      ] PdipBufferedTrigger.EmptyOrEntirelyPostMissHistoryHasNoSelection
+[       OK ] PdipBufferedTrigger.EmptyOrEntirelyPostMissHistoryHasNoSelection (0 ms)
+[ RUN      ] PdipBufferedTrigger.MissingOrReversedRefillHasNoSelection
+[       OK ] PdipBufferedTrigger.MissingOrReversedRefillHasNoSelection (0 ms)
+[ RUN      ] PdipBufferedTrigger.NegativeDeadlineDoesNotMakeTickZeroTimely
+[       OK ] PdipBufferedTrigger.NegativeDeadlineDoesNotMakeTickZeroTimely (0 ms)
+[ RUN      ] PdipBufferedTrigger.ZeroLatencyAndEqualTicksPreferLatestInsertion
+[       OK ] PdipBufferedTrigger.ZeroLatencyAndEqualTicksPreferLatestInsertion (0 ms)
+[ RUN      ] PdipBufferedTrigger.LargeTickValuesDoNotOverflow
+[       OK ] PdipBufferedTrigger.LargeTickValuesDoNotOverflow (0 ms)
+[ RUN      ] PdipBufferedTrigger.QueueMarginMovesTheExactBoundary
+[       OK ] PdipBufferedTrigger.QueueMarginMovesTheExactBoundary (0 ms)
+[ RUN      ] PdipBufferedTrigger.QueueMarginCanTurnTimelyIntoFallback
+[       OK ] PdipBufferedTrigger.QueueMarginCanTurnTimelyIntoFallback (0 ms)
+[ RUN      ] PdipBufferedTrigger.CycleMarginIsConvertedToTicks
+[       OK ] PdipBufferedTrigger.CycleMarginIsConvertedToTicks (0 ms)
+[ RUN      ] PdipBufferedTrigger.QueueMarginOverflowCannotProduceTimelySelection
+[       OK ] PdipBufferedTrigger.QueueMarginOverflowCannotProduceTimelySelection (0 ms)
+[ RUN      ] PdipBufferedTrigger.ZeroServiceStillRequiresQueueMargin
+[       OK ] PdipBufferedTrigger.ZeroServiceStillRequiresQueueMargin (0 ms)
+[----------] 14 tests from PdipBufferedTrigger (0 ms total)
+
+[----------] 7 tests from PdipBufferedRedirect
+[ RUN      ] PdipBufferedRedirect.OneDynamicBranchIsAdmittedOnce
+[       OK ] PdipBufferedRedirect.OneDynamicBranchIsAdmittedOnce (0 ms)
+[ RUN      ] PdipBufferedRedirect.SamePcWithNewDynamicBranchUsesAnotherEntry
+[       OK ] PdipBufferedRedirect.SamePcWithNewDynamicBranchUsesAnotherEntry (0 ms)
+[ RUN      ] PdipBufferedRedirect.CapacityReplacementDoesNotEnableReadmission
+[       OK ] PdipBufferedRedirect.CapacityReplacementDoesNotEnableReadmission (0 ms)
+[ RUN      ] PdipBufferedRedirect.OlderRecoveryInvalidatesRetainedMissReferences
+[       OK ] PdipBufferedRedirect.OlderRecoveryInvalidatesRetainedMissReferences (0 ms)
+[ RUN      ] PdipBufferedRedirect.SelectionExcludesSquashedAndOtherThreadEvents
+[       OK ] PdipBufferedRedirect.SelectionExcludesSquashedAndOtherThreadEvents (0 ms)
+[ RUN      ] PdipBufferedRedirect.InvalidEntriesDoNotReplaceOlderValidHistory
+[       OK ] PdipBufferedRedirect.InvalidEntriesDoNotReplaceOlderValidHistory (0 ms)
+[ RUN      ] PdipBufferedRedirect.MissingLookupIdentityOrTimeDoesNotBind
+[       OK ] PdipBufferedRedirect.MissingLookupIdentityOrTimeDoesNotBind (0 ms)
+[----------] 7 tests from PdipBufferedRedirect (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 21 tests from 2 test suites ran. (0 ms total)
+[  PASSED  ] 21 tests.

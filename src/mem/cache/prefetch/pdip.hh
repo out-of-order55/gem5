@@ -263,6 +263,10 @@ class PriorityDirectedPrefetcher : public Base
         uint64_t branchSeq = 0;
         Tick redirectTick = MaxTick;
         Tick lookupTick = MaxTick;
+        // The table key from the first FTQ insertion associated with this
+        // redirect.  The redirect trigger is used for timing eligibility;
+        // the FTQ lookup key is used for lookup and training identity.
+        Addr tableKey = MaxAddr;
         bool resteerPath = false;
         bool squashed = false;
     };
@@ -380,6 +384,7 @@ class PriorityDirectedPrefetcher : public Base
         o3::FTSeqNum ftn = 0;
         Addr start = 0;
         Addr end = 0;
+        Addr tableLookupKey = MaxAddr;
         Addr trigger = MaxAddr;
         Addr triggerPaddr = MaxAddr;
         ThreadID tid = InvalidThreadID;

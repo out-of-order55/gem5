@@ -1407,7 +1407,8 @@ Addr
 PriorityDirectedPrefetcher::lookupKey(const FTQState &state,
                                        Addr baselineLookup) const
 {
-    if (pdipKeyMode == "baseline")
+    // Lookup belongs to the FTQ insertion, independently of redirect history.
+    if (pdipKeyMode == "baseline" || pdipKeyMode == "unified-trigger")
         return baselineLookup;
     return predictorKey(state.trigger, state.cause, state.cfiType,
                          state.predictedSuccessor, state.previousCfi1,
@@ -1419,13 +1420,13 @@ PriorityDirectedPrefetcher::trainingKey(const FTQState &state,
                                          Addr baselineTrigger,
                                          const BufferedPdipTrigger *buffered) const
 {
-    if (pdipKeyMode == "baseline")
+    if (buffered)
+        return buffered->tableKey;
+    if (pdipKeyMode == "baseline" ||
+        (pdipKeyMode == "unified-trigger" && timelyTrigger))
         return baselineTrigger;
-    if (buffered) {
-        return predictorKey(buffered->trigger, buffered->cause, buffered->cfiType,
-                            buffered->predictedSuccessor,
-                            buffered->previousCfi1, buffered->previousCfi2);
-    }
+    if (pdipKeyMode == "unified-trigger")
+        return state.tableLookupKey;
     return predictorKey(state.trigger, state.cause, state.cfiType,
                         state.predictedSuccessor, state.previousCfi1,
                         state.previousCfi2);
@@ -2558,10 +2559,12 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
         previousCfiType[tid] = state.cfiType;
     }
     const Addr table_lookup_key = lookupKey(state, lookup);
+    state.tableLookupKey = table_lookup_key;
     state.insertTick = curTick();
     if (bufferedTriggerTraining && state.redirectTrigger &&
         (!useTriggerPosition || branch_lookup) &&
-        bufferedTriggerHistory.bindLookup(state.redirectTrigger, curTick())) {
+        bufferedTriggerHistory.bindLookup(state.redirectTrigger,
+                                          table_lookup_key, curTick())) {
         auto &event = *state.redirectTrigger;
         event.ftn = state.ftn;
         event.cfiType = state.cfiType;
@@ -2627,8 +2630,9 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
             timelyTriggerHistory.pop_front();
     }
     if (bufferedTriggerTraining && trigger == MaxAddr) {
+        // A missing redirect prevents candidate admission, never an FTQ
+        // query. This includes FTQs following ignored return redirects.
         stats.bufferedTriggerNoSourceLookups++;
-        return;
     }
     if (branch_lookup)
         stats.branchBlockLookups++;
@@ -2685,7 +2689,7 @@ PriorityDirectedPrefetcher::selectBufferedTrigger(
         bufferedTriggerQueueMargin,
         [tid](const auto &entry) {
             return entry->tid == tid && !entry->squashed &&
-                entry->trigger != MaxAddr && entry->resteerPath;
+                entry->tableKey != MaxAddr && entry->resteerPath;
         }, [](const auto &entry) { return entry->lookupTick; });
     if (selection.trigger) {
         selected = *selection.trigger;
@@ -3021,6 +3025,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             // trigger when the buffered arm lacks eligible history.
             const auto &original = state.redirectTrigger;
             if (original && !original->squashed &&
+                original->tableKey != MaxAddr &&
                 original->lookupTick != MaxTick &&
                 original->lookupTick <= miss.missTick) {
                 buffered_trigger = original.get();
@@ -3029,8 +3034,10 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
                 stats.bufferedTriggerNoSourceTraining++;
             }
         }
-        Addr training_trigger = buffered_trigger ? buffered_trigger->trigger :
-            (bufferedTriggerTraining ? MaxAddr : state.trigger);
+        Addr training_trigger = buffered_trigger ? buffered_trigger->tableKey :
+            (bufferedTriggerTraining ? MaxAddr :
+             pdipKeyMode == "unified-trigger" ? state.tableLookupKey :
+                                               state.trigger);
         if (!bufferedTriggerTraining && !buffered_trigger && timelyTrigger)
             timely_trigger = selectTimelyTrigger(state, miss, training_trigger);
         if (training_trigger == MaxAddr) {
@@ -5023,7 +5030,7 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(bufferedTriggerLookups, statistics::units::Count::get(),
                "Redirect events bound to their first available FTQ lookup"),
       ADD_STAT(bufferedTriggerNoSourceLookups, statistics::units::Count::get(),
-               "Buffered-arm FTQ lookups skipped without a redirect source"),
+               "Buffered-arm FTQ queries performed without a current redirect"),
       ADD_STAT(bufferedTriggerOriginalRedirect, statistics::units::Count::get(),
                "FEC training gates using the miss's original valid redirect"),
       ADD_STAT(bufferedTriggerNoSourceTraining, statistics::units::Count::get(),

@@ -161,6 +161,7 @@ struct Redirect
     ThreadID tid = 0;
     uint64_t branchSeq = 0;
     Addr pc = 0x1000;
+    Addr tableKey = MaxAddr;
     Tick lookupTick = MaxTick;
     bool squashed = false;
 };
@@ -173,10 +174,12 @@ TEST(PdipBufferedRedirect, OneDynamicBranchIsAdmittedOnce)
     EXPECT_TRUE(history.admit(event, admitted, 6));
     EXPECT_FALSE(history.admit(event, admitted, 6));
     EXPECT_EQ(history.entries.size(), 1);
-    EXPECT_TRUE(history.bindLookup(event, 10));
+    EXPECT_TRUE(history.bindLookup(event, 0x8000, 10));
     for (Tick ftq_tick : {20, 30, 40})
-        EXPECT_FALSE(history.bindLookup(event, ftq_tick));
+        EXPECT_FALSE(history.bindLookup(event, 0x8040, ftq_tick));
     EXPECT_EQ(event->lookupTick, 10);
+    EXPECT_EQ(event->tableKey, 0x8000);
+    EXPECT_NE(event->tableKey, event->pc);
     EXPECT_EQ(history.entries.size(), 1);
 }
 
@@ -218,7 +221,7 @@ TEST(PdipBufferedRedirect, OlderRecoveryInvalidatesRetainedMissReferences)
     event->branchSeq = 100;
     bool admitted = false;
     history.admit(event, admitted, 1);
-    history.bindLookup(event, 10);
+    history.bindLookup(event, 0x8000, 10);
     auto next = std::make_shared<Redirect>();
     next->branchSeq = 200;
     bool next_admitted = false;
@@ -229,7 +232,8 @@ TEST(PdipBufferedRedirect, OlderRecoveryInvalidatesRetainedMissReferences)
     EXPECT_FALSE(event->squashed);
     EXPECT_EQ(history.squash(0, 99), 1); // older recovery kills retained event
     EXPECT_TRUE(event->squashed);
-    EXPECT_FALSE(history.bindLookup(event, 20));
+    EXPECT_FALSE(history.bindLookup(event, 0x8040, 20));
+    EXPECT_EQ(event->tableKey, 0x8000);
     EXPECT_EQ(history.squash(0, 99), 0);
 }
 
@@ -271,6 +275,19 @@ TEST(PdipBufferedRedirect, InvalidEntriesDoNotReplaceOlderValidHistory)
     ASSERT_EQ(history.entries.size(), 2);
     EXPECT_EQ(history.entries.front(), first);
     EXPECT_EQ(history.entries.back(), replacement);
+}
+
+TEST(PdipBufferedRedirect, MissingLookupIdentityOrTimeDoesNotBind)
+{
+    BufferedRedirectHistory<Redirect> history;
+    auto event = std::make_shared<Redirect>();
+    EXPECT_FALSE(history.bindLookup(event, MaxAddr, 10));
+    EXPECT_FALSE(history.bindLookup(event, 0x8000, MaxTick));
+    EXPECT_EQ(event->lookupTick, MaxTick);
+    EXPECT_EQ(event->tableKey, MaxAddr);
+    EXPECT_TRUE(history.bindLookup(event, 0x8000, 10));
+    EXPECT_EQ(event->tableKey, 0x8000);
+    EXPECT_EQ(event->lookupTick, 10);
 }
 
 } // anonymous namespace

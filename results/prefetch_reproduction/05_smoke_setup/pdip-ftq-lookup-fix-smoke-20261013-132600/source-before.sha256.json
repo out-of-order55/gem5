@@ -1,0 +1,8 @@
+{
+  "src/mem/cache/prefetch/pdip.cc": "6792e9b3a40807e4a091fe0a396823958118f90e5d5214ca5c3866394f4bc477",
+  "src/mem/cache/prefetch/pdip.hh": "eb92964371314bc565cc7305ba4b4058093905105b1201b21e6537285bdcd747",
+  "src/mem/cache/prefetch/pdip_buffered_trigger.hh": "be39d55833142c3f011a9a3cf0e823a47f3b7783be40d25fd48171fdf9ec4caf",
+  "src/mem/cache/prefetch/pdip_buffered_trigger.test.cc": "5c63903d07eab5e1f7635f8973c6571899d766bbaafddabb4a0ec60102da693d",
+  "src/mem/cache/prefetch/Prefetcher.py": "0b53e0bde67afd7cf93c69c6f14a3718c25996b2cd066fe1a6ebddc1bde8c0e2",
+  "util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py": "e69b96d2adf39e181c2f8d031877a0cd63f922ec9aa0f5a914f8fc1bd72090c6"
+}

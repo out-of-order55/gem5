@@ -2130,3 +2130,37 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/diagnose_pdip_kafka_ipc.
 
 正式 launch 不适用于既有数据诊断；原 launch 命令保留于两实验的 `EXPERIMENT.md`。不同 binary 的新 buf 历史比较、单次/单 SimPoint、变化的动态执行流限制了因果解释；不登记 reusable baseline、不发布各因素的 cycle 贡献比例。
 <!-- pdip-kafka-ipc-diagnosis-20261013:end -->
+
+
+<!-- pdip-ftq-lookup-fix-20261013:begin -->
+### PDIP FTQ 查表修正：buf 只决定训练及时性（2026-10-13）
+
+用户澄清“查表应使用 FTQ 插入项，buf trigger 只是为了及时性”后修正源码。此前 redirect-margin buf 把当前 redirect 地址作为查询 key，并在没有 redirect source 时跳过 FTQ 查询，偏离此要求。旧 accepted 原始测量和诊断仍描述旧代码行为，不能用于修正后性能结论；新 shared T0/buf 的 lookup/训练地址语义需要同 binary 新测量，不复用旧 IPC。
+
+实现：`unified-trigger` 在每次 `notifyFTQInsert()` 使用当前 FTQ 的 lookup（分支所在块或无分支 FTQ 起始块）作为 table key；无 redirect 时继续查询。每个动态 redirect 仍只入 buf 一次，但其首次关联 FTQ 插入同时绑定实际查询 `tableKey` 与 `lookupTick`，后续 FTQ 不覆盖。refill 仍用 `miss-refill+10cycles` 所需提前量选择历史候选，训练使用候选绑定的 `tableKey`。buffer-off unified-trigger 训练使用本 FTQ 保存的查询 key，保持查表/训练的地址表示一致。未增加 confidence、扩表或修改 Return 覆盖规则。
+
+状态：**代码/构建/单测/短测试通过**；无正式模拟。证据目录：[pdip-ftq-lookup-fix-smoke-20261013-132600](05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/EXPERIMENT.md)。branch `pdip`，source base `96b810374fd0cad0edc7fe5fc533f7adf10b11d4` plus task patch and preserved unrelated dirty source；configured source hashes、pre-edit bytes 与 task-only patch 保留。构建实际 `build/X86/gem5.fast`，冻结 binary SHA256 `0bbef5aeb75e2299bc48165718390dd7cca6e549c81bff5682dbfaacec96e047`。21/21生产helper单测通过：首次实际 key/time 一致绑定、不能被后续 FTQ 覆盖、与 redirect PC 区分、缺失时间/key、容量/动态去重/共享 squash 及 +10 精确边界。
+
+compression functional SID0，两臂100K短测试、jobs1、timeout120秒，无单独warmup。core1，唯一完整stats block；config统一512×8/tag10/train25%/BTB8192、direct/noSQL、buf6/margin10/ignore_returns=true。两臂exit0/唯一short-test marker/ROI/config通过，FDIP/PDIP/Multi V2 stage/outcome/shared-demand/requestor闭合通过，无本实验runner/gem5残留。
+
+| compression arm | FTQ插入 | 实际查表 | 无redirect仍查询 | Return ignored | admitted redirects | 首次key/time绑定 | selected | timely | fallback | trainingEvents | PDIP accepted |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| buffer-on | 117,392 | 117,392 | 1,046 | 33 | 1,641 | 1,637 | 148 | 146 | 2 | 7 | 1 |
+| buffer-off | 117,401 | 117,401 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 7 | 0 |
+
+buffer-on `branchBlockLookups+nipLookups=91406+25986=117392`，buffer-off `91415+25986=117401`。redirect closure `1674=1641+33+0+0`；selection `148=146+2=histogramSamples=sumBins`。buffer-on noEligibleHistory1、noSourceTraining0、lastTakenTriggers0。`bufferedTriggerNoSourceLookups` **含义已变更**为无当前redirect但仍执行查询的数量；旧版该名字表示被跳过的查询，必须按binary区分，不能混合aggregate。短测试中的accepted1是请求路径验证，不是usefulness/IPC证据。
+
+实际开始/结束：buffer-on2026-10-13T13:42:55+08:00到13:43:16+08:00，buffer-off13:44:07+08:00到13:44:26+08:00。2/2完成，失败/重试0，归档前残留检查通过。输出：[CSV](05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/analysis/per-workload.csv)、[统计验证](05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/analysis/validation.json)、[PNG](05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/analysis/selection-smoke.png)、[PDF](05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/analysis/selection-smoke.pdf)、[raw hashes](05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/acceptance-input-hashes.json)、[unit log](05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/unit-tests.log)。图目视检查通过。
+
+复制命令（从 `/data1/GB/gem5`；新测试必须使用全新的timestamped输出目录并记录预检，不覆盖归档）：
+
+```bash
+scons build/X86/gem5.fast build/X86/mem/cache/prefetch/pdip_buffered_trigger.test.opt -j16
+build/X86/mem/cache/prefetch/pdip_buffered_trigger.test.opt
+PDIP_REPO_ROOT=/data1/GB/gem5 PDIP_GEM5_BIN=/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/binary/gem5.fast PDIP_GEM5_CONFIG=/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/configuration/svr-simpoint-run-x86.py python3 results/prefetch_reproduction/05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/runner/run_prefetchers.py --checkpoint-kind functional --config pdip --pdip-profile buffered-trigger --pdip-buffered-trigger-queue-margin 10 --workload compression --test-insts 100000 --jobs 1 --timeout 120 --out /tmp/pdip-ftq-lookup-smoke-recheck-new/buffer-on
+PDIP_REPO_ROOT=/data1/GB/gem5 PDIP_GEM5_BIN=/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/binary/gem5.fast PDIP_GEM5_CONFIG=/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/configuration/svr-simpoint-run-x86.py python3 results/prefetch_reproduction/05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600/runner/run_prefetchers.py --checkpoint-kind functional --config pdip --pdip-profile baseline --pdip-buffered-trigger-queue-margin 10 --workload compression --test-insts 100000 --jobs 1 --timeout 120 --out /tmp/pdip-ftq-lookup-smoke-recheck-new/buffer-off
+python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py --root results/prefetch_reproduction/05_smoke_setup/pdip-ftq-lookup-fix-smoke-20261013-132600 --out /tmp/pdip-ftq-lookup-analysis-recheck-new --redirect-events --queue-margin 10 --ftq-lookup
+```
+
+完成检查、CSV/PNG/PDF生成使用最后一条命令。正式launch不适用于这次源码修正/短测试，未启动Kafka或11-workload矩阵；没有新IPC/GeoMean。Context/source-relative arms未验证；仍仅6条事件refill时选取、固定+10余量，不引入候选冻结/cache-ready/adaptive PQ。全部未关联源改动和用户index保持。
+<!-- pdip-ftq-lookup-fix-20261013:end -->

@@ -21,7 +21,8 @@ REDIRECT_FIELDS = (
 )
 
 
-def check_run(root, arm, enabled, redirect_mode=False, queue_margin=10):
+def check_run(root, arm, enabled, redirect_mode=False, queue_margin=10,
+              ftq_lookup=False):
     run = root / arm / "compression/pdip/simpoint-0"
     log = (run / "gem5.log").read_text()
     if log.count("end of short instruction test") != 1 or any(
@@ -60,6 +61,15 @@ def check_run(root, arm, enabled, redirect_mode=False, queue_margin=10):
         raise ValueError(f"{arm}: short test should have one stats block")
     values = blocks[-1]
     row = {"workload": "compression", "arm": arm}
+    if ftq_lookup:
+        if pdips[0]["use_trigger_position"]:
+            raise ValueError(f"{arm}: FTQ lookup smoke requires block keys")
+        for field in ("ftqInsertions", "tableLookups", "branchBlockLookups",
+                      "nipLookups", "trainingEvents"):
+            row[field] = int(values[PDIP + "." + field])
+        if not (row["tableLookups"] == row["ftqInsertions"] > 0 and
+                row["tableLookups"] == row["branchBlockLookups"] + row["nipLookups"]):
+            raise ValueError(f"{arm}: FTQ queries are still source-gated")
     if redirect_mode:
         argv = json.loads((run / "command.json").read_text())
         row["test_insts"] = int(argv[argv.index("--test-insts") + 1])
@@ -111,6 +121,9 @@ def check_run(root, arm, enabled, redirect_mode=False, queue_margin=10):
                 "bufferedRedirectRejected", "bufferedRedirectDuplicate")):
             raise ValueError(f"{arm}: redirect admission closure failed")
         if enabled:
+            if ftq_lookup and not (row["bufferedTriggerNoSourceLookups"] > 0 and
+                                   row["bufferedRedirectIgnored"] > 0):
+                raise ValueError(f"{arm}: no-source/ignored-return lookup path not exercised")
             if not (0 < row["bufferedTriggerLookups"] <= row["bufferedTriggerObserved"] <
                     values[PDIP + ".ftqInsertions"]):
                 raise ValueError(f"{arm}: events still behave like FTQ snapshots")
@@ -132,9 +145,13 @@ def main():
     parser.add_argument("--redirect-events", action="store_true",
                         help="Validate applied-redirect semantics and Metrics V2.")
     parser.add_argument("--queue-margin", type=int, default=10)
+    parser.add_argument("--ftq-lookup", action="store_true",
+                        help="Require every FTQ to query, including no-redirect FTQs.")
     args = parser.parse_args()
-    rows = [check_run(args.root, "buffer-on", True, args.redirect_events, args.queue_margin),
-            check_run(args.root, "buffer-off", False, args.redirect_events, args.queue_margin)]
+    if args.ftq_lookup and not args.redirect_events:
+        parser.error("--ftq-lookup requires --redirect-events")
+    rows = [check_run(args.root, "buffer-on", True, args.redirect_events, args.queue_margin, args.ftq_lookup),
+            check_run(args.root, "buffer-off", False, args.redirect_events, args.queue_margin, args.ftq_lookup)]
     args.out.mkdir(parents=True, exist_ok=True)
     with (args.out / "per-workload.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
@@ -144,6 +161,9 @@ def main():
               "instance": PDIP, "stats_block": "only/final short-test block",
               "rows": rows, "performance_claim": None,
               "redirect_events": args.redirect_events,
+              "ftq_lookup": args.ftq_lookup,
+              "no_source_lookup_meaning": ("query performed without redirect; not skipped"
+                                            if args.ftq_lookup else "historical skipped queries"),
               "queue_margin_cycles": args.queue_margin if args.redirect_events else None,
               "limits": "Dynamic admission, repeated FTQ binding, capacity, squash, fallback and time boundaries are covered by C++ unit tests. Smoke checks integration and counter closure; no performance claim."}
     (args.out / "validation.json").write_text(json.dumps(result, indent=2) + "\n")
