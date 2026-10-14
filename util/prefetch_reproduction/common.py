@@ -498,6 +498,7 @@ def command_for_paper(
         "--simpoint-dir", str(simpoint_dir),
         "--pdip-table-sets", str(pdip_sets), "--pdip-table-assoc", str(pdip_assoc),
         *[option.replace("@RUN_OUTPUT@", str(run_output / "pdip-debug.sqlite"))
+                 .replace("@MSHR_DB@", str(run_output / "mshr-trace"))
           for option in pdip_options],
         "--btb-entries", str(btb_entries), "--l2-rp", l2_rp,
         *config_flags(config),

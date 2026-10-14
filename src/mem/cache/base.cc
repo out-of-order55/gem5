@@ -117,6 +117,11 @@ BaseCache::BaseCache(const BaseCacheParams &p, unsigned blk_size)
       system(p.system),
       stats(*this)
 {
+    if (!p.mshr_trace_db.empty()) {
+        mshrTrace = std::make_unique<MshrTrace>(p.mshr_trace_db, name(), system);
+        registerExitCallback([this] { mshrTrace->close(); });
+    }
+
     // the MSHR queue has no reserve entries as we check the MSHR
     // queue on every single allocation, whereas the write queue has
     // as many reserve entries as we have MSHRs, since every MSHR may
@@ -146,6 +151,34 @@ BaseCache::BaseCache(const BaseCacheParams &p, unsigned blk_size)
 BaseCache::~BaseCache()
 {
     delete tempBlock;
+}
+
+void
+BaseCache::resetStats()
+{
+    ClockedObject::resetStats();
+    if (mshrTrace) mshrTrace->boundary("reset");
+}
+
+void
+BaseCache::preDumpStats()
+{
+    ClockedObject::preDumpStats();
+    if (mshrTrace) mshrTrace->boundary("dump");
+}
+
+bool
+BaseCache::prefetchSnoop(const RequestPtr &req, const char *stage)
+{
+    if (inCache(req->getPaddr(), req->isSecure())) {
+        if (mshrTrace) mshrTrace->cacheHit(stage, req);
+        return true;
+    }
+    if (auto *m = mshrQueue.findMatch(req->getPaddr(), req->isSecure())) {
+        if (mshrTrace) mshrTrace->hit(stage, req, m);
+        return true;
+    }
+    return false;
 }
 
 void
@@ -1000,6 +1033,7 @@ BaseCache::getNextQueueEntry()
             if (tags->findBlock({pf_addr, pkt->isSecure()})) {
                 DPRINTF(HWPrefetch, "Prefetch %#x has hit in cache, "
                         "dropped.\n", pf_addr);
+                if (mshrTrace) mshrTrace->cacheHit("admission", pkt->req);
                 prefetcher->pfHitInCache();
                 prefetcher->metricsV2Admission(pkt, false,
                     prefetch::RequestMetricsV2::Drop::Cache);
@@ -1009,6 +1043,8 @@ BaseCache::getNextQueueEntry()
             } else if (mshrQueue.findMatch(pf_addr, pkt->isSecure())) {
                 DPRINTF(HWPrefetch, "Prefetch %#x has hit in a MSHR, "
                         "dropped.\n", pf_addr);
+                if (mshrTrace) mshrTrace->hit("admission", pkt->req,
+                    mshrQueue.findMatch(pf_addr, pkt->isSecure()));
                 prefetcher->pfHitInMSHR();
                 prefetcher->metricsV2Admission(pkt, false,
                     prefetch::RequestMetricsV2::Drop::Mshr);

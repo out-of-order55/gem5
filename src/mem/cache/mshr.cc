@@ -54,6 +54,7 @@
 #include "base/types.hh"
 #include "debug/MSHR.hh"
 #include "mem/cache/base.hh"
+#include "mem/cache/mshr_trace.hh"
 #include "mem/request.hh"
 
 namespace gem5
@@ -361,6 +362,7 @@ void
 MSHR::deallocate()
 {
     assert(targets.empty());
+    if (trace) trace->retire(this);
     targets.resetFlags();
     assert(deferredTargets.isReset());
     inService = false;
@@ -376,6 +378,7 @@ MSHR::allocateTarget(PacketPtr pkt, Tick whenReady, Counter _order,
     // assume we'd never issue a prefetch when we've got an
     // outstanding miss
     assert(pkt->cmd != MemCmd::HardPFReq);
+    if (trace) trace->merge(this, pkt->req);
 
     // if there's a request already in service for this MSHR, we will
     // have to defer the new target until after the response if any of

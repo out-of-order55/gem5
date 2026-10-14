@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <sqlite3.h>
+#include "mem/cache/mshr_trace.hh"
 
 #include "arch/generic/decoder.hh"
 #include "arch/generic/isa.hh"
@@ -2267,7 +2268,18 @@ PriorityDirectedPrefetcher::enqueue(
         metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
         return false;
     }
+    // Legacy physical-target candidates are filtered before PFQ construction.
+    // Build observation metadata only when tracing an actual filtered request.
+    auto trace_physical_drop = [&] {
+        if (cache && cache->mshrTraceEnabled()) {
+            PrefetchRequest observed(*this, address, trigger, origin_target,
+                tid, ftn, target_offset, false, window_token);
+            observed.req->setPaddr(address);
+            cache->prefetchSnoop(observed.req, "physical_snoop");
+        }
+    };
     if (cacheSnoop && cache && cache->inCache(address, false)) {
+        trace_physical_drop();
         metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
         stats.droppedCacheSnoop++;
         stats.pdipIcacheHitCandidates++;
@@ -2283,6 +2295,7 @@ PriorityDirectedPrefetcher::enqueue(
         return false;
     }
     if (cacheSnoop && cache && cache->inMissQueue(address, false)) {
+        trace_physical_drop();
         metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
         stats.droppedCacheSnoop++;
         return false;
@@ -4559,6 +4572,23 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     }
     if (_owner.markReqAsPrefetch)
         req->setFlags(Request::PREFETCH);
+    if (_owner.cache && _owner.cache->mshrTraceEnabled()) {
+        auto i = std::make_shared<MshrRequestTrace>();
+        i->origin = "pdip";
+        i->core = _owner.cpu->cpuId();
+        i->tid = tid;
+        i->ftq = ftn;
+        i->hasFtq = true;
+        i->hasTrigger = true;
+        i->trigger = _trigger;
+        i->triggerDomain = (_owner.pdipKeyMode == "baseline" ||
+                            _owner.pdipKeyMode == "unified-trigger") ?
+                           "va" : "pdip_key";
+        i->originTarget = _origin_target;
+        i->window = windowToken;
+        i->created = curTick();
+        req->setExtension(i);
+    }
 }
 
 void
@@ -4595,17 +4625,17 @@ PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
         [request](const auto &candidate) { return &candidate == request; });
     assert(it != translationq.end());
 
+    if (auto i = it->req->getExtension<MshrRequestTrace>())
+        i->translated = curTick();
     metricsV2Translated(it->req, failed);
     bool queued = false;
     if (failed) {
         stats.targetTranslationFailures++;
     } else {
         stats.targetTranslationSuccess++;
-        const Addr paddr = blockAddress(it->req->getPaddr());
         if (!it->canceled && !it->req->isUncacheable() &&
             (!cacheSnoop || !cache ||
-             (!cache->inCache(paddr, it->req->isSecure()) &&
-              !cache->inMissQueue(paddr, it->req->isSecure())))) {
+             !cache->prefetchSnoop(it->req))) {
             if (pfq.size() < pfqSize) {
                 it->createPkt();
                 it->readyTime = curTick() + latency;

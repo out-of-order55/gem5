@@ -244,6 +244,9 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             L1ICache()
             for i in range(board.get_processor().get_num_cores())
         ]
+        if args.mshr_trace_db:
+            for i, cache in enumerate(self.l1icaches):
+                cache.mshr_trace_db = f"{args.mshr_trace_db}.core{i}.sqlite"
         if self._eip_entries:
             # EIP's paper configuration has ten real L1I MSHRs.  Its timing
             # metadata follows those MSHRs; it is not an extra pre-issue gate.

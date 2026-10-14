@@ -65,6 +65,7 @@ namespace gem5
 {
 
 class BaseCache;
+class MshrTrace;
 
 /**
  * Miss Status and handling Register. This class keeps all the information
@@ -80,6 +81,7 @@ class MSHR : public QueueEntry, public Printable
     template<typename Entry>
     friend class Queue;
     friend class MSHRQueue;
+    friend class MshrTrace;
 
   private:
 
@@ -437,6 +439,10 @@ class MSHR : public QueueEntry, public Printable
     bool handleSnoop(PacketPtr target, Counter order);
 
     /** A simple constructor. */
+    // Observation-only identity, retained across slot reuse.
+    MshrTrace *trace = nullptr;
+    uint64_t traceAllocation = 0, traceGeneration = 0;
+
     MSHR(const std::string &name);
 
     /**

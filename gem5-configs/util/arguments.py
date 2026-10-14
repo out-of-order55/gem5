@@ -416,6 +416,9 @@ parser.add_argument(
 parser.add_argument("--call-cond-monitor", action="store_true",
                     help="Observe call first-taken conditional targets without issuing prefetches.")
 
+parser.add_argument("--mshr-trace-db", default="",
+                    help="L1I provenance SQLite prefix; appends .coreN.sqlite")
+
 parser.add_argument(
     "--pdip-debug-db",
     type=str,

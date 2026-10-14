@@ -2265,3 +2265,26 @@ python3 results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-2026101
 交接状态（2026-10-13T17:45:49+08:00）：新binary hash及8个相关source hash未变；wrapper进度与逐run marker一致。代码修正和27/27单测、2/2统计smoke已验收；正式单臂尚未验收，不发布partial aggregate。下一步只刷新状态，11/11且runner/gem5退出后运行上面的冻结分析器，更新完成记录并归档03_diagnostics。最新实现/源时间示例、剩余任务及复制命令集中于[PDIP_HANDOFF.md 14.11](PDIP_HANDOFF.md#pdip-source-line-current-handoff)。
 
 <!-- pdip-source-line-buf-v1-20261013-155021:end -->
+
+
+## 2026-10-15：可选 L1I MSHR provenance SQLite，实现与短验证完成
+
+- 实验：`mshr-provenance-db-20261014-232238`；用途为诊断代码验收，类别05_smoke_setup。输出暂保留[06_running原路径](06_running/mshr-provenance-db-20261014-232238/EXPERIMENT.md)以保留精确命令；状态complete，4/4最终源码smoke完成，无正式矩阵启动。开始2026-10-14T23:22:38+08:00，完成2026-10-15T00:08:38+08:00。
+- 编译独立binary SHA256 `408f9971f674a8a15c00e354471871df23ce8c4de68c24d8103a70edce7ca76e`。保留已有dirty修改，不修改正在运行实验的冻结binary。默认DB关闭；标准runner新`--mshr-trace-db`按workload/arm/SimPoint/core隔离文件。
+- `requests`记录请求origin/requestor/core/tid/FTQ/trigger/VA/PA/创建和翻译时刻；`allocations`保存不变owner和(slot,generation)；`events`区分translation_snoop/admission及cache_hit/mshr_hit/merge/retire；`mshr_hits`可直接查询原始创建者与命中前demand合并。缺失FTQ为NULL，不按tick猜测。
+- 最终smoke：SE嵌套调用+显式ROI reset和Twitter SimPoint3/1M指令，分别DB on/off。全部exit0，Twitter日志含`end of short instruction test`。SE/FS生命周期闭合3986=3985retired+1pending、84195=84193+2pending；7/16个slot复用；1个MSHR跨reset关联通过。SQLite完整性/FK/FTQ/地址/生命周期检查全通过，无残留进程。DB on/off分别1068/1098项相关仿真计数相同。未使用IPC归一化/GeoMean。
+
+| workload（短验证） | PDIP MSHR阶段 | demand创建 | FDIP创建 | PDIP创建 | 合计 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| nested-calls SE | translation_snoop | 0 | 0 | 0 | 0 |
+| nested-calls SE | admission | 0 | 0 | 0 | 0 |
+| Twitter SP3/1M | translation_snoop | 107 | 108 | 104 | 319 |
+| Twitter SP3/1M | admission | 464 | 101 | 121 | 686 |
+
+- Twitter admission686与core1 PDIP `prefetchMetricsV2.duplicateMshr`相等；accepted677、duplicateCache35也相等。SE主要覆盖FDIP命中；Twitter覆盖PDIP全部三种owner。仅为统计代码验证，不代表之前11 workload完整baseline的归因比例或因果结论。Legacy physical_snoop已接入但未做动态覆盖声明。
+- 证据：[SE验证CSV](06_running/mshr-provenance-db-20261014-232238/se-final-validation/hits.csv)、[SE图](06_running/mshr-provenance-db-20261014-232238/se-final-validation/hits.png)、[Twitter验证CSV](06_running/mshr-provenance-db-20261014-232238/twitter-final-validation/hits.csv)、[Twitter图PNG](06_running/mshr-provenance-db-20261014-232238/twitter-final-validation/hits.png)、[PDF](06_running/mshr-provenance-db-20261014-232238/twitter-final-validation/hits.pdf)、[validation JSON](06_running/mshr-provenance-db-20261014-232238/twitter-final-validation/validation.json)。详细DB约252MiB/1M Twitter；默认关闭适合有界诊断。已有FecLineEvidence和FecTranslationEvidence为当前工作区依赖，未混入本次提交。
+- 启动复现：EXPERIMENT.md中保留4条精确短测试命令和最终binary路径；正式测量不适用本次验收。完成检查：日志marker+validation.json ready+无残留进程；分析/CSV/图由同一validator生成：
+
+```bash
+python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_mshr_trace.py --db results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-on.core1.sqlite --stats results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-on/stats.txt --prefix board.cache_hierarchy.l1icaches1 --control-stats results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-off/stats.txt --require-all-origins --out results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-validation
+```

@@ -68,6 +68,15 @@ struct CacheAccessor
     /** Determine if address is in cache miss queue */
     virtual bool inMissQueue(Addr addr, bool is_secure) const = 0;
 
+    virtual bool mshrTraceEnabled() const { return false; }
+
+    // Cache-first snoop, preserving the original lookup priority.
+    virtual bool prefetchSnoop(const RequestPtr &req) const
+    {
+        return inCache(req->getPaddr(), req->isSecure()) ||
+               inMissQueue(req->getPaddr(), req->isSecure());
+    }
+
     /** Determine if cache is coalescing writes */
     virtual bool coalesce() const = 0;
 };

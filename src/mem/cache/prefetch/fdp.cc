@@ -129,7 +129,8 @@ FetchDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
         }
         // TODO add also check for pfq to save unnecessary translations
         // Maybe merge the two queues
-        translationq.emplace_back(*this, blk_addr, ft->getTid(), ft->ftNum());
+        translationq.emplace_back(*this, blk_addr, ft->getTid(), ft->ftNum(),
+                                 ft->startAddress());
         metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
         metricsV2Begin(translationq.back().req, true);
         DPRINTF(HWPrefetch, "Start translation for %#x, reqID=%i, ctxID=%i\n",
@@ -191,6 +192,8 @@ FetchDirectedPrefetcher::translationComplete(PrefetchRequest *pfr, bool failed)
         ++it;
     }
     assert(it != translationq.end());
+    if (auto i = it->req->getExtension<MshrRequestTrace>())
+        i->translated = curTick();
     metricsV2Translated(it->req, failed);
     bool v2_queued = false;
     warn_if_once(cacheSnoop && (cache == nullptr),
@@ -210,9 +213,7 @@ FetchDirectedPrefetcher::translationComplete(PrefetchRequest *pfr, bool failed)
         } else if (it->req->isUncacheable()) {
             DPRINTF(HWPrefetch, "Drop uncacheable requests.\n");
         } else if (cacheSnoop && cache &&
-                   (cache->inCache(it->req->getPaddr(), it->req->isSecure()) ||
-                    (cache->inMissQueue(it->req->getPaddr(),
-                                        it->req->isSecure())))) {
+                   cache->prefetchSnoop(it->req)) {
             stats.pfInCache++;
             DPRINTF(HWPrefetch, "Drop Packet. In Cache / MSHR\n");
         } else {
@@ -457,7 +458,7 @@ FetchDirectedPrefetcher::preDumpStats()
 
 FetchDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     FetchDirectedPrefetcher &_owner, uint64_t _addr, ThreadID tid,
-    o3::FTSeqNum _ftn)
+    o3::FTSeqNum _ftn, Addr ftq_start)
     : owner(_owner),
       addr(_addr),
       ftn(_ftn),
@@ -471,6 +472,20 @@ FetchDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
                                     owner.cpu->getContext(tid)->contextId());
     if (owner.markReqAsPrefetch) {
         req->setFlags(Request::PREFETCH);
+    }
+    if (owner.cache && owner.cache->mshrTraceEnabled()) {
+        auto i = std::make_shared<MshrRequestTrace>();
+        i->origin = "fdip";
+        i->created = curTick();
+        i->core = owner.cpu->cpuId();
+        i->tid = tid;
+        i->ftq = _ftn;
+        i->hasFtq = true;
+        i->hasTrigger = true;
+        i->trigger = ftq_start;
+        i->triggerDomain = "va_ftq_start";
+        i->originTarget = addr;
+        req->setExtension(i);
     }
     assert(req);
 }

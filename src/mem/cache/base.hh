@@ -61,6 +61,7 @@
 #include "mem/cache/cache_blk.hh"
 #include "mem/cache/cache_probe_arg.hh"
 #include "mem/cache/mshr_queue.hh"
+#include "mem/cache/mshr_trace.hh"
 #include "mem/cache/tags/base.hh"
 #include "mem/cache/write_queue.hh"
 #include "mem/packet.hh"
@@ -345,7 +346,15 @@ class BaseCache : public ClockedObject
         bool coalesce() const override
         { return cache.coalesce(); }
 
+        bool mshrTraceEnabled() const override
+        { return cache.mshrTraceEnabled(); }
+
+        bool prefetchSnoop(const RequestPtr &req) const override
+        { return cache.prefetchSnoop(req); }
+
     } accessor;
+
+    std::unique_ptr<MshrTrace> mshrTrace;
 
     /** Miss status registers */
     MSHRQueue mshrQueue;
@@ -1173,6 +1182,11 @@ class BaseCache : public ClockedObject
     ~BaseCache();
 
     void init() override;
+    void resetStats() override;
+    void preDumpStats() override;
+    bool mshrTraceEnabled() const { return bool(mshrTrace); }
+    bool prefetchSnoop(const RequestPtr &req,
+                       const char *stage = "translation_snoop");
 
     Port &getPort(const std::string &if_name,
                   PortID idx=InvalidPortID) override;
@@ -1194,6 +1208,8 @@ class BaseCache : public ClockedObject
         MSHR *mshr = mshrQueue.allocate(pkt->getBlockAddr(blkSize), blkSize,
                                         pkt, time, order++,
                                         allocOnFill(pkt->cmd));
+
+        if (mshrTrace) mshrTrace->allocate(mshr, pkt->req);
 
         if (mshrQueue.isFull()) {
             setBlocked((BlockedCause)MSHRQueue_MSHRs);

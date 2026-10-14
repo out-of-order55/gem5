@@ -154,7 +154,7 @@ class FetchDirectedPrefetcher : public Base
     struct PrefetchRequest : public BaseMMU::Translation
     {
         PrefetchRequest(FetchDirectedPrefetcher &_owner, uint64_t _addr,
-                        ThreadID tid, o3::FTSeqNum ftn);
+                        ThreadID tid, o3::FTSeqNum ftn, Addr ftq_start);
 
         /** Owner of the packet */
         FetchDirectedPrefetcher &owner;

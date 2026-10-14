@@ -275,6 +275,8 @@ def main() -> int:
         default=BASELINE_KEY,
         help="PDIP key; default T0 uses the same FTQ trigger for lookup/training.",
     )
+    parser.add_argument("--mshr-trace-db", action="store_true",
+                        help="Record per-core L1I request/MSHR provenance per SimPoint.")
     parser.add_argument(
         "--pdip-debug-db", action="store_true",
         help="Write full PDIP target-dictionary SQLite trace per SimPoint.",
@@ -321,6 +323,8 @@ def main() -> int:
         if configs != ["pdip-monitor"]:
             parser.error("--call-cond-monitor requires exactly --config pdip-monitor")
         pdip_options = (*pdip_options, "--call-cond-monitor")
+    if args.mshr_trace_db:
+        pdip_options = (*pdip_options, "--mshr-trace-db=@MSHR_DB@")
     if args.pdip_debug_db:
         pdip_options = (*pdip_options, "--pdip-debug-db=@RUN_OUTPUT@")
     if args.fec_btb:

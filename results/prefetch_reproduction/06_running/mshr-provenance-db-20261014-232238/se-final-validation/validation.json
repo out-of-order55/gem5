@@ -1,0 +1,83 @@
+{
+  "db": "results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/se-final-on.sqlite",
+  "cache": "system.cpu.icache",
+  "epoch": 2,
+  "allocations": 3986,
+  "retired": 3985,
+  "pending": 1,
+  "reused_slots": 7,
+  "cross_origin_hits": 2790,
+  "demand_merged_hits": 2419,
+  "checks": [
+    "duplicate_allocate",
+    "retire_closure",
+    "owner_mismatch",
+    "event_outside_lifetime",
+    "overlapping_reuse",
+    "missing_ftq",
+    "address_mismatch",
+    "missing_creation",
+    "translation_order",
+    "missing_translation"
+  ],
+  "stats_comparisons": [
+    {
+      "origin": "fdip",
+      "stat": "duplicateMshr",
+      "count": 361
+    },
+    {
+      "origin": "fdip",
+      "stat": "duplicateCache",
+      "count": 0
+    },
+    {
+      "origin": "fdip",
+      "stat": "accepted",
+      "count": 1355
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateMshr",
+      "count": 0
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateCache",
+      "count": 0
+    },
+    {
+      "origin": "pdip",
+      "stat": "accepted",
+      "count": 13
+    }
+  ],
+  "hit_groups": [
+    [
+      "admission",
+      "fdip",
+      "demand",
+      608
+    ],
+    [
+      "admission",
+      "fdip",
+      "pdip",
+      76
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      "demand",
+      2106
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      "fdip",
+      1336
+    ]
+  ],
+  "identical_control_counters": 1068,
+  "ready": true
+}
