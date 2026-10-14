@@ -375,6 +375,12 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-virtual-targets",
+    action="store_true",
+    help="Store full VA target lines without compression; translate before issue.",
+)
+
+parser.add_argument(
     "--pdip-source-relative-target-encoding",
     action="store_true",
     help="Use EIP-style source-relative virtual target compression in PDIP; translate targets before issue.",

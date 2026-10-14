@@ -19,6 +19,22 @@ BASELINE_PARAMS = {
     'targets_per_entry': 2, 'source_relative_target_encoding': False,
     'timely_trigger': False, 'pdip_debug_db': '',
 }
+# Retain the original definition for historical analyzers and frozen runs.
+# New experiments use the separately versioned raw-VA/32KiB definition.
+RAW_VA_BASELINE_VERSION = 'fdip-pdip-unified-raw-va-ptw32-v2'
+RAW_VA_BASELINE_PROFILE = (
+    512, 8, ('--pdip-training-probability', '25', '--pdip-virtual-targets',
+             '--no-pdip-target-encoding-usefulness-feedback',
+             '--ptw-cache-size', '32KiB'),
+)
+RAW_VA_BASELINE_PARAMS = {
+    **BASELINE_PARAMS, 'pdip_key_mode': BASELINE_KEY, 'virtual_targets': True,
+    'target_encoding_usefulness_feedback': False,
+    'buffered_trigger_training': False, 'use_trigger_position': False,
+    'target_dictionary': False, 'target_dictionary_xor_index': False,
+    'fec_filter_confirmation': False, 'fec_bloom_filter': False,
+    'call_cond_monitor': False, 'row_replacement': 'max-confidence',
+}
 ARMS = (
     ('baseline', 'baseline', BASELINE_KEY),
     ('t0c-context', 'T0C', 't0c-context'),

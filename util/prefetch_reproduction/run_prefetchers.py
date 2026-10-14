@@ -14,7 +14,8 @@ from pathlib import Path
 
 from common import (CHECKPOINT_KINDS, NONPAPER_WORKLOADS, RUNNER_WORKLOADS,
                     WORKLOADS, run_configs)
-from pdip_baseline import BASELINE_KEY, BASELINE_PROFILE
+from pdip_baseline import (BASELINE_KEY, BASELINE_PROFILE,
+                           RAW_VA_BASELINE_PROFILE)
 
 
 CONFIGS = (
@@ -25,7 +26,8 @@ EXTRA_CONFIGS = ("pure-d-jolt",)
 FEC_BTB_CONFIG = "pdip-fec-btb"
 
 PDIP_PROFILES = {
-    "baseline": BASELINE_PROFILE,
+    "baseline": RAW_VA_BASELINE_PROFILE,
+    "physical-targets-legacy": BASELINE_PROFILE,
     "timely-trigger": (
         512,
         8,
@@ -263,7 +265,8 @@ def main() -> int:
     parser.add_argument(
         "--ptw-cache-size", choices=("8KiB", "32KiB", "256KiB"),
         help=("Override per-core page-table data cache capacity. Default: "
-              "32KiB for buffered-va-walk-cache, 8KiB for other profiles."),
+              "32KiB for baseline and buffered-va-walk-cache; "
+              "8KiB for other profiles."),
     )
     parser.add_argument(
         "--pdip-key-mode",

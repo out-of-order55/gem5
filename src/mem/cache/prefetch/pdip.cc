@@ -123,6 +123,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       targetDictionaryEntries(p.target_dictionary_entries),
       targetDictionaryAssoc(p.target_dictionary_assoc),
       targetDictionaryXorIndex(p.target_dictionary_xor_index),
+      virtualTargets(p.virtual_targets || p.source_relative_target_encoding),
       sourceRelativeTargetEncoding(p.source_relative_target_encoding),
       targetEncodingPayloadBits(p.target_encoding_payload_bits),
       targetEncodingConfidenceBits(p.target_encoding_confidence_bits),
@@ -173,8 +174,11 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     fatal_if(targetDictionaryEnabled &&
              (targetDictionaryEntries == 0 || targetDictionaryAssoc == 0),
              "PDIP V1 target dictionary dimensions must be non-zero");
-    fatal_if(sourceRelativeTargetEncoding && targetDictionaryEnabled,
-             "PDIP source-relative target encoding and V1 dictionary are "
+    fatal_if(p.virtual_targets && sourceRelativeTargetEncoding,
+             "PDIP raw VA targets and source-relative encoding are "
+             "alternative target layouts");
+    fatal_if(virtualTargets && targetDictionaryEnabled,
+             "PDIP virtual targets and V1 dictionary are "
              "alternative target layouts");
     fatal_if(targetEncodingPayloadBits == 0 || targetEncodingPayloadBits > 64,
              "PDIP target_encoding_payload_bits must be in [1, 64]");
@@ -2127,6 +2131,8 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
                 stats.targetDictionaryRebases++;
             } else {
                 known.mask = (known.mask << shift) & mask_limit;
+                if (virtualTargets)
+                    known.mask |= Addr(1) << (shift - 1);
                 if (sourceRelativeTargetEncoding) {
                     const unsigned code_bits = std::max<unsigned>(
                         entry->targetEncodingBits,
@@ -2225,7 +2231,7 @@ PriorityDirectedPrefetcher::enqueue(
     Addr address, Addr trigger, Addr origin_target, ThreadID tid,
     o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token)
 {
-    if (sourceRelativeTargetEncoding) {
+    if (virtualTargets) {
         if (std::any_of(translationq.begin(), translationq.end(),
                 [address, tid](const auto &request) {
                     return request.addr == address && request.tid == tid;
@@ -2328,7 +2334,7 @@ PriorityDirectedPrefetcher::selectIdealFecLine(ThreadID tid, Addr paddr,
         return;
 
     Addr va = paddr;
-    if (!sourceRelativeTargetEncoding) {
+    if (!virtualTargets) {
         const auto mapping = fetchPaddrToPc[tid].find(blockAddress(paddr));
         if (mapping == fetchPaddrToPc[tid].end()) {
             pendingIdealFecLines[tid][blockAddress(paddr)] |= 1U << offset;
@@ -3039,7 +3045,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             // (trigger, target) stream to observation-only diagnostics.  Do
             // not call train(): a passive monitor must never allocate table
             // state, confirm a Bloom entry, or issue a PDIP prefetch.
-            if (!sourceRelativeTargetEncoding &&
+            if (!virtualTargets &&
                 miss.address >= (Addr(1) << targetAddressBits)) {
                 stats.targetAddressOverflows++;
                 continue;
@@ -3054,7 +3060,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             else
                 stats.lastTakenTriggers++;
         }
-        if (!sourceRelativeTargetEncoding &&
+        if (!virtualTargets &&
             miss.address >= (Addr(1) << targetAddressBits)) {
             stats.targetAddressOverflows++;
             record_fec_event(training_trigger, true, false);
@@ -3064,12 +3070,12 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             state, training_trigger, buffered_trigger);
         recordActivePhysicalObservation(table_training_key,
                                         blockAddress(miss.address));
-        // Relative coding is entirely virtual: both `trigger` and `miss.pc`
-        // come from the FTQ/request-PC domain. The resulting VA is translated
-        // only when it is issued to the physical L1I.
+        // VA targets use the request-PC domain, with an optional XOR layout.
+        // Raw VA lines retain every address bit and the fixed target count.
+        // Both VA layouts translate only when issued to the physical L1I.
         bool sampled = false;
-        const Addr training_target = sourceRelativeTargetEncoding ?
-            miss.pc : blockAddress(miss.address);
+        const Addr training_target = virtualTargets ?
+            blockAddress(miss.pc) : blockAddress(miss.address);
         const bool trained = train(table_training_key, training_target, &sampled,
                                    blockAddress(miss.address));
         record_fec_event(table_training_key, true, true, sampled, trained);
@@ -4539,7 +4545,7 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
       targetOffset(_target_offset), btbMissTrigger(_btb_miss_trigger),
       windowToken(_window_token)
 {
-    if (_owner.sourceRelativeTargetEncoding) {
+    if (_owner.virtualTargets) {
         req = std::make_shared<Request>(addr, _owner.blkSize,
             Request::INST_FETCH, _owner.requestorId, addr,
             _owner.cpu->getContext(tid)->contextId());

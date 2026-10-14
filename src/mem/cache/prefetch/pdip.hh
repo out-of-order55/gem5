@@ -603,6 +603,8 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned targetDictionaryEntries;
     const unsigned targetDictionaryAssoc;
     const bool targetDictionaryXorIndex;
+    // Address domain is independent of the optional source-relative layout.
+    const bool virtualTargets;
     const bool sourceRelativeTargetEncoding;
     const unsigned targetEncodingPayloadBits;
     const unsigned targetEncodingConfidenceBits;

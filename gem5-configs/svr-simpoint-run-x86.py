@@ -211,6 +211,7 @@ board = X86Board(
         pdip_target_dictionary_entries=args.pdip_target_dictionary_entries,
         pdip_target_dictionary_assoc=args.pdip_target_dictionary_assoc,
         pdip_target_dictionary_xor_index=args.pdip_target_dictionary_xor_index,
+        pdip_virtual_targets=args.pdip_virtual_targets,
         pdip_source_relative_target_encoding=(
             args.pdip_source_relative_target_encoding
         ),

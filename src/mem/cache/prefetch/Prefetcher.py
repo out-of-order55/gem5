@@ -938,6 +938,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     target_dictionary_xor_index = Param.Bool(
         False, "Mix higher target-line bits into the PDIP V1 set index"
     )
+    virtual_targets = Param.Bool(
+        False, "Store full virtual target lines and translate before issue; no source-relative encoding"
+    )
     source_relative_target_encoding = Param.Bool(
         False,
         "Use query-relative XOR virtual target codes and translate before issue",

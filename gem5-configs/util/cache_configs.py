@@ -149,6 +149,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_target_dictionary_entries=2048,
         pdip_target_dictionary_assoc=4,
         pdip_target_dictionary_xor_index=False,
+        pdip_virtual_targets=False,
         pdip_source_relative_target_encoding=False,
         pdip_target_encoding_payload_bits=60,
         pdip_target_encoding_confidence_bits=2,
@@ -200,6 +201,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_target_dictionary_entries = pdip_target_dictionary_entries
         self._pdip_target_dictionary_assoc = pdip_target_dictionary_assoc
         self._pdip_target_dictionary_xor_index = pdip_target_dictionary_xor_index
+        self._pdip_virtual_targets = pdip_virtual_targets
         self._pdip_source_relative_target_encoding = (
             pdip_source_relative_target_encoding
         )
@@ -354,9 +356,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                             self._fec_btb_entries
                         )
                     pdip = PriorityDirectedPrefetcher(
-                        # Legacy PDIP targets are physical. The optional
-                        # source-relative layout stores VA codes and translates
-                        # them asynchronously before constructing a request.
+                        # Legacy targets are physical; raw VA and encoded VA
+                        # layouts translate asynchronously before packet creation.
                         use_virtual_addresses=False,
                         cpu=cpu.core,
                         fec_btb_owner=cpu.core.branchPred,
@@ -395,6 +396,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         target_dictionary_xor_index=(
                             self._pdip_target_dictionary_xor_index
                         ),
+                        virtual_targets=self._pdip_virtual_targets,
                         source_relative_target_encoding=(
                             self._pdip_source_relative_target_encoding
                         ),

@@ -47,6 +47,14 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
   insertion snapshot. PDIP is 512 sets x 8 ways, 10-bit tag, 25% training;
   primary BTB is 8192 entries. Source-relative encoding, timely-trigger,
   FEC-BTB, ideal FEC-BTB and victim-BTB are disabled.
+- For subsequent experiments, use the versioned raw-VA baseline
+  `fdip-pdip-unified-raw-va-ptw32-v2`: full virtual target lines
+  (`virtual_targets=true`), source-relative encoding and encoded-target
+  usefulness feedback disabled, buffered-trigger training disabled, and the
+  existing per-core 32KiB physical page-table data MMUCache. Do not change the
+  TLB or walker. The standard `run_prefetchers.py --pdip-profile baseline`
+  selects this definition; `physical-targets-legacy` and the original baseline
+  constants are retained for historical data and frozen runners only.
 - Runner and analyzer share `util/prefetch_reproduction/pdip_baseline.py`.
   Validate actual `config.json`; a profile/directory name is not evidence.
   Extra comparison arms do not replace this normalization baseline.
