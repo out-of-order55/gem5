@@ -181,6 +181,7 @@ board = X86Board(
     processor=processor,
     memory=SingleChannelDDR3_1600(size="3GiB"),
     cache_hierarchy=GNRCacheHierarchy(
+        ptw_cache_size=args.ptw_cache_size,
         # PDIP is defined as an FDIP companion.  Keep FDP enabled whenever
         # PDIP is selected so --pdip evaluates the paper's FDIP+PDIP design.
         # EIP is defined as an extension of FDIP, so always keep the

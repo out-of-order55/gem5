@@ -172,8 +172,10 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         crft_core=None,
         useL15D=False,
         crft_physical_requests=False,
+        ptw_cache_size="8KiB",
     ):
         super().__init__("", "", "")
+        self._ptw_cache_size = ptw_cache_size
         self._fdp = fdp
         self._crft = crft
         self._crft_physical_requests = crft_physical_requests
@@ -496,7 +498,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     protected_ways=args.emissary_protected_ways
                 )
         self.mmucaches = [
-            MMUCache(size="8KiB")
+            MMUCache(size=self._ptw_cache_size)
             for _ in range(board.get_processor().get_num_cores())
         ]
         for core_id, monitor in fec_monitors:

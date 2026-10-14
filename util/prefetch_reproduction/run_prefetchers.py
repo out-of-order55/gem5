@@ -46,6 +46,15 @@ PDIP_PROFILES = {
          "--pdip-target-encoding-payload-bits", "60",
          "--pdip-target-encoding-confidence-bits", "2"),
     ),
+    "buffered-va-walk-cache": (
+        512, 8,
+        ("--pdip-training-probability", "25",
+         "--pdip-buffered-trigger-training", "--pdip-buffered-trigger-entries", "6",
+         "--pdip-source-relative-target-encoding",
+         "--pdip-target-encoding-payload-bits", "60",
+         "--pdip-target-encoding-confidence-bits", "2",
+         "--ptw-cache-size", "32KiB"),
+    ),
     "source-relative-targets-nru-old-confidence": (
         512,
         8,
@@ -252,6 +261,11 @@ def main() -> int:
     parser.add_argument("--pdip-buffered-trigger-queue-margin", type=int, default=10,
                         help="PQ margin in cycles for the buffered-trigger profile.")
     parser.add_argument(
+        "--ptw-cache-size", choices=("8KiB", "32KiB", "256KiB"),
+        help=("Override per-core page-table data cache capacity. Default: "
+              "32KiB for buffered-va-walk-cache, 8KiB for other profiles."),
+    )
+    parser.add_argument(
         "--pdip-key-mode",
         choices=("baseline", "unified-trigger", "t0c-context", "t1a-context",
                  "t1b-context", "t1-context", "t2-context", "t3-context"),
@@ -287,9 +301,16 @@ def main() -> int:
         parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
     pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
+    if args.ptw_cache_size is not None:
+        # Replace the profile's capacity rather than emitting duplicate flags.
+        options = list(pdip_options)
+        if "--ptw-cache-size" in options:
+            index = options.index("--ptw-cache-size")
+            del options[index:index + 2]
+        pdip_options = (*options, "--ptw-cache-size", args.ptw_cache_size)
     if args.pdip_buffered_trigger_queue_margin < 0:
         parser.error("--pdip-buffered-trigger-queue-margin must be nonnegative")
-    if args.pdip_profile == "buffered-trigger":
+    if args.pdip_profile in ("buffered-trigger", "buffered-va-walk-cache"):
         pdip_options = (*pdip_options, "--pdip-buffered-trigger-queue-margin",
                         str(args.pdip_buffered_trigger_queue_margin))
     pdip_options = (*pdip_options, "--pdip-key-mode", args.pdip_key_mode)

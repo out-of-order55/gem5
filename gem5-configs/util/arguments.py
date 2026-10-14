@@ -31,6 +31,15 @@ parser = argparse.ArgumentParser(
 )
 
 parser.add_argument(
+    "--ptw-cache-size",
+    choices=("8KiB", "32KiB", "256KiB"),
+    default="8KiB",
+    help=("Per-core page-table data cache shared by instruction/data walkers. "
+          "32KiB holds the raw data of 4096 8-byte entries; "
+          "256KiB holds 4096 64-byte cache lines."),
+)
+
+parser.add_argument(
     "--checkpoint-dir",
     type=str,
     default="simpoint-checkpoint",
