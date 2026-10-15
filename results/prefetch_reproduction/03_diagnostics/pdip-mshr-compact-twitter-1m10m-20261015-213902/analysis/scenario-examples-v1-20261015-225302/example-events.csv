@@ -1,0 +1,13 @@
+scenario,allocation,id,kind,tick,epoch,stage,request,cycles_since_owner_created
+same_line_disjoint_positions,83943,183697,allocate,364597934984502,2,,1667288,2.004
+same_line_disjoint_positions,83943,183701,mshr_hit,364597934986001,2,admission,1667290,5.002
+same_line_disjoint_positions,83943,183713,retire,364597934995500,2,,,24.0
+different_key_same_target,85189,186487,allocate,364597942832502,2,,1685577,39.004
+different_key_same_target,85189,186496,mshr_hit,364597942837500,2,translation_snoop,1685627,49.0
+different_key_same_target,85189,186499,retire,364597942842000,2,,,58.0
+fdip_owner,84137,184127,allocate,364597936352500,2,,1670585,1.0
+fdip_owner,84137,184130,mshr_hit,364597936355000,2,translation_snoop,1670603,6.0
+fdip_owner,84137,184134,retire,364597936358500,2,,,13.0
+demand_owner,84146,184148,allocate,364597936806500,2,,1670662,0.0
+demand_owner,84146,184150,mshr_hit,364597936811000,2,translation_snoop,1670689,9.0
+demand_owner,84146,184151,retire,364597936813500,2,,,14.0

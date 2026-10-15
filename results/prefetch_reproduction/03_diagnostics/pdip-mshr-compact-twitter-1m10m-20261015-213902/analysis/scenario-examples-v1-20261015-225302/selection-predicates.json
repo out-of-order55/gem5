@@ -1,0 +1,9 @@
+{
+  "common": "FROM mshr_hits h\n        JOIN pdip_key_context c ON c.request=h.request_id\n        LEFT JOIN pdip_key_context o ON o.request=h.owner_request_id\n        WHERE h.epoch=? AND h.origin='pdip' ",
+  "predicates": {
+    "same_line_disjoint_positions": "AND h.owner_origin='pdip'\n            AND h.trigger=h.owner_trigger\n            AND (c.ftq_start & -64)=h.trigger\n            AND (c.ftq_end & -64)=h.trigger\n            AND (o.ftq_start & -64)=h.trigger\n            AND (o.ftq_end & -64)=h.trigger\n            AND c.ftq_start NOT IN (o.ftq_start,o.ftq_end)\n            AND c.ftq_end NOT IN (o.ftq_start,o.ftq_end)",
+    "different_key_same_target": "AND h.owner_origin='pdip'\n            AND h.trigger!=h.owner_trigger\n            AND (h.target_va & -64)=(h.owner_target_va & -64)",
+    "fdip_owner": "AND h.owner_origin='fdip'",
+    "demand_owner": "AND h.owner_origin='demand'"
+  }
+}

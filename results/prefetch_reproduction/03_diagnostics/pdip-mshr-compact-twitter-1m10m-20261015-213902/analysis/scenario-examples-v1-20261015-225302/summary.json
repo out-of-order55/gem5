@@ -1,0 +1,326 @@
+{
+  "ready": true,
+  "analysis_id": "scenario-examples-v1-20261015-225302",
+  "created_at": "2026-10-15T14:54:15.730666+00:00",
+  "measurement_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902",
+  "workload": "benchbase-twitter",
+  "sid": 3,
+  "epoch": 2,
+  "clock_period_ticks": 500,
+  "db": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/formal/benchbase-twitter/pdip/simpoint-3/mshr-trace.core1.sqlite",
+  "database_sha256": "c4b6f327e0b8a4615340d71ad42a015152628a996e0762ed2451438bbc6584cb",
+  "accepted_admission_mshr_hits": 36635,
+  "config": {
+    "pdip_key_mode": "unified-trigger",
+    "virtual_targets": true,
+    "use_trigger_position": false,
+    "squash_prefetches": true,
+    "target_mask_bits": 4,
+    "event_trigger_training": true
+  },
+  "event_kinds": [
+    [
+      "allocate",
+      ""
+    ],
+    [
+      "merge",
+      ""
+    ],
+    [
+      "mshr_hit",
+      "admission"
+    ],
+    [
+      "mshr_hit",
+      "translation_snoop"
+    ],
+    [
+      "retire",
+      ""
+    ]
+  ],
+  "retained_table_columns": {
+    "metadata": [
+      "schema_version",
+      "cache",
+      "trace_mode"
+    ],
+    "requests": [
+      "id",
+      "origin",
+      "requestor",
+      "context",
+      "core",
+      "tid",
+      "ftq",
+      "trigger",
+      "trigger_domain",
+      "origin_target",
+      "window",
+      "target_va",
+      "target_pa",
+      "secure",
+      "created",
+      "translated"
+    ],
+    "pdip_key_context": [
+      "request",
+      "table_lookup_key",
+      "event_trigger_pc",
+      "event_trigger_line",
+      "trigger_valid",
+      "trigger_cause",
+      "ftq_start",
+      "ftq_end",
+      "source_branch_seq",
+      "source_ftq",
+      "source_lookup_key",
+      "source_lookup_tick",
+      "event_tick"
+    ],
+    "allocations": [
+      "id",
+      "slot",
+      "generation",
+      "owner",
+      "line",
+      "secure",
+      "allocated",
+      "retired"
+    ],
+    "events": [
+      "id",
+      "tick",
+      "epoch",
+      "kind",
+      "stage",
+      "request",
+      "allocation"
+    ],
+    "boundaries": [
+      "id",
+      "tick",
+      "epoch",
+      "kind"
+    ]
+  },
+  "scenario_status": [
+    {
+      "case": 1,
+      "scenario": "repeated_function_entry",
+      "status": "not_identifiable",
+      "events": null,
+      "reason": "Repeated FTQs do not distinguish calls, loops or refetch. The compact DB contains no call stack or committed path."
+    },
+    {
+      "case": 2,
+      "scenario": "same_line_disjoint_positions",
+      "status": "observed_strict_subset",
+      "events": null,
+      "reason": "Both FTQs lie inside the common lookup line and their endpoint sets are disjoint. Not a full alias census."
+    },
+    {
+      "case": 3,
+      "scenario": "different_key_same_target",
+      "status": "observed",
+      "events": null,
+      "reason": "PDIP owner and duplicate have different persisted lookup keys and the same target VA line."
+    },
+    {
+      "case": 4,
+      "scenario": "fdip_or_demand_owner",
+      "status": "observed",
+      "events": null,
+      "reason": "Allocation owner is FDIP or demand; later PDIP request hits the identical live allocation."
+    },
+    {
+      "case": 5,
+      "scenario": "squash_then_refetch",
+      "status": "not_identifiable",
+      "events": null,
+      "reason": "No squash, redirect or committed-path event is retained. Event-trigger metadata alone cannot prove refetch."
+    }
+  ],
+  "counts": [
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "scenario": "same_line_disjoint_positions",
+      "stage": "admission",
+      "events": 9646
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "scenario": "same_line_disjoint_positions",
+      "stage": "translation_snoop",
+      "events": 13181
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "scenario": "different_key_same_target",
+      "stage": "admission",
+      "events": 332
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "scenario": "different_key_same_target",
+      "stage": "translation_snoop",
+      "events": 1005
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "scenario": "fdip_owner",
+      "stage": "admission",
+      "events": 978
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "scenario": "fdip_owner",
+      "stage": "translation_snoop",
+      "events": 1923
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "scenario": "demand_owner",
+      "stage": "admission",
+      "events": 2461
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "scenario": "demand_owner",
+      "stage": "translation_snoop",
+      "events": 745
+    }
+  ],
+  "examples": [
+    {
+      "scenario": "same_line_disjoint_positions",
+      "stage": "admission",
+      "allocation": 83943,
+      "event_id": 183701,
+      "owner_origin": "pdip",
+      "core": 1,
+      "tid": 0,
+      "owner_request": 1667288,
+      "request": 1667290,
+      "owner_ftq": 1081588,
+      "ftq": 1081589,
+      "owner_lookup_key": "0x7f162cbdb040",
+      "lookup_key": "0x7f162cbdb040",
+      "target_va": "0x7f162caeb1c0",
+      "target_pa": "0x300eb1c0",
+      "owner_ftq_start": "0x7f162cbdb040",
+      "owner_ftq_end": "0x7f162cbdb058",
+      "ftq_start": "0x7f162cbdb05f",
+      "ftq_end": "0x7f162cbdb062",
+      "owner_created_tick": 364597934983500,
+      "owner_translated_cycle": 0.0,
+      "allocated_cycle": 2.004,
+      "request_created_cycle": 1.0,
+      "request_translated_cycle": 1.0,
+      "duplicate_hit_cycle": 5.002,
+      "retired_cycle": 24.0
+    },
+    {
+      "scenario": "different_key_same_target",
+      "stage": "translation_snoop",
+      "allocation": 85189,
+      "event_id": 186496,
+      "owner_origin": "pdip",
+      "core": 1,
+      "tid": 0,
+      "owner_request": 1685577,
+      "request": 1685627,
+      "owner_ftq": 1093736,
+      "ftq": 1093768,
+      "owner_lookup_key": "0x7f162cd8a8c0",
+      "lookup_key": "0x7f162cb10980",
+      "target_va": "0x7f162ccf1000",
+      "target_pa": "0x32e4f000",
+      "owner_ftq_start": "0x7f162cd8a8a0",
+      "owner_ftq_end": "0x7f162cd8a8d4",
+      "ftq_start": "0x7f162cb1097b",
+      "ftq_end": "0x7f162cb1099f",
+      "owner_created_tick": 364597942813000,
+      "owner_translated_cycle": 36.0,
+      "allocated_cycle": 39.004,
+      "request_created_cycle": 49.0,
+      "request_translated_cycle": 49.0,
+      "duplicate_hit_cycle": 49.0,
+      "retired_cycle": 58.0
+    },
+    {
+      "scenario": "fdip_owner",
+      "stage": "translation_snoop",
+      "allocation": 84137,
+      "event_id": 184130,
+      "owner_origin": "fdip",
+      "core": 1,
+      "tid": 0,
+      "owner_request": 1670585,
+      "request": 1670603,
+      "owner_ftq": 1083656,
+      "ftq": 1083666,
+      "owner_lookup_key": null,
+      "lookup_key": "0x7f16307f8940",
+      "target_va": "0x7f163150e680",
+      "target_pa": "0x1cd6680",
+      "owner_ftq_start": null,
+      "owner_ftq_end": null,
+      "ftq_start": "0x7f16307f894d",
+      "ftq_end": "0x7f16307f897d",
+      "owner_created_tick": 364597936352000,
+      "owner_translated_cycle": 0.0,
+      "allocated_cycle": 1.0,
+      "request_created_cycle": 6.0,
+      "request_translated_cycle": 6.0,
+      "duplicate_hit_cycle": 6.0,
+      "retired_cycle": 13.0
+    },
+    {
+      "scenario": "demand_owner",
+      "stage": "translation_snoop",
+      "allocation": 84146,
+      "event_id": 184150,
+      "owner_origin": "demand",
+      "core": 1,
+      "tid": 0,
+      "owner_request": 1670662,
+      "request": 1670689,
+      "owner_ftq": 1083711,
+      "ftq": 1083724,
+      "owner_lookup_key": null,
+      "lookup_key": "0x7f163150e680",
+      "target_va": "0x7f16315105c0",
+      "target_pa": "0x1cd45c0",
+      "owner_ftq_start": null,
+      "owner_ftq_end": null,
+      "ftq_start": "0x7f163150e67a",
+      "ftq_end": "0x7f163150e694",
+      "owner_created_tick": 364597936806500,
+      "owner_translated_cycle": 0.0,
+      "allocated_cycle": 0.0,
+      "request_created_cycle": 9.0,
+      "request_translated_cycle": 9.0,
+      "duplicate_hit_cycle": 9.0,
+      "retired_cycle": 14.0
+    }
+  ],
+  "limits": "Read-only reanalysis of an accepted single-workload ROI. Cases follow the first five rows in the prior explanation. Unknown cases are not zero. Categories can overlap; do not sum them as exhaustive causes. Line-key subset establishes key coalescing but not IPC loss or instruction identity. Lookup key is distinct from event_trigger_line. No simulation or functional PDIP change."
+}

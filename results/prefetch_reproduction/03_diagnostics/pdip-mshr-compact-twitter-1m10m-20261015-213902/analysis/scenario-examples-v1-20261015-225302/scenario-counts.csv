@@ -1,0 +1,9 @@
+workload,sid,epoch,scenario,stage,events
+benchbase-twitter,3,2,same_line_disjoint_positions,admission,9646
+benchbase-twitter,3,2,same_line_disjoint_positions,translation_snoop,13181
+benchbase-twitter,3,2,different_key_same_target,admission,332
+benchbase-twitter,3,2,different_key_same_target,translation_snoop,1005
+benchbase-twitter,3,2,fdip_owner,admission,978
+benchbase-twitter,3,2,fdip_owner,translation_snoop,1923
+benchbase-twitter,3,2,demand_owner,admission,2461
+benchbase-twitter,3,2,demand_owner,translation_snoop,745

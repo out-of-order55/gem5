@@ -5140,3 +5140,27 @@ python3 results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-
 - 修正候选：virtual路径扩大translationq+PFQ的同context/VA行排重，翻译后补PFQ同PA/security排重；若延伸至MSHR生命周期，必须正确处理取消、失败、出队、填充与释放。尚未实现或做对照测量，不声称收益。
 - 证据：[时间分类CSV](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/timing-examples-v1-20261015-2220/timing-by-stage-owner.csv)、[逐事件CSV](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/timing-examples-v1-20261015-2220/example-events.csv)、[请求与地址CSV](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/timing-examples-v1-20261015-2220/example-requests.csv)、[summary与输入DB hash](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/timing-examples-v1-20261015-2220/summary.json)、[源码参考](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/timing-examples-v1-20261015-2220/source-reference.txt)、[时间线PNG](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/timing-examples-v1-20261015-2220/example-timeline.png)、[PDF](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/timing-examples-v1-20261015-2220/example-timeline.pdf)。
 - 分析/CSV/绘图同一命令：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_timing_examples.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902 --out /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/timing-examples-v1-20261015-2220`；脚本拒绝覆盖已有分析，复现时请换新的输出ID，无需启动模拟。
+
+
+### 五类重复来源核查与真实例子（2026-10-15，analysis scenario-examples-v1-20261015-225302）
+
+- 范围：仅重分析已验收Twitter SP3、1M warmup+10M measurement的最终epoch2；没有启动新仿真或修改PDIP功能。按前一解释的前五类核查；“驱逐后正常重新获取”不作为本次在途重复归因。分析输出使用独立新目录，不覆盖前次结果。
+- 结论：第2/3/4类有真实事件证据；第1“函数反复调用”和第5“squash后重新取指”在compact DB中无法独立识别，计数为unknown而非0。重复FTQ不能证明函数调用、提交循环或redirect/refetch；这些类别并非互斥，不能相加作为完整原因分解。
+
+| 类别 | 状态 | admission | translation_snoop | 证据边界 |
+| --- | --- | ---: | ---: | --- |
+| 1 函数/公共入口反复调用 | not_identifiable | unknown | unknown | 无调用栈或提交路径，不提供伪造真实例子 |
+| 2 同一行内不同FTQ片段共用key | observed strict subset | 9,646 | 13,181 | 两侧start/end均在共同key行内且端点集合不相交；严格可证子集，不是全部key共用事件 |
+| 3 不同key、同目标VA行 | observed | 332 | 1,005 | 两侧均PDIP，persisted lookup key不同、目标VA行相同 |
+| 4a FDIP先分配、PDIP重复 | observed | 978 | 1,923 | MSHR初始owner为FDIP |
+| 4b demand先分配、PDIP重复 | observed | 2,461 | 745 | MSHR初始owner为demand |
+| 5 squash后重新取指 | not_identifiable | unknown | unknown | 无squash/redirect事件；event_trigger元数据不能证明重取因果 |
+
+- 所有时间均为相对owner请求创建的**周期数**，实际时钟500 ticks/cycle；小数周期保留调度事件精度。所有示例同core1/tid0，验证目标PA/security相同，且每个示例有唯一allocate、选定hit和retire，hit位于对应MSHR生命周期内。
+- 第2类allocation83943：owner request1667288/FTQ1081588区间`0x7f162cbdb040..0x7f162cbdb058`，重复request1667290/FTQ1081589区间`0x7f162cbdb05f..0x7f162cbdb062`；均使用key`0x7f162cbdb040`，目标VA`0x7f162caeb1c0`/PA`0x300eb1c0`。0周期owner创建并翻译；1周期重复请求创建并翻译；2.004周期owner分配MSHR；5.002周期重复请求在admission命中丢弃；24周期释放。说明不同FTQ片段共用行key就可重复，不需要先证明循环；PFQ等待窗口由时间戳和已核对源码推导，不伪称有PFQ入队事件。
+- 第3类allocation85189：owner request1685577/FTQ1093736的key`0x7f162cd8a8c0`，重复request1685627/FTQ1093768的key`0x7f162cb10980`；共同目标VA`0x7f162ccf1000`/PA`0x32e4f000`。owner于0周期创建、36周期完成翻译、39.004周期分配；重复请求在49周期创建/翻译并在translation_snoop命中丢弃；58周期释放。这是不同key预测重叠目标的直接证据，不称为相同key循环。
+- 第4a类allocation84137：FDIP owner request1670585/FTQ1083656，PDIP重复request1670603/FTQ1083666，共同目标VA`0x7f163150e680`/PA`0x1cd6680`。FDIP在0周期创建、1周期分配；PDIP在6周期创建/翻译并snoop命中丢弃；13周期释放。FDIP trigger字段属于自身域，不当作PDIP lookup key比较。
+- 第4b类allocation84146：demand owner request1670662/FTQ1083711，PDIP重复request1670689/FTQ1083724，共同目标VA`0x7f16315105c0`/PA`0x1cd45c0`。demand在0周期创建并分配；PDIP在9周期创建/翻译并snoop命中丢弃；14周期释放。
+- 验证：分析脚本Python编译通过；真实DB查询通过；不同key/FDIP/demand计数与既有验收CSV逐项一致；第2类严格子集不超过同key总数；4个示例MSHR生命周期闭合；数据库SHA256与前次已验收时间线分析完全一致；8个输出文件非空，PNG已视觉检查。未据此发布IPC收益或五类因果占比。
+- 证据：[分类状态](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/scenario-status.csv)、[逐类计数](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/scenario-counts.csv)、[真实例子](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/examples.csv)、[原始事件](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/example-events.csv)、[查询谓词](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/selection-predicates.json)、[汇总与DB哈希](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/summary.json)、[周期图PNG](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/example-timelines.png)、[周期图PDF](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/example-timelines.pdf)。
+- 复现分析/CSV/绘图（在`/data1/GB/gem5`执行）：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_scenario_examples.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902 --out /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-replay-20261015-225302`。脚本拒绝覆盖已有输出，再次复现须换新out；无需新launch。静态检查：`python3 -m py_compile util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_scenario_examples.py`。

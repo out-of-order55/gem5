@@ -1,0 +1,6 @@
+case,scenario,status,events,reason
+1,repeated_function_entry,not_identifiable,,"Repeated FTQs do not distinguish calls, loops or refetch. The compact DB contains no call stack or committed path."
+2,same_line_disjoint_positions,observed_strict_subset,,Both FTQs lie inside the common lookup line and their endpoint sets are disjoint. Not a full alias census.
+3,different_key_same_target,observed,,PDIP owner and duplicate have different persisted lookup keys and the same target VA line.
+4,fdip_or_demand_owner,observed,,Allocation owner is FDIP or demand; later PDIP request hits the identical live allocation.
+5,squash_then_refetch,not_identifiable,,"No squash, redirect or committed-path event is retained. Event-trigger metadata alone cannot prove refetch."
