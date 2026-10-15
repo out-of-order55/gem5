@@ -5044,3 +5044,23 @@ python3 results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-
 - 因此主要现象是同一个64B FTQ fetch segment内的相邻line并发竞争，叠加PDIP translation完成后进入cache admission的调度延迟；不是PDIP translation普遍晚于demand。translation完成到PDIP admission hit的总体中位数1.002、p90 27.002、最大84.004 cycles。`+1`子组虽然PDIP平均早20 cycles且translation观测为0 latency，仍约27 cycles后才在admission hit，表明不能只用空间距离解释。
 - 源码对应：`src/mem/cache/prefetch/pdip.cc:2585-2587`按FTQ start（exit branch时end）确定unified-trigger lookup，`pdip.cc:3133-3135`从demand miss PC训练raw-VA target，`pdip.cc:4618-4633`把FTQ/trigger复制到PDIP请求，`src/cpu/o3/fetch.cc:575-590`给demand请求记录当前FTQ。当前fetch buffer和target width均为64B。
 - 分析产物：[timing summary](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/same-ftq-timing/summary.json)、[timing CSV](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/same-ftq-timing/timing.csv)、[distance CSV](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/same-ftq-timing/distance.csv)、[图](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/same-ftq-timing/distance-and-timing.png)。same-tick不能确定tick内回调先后；MSHR immutable owner和event顺序只证明demand先拥有MSHR、随后PDIP命中。
+
+
+## 2026-10-15：PDIP event-trigger training v3 短程验证
+
+- 状态：旧 smoke `pdip-event-trigger-smoke-20261015-172634` **rejected**，2/2正常退出但DB on/off模拟计数不一致。原因：已有 full DB 额外启用了 request-owned FEC 生命周期；旧数据排除全部聚合。修复 event mode 的请求生命周期，使其不依赖 DB。替代验证 `pdip-event-trigger-fixed-smoke-20261015-175628`。旧 smoke DB/stats 删除，保留拒绝原因和counter差异清单、源码备份与构建记录。
+- 语义：FTQ start/end lookup；最近已提交taken或实际applied redirect的源分支line训练；24 FTQ redirect窗口、raw VA、512x8/tag10/train25%、BTB8192、PTW32KiB。DB lookup和event字段分离。
+- 目录：[验证记录](06_running/pdip-event-trigger-smoke-20261015-172634/EXPERIMENT.md)。精确argv见同目录smoke-commands.json；timeout600s、并发1，on/off依次执行。构建binary SHA256 `b702e9899beb5f91196a35090f99b03fca47a83deffd8e5949456c334b66549b`。
+- 验收：唯一end of short instruction test、SQLite integrity/FK、动态FTQ绑定、DB/FEC/lookup/training计数闭合、DB on/off模拟计数一致。分析和绘图：`python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_event_trigger.py --job /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-event-trigger-smoke-20261015-172634/twitter-on --control /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-event-trigger-smoke-20261015-172634/twitter-off --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-event-trigger-smoke-20261015-172634/analysis`。正式launch不适用：仅smoke。
+
+- 替代smoke `pdip-event-trigger-fixed-smoke-20261015-175628`：最终独立build通过，SHA256 `136b3260a02ac5aeb6a9e6142bc021ca551f79188da1bb1c3e15914abc03eca3`，2组依次执行，timeout600s/组、jobs1；只验证语义与observer等价。完整命令与statistic validation plan见[EXPERIMENT.md](05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/EXPERIMENT.md)。
+
+- 最终验收：替代验证 **2/2 PASS**，0失败/0重试、无残留；2026-10-15T18:04:49.231604+08:00结束。6项单元检查、隔离构建、实际3核配置、6个SQLite integrity/FK、core1 MSHR生命周期及DB/stat闭合通过；8,957个非host模拟数值统计on/off完全相同。仅core1启用FTQ预测，core0/2确认FEC但没有PDIP训练，不混用实例。
+
+| workload/SP（DB on语义观测） | lookup | finalized FEC | eligible | sampled | trained | key不同于下游FTQ的eligible | source查询key不匹配的valid FEC | training后再次同key查询的事件 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Twitter/3，1M short test | 1079666 | 6389 | 1619 | 408 | 408 | 1542 | 951 | 353 |
+
+- `lookup=tableLookups=hits+misses`；`FEC=finalizedFECs`；`eligible=criticalBlocks`；`trained=trainingEvents`。141,554个PDIP请求的lookup/event context按core/tid/FTQ逐条一致，都存在先前同key/base-target训练观测；不代表因果row provenance，10-bit tag alias仍存在。source不匹配明确保留，不声称每个trigger稳定可查询。
+- 原始结果：[记录](05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/EXPERIMENT.md)、[验收JSON](05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/analysis/validation.json)、[逐核计数CSV](05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/analysis/per-core.csv)、[逐workload状态CSV](05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/analysis/per-workload.csv)、[状态PNG](05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/analysis/status.png)、[PDF](05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/analysis/status.pdf)。完成后移入05_smoke_setup；06_running原路径保留symlink以兼容冻结config/argv。
+- 完成检查、CSV和绘图同一命令：`python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_event_trigger.py --job /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/twitter-on --control /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/twitter-off --out /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/analysis`。没有正式实验、IPC比较、speedup或GeoMean；后续正式实验仍必须由用户执行wrapper。

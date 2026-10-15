@@ -30,10 +30,21 @@ RAW_VA_BASELINE_PROFILE = (
 RAW_VA_BASELINE_PARAMS = {
     **BASELINE_PARAMS, 'pdip_key_mode': BASELINE_KEY, 'virtual_targets': True,
     'target_encoding_usefulness_feedback': False,
+    'event_trigger_training': False,
     'buffered_trigger_training': False, 'use_trigger_position': False,
     'target_dictionary': False, 'target_dictionary_xor_index': False,
     'fec_filter_confirmation': False, 'fec_bloom_filter': False,
     'call_cond_monitor': False, 'row_replacement': 'max-confidence',
+}
+# Keep v2 immutable for historical data. Event training changes the source
+# row, so it is a new semantic version even with identical table geometry.
+EVENT_TRIGGER_BASELINE_VERSION = 'fdip-pdip-event-trigger-raw-va-ptw32-v3'
+EVENT_TRIGGER_BASELINE_PROFILE = (
+    RAW_VA_BASELINE_PROFILE[0], RAW_VA_BASELINE_PROFILE[1],
+    (*RAW_VA_BASELINE_PROFILE[2], '--pdip-event-trigger-training'),
+)
+EVENT_TRIGGER_BASELINE_PARAMS = {
+    **RAW_VA_BASELINE_PARAMS, 'event_trigger_training': True,
 }
 ARMS = (
     ('baseline', 'baseline', BASELINE_KEY),

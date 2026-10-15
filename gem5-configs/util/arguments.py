@@ -307,6 +307,13 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-event-trigger-training",
+    action="store_true",
+    help="Train on an applied redirect or last committed taken branch line; "
+         "keep lookup on the current FTQ address.",
+)
+
+parser.add_argument(
     "--pdip-timely-trigger",
     action="store_true",
     help=("Train bare PDIP using the latest FTQ lookup whose lead covers the "

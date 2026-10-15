@@ -15,7 +15,8 @@ from pathlib import Path
 from common import (CHECKPOINT_KINDS, NONPAPER_WORKLOADS, RUNNER_WORKLOADS,
                     WORKLOADS, run_configs)
 from pdip_baseline import (BASELINE_KEY, BASELINE_PROFILE,
-                           RAW_VA_BASELINE_PROFILE)
+                           RAW_VA_BASELINE_PROFILE,
+                           EVENT_TRIGGER_BASELINE_PROFILE)
 
 
 CONFIGS = (
@@ -26,7 +27,8 @@ EXTRA_CONFIGS = ("pure-d-jolt",)
 FEC_BTB_CONFIG = "pdip-fec-btb"
 
 PDIP_PROFILES = {
-    "baseline": RAW_VA_BASELINE_PROFILE,
+    "baseline": EVENT_TRIGGER_BASELINE_PROFILE,
+    "raw-va-ftq-v2": RAW_VA_BASELINE_PROFILE,
     "physical-targets-legacy": BASELINE_PROFILE,
     "timely-trigger": (
         512,
@@ -319,6 +321,10 @@ def main() -> int:
         pdip_options = (*pdip_options, "--pdip-buffered-trigger-queue-margin",
                         str(args.pdip_buffered_trigger_queue_margin))
     pdip_options = (*pdip_options, "--pdip-key-mode", args.pdip_key_mode)
+    if (args.pdip_profile == "baseline" and
+            args.pdip_key_mode != "unified-trigger"):
+        parser.error("event-trigger baseline requires --pdip-key-mode "
+                     "unified-trigger; raw-va-ftq-v2 preserves historical keys")
     if args.call_cond_monitor:
         if configs != ["pdip-monitor"]:
             parser.error("--call-cond-monitor requires exactly --config pdip-monitor")

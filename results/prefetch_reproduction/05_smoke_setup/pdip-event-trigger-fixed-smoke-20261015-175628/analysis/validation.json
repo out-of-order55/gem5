@@ -1,0 +1,175 @@
+{
+  "version": "fdip-pdip-event-trigger-raw-va-ptw32-v3",
+  "ready": true,
+  "identical_simulated_counters": 8957,
+  "cores": [
+    {
+      "core": 0,
+      "lookups": 0,
+      "fecs": 150,
+      "eligible": 0,
+      "sampled": 0,
+      "trained": 0,
+      "different_downstream_key": 0,
+      "source_query_missing": 0,
+      "source_query_key_mismatch": 0,
+      "trained_with_later_same_key_lookup": 0
+    },
+    {
+      "core": 1,
+      "lookups": 1079666,
+      "fecs": 6389,
+      "eligible": 1619,
+      "sampled": 408,
+      "trained": 408,
+      "different_downstream_key": 1542,
+      "source_query_missing": 0,
+      "source_query_key_mismatch": 951,
+      "trained_with_later_same_key_lookup": 353
+    },
+    {
+      "core": 2,
+      "lookups": 0,
+      "fecs": 125,
+      "eligible": 0,
+      "sampled": 0,
+      "trained": 0,
+      "different_downstream_key": 0,
+      "source_query_missing": 0,
+      "source_query_key_mismatch": 0,
+      "trained_with_later_same_key_lookup": 0
+    }
+  ],
+  "mshr": {
+    "db": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-event-trigger-fixed-smoke-20261015-175628/twitter-on/mshr.core1.sqlite",
+    "cache": "board.cache_hierarchy.l1icaches1",
+    "epoch": 1,
+    "allocations": 83828,
+    "retired": 83828,
+    "pending": 0,
+    "reused_slots": 16,
+    "cross_origin_hits": 8552,
+    "demand_merged_hits": 1489,
+    "checks": [
+      "duplicate_allocate",
+      "retire_closure",
+      "owner_mismatch",
+      "event_outside_lifetime",
+      "overlapping_reuse",
+      "missing_ftq",
+      "address_mismatch",
+      "missing_creation",
+      "translation_order",
+      "missing_translation"
+    ],
+    "stats_comparisons": [
+      {
+        "origin": "fdip",
+        "stat": "duplicateMshr",
+        "count": 24770
+      },
+      {
+        "origin": "fdip",
+        "stat": "duplicateCache",
+        "count": 462
+      },
+      {
+        "origin": "fdip",
+        "stat": "accepted",
+        "count": 72575
+      },
+      {
+        "origin": "pdip",
+        "stat": "duplicateMshr",
+        "count": 2547
+      },
+      {
+        "origin": "pdip",
+        "stat": "duplicateCache",
+        "count": 195
+      },
+      {
+        "origin": "pdip",
+        "stat": "accepted",
+        "count": 7094
+      }
+    ],
+    "hit_groups": [
+      [
+        "admission",
+        "fdip",
+        "demand",
+        2625
+      ],
+      [
+        "admission",
+        "fdip",
+        "fdip",
+        20348
+      ],
+      [
+        "admission",
+        "fdip",
+        "pdip",
+        1797
+      ],
+      [
+        "admission",
+        "pdip",
+        "demand",
+        156
+      ],
+      [
+        "admission",
+        "pdip",
+        "fdip",
+        68
+      ],
+      [
+        "admission",
+        "pdip",
+        "pdip",
+        2323
+      ],
+      [
+        "translation_snoop",
+        "fdip",
+        "demand",
+        1859
+      ],
+      [
+        "translation_snoop",
+        "fdip",
+        "fdip",
+        53309
+      ],
+      [
+        "translation_snoop",
+        "fdip",
+        "pdip",
+        1984
+      ],
+      [
+        "translation_snoop",
+        "pdip",
+        "demand",
+        8
+      ],
+      [
+        "translation_snoop",
+        "pdip",
+        "fdip",
+        55
+      ],
+      [
+        "translation_snoop",
+        "pdip",
+        "pdip",
+        4313
+      ]
+    ],
+    "pdip_request_contexts": 141554,
+    "requests_with_prior_same_key_target_training": 141554
+  },
+  "limitations": "Bounded Twitter SP3 smoke only; same-address revisits are not causal row provenance or performance evidence."
+}

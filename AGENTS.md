@@ -43,17 +43,21 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
 ## Unified PDIP baseline
 
 - The common baseline for all subsequent experiments is FDIP+PDIP with
-  `pdip_key_mode=unified-trigger` (T0): lookup and training use the same FTQ
-  insertion snapshot. PDIP is 512 sets x 8 ways, 10-bit tag, 25% training;
+  `pdip_key_mode=unified-trigger` (T0): lookup uses the current FTQ start/end
+  line; v3 training uses the event snapshot frozen at downstream FTQ insertion.
+  PDIP is 512 sets x 8 ways, 10-bit tag, 25% training;
   primary BTB is 8192 entries. Source-relative encoding, timely-trigger,
   FEC-BTB, ideal FEC-BTB and victim-BTB are disabled.
 - For subsequent experiments, use the versioned raw-VA baseline
-  `fdip-pdip-unified-raw-va-ptw32-v2`: full virtual target lines
+  `fdip-pdip-event-trigger-raw-va-ptw32-v3`: event-trigger training enabled
+  (latest committed taken branch or applied redirect, frozen at FTQ insertion),
+  full virtual target lines
   (`virtual_targets=true`), source-relative encoding and encoded-target
   usefulness feedback disabled, buffered-trigger training disabled, and the
   existing per-core 32KiB physical page-table data MMUCache. Do not change the
   TLB or walker. The standard `run_prefetchers.py --pdip-profile baseline`
-  selects this definition; `physical-targets-legacy` and the original baseline
+  selects this definition; `raw-va-ftq-v2` preserves historical FTQ-key training.
+  `physical-targets-legacy` and the original baseline
   constants are retained for historical data and frozen runners only.
 - Runner and analyzer share `util/prefetch_reproduction/pdip_baseline.py`.
   Validate actual `config.json`; a profile/directory name is not evidence.

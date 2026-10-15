@@ -138,6 +138,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_table_assoc=8,
         pdip_trigger_position=False,
         pdip_key_mode="unified-trigger",
+        pdip_event_trigger_training=False,
         pdip_targets_per_entry=2,
         pdip_timely_trigger=False,
         pdip_timely_trigger_history_entries=64,
@@ -186,6 +187,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_table_assoc = pdip_table_assoc
         self._pdip_trigger_position = pdip_trigger_position
         self._pdip_key_mode = pdip_key_mode
+        self._pdip_event_trigger_training = pdip_event_trigger_training
         self._pdip_targets_per_entry = pdip_targets_per_entry
         self._pdip_timely_trigger = pdip_timely_trigger
         self._pdip_timely_trigger_history_entries = (
@@ -372,6 +374,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         table_assoc=self._pdip_table_assoc,
                         use_trigger_position=self._pdip_trigger_position,
                         pdip_key_mode=self._pdip_key_mode,
+                        event_trigger_training=self._pdip_event_trigger_training,
                         targets_per_entry=self._pdip_targets_per_entry,
                         timely_trigger=self._pdip_timely_trigger,
                         timely_trigger_history_entries=(

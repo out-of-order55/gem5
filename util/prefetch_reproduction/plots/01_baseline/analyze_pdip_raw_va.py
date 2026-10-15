@@ -49,7 +49,7 @@ def check_run(run, mode, binary, diagnostic=False):
         require(all(c['cpu'] == board['processor']['cores'][core_id]['core']['path']
                     for c in l1['prefetcher']['prefetchers']), 'wrong configured CPU')
         p = l1["prefetcher"]["prefetchers"][1]
-        require(all(p.get(k) == v for k, v in expected.items() if not (diagnostic and k == "pdip_debug_db")), "wrong PDIP instance config")
+        require(all((p.get(k, False) if k == "event_trigger_training" else p.get(k)) == v for k, v in expected.items() if not (diagnostic and k == "pdip_debug_db")), "wrong PDIP instance config")
     bp = core["branchPred"]
     require(bp["btb"]["numEntries"] == 8192 and bp["btb"]["victimBtb"] is None and
             not any(bp.get(k) for k in ("enableFecBtb", "enableIdealFecBtb", "enableIdealFecBim")),

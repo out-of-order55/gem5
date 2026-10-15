@@ -112,6 +112,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       tableSets(p.table_sets), tableAssoc(p.table_assoc), tagBits(p.tag_bits),
       useTriggerPosition(p.use_trigger_position),
       pdipKeyMode(p.pdip_key_mode),
+      eventTriggerTraining(p.event_trigger_training),
       targetAddressBits(p.target_address_bits),
       targetsPerEntry(p.targets_per_entry),
       timelyTrigger(p.timely_trigger),
@@ -154,6 +155,10 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP table dimensions must be non-zero");
     fatal_if(bufferedTriggerTraining && bufferedTriggerEntries == 0,
              "PDIP buffered trigger entries must be non-zero");
+    fatal_if(eventTriggerTraining && (pdipKeyMode != "unified-trigger" ||
+             bufferedTriggerTraining || timelyTrigger || useTriggerPosition),
+             "PDIP event-trigger training requires unified-trigger line keys "
+             "without buffered/timely/position training");
     fatal_if(tagBits == 0 || tagBits > 63, "PDIP tag_bits must be in [1, 63]");
     fatal_if(useTriggerPosition && blkSize != 64,
              "PDIP explicit trigger position requires 64-byte cache lines");
@@ -459,6 +464,15 @@ PriorityDirectedPrefetcher::initDebugDb()
         "CREATE TABLE IF NOT EXISTS target_ref_events("
         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, trigger_addr INTEGER,"
         "target_line INTEGER, action TEXT, old_ref_count INTEGER, new_ref_count INTEGER);"
+        "CREATE TABLE IF NOT EXISTS key_semantics_events("
+        "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, action TEXT,"
+        "core INTEGER, tid INTEGER, ftq INTEGER, ftq_start INTEGER,"
+        "ftq_end INTEGER, branch_exit INTEGER, table_lookup_key INTEGER, training_key INTEGER,"
+        "training_target INTEGER, event_trigger_pc INTEGER,"
+        "event_trigger_line INTEGER, trigger_valid INTEGER, trigger_cause INTEGER,"
+        "source_branch_seq INTEGER, source_ftq INTEGER, source_lookup_key INTEGER,"
+        "source_lookup_tick INTEGER, event_tick INTEGER, source_lookup_matches INTEGER,"
+        "training_eligible INTEGER, sampled INTEGER, trained INTEGER);"
         "CREATE TABLE IF NOT EXISTS trigger_events("
         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, trigger_addr INTEGER, action TEXT);"
         "CREATE TABLE IF NOT EXISTS passive_fec_events("
@@ -1054,6 +1068,7 @@ PriorityDirectedPrefetcher::resetStats()
     if (debugDb)
         sqlite3_exec(debugDb,
                      "DELETE FROM passive_fec_events;"
+                     "DELETE FROM key_semantics_events;"
                      "DELETE FROM passive_call_frames;"
                      "DELETE FROM pdip_prefetch_branch_events;",
                      nullptr, nullptr, nullptr);
@@ -1421,12 +1436,24 @@ PriorityDirectedPrefetcher::lookupKey(const FTQState &state,
 }
 
 Addr
+PriorityDirectedPrefetcher::eventTrainingKey(const FTQState &state) const
+{
+    const auto &event = state.eventTrigger;
+    if (state.trigger == MaxAddr || !event || event->squashed ||
+        event->eventTick > state.insertTick)
+        return MaxAddr;
+    return event->key;
+}
+
+Addr
 PriorityDirectedPrefetcher::trainingKey(const FTQState &state,
                                          Addr baselineTrigger,
                                          const BufferedPdipTrigger *buffered) const
 {
     if (buffered)
         return buffered->tableKey;
+    if (eventTriggerTraining)
+        return eventTrainingKey(state);
     if (pdipKeyMode == "baseline" ||
         (pdipKeyMode == "unified-trigger" && timelyTrigger))
         return baselineTrigger;
@@ -2385,6 +2412,8 @@ void
 PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
                                          o3::FTSeqNum ftn)
 {
+    if (eventTriggerTraining && debugDb)
+        debugKeySemantics("lookup", ftqs.at(ftn), trigger);
     if (monitorOnly)
         return;
     stats.tableLookups++;
@@ -2486,6 +2515,78 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         closePdipWindow(window_token);
 }
 
+std::shared_ptr<PriorityDirectedPrefetcher::EventTrigger>
+PriorityDirectedPrefetcher::makeEventTrigger(
+    const o3::DynInstPtr &inst, TriggerCause cause, bool resteer)
+{
+    auto event = std::make_shared<EventTrigger>();
+    event->pc = inst->pcState().instAddr();
+    event->key = blockAddress(event->pc);
+    event->tid = inst->threadNumber;
+    event->branchSeq = inst->seqNum;
+    event->sourceFtn = inst->pdipSourceFtqId;
+    event->sourceLookupKey = inst->pdipSourceLookupKey;
+    event->sourceLookupTick = inst->pdipSourceLookupTick;
+    event->eventTick = curTick();
+    event->cause = cause;
+    event->resteerPath = resteer;
+    const auto pa = fetchPcToPaddr[event->tid].find(event->key);
+    if (pa != fetchPcToPaddr[event->tid].end())
+        event->paddr = pa->second;
+    auto &metadata = event->metadata;
+    metadata.branchType = branch_prediction::getBranchType(inst->staticInst);
+    metadata.predictedTaken = inst->readPredTaken() ? 1 : 0;
+    metadata.actualTaken = (inst->isUncondCtrl() ||
+                            inst->pcState().branching()) ? 1 : 0;
+    metadata.primaryBtbValid = inst->readPredPrimaryBtbHitValid() ? 1 : 0;
+    metadata.primaryBtbHit = metadata.primaryBtbValid ?
+        (inst->readPredPrimaryBtbHit() ? 1 : 0) : -1;
+    metadata.victimBtbValid = inst->readPredVictimBtbHitValid() ? 1 : 0;
+    metadata.victimBtbHit = metadata.victimBtbValid ?
+        (inst->readPredVictimBtbHit() ? 1 : 0) : -1;
+    return event;
+}
+
+void
+PriorityDirectedPrefetcher::debugKeySemantics(
+    const char *action, const FTQState &state, Addr key, Addr target,
+    bool eligible, bool sampled, bool trained)
+{
+    if (!debugDb || !lineMonitor)
+        return;
+    const auto &event = state.eventTrigger;
+    const bool valid = event && !event->squashed &&
+        state.trigger != MaxAddr && event->eventTick <= state.insertTick;
+    const bool lookup = std::strcmp(action, "lookup") == 0;
+    panic_if(!lookup && eligible && (!valid || key != event->key),
+             "PDIP training key must be the selected live event line");
+    char *sql = sqlite3_mprintf(
+        "INSERT INTO key_semantics_events VALUES(NULL,"
+        "%llu,%llu,'%q',%d,%d,%llu,%lld,%lld,%d,%lld,%lld,%lld,"
+        "%lld,%lld,%d,%u,%llu,%llu,%lld,%lld,%lld,%d,%d,%d,%d);",
+        (unsigned long long)fecEpochIndex, (unsigned long long)curTick(), action,
+        cpu->cpuId(), int(state.tid), (unsigned long long)state.ftn,
+        (long long)state.startPc, (long long)state.endPc,
+        int(state.branchExitLookup),
+        (long long)(lookup ? key : state.tableLookupKey),
+        (long long)(lookup ? MaxAddr : key), (long long)target,
+        (long long)(event ? event->pc : MaxAddr),
+        (long long)(event ? event->key : MaxAddr), int(valid),
+        unsigned(event ? event->cause : TriggerCause::NoControlFlow),
+        (unsigned long long)(event ? event->branchSeq : 0),
+        (unsigned long long)(event ? event->sourceFtn : 0),
+        (long long)(event ? event->sourceLookupKey : MaxAddr),
+        (long long)(event ? event->sourceLookupTick : MaxTick),
+        (long long)(event ? event->eventTick : MaxTick),
+        int(event && event->sourceLookupTick != MaxTick &&
+            event->sourceLookupTick <= event->eventTick &&
+            event->sourceLookupKey == event->key),
+        int(eligible), int(sampled), int(trained));
+    fatal_if(sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr) != SQLITE_OK,
+             "PDIP key event insert failed: %s", sqlite3_errmsg(debugDb));
+    sqlite3_free(sql);
+}
+
 void
 PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
 {
@@ -2520,7 +2621,22 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     bool resteer_path = false;
     TriggerCause cause = TriggerCause::NoControlFlow;
     const auto redirect_trigger = currentRedirectTriggers[tid];
-    if (bufferedTriggerTraining) {
+    std::shared_ptr<EventTrigger> event_trigger;
+    if (eventTriggerTraining) {
+        const auto &redirect = redirectEvents[tid];
+        if (resteerWindows[tid] && redirect && !redirect->squashed) {
+            event_trigger = redirect;
+            --resteerWindows[tid];
+        } else {
+            event_trigger = lastTakenEvents[tid];
+        }
+        if (event_trigger && !event_trigger->squashed) {
+            trigger = event_trigger->key;
+            trigger_paddr = event_trigger->paddr;
+            resteer_path = event_trigger->resteerPath;
+            cause = event_trigger->cause;
+        }
+    } else if (bufferedTriggerTraining) {
         if (redirect_trigger && !redirect_trigger->squashed) {
             trigger = redirect_trigger->trigger;
             trigger_paddr = redirect_trigger->triggerPaddr;
@@ -2546,6 +2662,9 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     state.ftn = ft->ftNum();
     state.start = start;
     state.end = end;
+    state.startPc = ft->startAddress();
+    state.endPc = ft->endAddress();
+    state.branchExitLookup = branch_lookup;
     state.trigger = trigger;
     state.triggerPaddr = trigger_paddr;
     state.tid = tid;
@@ -2579,6 +2698,9 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     }
     const Addr table_lookup_key = lookupKey(state, lookup);
     state.tableLookupKey = table_lookup_key;
+    state.eventTrigger = event_trigger;
+    if (event_trigger)
+        state.triggerMetadata = event_trigger->metadata;
     state.insertTick = curTick();
     auto &applied_redirect = coarseRedirects[tid];
     if (!applied_redirect.consumed && applied_redirect.tick != MaxTick &&
@@ -2867,6 +2989,13 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         auto record_fec_event = [&](Addr trigger, bool valid_trigger,
                                     bool training_eligible,
                                     bool sampled = false, bool trained = false) {
+            if (eventTriggerTraining) {
+                debugKeySemantics("fec", state,
+                    training_eligible ? trigger : MaxAddr,
+                    virtualTargets ? blockAddress(miss.pc) :
+                                     blockAddress(miss.address),
+                    training_eligible, sampled, trained);
+            }
             debugPassiveFecEvent(blockAddress(miss.address), trigger, miss.pc,
                 cause, false, miss.decodeStallCycles, miss.backendStalled,
                 miss.decodeStallCycles > highCostCycles, valid_trigger,
@@ -3044,6 +3173,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         }
         Addr training_trigger = buffered_trigger ? buffered_trigger->tableKey :
             (bufferedTriggerTraining ? MaxAddr :
+             eventTriggerTraining ? eventTrainingKey(state) :
              pdipKeyMode == "unified-trigger" ? state.tableLookupKey :
                                                state.trigger);
         if (!bufferedTriggerTraining && !buffered_trigger && timelyTrigger)
@@ -3311,7 +3441,7 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
             break;
         }
     }
-    if (lineMonitor && line_evidence) {
+    if ((lineMonitor || eventTriggerTraining) && line_evidence) {
         if (line_evidence->canonicalMiss)
             return;
         bool recent = false;
@@ -4029,6 +4159,10 @@ PriorityDirectedPrefetcher::notifyMispredict(const o3::DynInstPtr &inst)
         stats.btbTargetFetchMaxPending = std::max<uint64_t>(
             stats.btbTargetFetchMaxPending.value(), target_fetches.size());
     }
+    // Event training observes applied redirects in notifyFetchRedirect().
+    // Detection can precede application or itself be squashed.
+    if (eventTriggerTraining)
+        return;
     resteerTriggers[tid] = useTriggerPosition ?
         inst->pcState().instAddr() : blockAddress(inst->pcState().instAddr());
     const Addr resteer_block = blockAddress(inst->pcState().instAddr());
@@ -4050,6 +4184,17 @@ PriorityDirectedPrefetcher::notifyFetchRedirect(
     const auto &inst = redirect.first;
     if (!enabled || !inst)
         return;
+    if (eventTriggerTraining && inst->isControl() && !inst->isSquashed() &&
+        !(ignoreReturns && inst->isReturn())) {
+        const ThreadID tid = inst->threadNumber;
+        auto event = makeEventTrigger(inst, classifyMispredict(inst), true);
+        if (eventTriggerHistory.admit(event,
+                inst->pdipEventRedirectAdmitted, 1)) {
+            redirectEvents[tid] = event;
+            resteerWindows[tid] = 24;
+            resteerFtqDistances[tid] = 0;
+        }
+    }
     if (bufferedTriggerTraining) {
         stats.bufferedRedirectSeen++;
         const ThreadID tid = inst->threadNumber;
@@ -4157,7 +4302,17 @@ void
 PriorityDirectedPrefetcher::notifyFetchSquash(
     const std::pair<ThreadID, uint64_t> &squash)
 {
-    if (!enabled || !bufferedTriggerTraining)
+    if (!enabled)
+        return;
+    if (eventTriggerTraining) {
+        eventTriggerHistory.squash(squash.first, squash.second);
+        auto &event = redirectEvents[squash.first];
+        if (event && event->squashed) {
+            event.reset();
+            resteerWindows[squash.first] = 0;
+        }
+    }
+    if (!bufferedTriggerTraining)
         return;
     stats.bufferedTriggerSquashed +=
         bufferedTriggerHistory.squash(squash.first, squash.second);
@@ -4264,8 +4419,21 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
         return;
     if (callCondMonitor)
         callCondMonitor->commit(inst);
-    if (lineMonitor)
+    if (lineMonitor) {
         lineMonitor->confirm(inst);
+    } else if (eventTriggerTraining) {
+        // Correct-path request confirmation is functional in event mode.
+        // Enabling the observation DB must not switch FEC lifetime semantics.
+        for (const auto &req : inst->fecFetchRequests) {
+            if (!req || !req->hasPaddr() || !req->hasVaddr())
+                continue;
+            if (auto evidence = req->getExtension<FecLineEvidence>();
+                evidence && !evidence->confirmed) {
+                evidence->confirmed = true;
+                evidence->confirmation = curTick();
+            }
+        }
+    }
 
     if (inst->pdipPrefetchAtFetch && inst->isControl()) {
         const size_t offset = std::min<uint8_t>(
@@ -4335,6 +4503,9 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
         fecBtbOwner->idealFecBtb->committed(cpu->getContext(tid), inst->seqNum,
             inst->pcState(), inst->staticInst, actual_taken);
     if (actual_taken && !(ignoreReturns && inst->isReturn())) {
+        if (eventTriggerTraining)
+            lastTakenEvents[tid] = makeEventTrigger(
+                inst, TriggerCause::LastTaken, false);
         lastTakenBranches[tid] = useTriggerPosition ?
             inst->pcState().instAddr() : blockAddress(inst->pcState().instAddr());
         const Addr branch_block = blockAddress(inst->pcState().instAddr());
@@ -4361,7 +4532,7 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     const Addr committed_fec_line = paddr == fetchPcToPaddr[tid].end() ?
         committed_block : paddr->second;
     fecEpochSeen.insert(committed_fec_line);
-    if (lineMonitor) {
+    if (lineMonitor || eventTriggerTraining) {
         for (const auto &req : inst->fecFetchRequests) {
             auto evidence = req ? req->getExtension<FecLineEvidence>() : nullptr;
             if (!evidence || !evidence->canonicalMiss || !evidence->confirmed)
@@ -4370,7 +4541,8 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
             if (auto *miss = findDecodeStallMiss(req)) {
                 if (miss->decodeStallCycles)
                     fecEpochLines.insert(blockAddress(req->getPaddr()));
-                lineMonitor->retire(req, miss->decodeStallCycles);
+                if (lineMonitor)
+                    lineMonitor->retire(req, miss->decodeStallCycles);
                 // Hold the Request only while finalizing. Debug event copies
                 // retain it until their flush; the owning payload never does.
                 miss->request = req;
@@ -4581,6 +4753,24 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
         i->hasFtq = true;
         i->hasTrigger = true;
         i->trigger = _trigger;
+        if (_owner.eventTriggerTraining) {
+            const auto &state = _owner.ftqs.at(ftn);
+            const auto &event = state.eventTrigger;
+            i->hasPdipKeyContext = true;
+            i->ftqStart = state.startPc;
+            i->ftqEnd = state.endPc;
+            i->eventTriggerValid = _owner.eventTrainingKey(state) != MaxAddr;
+            if (event) {
+                i->eventTriggerPc = event->pc;
+                i->eventTriggerLine = event->key;
+                i->triggerCause = unsigned(event->cause);
+                i->sourceBranchSeq = event->branchSeq;
+                i->sourceFtq = event->sourceFtn;
+                i->sourceLookupKey = event->sourceLookupKey;
+                i->sourceLookupTick = event->sourceLookupTick;
+                i->triggerEventTick = event->eventTick;
+            }
+        }
         i->triggerDomain = (_owner.pdipKeyMode == "baseline" ||
                             _owner.pdipKeyMode == "unified-trigger") ?
                            "va" : "pdip_key";
@@ -4716,7 +4906,7 @@ PriorityDirectedPrefetcher::regProbeListeners()
             notifyFetchRedirect(redirect);
         }));
     using SquashListener = ProbeListenerArgFunc<std::pair<ThreadID, uint64_t>>;
-    if (bufferedTriggerTraining) {
+    if (bufferedTriggerTraining || eventTriggerTraining) {
         listeners.push_back(cpu->getProbeManager()->connect<SquashListener>(
             "FetchSquash", [this](const auto &squash) {
                 notifyFetchSquash(squash);

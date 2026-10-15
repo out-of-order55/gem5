@@ -63,6 +63,13 @@ MshrTrace::MshrTrace(const std::string &path, const std::string &cache,
         "trigger INTEGER, trigger_domain TEXT, origin_target INTEGER, window INTEGER,"
         "target_va INTEGER, target_pa INTEGER, secure INTEGER, created INTEGER,"
         "translated INTEGER);"
+        "CREATE TABLE pdip_key_context("
+        "request INTEGER PRIMARY KEY REFERENCES requests(id),"
+        "table_lookup_key INTEGER, event_trigger_pc INTEGER,"
+        "event_trigger_line INTEGER, trigger_valid INTEGER, trigger_cause INTEGER,"
+        "ftq_start INTEGER, ftq_end INTEGER, source_branch_seq INTEGER,"
+        "source_ftq INTEGER, source_lookup_key INTEGER, source_lookup_tick INTEGER,"
+        "event_tick INTEGER);"
         "CREATE TABLE allocations(id INTEGER PRIMARY KEY, slot INTEGER NOT NULL,"
         "generation INTEGER NOT NULL, owner INTEGER NOT NULL REFERENCES requests(id),"
         "line INTEGER, secure INTEGER, allocated INTEGER, retired INTEGER,"
@@ -87,11 +94,13 @@ MshrTrace::MshrTrace(const std::string &path, const std::string &cache,
         "JOIN requests r ON r.id=e.request JOIN requests o ON o.id=a.owner "
         "WHERE e.kind='mshr_hit';"
         "BEGIN IMMEDIATE;");
-    auto *meta = prepare("INSERT INTO metadata VALUES(1,?);");
+    auto *meta = prepare("INSERT INTO metadata VALUES(2,?);");
     sqlite3_bind_text(meta, 1, cache.c_str(), -1, SQLITE_TRANSIENT);
     step(meta);
     sqlite3_finalize(meta);
     requestStmt = prepare("INSERT INTO requests VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);");
+    pdipContextStmt = prepare(
+        "INSERT INTO pdip_key_context VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?);");
     allocationStmt = prepare("INSERT INTO allocations VALUES(?,?,?,?,?,?,?,NULL);");
     eventStmt = prepare("INSERT INTO events VALUES(NULL,?,?,?,?,?,?);");
     retireStmt = prepare("UPDATE allocations SET retired=? WHERE id=? AND retired IS NULL;");
@@ -139,6 +148,15 @@ uint64_t MshrTrace::request(const RequestPtr &req)
     if (i->created != MaxTick) integer(15,i->created);
     if (i->translated != MaxTick) integer(16,i->translated);
     step(s);
+    if (i->hasPdipKeyContext) {
+        const uint64_t values[] = {i->id, i->trigger, i->eventTriggerPc,
+            i->eventTriggerLine, uint64_t(i->eventTriggerValid), i->triggerCause,
+            i->ftqStart, i->ftqEnd, i->sourceBranchSeq, i->sourceFtq,
+            i->sourceLookupKey, i->sourceLookupTick, i->triggerEventTick};
+        for (unsigned n = 0; n < 13; ++n)
+            sqlite3_bind_int64(pdipContextStmt, n + 1, values[n]);
+        step(pdipContextStmt);
+    }
     return i->id;
 }
 
@@ -215,7 +233,8 @@ void MshrTrace::close()
     if (!db) return;
     boundary("exit");
     sql("COMMIT;");
-    for (auto *s : {requestStmt,allocationStmt,eventStmt,retireStmt})
+    for (auto *s : {requestStmt,allocationStmt,eventStmt,retireStmt,
+                   pdipContextStmt})
         sqlite3_finalize(s);
     fatal_if(sqlite3_close(db) != SQLITE_OK, "MSHR trace close failed");
     db = nullptr;

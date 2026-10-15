@@ -1,0 +1,3 @@
+workload,simpoint,instructions,db,status
+benchbase-twitter,3,1000000,on,passed
+benchbase-twitter,3,1000000,off,passed

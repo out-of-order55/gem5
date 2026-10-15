@@ -31,7 +31,7 @@ def validate(db_path, stat_path, prefix):
         require(db.execute('PRAGMA integrity_check').fetchall() == [('ok',)], 'integrity')
         require(not db.execute('PRAGMA foreign_key_check').fetchall(), 'foreign keys')
         one = lambda q: db.execute(q).fetchone()[0]
-        require(one('SELECT COUNT(*) FROM metadata WHERE schema_version=1') == 1, 'schema')
+        require(one('SELECT COUNT(*) FROM metadata WHERE schema_version IN (1,2)') == 1, 'schema')
         cache = db.execute('SELECT cache FROM metadata').fetchone()[0]
         require(cache == prefix, f'configured instance {cache} != {prefix}')
         checks = {

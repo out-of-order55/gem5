@@ -137,6 +137,7 @@ class DynInst : public ExecContext, public RefCounted
     uint64_t pdipSourceFtqId = 0;
     Addr pdipSourceLookupKey = MaxAddr;
     Tick pdipSourceLookupTick = MaxTick;
+    bool pdipEventRedirectAdmitted = false;
     bool pdipPrefetchAtFetch = false;
     uint64_t pdipPrefetchResidencyId = 0;
     Addr pdipPrefetchPhysicalLine = 0;

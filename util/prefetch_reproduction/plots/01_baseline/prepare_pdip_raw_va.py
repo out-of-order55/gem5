@@ -95,7 +95,7 @@ def run(root, action):
     out = root / ('formal/results' if action == 'formal' else action)
     require(not list(out.rglob('gem5.log')), 'outputs exist; use a new experiment ID')
     command = [sys.executable, str(root / 'runtime/util/prefetch_reproduction/run_prefetchers.py'),
-               '--config', 'pdip', '--pdip-profile', 'baseline', '--pdip-key-mode', 'unified-trigger',
+               '--config', 'pdip', '--pdip-profile', 'raw-va-ftq-v2', '--pdip-key-mode', 'unified-trigger',
                '--ptw-cache-size', '32KiB', '--btb-entries', '8192',
                '--jobs', '16' if action == 'formal' else '1',
                '--timeout', '24000' if action == 'formal' else '600',

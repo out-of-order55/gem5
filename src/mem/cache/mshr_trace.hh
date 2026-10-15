@@ -26,6 +26,14 @@ struct MshrRequestTrace : Extension<Request, MshrRequestTrace>
     Addr trigger = 0, originTarget = 0;
     int core = -1, tid = -1;
     Tick created = MaxTick, translated = MaxTick;
+    // Issuing FTQ context, distinct from the table lookup stored in trigger.
+    // Historical training provenance is recorded in PDIP key_semantics_events.
+    bool hasPdipKeyContext = false, eventTriggerValid = false;
+    Addr eventTriggerPc = MaxAddr, eventTriggerLine = MaxAddr;
+    Addr ftqStart = MaxAddr, ftqEnd = MaxAddr, sourceLookupKey = MaxAddr;
+    uint64_t sourceBranchSeq = 0, sourceFtq = 0;
+    Tick sourceLookupTick = MaxTick, triggerEventTick = MaxTick;
+    unsigned triggerCause = 0;
 
     // Clones share recording state; memory is released with the request.
     std::shared_ptr<std::unordered_set<const MshrTrace *>> recorded =
@@ -58,6 +66,7 @@ class MshrTrace
     sqlite3 *db = nullptr;
     sqlite3_stmt *requestStmt = nullptr, *allocationStmt = nullptr;
     sqlite3_stmt *eventStmt = nullptr, *retireStmt = nullptr;
+    sqlite3_stmt *pdipContextStmt = nullptr;
     uint64_t nextAllocation = 0, epoch = 0, buffered = 0;
     System *system;
 };

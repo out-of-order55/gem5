@@ -899,6 +899,12 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "default unified-trigger queries the inserted FTQ key; training uses "
         "that FTQ key or a selected redirect source-branch key",
     )
+    event_trigger_training = Param.Bool(
+        False,
+        "Train ordinary PDIP on an applied redirect or last committed taken "
+        "branch; lookup still uses the current FTQ address. False retains "
+        "the historical unified-trigger training semantics.",
+    )
     target_address_bits = Param.Unsigned(
         34, "Physical-address bits stored for each PDIP target"
     )

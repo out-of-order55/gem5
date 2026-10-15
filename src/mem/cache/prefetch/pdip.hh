@@ -375,6 +375,21 @@ class PriorityDirectedPrefetcher : public Base
         int64_t callToFinalizeCycles;
         CoarseEvidence coarse;
     };
+    struct EventTrigger {
+        Addr pc = MaxAddr;
+        Addr key = MaxAddr;
+        Addr paddr = MaxAddr;
+        Addr sourceLookupKey = MaxAddr;
+        Tick sourceLookupTick = MaxTick;
+        Tick eventTick = MaxTick;
+        o3::FTSeqNum sourceFtn = 0;
+        ThreadID tid = InvalidThreadID;
+        uint64_t branchSeq = 0;
+        TriggerCause cause = TriggerCause::NoControlFlow;
+        TriggerMetadata metadata;
+        bool squashed = false;
+        bool resteerPath = false;
+    };
     struct FTQState {
         // In debug mode a single-miss snapshot lives on the actual Request.
         // These weak links only invalidate context when its FTQ is squashed.
@@ -383,7 +398,11 @@ class PriorityDirectedPrefetcher : public Base
         o3::FTSeqNum ftn = 0;
         Addr start = 0;
         Addr end = 0;
+        Addr startPc = MaxAddr;
+        Addr endPc = MaxAddr;
+        bool branchExitLookup = false;
         Addr tableLookupKey = MaxAddr;
+        std::shared_ptr<EventTrigger> eventTrigger;
         Addr trigger = MaxAddr;
         Addr triggerPaddr = MaxAddr;
         ThreadID tid = InvalidThreadID;
@@ -438,6 +457,12 @@ class PriorityDirectedPrefetcher : public Base
     };
 
     void notifyFTQInsert(const o3::FetchTargetPtr &ft);
+    std::shared_ptr<EventTrigger> makeEventTrigger(
+        const o3::DynInstPtr &inst, TriggerCause cause, bool resteer);
+    void debugKeySemantics(const char *action, const FTQState &state,
+                           Addr key, Addr target = MaxAddr,
+                           bool eligible = false, bool sampled = false,
+                           bool trained = false);
     void notifyFTQRemove(const o3::FetchTargetPtr &ft);
     void notifyFTQSquash(const o3::FetchTargetPtr &ft);
     void notifyCacheMiss(const CacheAccessProbeArg &arg);
@@ -511,6 +536,7 @@ class PriorityDirectedPrefetcher : public Base
                       Addr predictedSuccessor, Addr previousCfi1,
                       Addr previousCfi2) const;
     Addr lookupKey(const FTQState &state, Addr baselineLookup) const;
+    Addr eventTrainingKey(const FTQState &state) const;
     Addr trainingKey(const FTQState &state, Addr baselineTrigger,
                      const BufferedPdipTrigger *buffered = nullptr) const;
     unsigned targetEncodingWidth(Addr source, Addr target) const;
@@ -591,6 +617,7 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned tagBits;
     const bool useTriggerPosition;
     const std::string pdipKeyMode;
+    const bool eventTriggerTraining;
     const unsigned targetAddressBits;
     const unsigned targetsPerEntry;
     const bool timelyTrigger;
@@ -754,6 +781,10 @@ class PriorityDirectedPrefetcher : public Base
     std::array<Addr, o3::MaxThreads> lastTakenBranches;
     std::array<Addr, o3::MaxThreads> lastTakenBranchPaddrs;
     std::array<TriggerMetadata, o3::MaxThreads> lastTakenMetadata;
+    std::array<std::shared_ptr<EventTrigger>, o3::MaxThreads> lastTakenEvents;
+    std::array<std::shared_ptr<EventTrigger>, o3::MaxThreads> redirectEvents;
+    // Weak entries also invalidate events retained by consumed FTQs/Requests.
+    BufferedRedirectHistory<EventTrigger> eventTriggerHistory;
     std::array<uint64_t, o3::MaxThreads> lastMispredictSeq;
     std::array<bool, o3::MaxThreads> haveMispredictSeq;
     std::array<std::vector<CallFrame>, o3::MaxThreads> callStacks;
