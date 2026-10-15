@@ -1,0 +1,16 @@
+Global frequency set at 1000000000000 ticks per second
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 25.1.0.1
+gem5 compiled Oct 15 2026 21:01:36
+gem5 started Oct 15 2026 21:02:30
+gem5 executing on devjz-ubt20-s01, pid 232967
+command line: build/X86/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/x86-l2-tlb-smoke-v3-20261015-2102/legacy util/prefetch_reproduction/plots/05_smoke_setup/x86_l2_tlb_smoke.py --latency 8 --restore /data1/GB/gem5/results/prefetch_reproduction/06_running/x86-l2-tlb-smoke-v3-20261015-2102/legacy-checkpoint --legacy
+
+info: Standard input is not a terminal, disabling listeners.
+src/cpu/testers/x86_tlb/x86_tlb_tester.cc:68: info: X86 L2 legacy checkpoint converted; new L2 is empty
+src/cpu/testers/x86_tlb/x86_tlb_tester.cc:260: info: X86 L2 TLB PASS: 16 translations; PCID, NX, RO, large pages, LRU, shared refill, invalidation and timing
+X86 L2 pending lookup drained; X86 L2 TLB tests passed
+X86 L2 smoke exit: X86 L2 TLB lookup pending

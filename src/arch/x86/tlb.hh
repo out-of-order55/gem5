@@ -70,6 +70,7 @@ namespace X86ISA
 
         typedef X86TLBParams Params;
         TLB(const Params &p);
+        void init() override;
 
         void takeOverFrom(BaseTLB *otlb) override {}
 
@@ -79,7 +80,9 @@ namespace X86ISA
         //concatenate Page Addr and pcid
         inline Addr concAddrPcid(Addr vpn, uint64_t pcid)
         {
-          return (vpn | pcid);
+          // Reserve the high 12 bits for PCID. Page-size prefix matching
+          // must never mask the address-space tag as it did with low bits.
+          return (vpn & mask(52)) | ((pcid & mask(12)) << 52);
         }
 
       protected:
@@ -87,6 +90,11 @@ namespace X86ISA
         EntryList::iterator lookupIt(Addr va, bool update_lru = true);
 
         Walker * walker;
+        TLB *lower = nullptr;
+        const Cycles lookupLatency;
+        unsigned pendingL2 = 0;
+
+        TlbEntry *lookupL2(Addr va, BaseMMU::Mode mode);
 
       public:
         Walker *getWalker();
@@ -119,17 +127,24 @@ namespace X86ISA
             statistics::Scalar rdMisses;
             statistics::Scalar wrMisses;
             statistics::Scalar exMisses;
+            statistics::Scalar l2Lookups;
+            statistics::Scalar l2Hits;
+            statistics::Scalar l2Misses;
+            statistics::Scalar l2Refills;
+            statistics::Scalar walks;
         } stats;
 
         Fault translateInt(bool read, RequestPtr req, ThreadContext *tc);
 
         Fault translate(const RequestPtr &req, ThreadContext *tc,
                 BaseMMU::Translation *translation, BaseMMU::Mode mode,
-                bool &delayedResponse, bool timing);
+                bool &delayedResponse, bool timing,
+                bool count_access = true, bool delay_l2 = true);
 
       public:
 
         void evictLRU();
+        DrainState drain() override;
 
         uint64_t
         nextSeq()
@@ -163,7 +178,8 @@ namespace X86ISA
         Fault finalizePhysical(const RequestPtr &req, ThreadContext *tc,
                                BaseMMU::Mode mode) const override;
 
-        TlbEntry *insert(Addr vpn, const TlbEntry &entry, uint64_t pcid);
+        TlbEntry *insert(Addr vpn, const TlbEntry &entry, uint64_t pcid,
+                         bool fill_lower = true);
 
         // Checkpointing
         void serialize(CheckpointOut &cp) const override;
@@ -174,8 +190,7 @@ namespace X86ISA
          * migrating port connections during a CPU takeOverFrom()
          * call. For architectures that do not have a table walker,
          * NULL is returned, hence the use of a pointer rather than a
-         * reference. For X86 this method will always return a valid
-         * port pointer.
+         * reference. A lookup-only X86 L2 has no walker and returns NULL.
          *
          * @return A pointer to the walker port
          */

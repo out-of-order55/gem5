@@ -31,6 +31,15 @@ parser = argparse.ArgumentParser(
 )
 
 parser.add_argument(
+    "--l2-tlb-entries", type=int, default=0,
+    help="Per-core unified X86 L2 TLB entries; 0 preserves the L1-only model",
+)
+parser.add_argument(
+    "--l2-tlb-latency", type=int, default=8,
+    help="L2 TLB lookup cycles before a refill or page walk in timing mode",
+)
+
+parser.add_argument(
     "--ptw-cache-size",
     choices=("8KiB", "32KiB", "256KiB"),
     default="8KiB",

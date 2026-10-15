@@ -84,6 +84,13 @@ processor = SimpleProcessor(
 )
 measurement_core = processor.get_cores()[MEASUREMENT_CORE]
 cpu = measurement_core.core
+if args.l2_tlb_entries < 0 or args.l2_tlb_latency < 0:
+    raise ValueError("L2 TLB entries and latency must be nonnegative")
+if args.l2_tlb_entries:
+    for processor_core in processor.get_cores():
+        processor_core.core.mmu.addL2TLB(
+            size=args.l2_tlb_entries, lookup_latency=args.l2_tlb_latency,
+        )
 if args.ideal_fec_btb and (not args.pdip or args.fec_btb):
     raise ValueError("--ideal-fec-btb requires --pdip and excludes --fec-btb")
 

@@ -5073,3 +5073,31 @@ python3 results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-
 - 取消原因：用户取消长程全量MSHR SQL诊断；追踪包含大量FDIP/PDIP translation-snoop cache-hit和MSHR事件，产生显著运行开销及数据体量。取消时完成 0/11，全部已过warmup但未取得完整formal验收；不发布性能、GeoMean、预取效果或因果结论。
 - 停止检查：通过SIGTERM通知标准wrapper，runner及11个gem5子任务全部退出；原有13个相关进程组与实验路径进程均无存活残留。wrapper最终状态 `stopped`，exit_code `1`。删除前目录磁盘占用约 179.21 GiB。
 - 删除范围：仅 `06_running/pdip-event-v3-mshr-only-11workload-20261015-182152/`（含binary/config/runtime、smoke及formal SQL/日志、启动与分析脚本）。之前通过验收的event-trigger smoke、共享源码和其他实验保留。无替代实验启动；已取消实验不再提供launch/analysis/figure命令。
+
+
+## X86 L2 TLB 实现验证（2026-10-15，完成）
+
+- 类别：05_smoke_setup；最终状态 complete，**10/10** 短时正确性测试通过，无残留 runner/gem5；无 SQLite。时间、源码、SHA256、配置与逐例命令见 [EXPERIMENT.md](05_smoke_setup/x86-l2-tlb-smoke-v3-20261015-2102/EXPERIMENT.md)。未启动正式性能矩阵。
+- 实现：默认关闭，每核 L1 ITLB/DTLB 共享全相联 LRU、non-inclusive L2；容量与时延可配。L2 hit 回填 L1，miss 使用原有 L1 walker/PTW cache。补全共享命中 NX 检查、PCID 大页标签、层次失效、pending cancellation/drain、旧 checkpoint 转换。
+- 验证配置：FS 定向 L1 I/D 各2项、L2 16项、0/8cycle，真实四级页表；SE hello 的 Timing/Atomic/O3，L2 32项或关闭；O3+FDIP/raw-VA event-trigger PDIP。并发1，单例timeout120s。构建 `scons build/X86/gem5.fast -j24 PYTHON_CONFIG=/usr/bin/python3.12-config` exit0，Python编译/CLI参数/通用TLB隔离语法检查/git diff --check通过。测试二进制保留了工作区原有 cache/prefetch/FEC 改动；它们不属于此次提交，补丁和源快照保存在测试目录。
+- 完成证据：FS marker `X86 L2 TLB tests passed`；非零延迟增加 pending drain marker；SE `Hello world!` + last active thread退出 code0；读取每例最终完整stats block，实际config确认共享对象与无L2 walker。两种预取器均有非零pfIssued，仅证明执行路径。
+- 统计：各L1 `l2Lookups=l2Hits+l2Misses`、`l2Hits=l2Refills`；L2总mode accesses/misses等于两L1 next-level查询/miss总数；FS walker数ITLB=1、DTLB=2，SE=0。
+
+| 用例 | L2查询 | 命中 | Miss | ITLB walks | DTLB walks | 状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| timing8 | 13 | 10 | 3 | 1 | 2 | PASS |
+| timing0 | 12 | 9 | 3 | 1 | 2 | PASS |
+| restore | 13 | 10 | 3 | 1 | 2 | PASS |
+| legacy | 13 | 10 | 3 | 1 | 2 | PASS |
+| se-timing-on | 479 | 423 | 56 | 0 | 0 | PASS |
+| se-o3-on | 626 | 530 | 96 | 0 | 0 | PASS |
+| se-atomic-on | 479 | 423 | 56 | 0 | 0 | PASS |
+| se-timing-off | 0 | 0 | 0 | 0 | 0 | PASS |
+| se-o3-off | 0 | 0 | 0 | 0 | 0 | PASS |
+| se-o3-prefetch | 1322 | 773 | 549 | 0 | 0 | PASS |
+
+- 数据：[逐例CSV](05_smoke_setup/x86-l2-tlb-smoke-v3-20261015-2102/cases.csv)、[JSON闭合检查](05_smoke_setup/x86-l2-tlb-smoke-v3-20261015-2102/validation.json)、[完成图PNG](05_smoke_setup/x86-l2-tlb-smoke-v3-20261015-2102/completion.png)、[PDF](05_smoke_setup/x86-l2-tlb-smoke-v3-20261015-2102/completion.pdf)。正确性指标不做归一化/GeoMean。
+- 复现：先在新的 timestamped `06_running/ID/` 填好 EXPERIMENT.md，再 `bash /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/x86-l2-tlb-smoke-v3-20261015-2102/commands.sh /data1/GB/gem5/results/prefetch_reproduction/06_running/ID`。脚本包含六组SE命令，防止覆盖旧结果。原始launch argv保存在 launch-commands-original.sh / 各gem5.log。
+- 完成检查、CSV与绘图：`python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_x86_l2_tlb.py --out /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/x86-l2-tlb-smoke-v3-20261015-2102`。脚本同时输出CSV、JSON、PNG/PDF。
+- 拒绝记录：v1 `x86-l2-tlb-smoke-20261015-2050` 三组定向通过，但附加O3配置默认预测器不支持decoupled frontend，报branchPlaceholder panic；v2 `x86-l2-tlb-smoke-v2-20261015-2101` 新增drain测试遗漏恢复PCID0，错误地址空间导致预期外fault。已修正测试、旧产物删除并排除全部聚合；v3二进制重新编译、10/10从头验证，无旧数据复用。
+- 限制：这是全相联STLB抽象，无lookup端口带宽/队列争用模型，Atomic不计L2延迟，functional保持旁路；现有CR3语义未扩展为完整INVPCID，INVLPG保守清所有PCID同VA。旧L1 accesses仍包含walker完成replay。未实现demand/prefetch隔离统计，不能据此判断FDIP/PDIP污染或性能收益。

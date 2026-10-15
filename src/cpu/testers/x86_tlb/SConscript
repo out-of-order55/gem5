@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: BSD-3-Clause
+Import('*')
+
+if env['CONF']['USE_X86_ISA']:
+    SimObject('X86TLBTester.py', sim_objects=['X86TLBTester'])
+    Source('x86_tlb_tester.cc')

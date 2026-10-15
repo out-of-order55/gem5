@@ -1,0 +1,11 @@
+case,passed,translations,lookups,hits,misses,itlb_walks,dtlb_walks
+timing8,1,16,13,10,3,1,2
+timing0,1,14,12,9,3,1,2
+restore,1,16,13,10,3,1,2
+legacy,1,16,13,10,3,1,2
+se-timing-on,1,,479,423,56,0,0
+se-o3-on,1,,626,530,96,0,0
+se-atomic-on,1,,479,423,56,0,0
+se-timing-off,1,,0,0,0,0,0
+se-o3-off,1,,0,0,0,0,0
+se-o3-prefetch,1,,1322,773,549,0,0

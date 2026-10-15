@@ -49,6 +49,7 @@
 #include "arch/x86/x86_traits.hh"
 #include "base/trace.hh"
 #include "cpu/thread_context.hh"
+#include "cpu/base.hh"
 #include "debug/TLB.hh"
 #include "mem/packet_access.hh"
 #include "mem/page_table.hh"
@@ -63,8 +64,9 @@ namespace gem5
 namespace X86ISA {
 
 TLB::TLB(const Params &p)
-    : BaseTLB(p), configAddress(0), size(p.size),
-      tlb(size), lruSeq(0), m5opRange(p.system->m5opRange()), stats(this)
+    : BaseTLB(p), configAddress(0), lookupLatency(p.lookup_latency),
+      size(p.size), tlb(size), lruSeq(0),
+      m5opRange(p.system->m5opRange()), stats(this)
 {
     if (!size)
         fatal("TLBs must have a non-zero size.\n");
@@ -75,7 +77,54 @@ TLB::TLB(const Params &p)
     }
 
     walker = p.walker;
-    walker->setTLB(this);
+    if (walker)
+        walker->setTLB(this);
+}
+
+void
+TLB::init()
+{
+    BaseTLB::init();
+    if (nextLevel()) {
+        lower = dynamic_cast<TLB *>(nextLevel());
+        fatal_if(!lower || lower == this || lower->nextLevel(),
+                 "%s requires a terminal X86TLB as its L2", name());
+        fatal_if((int(lower->type()) & int(type())) != int(type()),
+                 "%s: L2 entry type must cover the L1 entry type", name());
+    }
+}
+
+TlbEntry *
+TLB::lookupL2(Addr va, BaseMMU::Mode mode)
+{
+    ++stats.l2Lookups;
+    TlbEntry *entry = lower->lookup(va);
+    switch (mode) {
+      case BaseMMU::Read:
+        ++lower->stats.rdAccesses;
+        if (!entry) ++lower->stats.rdMisses;
+        break;
+      case BaseMMU::Write:
+        ++lower->stats.wrAccesses;
+        if (!entry) ++lower->stats.wrMisses;
+        break;
+      case BaseMMU::Execute:
+        ++lower->stats.exAccesses;
+        if (!entry) ++lower->stats.exMisses;
+        break;
+      default:
+        panic("Invalid translation mode");
+    }
+    if (!entry) {
+        ++stats.l2Misses;
+        return nullptr;
+    }
+    ++stats.l2Hits;
+    // entry->vaddr already includes PCID and is aligned to the actual page.
+    auto *refill = insert(entry->vaddr & mask(52), *entry,
+                          entry->vaddr >> 52, false);
+    ++stats.l2Refills;
+    return refill;
 }
 
 void
@@ -97,8 +146,11 @@ TLB::evictLRU()
 }
 
 TlbEntry *
-TLB::insert(Addr vpn, const TlbEntry &entry, uint64_t pcid)
+TLB::insert(Addr vpn, const TlbEntry &entry, uint64_t pcid, bool fill_lower)
 {
+    // Walker and SE fills populate both levels. L2-hit refills only touch L1.
+    if (fill_lower && lower)
+        lower->insert(vpn, entry, pcid);
     //Adding pcid to the page address so
     //that multiple processes using the same
     //tlb do not conflict when using the same
@@ -136,6 +188,17 @@ TlbEntry *
 TLB::lookup(Addr va, bool update_lru)
 {
     TlbEntry *entry = trie.lookup(va);
+    if (!entry) {
+        // Global mappings are valid in every PCID, including after CR3 writes.
+        for (auto &candidate : tlb) {
+            if (candidate.trieHandle && candidate.global &&
+                (candidate.vaddr & mask(52) & ~mask(candidate.logBytes)) ==
+                (va & mask(52) & ~mask(candidate.logBytes))) {
+                entry = &candidate;
+                break;
+            }
+        }
+    }
     if (entry && update_lru)
         entry->lruSeq = nextSeq();
     return entry;
@@ -163,6 +226,8 @@ TLB::setConfigAddress(uint32_t addr)
 void
 TLB::flushNonGlobal()
 {
+    if (lower)
+        lower->flushNonGlobal();
     DPRINTF(TLB, "Invalidating all non global entries.\n");
     for (unsigned i = 0; i < size; i++) {
         if (tlb[i].trieHandle && !tlb[i].global) {
@@ -176,11 +241,18 @@ TLB::flushNonGlobal()
 void
 TLB::demapPage(Addr va, uint64_t asn)
 {
-    TlbEntry *entry = trie.lookup(va);
-    if (entry) {
-        trie.remove(entry->trieHandle);
-        entry->trieHandle = NULL;
-        freeList.push_back(entry);
+    if (lower)
+        lower->demapPage(va, asn);
+    // INVLPG's callers do not pass the current PCID. Conservatively invalidate
+    // this VA in every PCID, including large-page and global translations.
+    for (auto &entry : tlb) {
+        if (entry.trieHandle &&
+            (entry.vaddr & mask(52) & ~mask(entry.logBytes)) ==
+            (va & mask(52) & ~mask(entry.logBytes))) {
+            trie.remove(entry.trieHandle);
+            entry.trieHandle = nullptr;
+            freeList.push_back(&entry);
+        }
     }
 }
 
@@ -321,7 +393,8 @@ TLB::finalizePhysical(const RequestPtr &req,
 Fault
 TLB::translate(const RequestPtr &req,
         ThreadContext *tc, BaseMMU::Translation *translation,
-        BaseMMU::Mode mode, bool &delayedResponse, bool timing)
+        BaseMMU::Mode mode, bool &delayedResponse, bool timing,
+        bool count_access, bool delay_l2)
 {
     Request::Flags flags = req->getFlags();
     int seg = flags & SegmentFlagMask;
@@ -433,7 +506,7 @@ TLB::translate(const RequestPtr &req,
             pageAlignedVaddr = concAddrPcid(pageAlignedVaddr, pcid);
             TlbEntry *entry = lookup(pageAlignedVaddr);
 
-            switch (mode) {
+            if (count_access) switch (mode) {
                 case BaseMMU::Read:
                     stats.rdAccesses++;
                     break;
@@ -451,7 +524,7 @@ TLB::translate(const RequestPtr &req,
                 DPRINTF(TLB, "Handling a TLB miss for "
                         "address %#x at pc %#x.\n",
                         vaddr, tc->pcState().instAddr());
-                switch (mode) {
+                if (count_access) switch (mode) {
                     case BaseMMU::Read:
                         stats.rdMisses++;
                         break;
@@ -465,7 +538,40 @@ TLB::translate(const RequestPtr &req,
                         panic("Invalid mode\n");
                         break;
                 }
-                if (FullSystem) {
+                if (lower) {
+                    if (timing && delay_l2 && lower->lookupLatency > 0) {
+                        // Delay both L2 hits and misses. Recheck L1 at delivery
+                        // in case an overlapping translation filled it first.
+                        auto *cpu = tc->getCpuPtr();
+                        ++pendingL2;
+                        auto *event = new EventFunctionWrapper(
+                            [this, req, tc, translation, mode] {
+                                bool delayed = false;
+                                Fault fault;
+                                if (translation->squashed()) {
+                                    fault = std::make_shared<UnimpFault>(
+                                        "Squashed L2 TLB request");
+                                } else {
+                                    fault = translate(req, tc, translation,
+                                        mode, delayed, true, false, false);
+                                }
+                                --pendingL2;
+                                if (!delayed)
+                                    translation->finish(fault, req, tc, mode);
+                                if (!pendingL2 &&
+                                    drainState() == DrainState::Draining)
+                                    signalDrainDone();
+                            }, name() + ".l2Lookup", true);
+                        cpu->schedule(event,
+                            cpu->clockEdge(lower->lookupLatency));
+                        delayedResponse = true;
+                        return NoFault;
+                    }
+                    entry = lookupL2(pageAlignedVaddr, mode);
+                }
+                if (!entry && FullSystem) {
+                    fatal_if(!walker, "%s has no walker for a TLB miss", name());
+                    ++stats.walks;
                     Fault fault = walker->start(tc, translation, req, mode);
                     if (timing || fault != NoFault) {
                         // This gets ignored in atomic mode.
@@ -474,7 +580,7 @@ TLB::translate(const RequestPtr &req,
                     }
                     entry = lookup(pageAlignedVaddr);
                     assert(entry);
-                } else {
+                } else if (!entry) {
                     Process *p = tc->getProcessPtr();
                     const EmulationPageTable::Entry *pte =
                         p->pTable->lookup(vaddr);
@@ -515,6 +621,13 @@ TLB::translate(const RequestPtr &req,
                 return std::make_shared<PageFault>(
                     vaddr, true, BaseMMU::Write, inUser, false);
             }
+
+            // A unified L2 can receive an NX entry from a data walk. Check
+            // execution permission on hits as well as in the instruction walker.
+            Efer efer = tc->readMiscRegNoEffect(misc_reg::Efer);
+            if (mode == BaseMMU::Execute && entry->noExec && efer.nxe)
+                return std::make_shared<PageFault>(
+                    vaddr, true, mode, inUser, false);
 
             Addr paddr = entry->paddr | (vaddr & mask(entry->logBytes));
             DPRINTF(TLB, "Translated %#x -> %#x.\n", vaddr, paddr);
@@ -623,7 +736,17 @@ TLB::TlbStats::TlbStats(statistics::Group *parent)
       ADD_STAT(wrMisses, statistics::units::Count::get(),
                "TLB misses on write requests"),
       ADD_STAT(exMisses, statistics::units::Count::get(),
-               "TLB misses on execute (instr) requests")
+               "TLB misses on execute (instr) requests"),
+      ADD_STAT(l2Lookups, statistics::units::Count::get(),
+               "Queries issued to the next-level TLB, excluding delayed retries"),
+      ADD_STAT(l2Hits, statistics::units::Count::get(),
+               "Next-level TLB hits"),
+      ADD_STAT(l2Misses, statistics::units::Count::get(),
+               "Next-level TLB misses"),
+      ADD_STAT(l2Refills, statistics::units::Count::get(),
+               "L1 refills supplied by next-level TLB hits"),
+      ADD_STAT(walks, statistics::units::Count::get(),
+               "Page walks started after misses in all configured TLB levels")
 {
 }
 
@@ -634,6 +757,8 @@ TLB::serialize(CheckpointOut &cp) const
     uint32_t _size = size - freeList.size();
     SERIALIZE_SCALAR(_size);
     SERIALIZE_SCALAR(lruSeq);
+    const unsigned keyVersion = 2;
+    SERIALIZE_SCALAR(keyVersion);
 
     uint32_t _count = 0;
     for (uint32_t x = 0; x < size; x++) {
@@ -645,6 +770,9 @@ TLB::serialize(CheckpointOut &cp) const
 void
 TLB::unserialize(CheckpointIn &cp)
 {
+    // A newly enabled L2 is absent in historical L1-only checkpoints.
+    if (!walker && !cp.sectionExists(Serializable::currentSection()))
+        return;
     // Do not allow to restore with a smaller tlb.
     uint32_t _size;
     UNSERIALIZE_SCALAR(_size);
@@ -653,21 +781,34 @@ TLB::unserialize(CheckpointIn &cp)
     }
 
     UNSERIALIZE_SCALAR(lruSeq);
+    unsigned keyVersion = 1;
+    optParamIn(cp, "keyVersion", keyVersion, false);
+    fatal_if(keyVersion > 2, "Unsupported X86 TLB checkpoint key version");
 
     for (uint32_t x = 0; x < _size; x++) {
         TlbEntry *newEntry = freeList.front();
         freeList.pop_front();
 
         newEntry->unserializeSection(cp, csprintf("Entry%d", x));
+        if (keyVersion == 1)
+            newEntry->vaddr = concAddrPcid(newEntry->vaddr & ~mask(12),
+                                         newEntry->vaddr & mask(12));
         newEntry->trieHandle = trie.insert(newEntry->vaddr,
-            TlbEntryTrie::MaxBits - newEntry->logBytes, newEntry);
+            FullSystem ? TlbEntryTrie::MaxBits - newEntry->logBytes :
+                         TlbEntryTrie::MaxBits, newEntry);
     }
 }
 
 Port *
 TLB::getTableWalkerPort()
 {
-    return &walker->getPort("port");
+    return walker ? &walker->getPort("port") : nullptr;
+}
+
+DrainState
+TLB::drain()
+{
+    return pendingL2 ? DrainState::Draining : DrainState::Drained;
 }
 
 } // namespace X86ISA

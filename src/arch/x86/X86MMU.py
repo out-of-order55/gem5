@@ -37,6 +37,7 @@
 
 from m5.objects.BaseMMU import BaseMMU
 from m5.objects.X86TLB import X86TLB
+from m5.params import NULL, isNullPointer
 
 
 class X86MMU(BaseMMU):
@@ -45,6 +46,24 @@ class X86MMU(BaseMMU):
     cxx_header = "arch/x86/mmu.hh"
     itb = X86TLB(entry_type="instruction")
     dtb = X86TLB(entry_type="data")
+
+    def addL2TLB(self, size=1536, lookup_latency=8):
+        """Enable a per-core, unified, non-inclusive, fully associative STLB.
+
+        L1 walkers still service misses and install translations in both levels.
+        No additional walker port or page-table-data cache is introduced.
+        """
+        if size <= 0 or lookup_latency < 0:
+            raise ValueError("L2 TLB size must be positive and latency nonnegative")
+        if (not isNullPointer(self.itb.next_level)
+                or not isNullPointer(self.dtb.next_level)):
+            raise ValueError("X86MMU already has a next-level TLB")
+        self.l2 = X86TLB(
+            size=size, entry_type="unified", walker=NULL,
+            lookup_latency=lookup_latency,
+        )
+        self.itb.next_level = self.l2
+        self.dtb.next_level = self.l2
 
     @classmethod
     def walkerPorts(cls):

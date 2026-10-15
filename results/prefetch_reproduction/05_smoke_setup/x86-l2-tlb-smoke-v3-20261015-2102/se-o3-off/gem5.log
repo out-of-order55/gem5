@@ -1,0 +1,17 @@
+Global frequency set at 1000000000000 ticks per second
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/base/remote_gdb.cc:418: warn: Sockets disabled, not accepting gdb connections
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 25.1.0.1
+gem5 compiled Oct 15 2026 21:01:36
+gem5 started Oct 15 2026 21:02:34
+gem5 executing on devjz-ubt20-s01, pid 233162
+command line: build/X86/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/x86-l2-tlb-smoke-v3-20261015-2102/se-o3-off util/prefetch_reproduction/plots/05_smoke_setup/x86_l2_tlb_se.py --binary tests/test-progs/hello/bin/x86/linux/hello --cpu o3 --entries 0
+
+info: Standard input is not a terminal, disabling listeners.
+Hello world!
+X86 L2 SE smoke exit: exiting with last active thread context (code 0)
