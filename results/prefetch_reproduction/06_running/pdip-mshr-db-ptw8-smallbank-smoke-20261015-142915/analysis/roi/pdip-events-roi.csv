@@ -1,0 +1,6 @@
+stage,kind,count
+,allocate,3015
+admission,cache_hit,134
+admission,mshr_hit,2969
+translation_snoop,cache_hit,47694
+translation_snoop,mshr_hit,2564

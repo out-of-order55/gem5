@@ -1,0 +1,37 @@
+[
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "size": 35355504,
+    "mtime_ns": 1786432643968980109
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "size": 67645734912,
+    "mtime_ns": 1786438968694168657
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java/benchbase-smallbank/cpt.SimPoint1/board.physmem.store0.pmem",
+    "size": 300413709,
+    "mtime_ns": 1786781755478494849
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java/benchbase-smallbank/cpt.SimPoint1/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 386135384,
+    "mtime_ns": 1786781712482761528
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java/benchbase-smallbank/cpt.SimPoint1/m5.cpt",
+    "size": 17332297,
+    "mtime_ns": 1786781755718493478
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java/benchbase-smallbank/results.simpts",
+    "size": 16,
+    "mtime_ns": 1786775823766662829
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java/benchbase-smallbank/results.weights",
+    "size": 24,
+    "mtime_ns": 1786775823766662829
+  }
+]

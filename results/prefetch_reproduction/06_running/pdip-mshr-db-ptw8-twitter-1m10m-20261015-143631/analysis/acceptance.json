@@ -1,0 +1,16 @@
+{
+  "completed": 1,
+  "total": 1,
+  "failed": 0,
+  "retries": 0,
+  "marker": true,
+  "actual_config": true,
+  "all_core_integrity": true,
+  "core1_closure": true,
+  "roi_epoch": 2,
+  "independent_sql_check": true,
+  "frozen_recheck": true,
+  "residual_processes": 0,
+  "roi_analyzer_sha256": "723923343197ed726b11fc107249a35f4e8b8d02ead14340d2447a7df29cbfd1",
+  "accepted_at": "2026-10-15T14:54:16.601234+08:00"
+}

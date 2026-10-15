@@ -1,0 +1,13 @@
+stage,origin,owner_origin,count
+admission,fdip,demand,34367
+admission,fdip,fdip,201931
+admission,fdip,pdip,12638
+admission,pdip,demand,6335
+admission,pdip,fdip,1812
+admission,pdip,pdip,2537
+translation_snoop,fdip,demand,21975
+translation_snoop,fdip,fdip,397241
+translation_snoop,fdip,pdip,674
+translation_snoop,pdip,demand,1859
+translation_snoop,pdip,fdip,1045
+translation_snoop,pdip,pdip,1441

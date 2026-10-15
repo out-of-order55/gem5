@@ -1,0 +1,131 @@
+{
+  "db": "results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915/db-on/mshr-trace.core1.sqlite",
+  "cache": "board.cache_hierarchy.l1icaches1",
+  "epoch": 1,
+  "allocations": 220285,
+  "retired": 220282,
+  "pending": 3,
+  "reused_slots": 16,
+  "cross_origin_hits": 31372,
+  "demand_merged_hits": 4956,
+  "checks": [
+    "duplicate_allocate",
+    "retire_closure",
+    "owner_mismatch",
+    "event_outside_lifetime",
+    "overlapping_reuse",
+    "missing_ftq",
+    "address_mismatch",
+    "missing_creation",
+    "translation_order",
+    "missing_translation"
+  ],
+  "stats_comparisons": [
+    {
+      "origin": "fdip",
+      "stat": "duplicateMshr",
+      "count": 67995
+    },
+    {
+      "origin": "fdip",
+      "stat": "duplicateCache",
+      "count": 1348
+    },
+    {
+      "origin": "fdip",
+      "stat": "accepted",
+      "count": 197102
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateMshr",
+      "count": 2969
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateCache",
+      "count": 134
+    },
+    {
+      "origin": "pdip",
+      "stat": "accepted",
+      "count": 3015
+    }
+  ],
+  "hit_groups": [
+    [
+      "admission",
+      "fdip",
+      "demand",
+      14482
+    ],
+    [
+      "admission",
+      "fdip",
+      "fdip",
+      51273
+    ],
+    [
+      "admission",
+      "fdip",
+      "pdip",
+      2240
+    ],
+    [
+      "admission",
+      "pdip",
+      "demand",
+      1217
+    ],
+    [
+      "admission",
+      "pdip",
+      "fdip",
+      625
+    ],
+    [
+      "admission",
+      "pdip",
+      "pdip",
+      1127
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      "demand",
+      10732
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      "fdip",
+      160405
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      "pdip",
+      621
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "demand",
+      1008
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "fdip",
+      447
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "pdip",
+      1109
+    ]
+  ],
+  "identical_control_counters": 1107,
+  "ready": true
+}

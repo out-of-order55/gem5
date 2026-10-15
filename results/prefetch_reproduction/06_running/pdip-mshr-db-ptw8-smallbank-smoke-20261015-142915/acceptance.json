@@ -1,0 +1,9 @@
+{
+  "completed": 2,
+  "total": 2,
+  "failed": 0,
+  "all_core_db_integrity": true,
+  "actual_ptw_bytes": 8192,
+  "residual_processes": 0,
+  "accepted_at": "2026-10-15T14:42:12.688645+08:00"
+}

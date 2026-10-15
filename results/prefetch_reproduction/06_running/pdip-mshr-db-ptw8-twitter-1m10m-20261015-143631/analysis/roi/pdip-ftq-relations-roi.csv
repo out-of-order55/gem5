@@ -1,0 +1,10 @@
+stage,owner_origin,relation,count
+admission,demand,different_ftq,870
+admission,demand,same_ftq,4962
+admission,fdip,different_ftq,289
+admission,fdip,same_ftq,1485
+admission,pdip,different_ftq,2420
+translation_snoop,demand,different_ftq,1764
+translation_snoop,fdip,different_ftq,877
+translation_snoop,fdip,same_ftq,116
+translation_snoop,pdip,different_ftq,1338

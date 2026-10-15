@@ -1,0 +1,2 @@
+workload,sid,warmup,measurement,actual_committed_instructions,cycles,ipc,dequeued,accepted,duplicateMshr,duplicateCache,duplicateWB,duplicateMshr_percent,unused,timelyUseful,lateUseful,pending,unused_percent,admission_demand_same_ftq,completed,total,failures,retries,residual_processes,integrity_all_core_db,statistics_lifecycle_closure
+benchbase-twitter,3,1000000,10000000,10000001,13568912,0.7369788380969675,20610,10470,10026,114,0,48.646288209606986,696,8135,1639,0,6.64756446991404,4962,1,1,0,0,0,True,True

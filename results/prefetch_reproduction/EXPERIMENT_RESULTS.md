@@ -2299,3 +2299,34 @@ python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_mshr_trace.py -
 - 启动（仅用户执行，内部使用标准wrapper）：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/launch.sh`。
 - 监控：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/monitor.sh`。
 - 完成验收、CSV和PNG/PDF：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/analyze.sh`。预期输出analysis/hits.csv、hits.png、hits.pdf、validation.json；未运行前没有结果或因果结论。
+
+
+## 2026-10-15：Twitter SP3 PTW8 MSHR DB，1M+10M（用户明确授权直接运行）
+
+- 实验：`pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631`；类别03_diagnostics；状态planned，0/1；范围TwitterSP3 warmup1M+measurement10M，rawVA FDIP+PDIP512x8/tag10/train25%、BTB8192、PTW8KiB，buf/encoding/feedback/timely/FEC/ideal/victim关闭，MSHR DB开启。binary SHA256408f9971f674a8a15c00e354471871df23ce8c4de68c24d8103a70edce7ca76e。启动前hash、input identity、preflight及dry-run通过。
+- 最新用户明确授权agent直接启动本范围；通过标准wrapper，jobs16上限（实际1），单点timeout7200s、wrapper7800s。
+- 启动：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/launch.sh`；监控：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/monitor.sh`；完成检查及基础CSV/图：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analyze.sh`。
+- 门槛1/1 end of SimPoint interval、core1最终10M stats、实际config、SQLite完整性/FK/FTQ/地址/生命周期和DB/V2闭合、无实验残留进程。分析必须使用最终epoch，不能把warmup混入ROI；本实验不作旧binary/100M的归一化性能比较。
+- 文档：[EXPERIMENT.md](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/EXPERIMENT.md)。完成数和来源分布待验收更新。
+
+
+## 2026-10-15：Twitter SP3 PTW8 MSHR DB，1M+10M验收完成
+
+- 实验`pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631`；类别03_diagnostics；保留原始路径以维持冻结绝对命令。开始2026-10-15T14:36:46+08:00，结束14:43:16+08:00，1/1，0失败/0重试，无残留。用户明确授权agent启动，标准wrapper执行，binary SHA256408f9971f674a8a15c00e354471871df23ce8c4de68c24d8103a70edce7ca76e。实际配置PTW8KiB、rawVA512x8/tag10/train25%、BTB8192，buf/encode/feedback全关。
+- 所有3core DB integrity/FK/exit通过，core1FTQ/地址/生命周期/slot复用/owner及ROI DB/V2闭合通过。最终epoch2（排除warmup）；basicvalidation/hits.csv的全epoch值不可代替本表。实际10,000,001instructions，13,568,912cycles，IPC0.736978838；没有同范围control，不报告speedup/GeoMean。
+
+| workload/SP | stage | ICache hit | MSHR hit | demand创建 | FDIP创建 | PDIP创建 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Twitter/3（最终10M ROI） | translation_snoop | 228671 | 4095 | 1764 | 993 | 1338 |
+| Twitter/3（最终10M ROI） | admission | 114 | 10026 | 5832 | 1774 | 2420 |
+
+- PDIP出队20610=10470准入+10026MSHR重复+114cache重复，MSHR重复48.646%。admissionMSHR最初创建者demand58.169%、FDIP17.694%、PDIP24.137%。demand创建中4962与当前预取同core/tid/FTQ，870不同；FDIP为1485同/289不同，PDIP2420均不同。每个hit保留当前FTQ及原始ownerFTQ；SQL缺失身份显式unknown，不按tick猜测。
+- 更早翻译后已有228671次cache_hit，说明大量翻译后的目标当时已在ICache。translation_snoop和admission分开报告；不可合并成一条共同命中率或把它们当成DRAM流量。准入10470=及时有用8135+迟到有用1639+未用驱逐696，未用比例6.648%；这些不证明污染或IPC损失。
+- [文档](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/EXPERIMENT.md)、[逐workloadCSV](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/per-workload.csv)、[ROI来源CSV](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/roi/pdip-owners-roi.csv)、[FTQ示例CSV](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/roi/pdip-ftq-examples-roi.csv)、[PNG](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/roi/pdip-owners-roi.png)、[PDF](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/roi/pdip-owners-roi.pdf)、[完整验收JSON](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/validation.json)。
+- 启动/完成检查/基础CSV图命令见前述planned条目和EXPERIMENT.md；ROI-onlyCSV/图：`python3 /data1/GB/gem5/util/prefetch_reproduction/plots/03_diagnostics/analyze_mshr_provenance_roi.py --job /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/formal/benchbase-twitter/pdip/simpoint-3 --validation /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/validation.json --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/roi`。
+
+
+## 2026-10-15：Smallbank SP1 PTW8 MSHR DB短验证完成
+
+- 实验`pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915`；类别05_smoke_setup，2/2 bounded1M指令DB on/off，均exit0和short-test marker，无正式ROI；all3DB完整性/FK/exit、实际PTW8KiB配置及core1生命周期/V2闭合通过，1107相关仿真计数on/off一致，无残留。开始14:30:17+08:00，完成14:32:26+08:00。
+- PDIP admission2969：demand1217、FDIP625、PDIP1127；translation_snoop2564：demand1008、FDIP447、PDIP1109。不是旧100Mbaseline归因比例，也不与Twitter做性能比较。文档和复现命令：[EXPERIMENT.md](06_running/pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915/EXPERIMENT.md)；[CSV](06_running/pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915/analysis/roi/pdip-owners-roi.csv)、[PNG](06_running/pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915/analysis/roi/pdip-owners-roi.png)、[验收JSON](06_running/pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915/analysis/validation.json)。

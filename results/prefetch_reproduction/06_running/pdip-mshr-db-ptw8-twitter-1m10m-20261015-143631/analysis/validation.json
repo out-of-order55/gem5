@@ -1,0 +1,130 @@
+{
+  "db": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/formal/benchbase-twitter/pdip/simpoint-3/mshr-trace.core1.sqlite",
+  "cache": "board.cache_hierarchy.l1icaches1",
+  "epoch": 2,
+  "allocations": 819521,
+  "retired": 819520,
+  "pending": 1,
+  "reused_slots": 16,
+  "cross_origin_hits": 80705,
+  "demand_merged_hits": 10419,
+  "checks": [
+    "duplicate_allocate",
+    "retire_closure",
+    "owner_mismatch",
+    "event_outside_lifetime",
+    "overlapping_reuse",
+    "missing_ftq",
+    "address_mismatch",
+    "missing_creation",
+    "translation_order",
+    "missing_translation"
+  ],
+  "stats_comparisons": [
+    {
+      "origin": "fdip",
+      "stat": "duplicateMshr",
+      "count": 222672
+    },
+    {
+      "origin": "fdip",
+      "stat": "duplicateCache",
+      "count": 3873
+    },
+    {
+      "origin": "fdip",
+      "stat": "accepted",
+      "count": 675415
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateMshr",
+      "count": 10026
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateCache",
+      "count": 114
+    },
+    {
+      "origin": "pdip",
+      "stat": "accepted",
+      "count": 10470
+    }
+  ],
+  "hit_groups": [
+    [
+      "admission",
+      "fdip",
+      "demand",
+      34367
+    ],
+    [
+      "admission",
+      "fdip",
+      "fdip",
+      201931
+    ],
+    [
+      "admission",
+      "fdip",
+      "pdip",
+      12638
+    ],
+    [
+      "admission",
+      "pdip",
+      "demand",
+      6335
+    ],
+    [
+      "admission",
+      "pdip",
+      "fdip",
+      1812
+    ],
+    [
+      "admission",
+      "pdip",
+      "pdip",
+      2537
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      "demand",
+      21975
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      "fdip",
+      397241
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      "pdip",
+      674
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "demand",
+      1859
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "fdip",
+      1045
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "pdip",
+      1441
+    ]
+  ],
+  "ready": true
+}
