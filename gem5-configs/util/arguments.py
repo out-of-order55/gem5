@@ -40,6 +40,11 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--disable-ptw-cache", action="store_true",
+    help="Bypass the dedicated page-table data cache; connect walkers to L2",
+)
+
+parser.add_argument(
     "--ptw-cache-size",
     choices=("8KiB", "32KiB", "256KiB"),
     default="8KiB",

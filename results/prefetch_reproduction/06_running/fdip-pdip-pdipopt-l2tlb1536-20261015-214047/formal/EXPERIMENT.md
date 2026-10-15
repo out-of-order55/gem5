@@ -81,3 +81,7 @@ experiment artifacts or its final report.
 - Frozen runtime matches util/prefetch_reproduction/plots/03_diagnostics/run_l2_tlb_three_arm.py. No new C++ statistics or binary rebuild.
 - No formal wrapper/run-status exists and no owned test process remains. User must execute launch.sh for formal measurement.
 - PTW interpretation: retain preceding baseline32KiB; no capacity experiment or PTW disable performed.
+
+## Superseded preparation
+
+User clarified PTW Cache must be disabled while L1/L2 TLB remain enabled. Use /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/launch.sh instead. Earlier smoke evidence is retained; no measurement data reused.

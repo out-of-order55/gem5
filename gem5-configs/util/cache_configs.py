@@ -175,9 +175,11 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         useL15D=False,
         crft_physical_requests=False,
         ptw_cache_size="8KiB",
+        enable_ptw_cache=True,
     ):
         super().__init__("", "", "")
         self._ptw_cache_size = ptw_cache_size
+        self._enable_ptw_cache = enable_ptw_cache
         self._fdp = fdp
         self._crft = crft
         self._crft_physical_requests = crft_physical_requests
@@ -505,16 +507,19 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 l2.replacement_policy = EmissaryLRURP(
                     protected_ways=args.emissary_protected_ways
                 )
-        self.mmucaches = [
-            MMUCache(size=self._ptw_cache_size)
-            for _ in range(board.get_processor().get_num_cores())
-        ]
+        if self._enable_ptw_cache:
+            self.mmucaches = [
+                MMUCache(size=self._ptw_cache_size)
+                for _ in range(board.get_processor().get_num_cores())
+            ]
         for core_id, monitor in fec_monitors:
             monitor.registerFECCache(self.l2caches[core_id])
 
-        self.mmubuses = [
-            L2XBar(width=64) for i in range(board.get_processor().get_num_cores())
-        ]
+        if self._enable_ptw_cache:
+            self.mmubuses = [
+                L2XBar(width=64)
+                for _ in range(board.get_processor().get_num_cores())
+            ]
 
         self.l3cache = L3Cache()
         self.l3bus = L2XBar(width=32)
@@ -538,16 +543,17 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             else:
                 self.l1dcaches[i].mem_side = self.l2buses[i].cpu_side_ports
 
-            self.mmucaches[i].mem_side = self.l2buses[i].cpu_side_ports
-
-            self.mmubuses[i].mem_side_ports = self.mmucaches[i].cpu_side
+            if self._enable_ptw_cache:
+                self.mmucaches[i].mem_side = self.l2buses[i].cpu_side_ports
+                self.mmubuses[i].mem_side_ports = self.mmucaches[i].cpu_side
             self.l2buses[i].mem_side_ports = self.l2caches[i].cpu_side
 
             self.l3bus.cpu_side_ports = self.l2caches[i].mem_side
 
-            cpu.connect_walker_ports(
-                self.mmubuses[i].cpu_side_ports, self.mmubuses[i].cpu_side_ports
-            )
+            walker_port = (self.mmubuses[i].cpu_side_ports
+                           if self._enable_ptw_cache
+                           else self.l2buses[i].cpu_side_ports)
+            cpu.connect_walker_ports(walker_port, walker_port)
 
             if board.get_processor().get_isa() == ISA.X86:
                 int_req_port = self.membus.mem_side_ports

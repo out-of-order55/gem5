@@ -1,0 +1,10 @@
+{
+  "pid": 691162,
+  "exit_code": 0,
+  "timed_out": false,
+  "cancelled": false,
+  "started_at": "2026-10-15T21:51:02+08:00",
+  "ended_at": "2026-10-15T21:51:24+08:00",
+  "wall_seconds": 21.516281075775623,
+  "complete": true
+}

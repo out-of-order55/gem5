@@ -11,6 +11,12 @@ cpu.mmu.addL2TLB(size=1536, lookup_latency=8)
 configurations keep their L1-only hierarchy. These are configurable model
 parameters, not a claim to reproduce a specific Intel or AMD STLB.
 
+To retain L1/L2 TLBs while removing the dedicated physical page-table data
+cache, add `--disable-ptw-cache`. Both L1 walkers connect directly to the
+ordinary L2 cache bus, with no MMUCache or extra MMU bus instantiated.
+Ordinary L2/L3 caches can still hold page-table lines. Omitting this flag
+preserves the existing PTW cache configuration.
+
 Both L1 ITLB and DTLB consult the same fully associative LRU L2. Walker and SE
 page-table fills populate both levels; L2 hits refill only the requesting L1.
 L2 eviction does not invalidate L1 (non-inclusive). Each entry consumes one slot

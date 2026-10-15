@@ -15,6 +15,7 @@ import sys
 
 REPO = Path('/data1/GB/gem5')
 ARMS = ('fdip', 'pdip', 'pdip-opt')
+DISABLE_PTW_CACHE = False
 
 
 def require(ok, message):
@@ -49,6 +50,8 @@ def owned_processes(root):
 
 def verify(root):
     manifest = json.loads((root / 'provenance.json').read_text())
+    require(manifest.get('disable_ptw_cache', False) == DISABLE_PTW_CACHE,
+            'PTW cache setting differs from the frozen experiment')
     for path, sha in manifest['frozen_sha256'].items():
         require(digest(root / path) == sha, 'frozen artifact changed: ' + path)
     for item in manifest['external_inputs']:
@@ -59,7 +62,9 @@ def verify(root):
 
 
 def options(arm):
-    base = ('--ptw-cache-size', '32KiB', '--l2-tlb-entries', '1536',
+    ptw = (('--disable-ptw-cache',) if DISABLE_PTW_CACHE
+           else ('--ptw-cache-size', '32KiB'))
+    base = (*ptw, '--l2-tlb-entries', '1536',
             '--l2-tlb-latency', '8', '--pdip-training-probability', '25',
             '--pdip-key-mode', 'unified-trigger')
     if arm == 'pdip':
@@ -98,6 +103,8 @@ def execute(root, action, common, jobs):
         ready = json.loads((root / 'smoke-validation/validation.json').read_text())
         require(ready['ready'] and ready['binary_sha256'] == digest(root / 'binary/gem5.fast'),
                 'validated smoke required')
+        require(ready.get('ptw_cache_enabled', True) == (not DISABLE_PTW_CACHE),
+                'smoke used a different PTW cache setting')
         for path, sha in ready['raw_artifacts'].items():
             require(digest(root / path) == sha, 'smoke evidence changed')
         state = json.loads((root / 'formal/run-status.json').read_text())
@@ -115,12 +122,17 @@ def execute(root, action, common, jobs):
         commands = [common.command_for_paper(out, p['workload'], arm, checkpoint, simpoints,
                     512, 8, 8192, 'lru', False, 'simpoint', 0, warmup, measurement,
                     simpoint_id=int(p['sid']), pdip_options=options(arm)) for p, arm in tasks]
-        require(len(commands) == 33 and all(c[c.index('--ptw-cache-size') + 1] == '32KiB'
-                and c.count('--ptw-cache-size') == 1
+        require(len(commands) == 33 and all(
+                (('--disable-ptw-cache' in c and '--ptw-cache-size' not in c)
+                 if DISABLE_PTW_CACHE else
+                 (c.count('--ptw-cache-size') == 1 and
+                  c[c.index('--ptw-cache-size') + 1] == '32KiB'))
                 and c[c.index('--l2-tlb-entries') + 1] == '1536'
                 and c[c.index('--l2-tlb-latency') + 1] == '8' for c in commands), 'invalid matrix argv')
         (root / 'dry-run-commands.json').write_text(json.dumps(commands, indent=2) + '\n')
-        print('Static matrix: 33 commands, one binary, L2TLB1536/8cycles and unchanged PTW32KiB on every arm, max jobs16')
+        ptw = 'disabled' if DISABLE_PTW_CACHE else '32KiB'
+        print(f'Static matrix: 33 commands, one binary, L2TLB1536/8cycles, '
+              f'PTW Cache {ptw} on every arm, max jobs16')
         return
     failures = 0
     common._stop_event.clear()
@@ -160,8 +172,14 @@ def check_run(run, arm, mode, root, common):
     command = json.loads((run / 'command.json').read_text())
     require(Path(command[0]) == root / 'binary/gem5.fast' and
             Path(command[2]) == root / 'configuration/svr-simpoint-run-x86.py', 'wrong binary/config')
-    require(command.count('--ptw-cache-size') == 1 and
-            command[command.index('--ptw-cache-size') + 1] == '32KiB', 'wrong inherited PTW setting')
+    if DISABLE_PTW_CACHE:
+        require('--disable-ptw-cache' in command and
+                '--ptw-cache-size' not in command, 'PTW cache must be disabled')
+    else:
+        require('--disable-ptw-cache' not in command and
+                command.count('--ptw-cache-size') == 1 and
+                command[command.index('--ptw-cache-size') + 1] == '32KiB',
+                'wrong inherited PTW setting')
     config = json.loads((run / 'config.json').read_text())['board']
     blocks = common.stats_blocks(run / 'stats.txt')
     expected_blocks = 1 if mode == 'smoke' else 2
@@ -178,11 +196,22 @@ def check_run(run, arm, mode, root, common):
                 warmup <= blocks[0][core + '.thread_0.numInsts'] <= warmup + 12, 'wrong warmup')
     geometry = dict(size=32768, assoc=4, tag_latency=1, data_latency=1,
                     response_latency=1, mshrs=20, tgts_per_mshr=12)
-    for i, mmu in enumerate(config['cache_hierarchy']['mmucaches']):
-        require(all(mmu[k] == v for k, v in geometry.items()) and
-                mmu['tags']['block_size'] == 64, 'wrong MMUCache geometry')
-        bus = config['cache_hierarchy']['mmubuses'][i]
-        cpu = config['processor']['cores'][i]['core']
+    caches = config['cache_hierarchy'].get('mmucaches', [])
+    mmubuses = config['cache_hierarchy'].get('mmubuses', [])
+    cores = config['processor']['cores']
+    require(len(caches) == len(mmubuses) ==
+            (0 if DISABLE_PTW_CACHE else len(cores)), 'wrong PTW cache count')
+    if DISABLE_PTW_CACHE:
+        require(not any('.mmucaches' in key for stats in blocks for key in stats),
+                'disabled PTW cache emitted counters')
+    for i, core_config in enumerate(cores):
+        if not DISABLE_PTW_CACHE:
+            mmu = caches[i]
+            require(all(mmu[k] == v for k, v in geometry.items()) and
+                    mmu['tags']['block_size'] == 64, 'wrong MMUCache geometry')
+        bus = (config['cache_hierarchy']['l2buses'][i]
+               if DISABLE_PTW_CACHE else mmubuses[i])
+        cpu = core_config['core']
         bp = cpu['branchPred']
         require(bp['btb']['numEntries'] == 8192 and bp['btb']['victimBtb'] is None and
                 not any(bp.get(k) for k in ('enableFecBtb', 'enableIdealFecBtb', 'enableIdealFecBim')),
@@ -211,9 +240,11 @@ def check_run(run, arm, mode, root, common):
                 require(sum(stats[l2['path'] + '.' + mode + suffix]
                             for mode in ('rd', 'wr', 'ex')) == root_counts[root_key],
                         'shared L2 counter closure')
-        require(mmu['cpu_side']['peer'] == bus['path'] + '.mem_side_ports[0]' and
-                mmu['mem_side']['peer'].startswith(config['cache_hierarchy']['l2buses'][i]['path']
-                                                  + '.cpu_side_ports['), 'changed PTW topology')
+        if not DISABLE_PTW_CACHE:
+            require(mmu['cpu_side']['peer'] == bus['path'] + '.mem_side_ports[0]' and
+                    mmu['mem_side']['peer'].startswith(
+                        config['cache_hierarchy']['l2buses'][i]['path']
+                        + '.cpu_side_ports['), 'changed PTW topology')
     for i, l1 in enumerate(config['cache_hierarchy']['l1icaches']):
         multi = l1['prefetcher']
         children = multi['prefetchers']
@@ -271,7 +302,7 @@ def check_run(run, arm, mode, root, common):
             require(total['demandEpisodes'] == sum(c['timelyEpisodes'] for c in counts) +
                     total['demandMissEpisodes'] + total['demandUnknownEpisodes'], 'demand closure')
     for stats in blocks:
-        for mmu in config['cache_hierarchy']['mmucaches']:
+        for mmu in caches:
             n = lambda field: stats.get(mmu['path'] + '.overall' + field + '::total', 0)
             require(n('Accesses') == n('Hits') + n('Misses'), 'MMU closure')
     final = blocks[-1]
@@ -280,7 +311,10 @@ def check_run(run, arm, mode, root, common):
     child = config['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][-1]
     c = read_counts(final, child['path'])
     useful = c['timelyUseful'] + c['lateUseful']
-    mmu = config['cache_hierarchy']['mmucaches'][1]['path']
+    mmu = caches[1]['path'] if caches else None
+    l2_counts = {key: int(sum(final[core + '.mmu.' + side + '.' + key]
+                             for side in ('itb', 'dtb')))
+                 for key in ('l2Lookups', 'l2Hits', 'l2Misses', 'walks')}
     return dict(workload=run.parents[1].name, sid=run.name.split('-')[-1], arm=arm,
                 instructions=insts, cycles=cycles, ipc=insts / cycles,
                 accepted=c['accepted'], dequeued=c['dequeued'], accuracy=useful / c['accepted'] if c['accepted'] else 0,
@@ -289,8 +323,9 @@ def check_run(run, arm, mode, root, common):
                 translationStarted=c['translationStarted'], translationSuccess=c['translationSuccess'],
                 translationFailed=c['translationFailed'], unknown=c['unknown'], pending=c['pending'],
                 bufferSelected=int(final.get(child['path'] + '.bufferedTriggerSelected', 0)),
-                mmuHits=int(final.get(mmu + '.overallHits::total', 0)),
-                mmuMisses=int(final.get(mmu + '.overallMisses::total', 0)))
+                mmuHits=int(final.get(mmu + '.overallHits::total', 0)) if mmu else 0,
+                mmuMisses=int(final.get(mmu + '.overallMisses::total', 0)) if mmu else 0,
+                ptwCacheEnabled=int(not DISABLE_PTW_CACHE), **l2_counts)
 
 
 def analyze(root, smoke, out, common):
@@ -314,8 +349,13 @@ def analyze(root, smoke, out, common):
                 for name in ('config.json', 'stats.txt', 'gem5.log', 'command.json', 'exit-status.json'):
                     hashes[str((run / name).relative_to(root))] = digest(run / name)
     if smoke:
-        require(all(r['accepted'] > 0 and r['mmuHits'] > 0 and r['mmuMisses'] > 0 for r in rows),
+        require(all(r['accepted'] > 0 and
+                    (DISABLE_PTW_CACHE or (r['mmuHits'] > 0 and r['mmuMisses'] > 0))
+                    for r in rows),
                 'prefetch/MMU paths not exercised')
+        require(all(r['l2Lookups'] > 0 and r['l2Hits'] > 0 and
+                    r['l2Misses'] > 0 and r['walks'] > 0 for r in rows),
+                'L2 TLB and walker paths not exercised')
         require(all(r['translationStarted'] > 0 and r['translationSuccess'] > 0
                     for r in rows if r['arm'] != 'fdip'), 'VA path not exercised')
         require(all(r['bufferSelected'] > 0 for r in rows if r['arm'] == 'pdip-opt'), 'buf not exercised')
@@ -326,6 +366,7 @@ def analyze(root, smoke, out, common):
         writer.writeheader()
         writer.writerows(rows)
     (out / 'validation.json').write_text(json.dumps(dict(ready=True, completed=len(rows),
+        ptw_cache_enabled=not DISABLE_PTW_CACHE,
         binary_sha256=digest(root / 'binary/gem5.fast'), raw_artifacts=hashes,
         checks='actual configs / ROI / V2 / PDIP / buf / MMU / L2 TLB / no residual processes'), indent=2) + '\n')
     if not smoke:
@@ -367,13 +408,17 @@ def analyze(root, smoke, out, common):
 
 
 def main():
+    global DISABLE_PTW_CACHE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--action', choices=('verify', 'dry-run', 'smoke', 'smoke-reset',
                         'validate-smoke', 'formal', 'analyze'), required=True)
     parser.add_argument('--jobs', type=int, default=16)
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--disable-ptw-cache', action='store_true',
+                        help='Remove dedicated PTW caches; retain L1/L2 TLBs')
     args = parser.parse_args()
+    DISABLE_PTW_CACHE = args.disable_ptw_cache
     root = args.root.resolve()
     require(1 <= args.jobs <= 16, 'jobs must be 1..16')
     verify(root)
