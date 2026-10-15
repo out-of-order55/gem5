@@ -1,0 +1,11 @@
+{
+  "checked_at": "2026-10-15T18:28:13.731419+08:00",
+  "input_gate": "pass",
+  "formal_preflight": "pass",
+  "shell_syntax": "pass",
+  "python_syntax_and_analyzer_help": "pass",
+  "formal_launched": false,
+  "analyzer_config_checks_on_smoke": "pass",
+  "analyzer_rejects_unstarted_matrix": "pass",
+  "residual_experiment_processes": []
+}
