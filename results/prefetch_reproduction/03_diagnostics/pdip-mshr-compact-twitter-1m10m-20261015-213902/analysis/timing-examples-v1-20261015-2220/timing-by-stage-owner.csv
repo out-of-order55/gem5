@@ -1,0 +1,7 @@
+stage,owner_origin,hits,created_before_allocation,created_at_allocation_tick,created_after_allocation,translated_before_allocation,translated_at_allocation_tick,translated_after_allocation,same_tick_translation,hit_at_translation_tick,mean_translation_to_hit_ticks
+admission,demand,2461,2455,6,0,2451,10,0,1992,0,42128.59447379114
+admission,fdip,978,978,0,0,978,0,0,912,0,9015.835378323109
+admission,pdip,33196,33196,0,0,33196,0,0,33196,0,7043.6426677913005
+translation_snoop,demand,745,0,0,745,0,0,745,745,745,0.0
+translation_snoop,fdip,1923,444,2,1477,0,2,1921,1479,1923,0.0
+translation_snoop,pdip,68309,0,1840,66469,0,1840,66469,68309,68309,0.0

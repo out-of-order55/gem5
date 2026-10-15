@@ -128,3 +128,37 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_repeat
 ```
 
 Primary command reruns all acceptance gates, CSVs and PNG/PDF. Supplemental command verifies persisted lookup-key context and produces repeat-context.csv/json. The frozen historical launch command above records the accepted measurement; a new measurement must use a new experiment ID/output directory.
+
+## Duplicate timing diagnosis (2026-10-15T22:24:27.084839+08:00)
+
+This is a read-only extension of the accepted measurement, analysis ID `timing-examples-v1-20261015-2220`. No source/binary/configuration change and no new gem5 run. Database SHA256 is in `analysis/timing-examples-v1-20261015-2220/summary.json`.
+
+- Source path: FTQ insertion computes a lookup key from the current FTQ end/start line, then calls issueTargets for every new FTQ. The same static lookup key may recur across dynamic FTQ IDs. Training25% is table-update sampling, not an issue-rate limit.
+- Raw-VA enqueue checks only duplicate `(address,tid)` entries still in translationq; it returns before the physical-target PFQ duplicate check. translationComplete checks cache/MSHR, pushes into PFQ without checking its existing target lines, then erases translationq. A target represented only in PFQ has no active translationq entry or allocated MSHR to match.
+- All33,196 PDIP-owned admission duplicates finished translation strictly before the owner MSHR allocation. All have created==translated. They later meet the already allocated owner at admission. This is evidence for the pre-MSHR PFQ duplicate window, rather than a missing final MSHR check. PFQ insertion and negative snoop are inferred from the code path and timestamps; those two operations are not individual SQL rows.
+- All68,309 PDIP-owned translation_snoop duplicates have created==translated==hit tick. Of those,66,469 were created after allocation and1,840 in the same tick; allocation identity and SQL event order show a live MSHR at observation. They are dropped by the existing early cache/MSHR check, before entering PFQ.
+
+### Exact example: allocation699281
+
+- Core1/tid0; slot1167663104/generation47081; owner request15032104/FTQ9485528.
+- Lookup key `0x7f162cd606c0`, target VA line `0x7f162cb52080`, physical line `0x30152080`. Persisted event_trigger_line is separately `0x7f162cb1bfc0`; it is not the request lookup key.
+- Anchor tick `364603374581000` is owner creation; clock period500ticks. Allocation at+1501ticks, retirement at+9000ticks.
+
+| Relative tick | Request / FTQ | Recorded fact / source-path interpretation |
+| ---: | --- | --- |
+| 0 | 15032104 / 9485528 | Created and translated; later becomes initial owner |
+| 500 | 15032107 / 9485529 | Created and translated before the MSHR exists; enters PFQ by code path |
+| 1000 | 15032110 / 9485530 | Same lookup/target; created and translated before allocation |
+| 1500 | 15032113 / 9485531 | Same lookup/target; created and translated before allocation |
+| 1501 | 15032104 / 9485528 | Exactly one MSHR allocated, id699281 |
+| 2000 | 15032116 / 9485532 | Translation-snoop hit; dropped at translation completion |
+| 2500 through8500 | later distinct FTQs | Further13 translation-snoop hits, bringing stage count to14 |
+| 8501,8502,8503 | FTQ9485529/30/31 | Earlier queued requests are dropped at admission |
+| 9000 | allocation699281 | MSHR retired |
+
+- This lifetime has exactly1 allocate,17 MSHR-hit events (3 admission+14 translation_snoop),1 retire. It does not allocate17 new MSHRs. Later FTQs repeatedly use start `0x7f162cd606a8`/end `0x7f162cd606c1`; this proves repeated predicted FTQ contexts, not that a loop committed correctly or that no squash occurred.
+- PDIP issued++ runs in getPacket before cache admission; use accepted/duplicateMshr and allocation rows to interpret actual MSHR allocation.
+- The six examined PDIP functions match binary source commit `f1aeeb1cfe94b5d31580a25d0f9ddea89b277380` exactly despite unrelated current worktree changes. The source reference retains the old X86 translateTiming implementation, which may complete translations synchronously; the database itself contains no per-request TLB-hit flag.
+- Optimization candidates: cover `(tid,ASID/translation context,VA line)` across translationq and PFQ; after translation, compare physical line/security against PFQ as well as cache/MSHR. If extending through outstanding MSHRs, manage cancellation/failure/issue/fill lifetimes explicitly. No optimizer is implemented or performance-validated here.
+- Outputs: `analysis/timing-examples-v1-20261015-2220/{timing-by-stage-owner.csv,example-events.csv,example-requests.csv,summary.json,source-reference.txt,example-timeline.png,example-timeline.pdf}`.
+- Historical analysis command: `python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_timing_examples.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902 --out /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/timing-examples-v1-20261015-2220`. For reproduction choose a new output directory; the script refuses overwriting existing analysis.

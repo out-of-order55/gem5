@@ -1,0 +1,486 @@
+Binary build source commit: f1aeeb1cfe94b5d31580a25d0f9ddea89b277380
+
+PriorityDirectedPrefetcher::lookupKey(const FTQState &state,
+                                       Addr baselineLookup) const
+{
+    // Lookup belongs to the FTQ insertion, independently of redirect history.
+    if (pdipKeyMode == "baseline" || pdipKeyMode == "unified-trigger")
+        return baselineLookup;
+    return predictorKey(state.trigger, state.cause, state.cfiType,
+                         state.predictedSuccessor, state.previousCfi1,
+                         state.previousCfi2);
+}
+
+PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
+{
+    if (!enabled)
+        return;
+    if (callCondMonitor)
+        callCondMonitor->ftqInsert(ft);
+    const Addr start = blockAddress(ft->startAddress());
+    const Addr end = blockAddress(ft->endAddress());
+    const ThreadID tid = ft->getTid();
+    auto &recoveries = pendingBtbRecoveries[tid];
+    for (const auto &recovery : recoveries) {
+        const uint64_t cycles = (curTick() - recovery.start) / clockPeriod();
+        switch (recovery.cohort) {
+          case BtbRecoveryCohort::PdipIcacheHit:
+            stats.btbRecoverySamplesPdipIcacheHit++;
+            stats.btbRecoveryCyclesPdipIcacheHit += cycles;
+            break;
+          case BtbRecoveryCohort::PdipPrefetchFill:
+            stats.btbRecoverySamplesPdipPrefetchFill++;
+            stats.btbRecoveryCyclesPdipPrefetchFill += cycles;
+            break;
+          case BtbRecoveryCohort::Other:
+            stats.btbRecoverySamplesOther++;
+            stats.btbRecoveryCyclesOther += cycles;
+            break;
+        }
+    }
+    recoveries.clear();
+    Addr trigger = MaxAddr;
+    Addr trigger_paddr = MaxAddr;
+    bool resteer_path = false;
+    TriggerCause cause = TriggerCause::NoControlFlow;
+    const auto redirect_trigger = currentRedirectTriggers[tid];
+    std::shared_ptr<EventTrigger> event_trigger;
+    if (eventTriggerTraining) {
+        const auto &redirect = redirectEvents[tid];
+        if (resteerWindows[tid] && redirect && !redirect->squashed) {
+            event_trigger = redirect;
+            --resteerWindows[tid];
+        } else {
+            event_trigger = lastTakenEvents[tid];
+        }
+        if (event_trigger && !event_trigger->squashed) {
+            trigger = event_trigger->key;
+            trigger_paddr = event_trigger->paddr;
+            resteer_path = event_trigger->resteerPath;
+            cause = event_trigger->cause;
+        }
+    } else if (bufferedTriggerTraining) {
+        if (redirect_trigger && !redirect_trigger->squashed) {
+            trigger = redirect_trigger->trigger;
+            trigger_paddr = redirect_trigger->triggerPaddr;
+            resteer_path = true;
+            cause = redirect_trigger->cause;
+        }
+    } else if (resteerWindows[tid] != 0) {
+        trigger = resteerTriggers[tid];
+        trigger_paddr = resteerTriggerPaddrs[tid];
+        --resteerWindows[tid];
+        resteer_path = true;
+        cause = resteerCauses[tid];
+    } else {
+        trigger = lastTakenBranches[tid];
+        trigger_paddr = lastTakenBranchPaddrs[tid];
+        cause = trigger == MaxAddr ? TriggerCause::NoControlFlow :
+                                     TriggerCause::LastTaken;
+    }
+    const bool branch_lookup = ft->isExitBranch(ft->endAddress());
+    const Addr lookup = useTriggerPosition ? ft->endAddress() :
+        blockAddress(branch_lookup ? ft->endAddress() : ft->startAddress());
+    FTQState state;
+    state.ftn = ft->ftNum();
+    state.start = start;
+    state.end = end;
+    state.startPc = ft->startAddress();
+    state.endPc = ft->endAddress();
+    state.branchExitLookup = branch_lookup;
+    state.trigger = trigger;
+    state.triggerPaddr = trigger_paddr;
+    state.tid = tid;
+    state.resteerPath = resteer_path;
+    state.cause = cause;
+    state.triggerMetadata = bufferedTriggerTraining ?
+        (resteer_path ? redirect_trigger->triggerMetadata : TriggerMetadata{}) :
+        (resteer_path ? resteerMetadata[tid] : lastTakenMetadata[tid]);
+    if (bufferedTriggerTraining && resteer_path)
+        state.redirectTrigger = redirect_trigger;
+    state.cfiType = branch_lookup && ft->bpuHistory ?
+        static_cast<uint8_t>(ft->bpuHistory->type) :
+        static_cast<uint8_t>(branch_prediction::BranchType::NoBranch);
+    state.predictedSuccessor = branch_lookup ?
+        blockAddress(ft->readPredTarg().instAddr()) : MaxAddr;
+    state.previousCfi1 = previousCfi1[tid];
+    state.previousCfi2 = previousCfi2[tid];
+    state.pathHash = contextPathHash[tid];
+    if (branch_lookup) {
+        uint64_t value = contextPathHash[tid] ^
+            static_cast<uint64_t>(lookup) ^
+            static_cast<uint64_t>(state.predictedSuccessor) ^
+            static_cast<uint64_t>(state.cfiType);
+        value += 0x9e3779b97f4a7c15ULL;
+        value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
+        contextPathHash[tid] = value ^ (value >> 31);
+        previousCfi2[tid] = previousCfi1[tid];
+        previousCfi1[tid] = lookup;
+        previousCfiType[tid] = state.cfiType;
+    }
+    const Addr table_lookup_key = lookupKey(state, lookup);
+    state.tableLookupKey = table_lookup_key;
+    state.eventTrigger = event_trigger;
+    if (event_trigger)
+        state.triggerMetadata = event_trigger->metadata;
+    state.insertTick = curTick();
+    auto &applied_redirect = coarseRedirects[tid];
+    if (!applied_redirect.consumed && applied_redirect.tick != MaxTick &&
+        state.insertTick >= applied_redirect.tick) {
+        if (start == blockAddress(applied_redirect.target))
+            state.redirect = applied_redirect;
+        // Evidence belongs only to the first FTQ produced after this redirect.
+        applied_redirect.consumed = true;
+    }
+    if (monitorOnly && debugDb) {
+        const auto history = passiveTargetHistory.find(trigger);
+        if (history != passiveTargetHistory.end()) {
+            uint64_t best_count = 0;
+            uint64_t second_count = 0;
+            for (const auto &[target, count] : history->second) {
+                if (count > best_count ||
+                    (count == best_count && target < state.predictedTarget)) {
+                    state.secondTarget = state.predictedTarget;
+                    second_count = best_count;
+                    state.predictedTarget = target;
+                    best_count = count;
+                } else if (count > second_count ||
+                           (count == second_count &&
+                            target < state.secondTarget)) {
+                    state.secondTarget = target;
+                    second_count = count;
+                }
+            }
+        }
+    }
+    if (cause == TriggerCause::BtbTargetMiss)
+        state.btbMissDistance = resteerFtqDistances[tid];
+    if (resteer_path)
+        ++resteerFtqDistances[tid];
+
+    // Avoid overwriting metadata if a producer reuses an FTQ sequence number.
+    auto stale = ftqs.find(ft->ftNum());
+    if (stale != ftqs.end()) {
+        discardPendingMisses(stale->second);
+        ftqs.erase(stale);
+    }
+    ftqs[ft->ftNum()] = std::move(state);
+    stats.ftqInsertions++;
+    // The PDIP controller receives the BTB-hit branch block. When no BTB
+    // branch ends this fetch target, its NIP is the target's start block.
+    if (useTriggerPosition && !branch_lookup) {
+        stats.positionUnavailableLookups++;
+        return;
+    }
+    if (timelyTrigger) {
+        timelyTriggerHistory.push_back({
+            ft->ftNum(), tid, lookup, curTick()
+        });
+        while (timelyTriggerHistory.size() > timelyTriggerHistoryEntries)
+            timelyTriggerHistory.pop_front();
+    }
+    if (bufferedTriggerTraining && trigger == MaxAddr) {
+        // A missing redirect prevents candidate admission, never an FTQ
+        // query. This includes FTQs following ignored return redirects.
+        stats.bufferedTriggerNoSourceLookups++;
+    }
+    if (branch_lookup)
+        stats.branchBlockLookups++;
+    else
+        stats.nipLookups++;
+    ft->pdipLookupKey = table_lookup_key;
+    ft->pdipLookupTick = curTick();
+    issueTargets(table_lookup_key, tid, ft->ftNum());
+}
+
+PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
+                                         o3::FTSeqNum ftn)
+{
+    if (eventTriggerTraining && debugDb)
+        debugKeySemantics("lookup", ftqs.at(ftn), trigger);
+    if (monitorOnly)
+        return;
+    stats.tableLookups++;
+    if (auto it = replacementShadow.find(trigger);
+        it != replacementShadow.end() && !it->second.reused) {
+        it->second.reused = true;
+        const uint64_t gap = fecEpochIndex - it->second.epoch;
+        stats.replacementVictimsReused++;
+        stats.admissionVictimReuseGap[lifetimeGapBucket(gap)]++;
+        if (gap <= 1)
+            stats.replacementVictimsReusedWithin1Epoch++;
+        if (gap <= 4)
+            stats.replacementVictimsReusedWithin4Epochs++;
+        debugActiveLifecycleEvent("reuse", trigger, MaxAddr, MaxAddr,
+                                 false, false, false, false, false, false,
+                                 false, true);
+    }
+    Entry *entry = find(trigger);
+    if (!entry) {
+        stats.predictorMisses++;
+        return;
+    }
+    const auto first_lookup = activeFirstLookupTick.find(trigger);
+    const bool first_lookup_seen = first_lookup != activeFirstLookupTick.end();
+    if (!first_lookup_seen) {
+        activeFirstLookupTick[trigger] = curTick();
+        debugActiveLifecycleEvent("lookup", trigger, MaxAddr, MaxAddr,
+                                 false, false, false, false, false,
+                                 false, false, false, false, curTick());
+    }
+    if (auto pending = admissionPendingFirstLookup.find(trigger);
+        pending != admissionPendingFirstLookup.end()) {
+        const uint64_t gap = fecEpochIndex - pending->second;
+        stats.admissionConfirmationToFirstLookupGap[
+            lifetimeGapBucket(gap)]++;
+        admissionPendingFirstLookup.erase(pending);
+    }
+    if (entry && insertionShadow.erase(trigger))
+        stats.replacementUsefulInsertions++;
+    stats.predictorHits++;
+    const uint64_t window_token = pdipWindowTracker ?
+        pdipWindowTracker->open() : 0;
+    if (window_token)
+        stats.pdipWindowHits++;
+    if (cache && cache->numFreeMSHRs() <= int(minFreeMSHRs)) {
+        stats.droppedMSHR++;
+        closePdipWindow(window_token);
+        return;
+    }
+    std::vector<const Target *> selected_targets;
+    selected_targets.reserve(entry->targets.size());
+    for (const auto &target : entry->targets)
+        selected_targets.push_back(&target);
+    if (sourceRelativeTargetEncoding) {
+        std::stable_sort(selected_targets.begin(), selected_targets.end(),
+            [](const Target *left, const Target *right) {
+                return left->confidence > right->confidence;
+            });
+        // Every target must be confirmed once. Additional compressed targets
+        // still require saturated confidence before adding traffic.
+        selected_targets.erase(
+            std::remove_if(selected_targets.begin(), selected_targets.end(),
+                           [](const Target *target) {
+                               return target->confidence < 1;
+                           }),
+            selected_targets.end());
+        const size_t default_targets = std::min<size_t>(2,
+                                                         selected_targets.size());
+        selected_targets.erase(
+            std::remove_if(selected_targets.begin() + default_targets,
+                           selected_targets.end(),
+                           [this](const Target *target) {
+                               return target->confidence < maxTargetConfidence();
+                           }),
+            selected_targets.end());
+    }
+    bool window_pending = window_token != 0;
+    for (const auto *target : selected_targets) {
+        const Addr address = targetAddress(*entry, *target, trigger);
+        selectIdealFecLine(tid, address, 0);
+        stats.candidates++;
+        if (enqueue(address, trigger, address, tid, ftn, 0,
+                    window_pending ? window_token : 0))
+            window_pending = false;
+        for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
+            if (target->mask & (Addr(1) << bit)) {
+                selectIdealFecLine(tid, address + (bit + 1) * blkSize,
+                                   bit + 1);
+                stats.candidates++;
+                if (enqueue(address + (bit + 1) * blkSize,
+                            trigger, address, tid, ftn,
+                            static_cast<uint8_t>(bit + 1),
+                            window_pending ? window_token : 0))
+                    window_pending = false;
+            }
+        }
+    }
+    if (window_pending)
+        closePdipWindow(window_token);
+}
+
+PriorityDirectedPrefetcher::enqueue(
+    Addr address, Addr trigger, Addr origin_target, ThreadID tid,
+    o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token)
+{
+    if (virtualTargets) {
+        if (std::any_of(translationq.begin(), translationq.end(),
+                [address, tid](const auto &request) {
+                    return request.addr == address && request.tid == tid;
+                })) {
+            metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
+            return false;
+        }
+        if (translationq.size() >= tqSize) {
+            metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
+            stats.targetTranslationQueueFull++;
+            return false;
+        }
+        auto *state = findFTQByNum(ftn, tid);
+        const bool btb_miss_trigger = state &&
+            state->cause == TriggerCause::BtbTargetMiss;
+        translationq.emplace_back(*this, address, trigger, origin_target,
+                                  tid, ftn, target_offset, btb_miss_trigger,
+                                  window_token);
+        metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
+        metricsV2Begin(translationq.back().req, true);
+        stats.targetTranslationRequests++;
+        translationq.back().startTranslation();
+        return true;
+    }
+    if (pfq.size() >= pfqSize) {
+        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
+        stats.droppedQueue++;
+        return false;
+    }
+    if (std::any_of(pfq.begin(), pfq.end(), [address](const auto &r) {
+            return r.addr == address;
+        })) {
+        metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
+        return false;
+    }
+    // Legacy physical-target candidates are filtered before PFQ construction.
+    // Build observation metadata only when tracing an actual filtered request.
+    auto trace_physical_drop = [&] {
+        if (cache && cache->mshrTraceEnabled()) {
+            PrefetchRequest observed(*this, address, trigger, origin_target,
+                tid, ftn, target_offset, false, window_token);
+            observed.req->setPaddr(address);
+            cache->prefetchSnoop(observed.req, "physical_snoop");
+        }
+    };
+    if (cacheSnoop && cache && cache->inCache(address, false)) {
+        trace_physical_drop();
+        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
+        stats.droppedCacheSnoop++;
+        stats.pdipIcacheHitCandidates++;
+        const Addr line = blockAddress(address);
+        // A later lookup of a line that PDIP itself filled remains in the
+        // prefetch-fill cohort; do not also classify it as pre-existing.
+        if (pdipPrefetchedLines.find(line) == pdipPrefetchedLines.end()) {
+            const bool inserted =
+                pdipIcacheHitLines.emplace(line, false).second;
+            if (inserted)
+                stats.pdipIcacheHitLines++;
+        }
+        return false;
+    }
+    if (cacheSnoop && cache && cache->inMissQueue(address, false)) {
+        trace_physical_drop();
+        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
+        stats.droppedCacheSnoop++;
+        return false;
+    }
+    auto *state = findFTQByNum(ftn, tid);
+    const bool btb_miss_trigger = state &&
+        state->cause == TriggerCause::BtbTargetMiss;
+    pfq.emplace_back(*this, address, trigger, origin_target, tid, ftn,
+                     target_offset,
+                     btb_miss_trigger, window_token);
+    metricsV2Candidate(RequestMetricsV2::Candidate::Physical);
+    metricsV2Begin(pfq.back().req, false);
+    metricsV2Queued(pfq.back().req);
+    pfq.back().createPkt();
+    pfq.back().readyTime = curTick() + latency;
+    if (state) {
+        if (state->resteerPath)
+            stats.issuedResteerTargets++;
+        else
+            stats.issuedLastTakenTargets++;
+    }
+    return true;
+}
+
+PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
+                                                bool failed)
+{
+    auto it = std::find_if(translationq.begin(), translationq.end(),
+        [request](const auto &candidate) { return &candidate == request; });
+    assert(it != translationq.end());
+
+    if (auto i = it->req->getExtension<MshrRequestTrace>())
+        i->translated = curTick();
+    metricsV2Translated(it->req, failed);
+    bool queued = false;
+    if (failed) {
+        stats.targetTranslationFailures++;
+    } else {
+        stats.targetTranslationSuccess++;
+        if (!it->canceled && !it->req->isUncacheable() &&
+            (!cacheSnoop || !cache ||
+             !cache->prefetchSnoop(it->req))) {
+            if (pfq.size() < pfqSize) {
+                it->createPkt();
+                it->readyTime = curTick() + latency;
+                auto *state = findFTQByNum(it->ftn, it->tid);
+                if (state) {
+                    if (state->resteerPath)
+                        stats.issuedResteerTargets++;
+                    else
+                        stats.issuedLastTakenTargets++;
+                }
+                pfq.push_back(*it);
+                metricsV2Queued(it->req);
+                queued = true;
+            } else {
+                stats.droppedQueue++;
+            }
+        } else if (!it->canceled && cacheSnoop && cache) {
+            stats.droppedCacheSnoop++;
+        }
+    }
+    const uint64_t window_token = it->windowToken;
+    if (!queued)
+        metricsV2StageEnd(it->req);
+    if (!queued)
+        closePdipWindow(window_token);
+    translationq.erase(it);
+}
+
+PriorityDirectedPrefetcher::getPacket()
+{
+    if (pfq.empty())
+        return nullptr;
+    PacketPtr packet = pfq.front().pkt;
+    const ThreadID tid = pfq.front().tid;
+    const uint8_t target_offset = pfq.front().targetOffset;
+    const uint64_t window_token = pfq.front().windowToken;
+    const bool btb_miss_trigger = pfq.front().btbMissTrigger;
+    const FecCorrelation correlation = pfq.front().correlation;
+    pfq.pop_front();
+    PrefetchedLineInfo info;
+    info.request = packet->req;
+    info.tid = tid;
+    info.targetOffset = target_offset;
+    info.btbMissTrigger = btb_miss_trigger;
+    info.correlation = correlation;
+    if (window_token) {
+        const Addr line = blockAddress(packet->getAddr());
+        pdipWindowTokensByLine[line].push_back(window_token);
+        pdipWindowIssuedRequests.emplace(packet->req.get(),
+                                         std::make_pair(line, window_token));
+    }
+    requestLifecycle.queue(reinterpret_cast<uintptr_t>(packet->req.get()),
+                           blockAddress(packet->getAddr()), info);
+    stats.issued++;
+    prefetchStats.pfIssued++;
+    return packet;
+}
+
+TLB::translateTiming(const RequestPtr &req, ThreadContext *tc,
+    BaseMMU::Translation *translation, BaseMMU::Mode mode)
+{
+    bool delayedResponse;
+    assert(translation);
+    // CLFLUSHOPT/WB/FLUSH should be treated as read for protection checks
+    BaseMMU::Mode orig_mode = mode;
+    if (req->isCacheClean())
+        mode = BaseMMU::Read;
+    Fault fault =
+        TLB::translate(req, tc, translation, mode, delayedResponse, true);
+    if (!delayedResponse)
+        translation->finish(fault, req, tc, orig_mode);
+    else
+        translation->markDelayed();
+}

@@ -1,0 +1,158 @@
+{
+  "ready": true,
+  "analysis_id": "timing-examples-v1-20261015-2220",
+  "created_at": "2026-10-15T14:22:22.339059+00:00",
+  "measurement_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902",
+  "db": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/formal/benchbase-twitter/pdip/simpoint-3/mshr-trace.core1.sqlite",
+  "database_sha256": "c4b6f327e0b8a4615340d71ad42a015152628a996e0762ed2451438bbc6584cb",
+  "epoch": 2,
+  "clock_period_ticks": 500,
+  "timing_groups": [
+    {
+      "stage": "admission",
+      "owner_origin": "demand",
+      "hits": 2461,
+      "created_before_allocation": 2455,
+      "created_at_allocation_tick": 6,
+      "created_after_allocation": 0,
+      "translated_before_allocation": 2451,
+      "translated_at_allocation_tick": 10,
+      "translated_after_allocation": 0,
+      "same_tick_translation": 1992,
+      "hit_at_translation_tick": 0,
+      "mean_translation_to_hit_ticks": 42128.59447379114
+    },
+    {
+      "stage": "admission",
+      "owner_origin": "fdip",
+      "hits": 978,
+      "created_before_allocation": 978,
+      "created_at_allocation_tick": 0,
+      "created_after_allocation": 0,
+      "translated_before_allocation": 978,
+      "translated_at_allocation_tick": 0,
+      "translated_after_allocation": 0,
+      "same_tick_translation": 912,
+      "hit_at_translation_tick": 0,
+      "mean_translation_to_hit_ticks": 9015.835378323109
+    },
+    {
+      "stage": "admission",
+      "owner_origin": "pdip",
+      "hits": 33196,
+      "created_before_allocation": 33196,
+      "created_at_allocation_tick": 0,
+      "created_after_allocation": 0,
+      "translated_before_allocation": 33196,
+      "translated_at_allocation_tick": 0,
+      "translated_after_allocation": 0,
+      "same_tick_translation": 33196,
+      "hit_at_translation_tick": 0,
+      "mean_translation_to_hit_ticks": 7043.6426677913005
+    },
+    {
+      "stage": "translation_snoop",
+      "owner_origin": "demand",
+      "hits": 745,
+      "created_before_allocation": 0,
+      "created_at_allocation_tick": 0,
+      "created_after_allocation": 745,
+      "translated_before_allocation": 0,
+      "translated_at_allocation_tick": 0,
+      "translated_after_allocation": 745,
+      "same_tick_translation": 745,
+      "hit_at_translation_tick": 745,
+      "mean_translation_to_hit_ticks": 0.0
+    },
+    {
+      "stage": "translation_snoop",
+      "owner_origin": "fdip",
+      "hits": 1923,
+      "created_before_allocation": 444,
+      "created_at_allocation_tick": 2,
+      "created_after_allocation": 1477,
+      "translated_before_allocation": 0,
+      "translated_at_allocation_tick": 2,
+      "translated_after_allocation": 1921,
+      "same_tick_translation": 1479,
+      "hit_at_translation_tick": 1923,
+      "mean_translation_to_hit_ticks": 0.0
+    },
+    {
+      "stage": "translation_snoop",
+      "owner_origin": "pdip",
+      "hits": 68309,
+      "created_before_allocation": 0,
+      "created_at_allocation_tick": 1840,
+      "created_after_allocation": 66469,
+      "translated_before_allocation": 0,
+      "translated_at_allocation_tick": 1840,
+      "translated_after_allocation": 66469,
+      "same_tick_translation": 68309,
+      "hit_at_translation_tick": 68309,
+      "mean_translation_to_hit_ticks": 0.0
+    }
+  ],
+  "example_allocation": {
+    "id": 699281,
+    "slot": 1167663104,
+    "generation": 47081,
+    "owner": 15032104,
+    "line": 806690944,
+    "secure": 0,
+    "allocated": 364603374582501,
+    "retired": 364603374590000
+  },
+  "example_owner": {
+    "id": 15032104,
+    "origin": "pdip",
+    "requestor": 15,
+    "context": 1,
+    "core": 1,
+    "tid": 0,
+    "ftq": 9485528,
+    "trigger": 139733218232000,
+    "trigger_domain": "va",
+    "origin_target": 139733216075904,
+    "window": 1125839,
+    "target_va": 139733216075904,
+    "target_pa": 806690944,
+    "secure": 0,
+    "created": 364603374581000,
+    "translated": 364603374581000
+  },
+  "source_commit": "f1aeeb1cfe94b5d31580a25d0f9ddea89b277380",
+  "source_checks": [
+    {
+      "function": "PriorityDirectedPrefetcher::lookupKey",
+      "current_matches_binary_source_commit": true,
+      "reference_sha256": "0c34efc5d707f1313632785f26680f8ac06ca3443e03053efb214a8d6095c552"
+    },
+    {
+      "function": "PriorityDirectedPrefetcher::notifyFTQInsert",
+      "current_matches_binary_source_commit": true,
+      "reference_sha256": "5b6114dc1025fdf00c0a608c222f80fc09c49abe3286a5da5bd678012c8564dd"
+    },
+    {
+      "function": "PriorityDirectedPrefetcher::issueTargets",
+      "current_matches_binary_source_commit": true,
+      "reference_sha256": "ee49b983e45d71c30a0829572d54cc1d35d0acedec6832ee2b7cf54b5caecf3a"
+    },
+    {
+      "function": "PriorityDirectedPrefetcher::enqueue",
+      "current_matches_binary_source_commit": true,
+      "reference_sha256": "055e7b0ea723e423961cf3b3bcb5ef4fb36236978b2e873ecfdfc9a56f979e6a"
+    },
+    {
+      "function": "PriorityDirectedPrefetcher::translationComplete",
+      "current_matches_binary_source_commit": true,
+      "reference_sha256": "4f847e499c07d733bab9b7e437d01cca8171e1544568348de6509a0d43e5658e"
+    },
+    {
+      "function": "PriorityDirectedPrefetcher::getPacket",
+      "current_matches_binary_source_commit": true,
+      "reference_sha256": "1843ab6a381989ff1722047e86a612564a7f9d7a34ef4c117c0603b920a1b327"
+    }
+  ],
+  "limits": "Read-only analysis of the accepted ROI. Cache-snoop misses, PFQ insertion and arbitration decisions are not SQL events; their ordering is inferred from retained timestamps and the source path. FTQ prediction repetition is not proof of a committed loop. Same-tick translation has zero elapsed ticks; the DB has no per-request TLB-hit flag. No new simulation."
+}
