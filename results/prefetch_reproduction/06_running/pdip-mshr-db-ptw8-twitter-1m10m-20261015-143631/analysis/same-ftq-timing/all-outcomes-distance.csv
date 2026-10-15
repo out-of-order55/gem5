@@ -1,0 +1,11 @@
+kind,stage,target_minus_lookup_lines,count
+allocate,,-1,3810
+allocate,,1,6660
+cache_hit,admission,-1,39
+cache_hit,admission,1,75
+cache_hit,translation_snoop,-1,163434
+cache_hit,translation_snoop,1,65237
+mshr_hit,admission,-1,9201
+mshr_hit,admission,1,825
+mshr_hit,translation_snoop,-1,3191
+mshr_hit,translation_snoop,1,904

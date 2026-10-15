@@ -1,0 +1,9 @@
+condition,count,percent
+created_same_tick,3428,69.0850463522773
+pdip_created_earlier,1534,30.914953647722694
+pdip_zero_observed_translation_latency,4184,84.32083837162435
+pdip_translation_before_demand_allocation,1977,39.84280532043531
+pdip_translation_same_tick_demand_allocation,2985,60.15719467956469
+pdip_translation_after_demand_allocation,0,0.0
+pdip_nominal_ready_no_later_than_demand_allocation,1977,39.84280532043531
+demand_allocated_at_translation_completion,4962,100.0

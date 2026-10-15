@@ -101,6 +101,18 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_tr
 ```
 <!-- pdip-buffered-trigger:pdip-buffered-trigger-training-formal-v1-20261010-2105:end -->
 
+<!-- pdip-crft-v2-parallel:begin -->
+## 已完成：PDIP T0 / CRFT 并行正式对照
+
+- 用户执行脚本后，正式矩阵 [EXPERIMENT.md](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/EXPERIMENT.md)、[原始结果](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/formal/)、[验收脚本](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/check.sh)已完成。22/22、exit0、失败0、无残留进程；`check.sh` 复验通过。
+- 11个固定workload/SimPoint，每个跑FDIP+PDIP T0和FDIP+CRFT，共22个；同一已验证binary `58984cfc851a89d55650c460d2c03464b46b8e42675355c2d144d412c104df59`、同一冻结config、data2输入。PDIP unified-trigger/512x8/tag10/train25%，CRFT512x8；BTB8192，SQL/source-relative/timely/FEC-BTB/ideal/victim关闭。
+- 共用一个16-job线程池，总并发最多16，10M warmup+100M measurement，单run timeout24000s，wrapper wall-timeout604800s。输出分别在formal/<workload>/{pdip,crft}/simpoint-<sid>；无需启动两套各16-job的runner。
+- 指标采用实际core1和L1I child路径：IPC、accuracy、严格timelyRate、timelyCoverage及duplicateDropRate；全部22/22完成、唯一ROI markers、同配置与统计闭合、输入指纹、无残留进程后才输出逐workload CSV及CRFT/PDIP speedup PNG/PDF（含GeoMean）。覆盖率为实际供给贡献；无FDIP-only增量覆盖率对照。
+- 启动：`bash results/prefetch_reproduction/06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/launch.sh`；监控：`util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-crft-metrics-v2-11workloads-20261009-2254 --follow`；完成检查/CSV/绘图：`bash results/prefetch_reproduction/06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/check.sh`。既有输出拒绝覆盖，重测需要新ID。
+- 结果：[逐 workload IPC/speedup CSV](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/analysis/performance.csv)、[child 指标 CSV](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/analysis/metrics-v2.csv)、[speedup 图](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/analysis/speedup.png)、[child metrics 图](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/analysis/child-metrics.png)、[11-workload 总览图 PNG](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/analysis/metrics-overview.png)、[总览图 PDF](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/analysis/metrics-overview.pdf)、[总览图数据 CSV](06_running/pdip-crft-metrics-v2-11workloads-20261009-2254/analysis/metrics-overview.csv)。CRFT/PDIP IPC GeoMean=0.998519；CRFT 较快5/11、较慢6/11。固定11个代表点算术均值：PDIP/CRFT accuracy=67.01%/85.72%，strict timelyRate=81.29%/95.05%，timelyCoverage=6.45%/15.32%。
+- speedup 定义为 `IPC(CRFT arm) / IPC(PDIP T0 arm)`；CRFT 相对 PDIP 的逐 workload speedup 为：noop 0.9874、sibench 0.9807、smallbank 0.9880、tatp 0.9886、TPCC2 0.9789、twitter 1.0049、voter 1.0221、ycsb 1.0336、kafka 1.0011、tomcat 0.9969、verilator 1.0028。该结果是固定代表点的 unweighted GeoMean，不是完整 workload 权重估计。
+<!-- pdip-crft-v2-parallel:end -->
+
 <!-- prefetch-metrics-v2:begin -->
 ## 已实施并通过短验证：各 child 独立 prefetchMetricsV2
 
@@ -111,6 +123,24 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_tr
 - bounded FS逐workload证据：Verilator PDIP A259=T141+L34+N84，CRFT A135=T92+L4+N39；TPCC2 PDIP A2421=T1195+L407+N813+P6，CRFT A4609=T3880+L108+N618+P3。所有FDIP/SE逐case数值和分母见[CSV](05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/analysis/metrics-v2.csv)、[validation](05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/analysis/validation.json)、[PNG](05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/analysis/metrics-v2.png)、[PDF](05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/analysis/metrics-v2.pdf)。需求包含speculative fetch；accuracy受pending截尾，coverage是实际供给贡献，不是增量miss消除率。
 - 复验launch：`bash results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/launch-smoke.sh`（已完成目录拒绝覆盖，重跑须新ID）；completion/CSV/figure：`bash results/prefetch_reproduction/05_smoke_setup/prefetch-metrics-v2-final-smoke-20261009-2227/check-smoke.sh`。尚未启动正式性能矩阵，不能用本轮短测试解释历史speedup；正式对照需同binary并由用户通过wrapper启动。实际dirty构建源码已冻结，不声明pristine HEAD独立构建通过。
 <!-- prefetch-metrics-v2:end -->
+
+<!-- crft-speedup-reference-20261009:begin -->
+## 已完成绘图：CRFT 对历史 FDIP/PDIP 的 IPC speedup 参考
+
+- 2026-10-09T15:52:00+08:00 复核：CRFT history 正式组 11/11 完成，FDIP/PDIP baseline 22/22 完成；wrapper complete/exit0/failed0。逐 CRFT workload 的唯一完成 marker、最终 measurement block、100M 指令数、实际配置、request 与 lifetime closure 通过；登记的 baseline 原始文件哈希、两个 binary 哈希及 70 个冻结输入指纹匹配检查通过。
+- 数据：[CRFT 原始结果](06_running/crft-only-11workloads-history-20261009-1128/formal/)、[FDIP/PDIP 原始结果](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/formal/)。测量对象为 core1，10M warmup + 100M measurement；IPC 从最后完整 stats block 的 `thread_0.numInsts / numCycles` 计算，speedup 为 `IPC(CRFT)/IPC(baseline)`，百分比为 `(speedup-1)*100`。
+- 本图是用户要求的跨 binary 历史参考：CRFT SHA256 `545509bd56f78b8477c58d996ef717589614ce78a4ef74503b91f23a2b910e7d`，FDIP/PDIP SHA256 `1e179dae77ea62eb1144fa5ed01235f738875dbdf175bb8d6a81c7d8fe598503`。11 个比值的未加权 GeoMean 相对 FDIP 为 1.010759x（+1.075900%），相对 FDIP+PDIP T0 为 0.998519x（-0.148079%）；不注册为同 binary 归一化结果，不据此隔离 CRFT 因果收益。
+- [逐 workload CSV](06_running/crft-only-11workloads-history-20261009-1128/analysis-speedup-reference-20261009-1552/crft-speedup-reference.csv)、[PNG](06_running/crft-only-11workloads-history-20261009-1128/analysis-speedup-reference-20261009-1552/crft-speedup-reference.png)、[PDF](06_running/crft-only-11workloads-history-20261009-1128/analysis-speedup-reference-20261009-1552/crft-speedup-reference.pdf)、[来源与哈希](06_running/crft-only-11workloads-history-20261009-1128/analysis-speedup-reference-20261009-1552/provenance.json)。图包含 11 个 workload、GeoMean 和 binary 差异说明。
+- 本次只分析/绘图，没有启动实验；历史 launch 命令保留在各自 EXPERIMENT.md，不应重新执行已完成目录的 launch。绘图脚本语法检查、实际数据生成、数值复核及 PNG 目视检查通过。结果目录保留原位。
+
+从 `/data1/GB/gem5` 执行；最后一个命令用于新输出目录，不覆盖既有图：
+
+```bash
+util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/crft-only-11workloads-history-20261009-1128
+python3 results/prefetch_reproduction/06_running/crft-only-11workloads-history-20261009-1128/runtime/verify_inputs.py --root results/prefetch_reproduction/06_running/crft-only-11workloads-history-20261009-1128
+python3 util/prefetch_reproduction/plots/03_diagnostics/plot_crft_speedup_reference.py --crft-root results/prefetch_reproduction/06_running/crft-only-11workloads-history-20261009-1128 --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 --baseline-registry results/prefetch_reproduction/01_baseline/registry/fdip-pdip-unified-nosql-11workload-20261008-160802.json --out results/prefetch_reproduction/06_running/crft-only-11workloads-history-20261009-1128/analysis-speedup-reference-recheck
+```
+<!-- crft-speedup-reference-20261009:end -->
 
 <!-- crft-history-lifecycle:begin -->
 ## 已验证：CRFT 复用 BPU history 生命周期
@@ -151,6 +181,36 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_tr
 - 新11-workload CRFT-only正式目录已准备：[预检](06_running/crft-only-11workloads-lifecycle-20261009-1036/EXPERIMENT.md)，10M+100M、jobs16/实际11、timeout24000s，binary/config/runtime固定、外部输入SHA256与size/mtime记录。正式0/11，须用户执行 `sh results/prefetch_reproduction/06_running/crft-only-11workloads-lifecycle-20261009-1036/launch.sh`；脚本先验输入，再经required wrapper启动，全部成功后自动验收/输出CSV与PNG/PDF。completion监控/analysis命令及全部闭合在预检中；旧FDIP/PDIP数据不跨binary归一化。
 <!-- crft-lifecycle-fix:end -->
 
+<!-- crft-only-11workload:begin -->
+## 未完成：CRFT-only 11-workload 全部超时
+
+- 实验 ID：`crft-only-11workloads-indexed-20261008-221906`；目录：[06_running/crft-only-11workloads-indexed-20261008-221906](06_running/crft-only-11workloads-indexed-20261008-221906/EXPERIMENT.md)。本轮只运行 `FDIP+CRFT` 的 11 个 workload、共 11 jobs；已有 FDIP/PDIP 结果不重跑。
+- Binary SHA256：`ece43a2afc61d793b1215bf80aeae98d9de50b1bb35b0e45d08527a36300b531`。CRFT 仍通过 `--fdp --crft` 启用 FDIP companion；优化后的 indexed request bookkeeping 已通过 TPCC2 100K 三臂 smoke。
+- Scope：10M warmup + 100M measurement，SimPoint SID 固定为 `0,2,2,1,3,3,3,1,0,0,0`，并发 11，单任务 timeout 24000s，正式 wrapper `expected-runs=11`。
+- 旧的 33-run 三臂目录 `fdip-pdip-crft-11workloads-indexed-20261008-220110` 保留为未启动草稿；不作为本轮 launch 目录。
+- 完成门槛：11/11 `end of SimPoint interval`、stats/config/time/command/exit 文件非空、CRFT/L1I/request/training/translation/feedback 闭合、无残留进程；分析命令输出逐 workload CRFT CSV 和 PNG/PDF。正式启动命令及限制见 [EXPERIMENT.md](06_running/crft-only-11workloads-indexed-20261008-221906/EXPERIMENT.md)。
+- 实际运行：2026-10-08T22:42:48+08:00 至 2026-10-09T05:23:18+08:00；wrapper incomplete、runner exit1，0/11 完成，11/11 单任务24000s超时，0次重试；2026-10-09T09:55:15+08:00 复核无本实验残留 runner/gem5。`failed=0`只表示日志未识别fatal等标记，不能解释为11个任务成功。
+- 三个非空 stats 均只有 warmup block：Verilator/Tomcat/TPCC2 的10M core1 warmup耗时1401.33/20403.14/22124.02s；其余8个没有warmup完成标记且stats为空。逐workload状态见 [CSV](06_running/crft-only-11workloads-indexed-20261008-221906/analysis-status-20261009-1000/workload-status.csv)、[审计JSON](06_running/crft-only-11workloads-indexed-20261008-221906/analysis-status-20261009-1000/audit.json)、[PNG](06_running/crft-only-11workloads-indexed-20261008-221906/analysis-status-20261009-1000/workload-status.png)、[PDF](06_running/crft-only-11workloads-indexed-20261008-221906/analysis-status-20261009-1000/workload-status.pdf)。不发布本轮IPC/MPKI/speedup/GeoMean；保留在06_running。
+- 11个实际config已核验；三个warmup CRFT lookup/training/translation/negative-feedback/miss/accepted闭合通过。历史FDIP同workload/SID的warmup耗时Verilator199.28s、Tomcat130.52s、TPCC2205.12s，仅作宿主运行速度诊断；binary和启动时刻不同，不能构造严格性能对比。[历史逐workload宿主耗时](06_running/crft-only-11workloads-indexed-20261008-221906/analysis-status-20261009-1000/historical-warmup.csv)。
+- 优先排查 `CrftCallTracker::pending` 生命周期：FIFO有6项上限，pending无上限；每个FTQ squash全表扫描，已消费FTQ中的wrong-path调用可能缺少清理。小型测试证实FIFO淘汰后未提交调用仍被pending保留，2K/20K/100K项的500次扫描约0.007/0.165/0.847s；尚无本轮运行期map大小/profile，不能宣称已证明主因。100K smoke不能排除长跑增长问题，29.47s总耗时也不能简单乘1100推算正式耗时。
+- 冻结runner未实现`time.txt/command.json/exit-status.json`落盘，导致无法核查本轮CPU利用率与timeout时最终进度；child `pfUnused`为Multi广播，不能解释成CRFT专属unused。完整诊断限制、测试和复现命令见实验记录；正式性能analysis因0/11完成而不适用。
+- 状态审计/CSV/PNG/PDF命令：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_crft_run_progress.py --root results/prefetch_reproduction/06_running/crft-only-11workloads-indexed-20261008-221906 --historical-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 --out results/prefetch_reproduction/06_running/crft-only-11workloads-indexed-20261008-221906/analysis-status-20261009-1000`。输出目录为新目录时运行，保留已有分析artifact；launch/completion命令见上方实验记录。
+<!-- crft-only-11workload:end -->
+
+<!-- tpcc2-three-arm-two-target:begin -->
+## 已准备待用户启动：FDIP / FDIP+PDIP T0 / FDIP+CRFT TPCC2 1M+1M
+
+- 实验 ID：fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200；最终类别 03_diagnostics；当前 [预检与冻结输入](06_running/fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200/EXPERIMENT.md)。目的：同二进制、同 checkpoint 的 TPCC2 SID2 三臂性能比较，正式每臂1M warmup+1M measurement，并发3，单臂timeout24000s、wrapper25200s；正式0/3，尚未启动。
+- 固定源码 HEAD fbaa681d7ab1f092ee4dc61e77bd24226872e9e8 加既有 dirty build dependencies；binary SHA256 `4b316d498e7ff14a455e133a84841cb6817af34a7341862b28dd64ed59a476c4`。新两级 CRFT 与当前 PDIP T0 使用同一 frozen binary；kernel/disk/SID2 checkpoint/SimPoint/config/runner 全部复制并记录 SHA256，启动前后核验。实际 key `benchbase-tpcc` 对应结果标签 `benchbase-tpcc2.no_security_features`。
+- 配置：core1 Golden-Cove-like O3/2GHz/FTQ24，主BTB8192。三臂 FDIP 在 MultiPrefetcher 首位且参数相同；PDIP 统一 baseline T0 unified-trigger/512x8/tag10/25% training；CRFT 512x8 context/function tables、两个 target link、三个共享 cond footprint、五位64B mask、budget4。三臂 FEC-BTB/ideal/victim 全关，SQL off。
+- Smoke：独立 [三臂100K目录](06_running/fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200-smoke-v2/EXPERIMENT.md)，2026-10-08T18:55:09+08:00 至18:56:39+08:00 3/3 exit0完成，实际config、CPU/BPU/FDIP参数一致、PDIP T0与CRFT listener、lookup/training/translation/feedback/requestor/wrapper闭包全部通过，无残留进程，输入hash复核通过。先前16/16 C++ tests 和 SE CRFT off/on smoke 也已通过；smoke不作为性能结果。
+- Smoke逐臂计数：FDIP accepted22905、demand miss4573；PDIP臂 FDIP accepted22782、PDIP accepted48、PDIP training167、demand miss4559；CRFT臂 FDIP accepted22881、CRFT accepted81/useful52、demand miss4526、lookup23724=hit7420+miss16304、training1041=call785+cond256、translation1026=success1026+failure0、unused7=penalty7+stale0、BTB updates0。原始计数见 [CSV](06_running/fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200-smoke-v2/analysis/comparison.csv)、[闭包](06_running/fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200-smoke-v2/analysis/validation.json)、[PNG](06_running/fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200-smoke-v2/analysis/comparison.png)、[PDF](06_running/fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200-smoke-v2/analysis/comparison.pdf)。pfUseful是窗口局部观测，不计算严格accuracy。
+- 拒绝记录：首轮 `fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200-smoke` 传入当前FS配置不支持的 `--victim-btb-entries 0`，三臂都在argparse退出2，未进入模拟、没有stats，排除所有分析；runner去掉参数后在新目录 `-smoke-v2` 重跑通过。拒绝证据摘要保留在本条，旧参数失败artifact按仓库规则清理。
+- 指标来源：实际 `board.processor.cores1.core` 的 committed instructions/cycles/IPC、commit.branchMispredicts、fetchStats0.icacheStallCycles、decode.status::Idle/Blocked；实际 core1 L1I demandMisses 与 child requestor accepted/pfUseful；新 CRFT 统计按 `prefetchers1` 读取。parser 为 `util/prefetch_reproduction/plots/03_diagnostics/analyze_tpcc2_three_arm.py`，先验实际类型/路径再解析最后 complete measurement block。
+- 完成门槛：formal3/3 marker `end of SimPoint interval`、exit0、1M measurement 数量范围、config与baseline/closure核验、SQLite integrity（若有）、无本实验残留 runner/gem5、frozen hash复核。未达全部门槛前不发布 speedup 或聚合；仅一个 SID2，不报告 whole-TPCC2 weighted result 或多workload GeoMean，不注册为77-run baseline。
+- Launch、监控、analysis/CSV/PNG/PDF 的完整 copyable 命令及限制均在 [EXPERIMENT.md](06_running/fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200/EXPERIMENT.md)；正式须用户执行外层 wrapper，agent 只执行测试。用户运行 `sh results/prefetch_reproduction/06_running/fdip-pdip-crft-two-target-tpcc2-1m1m-20261008-183200/launch.sh`，脚本以required wrapper启动三个formal臂，全部完成后自动验收并分析。
+<!-- tpcc2-three-arm-two-target:end -->
+
 <!-- crft-two-level:begin -->
 ## Smoke 已完成：CRFT 两级表、单 trigger 双 target
 
@@ -161,6 +221,51 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_tr
 - 每个 test 均有 lookup601=hit600+miss1，training2410=call1205+cond1205，translation1461=success1461+failure0，L1I demand/CRFT observed3618/3618，accepted308，useful4，unused4=penalty4+stale0。FEC-BTB updates off/on 为0/4；其他计数逐 test 见 [CSV](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis/smoke.csv)、[闭包 JSON](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis/closure.json)、[PNG](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis/smoke.png)、[PDF](05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis/smoke.pdf)。只验证功能与统计，不发布性能/因果/GeoMean。
 - 复核/CSV/图命令：`python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_crft_two_level_smoke.py --run-dir results/prefetch_reproduction/05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/btb-off --run-dir results/prefetch_reproduction/05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/btb-on --out results/prefetch_reproduction/05_smoke_setup/crft-two-level-smoke-v3-20261008-180003/analysis`。launch 仅用于新目录，不覆盖现有数据；完整 copyable 两个 smoke 命令见实验记录。
 <!-- crft-two-level:end -->
+
+<!-- pdip-sql-modes:pdip-sql-modes-smoke-v2-20261007-230549:begin -->
+## Smoke 已完成：PDIP SQL 表按用途裁剪（pdip-sql-modes-smoke-v2-20261007-230549）
+
+- 配置：formal 保持 SQL-off，不传 `--pdip-debug-db`。短测可用 `--pdip-debug-db --pdip-debug-mode branch-events`，仅创建 `pdip_prefetch_branch_events`；`full` 保留现有完整诊断 schema。旧 DB 保留，现有 dictionary/FEC/lifecycle/line-window/call-cond 分析器使用的表仍可按需启用。
+- 状态：benchbase-noop SID0，100K warmup + 500K measurement，三臂顺序 smoke，concurrency1、timeout3600；3/3 各有唯一 `end of SimPoint interval`，stats/config 非空，六个 SQL-on core DB 完整性检查通过，无本实验残留 runner/gem5。最后模拟器于 2026-10-07T23:09:37+08:00 完成，23:16:44+08:00 复核；formal 11-workload 未启动。
+- 二进制：三臂共用冻结 SHA256 `95d39620f0bbf0a645d92cbf086ca30f61fd1a7c361b031ea3bacaab4f95f054`；`scons build/X86/gem5.fast -j 16`、Python 编译和 diff 检查通过。实际 PDIP 实例为 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`，T0 unified-trigger、512x8/tag10/train25%/mask4、BTB8192，source-relative、timely、FEC-BTB、ideal FEC-BTB/BIM、victim-BTB 均关闭。
+- 验证：base/mask 真实 fill 均非零；correct+mispredict=commits；offset/type/cause 分项与标量闭合；SQL count/grouped mispredict 与 stats 相等，`(tid,seq_num)` 唯一，residency ID 正值、offset 在 0..4、fill/fetch/mispredict/commit tick 顺序合法；PDIP mispred 不超过 core1 commit.branchMispredicts。branch-events 与 off 的报告计数完全一致。
+- 限制：full 的计数与另两臂不同；本轮只确认完整 schema 兼容和逐臂闭环，不解释差异的因果，不发布性能差值或 GeoMean。SQL 事件检查 residency ID 和 tick 合法性，不替代独立 refill 事件关联验证；原计划完整 11-workload gate 尚未通过。
+- 证据：[实验记录与 SQL 表用途清单](06_running/pdip-sql-modes-smoke-v2-20261007-230549/EXPERIMENT.md)、[逐模式 CSV](06_running/pdip-sql-modes-smoke-v2-20261007-230549/analysis/sql-mode-summary.csv)、[PNG](06_running/pdip-sql-modes-smoke-v2-20261007-230549/analysis/sql-mode-summary.png)、[PDF](06_running/pdip-sql-modes-smoke-v2-20261007-230549/analysis/sql-mode-summary.pdf)、[SQL 闭环](06_running/pdip-sql-modes-smoke-v2-20261007-230549/analysis/sql-mode-closure.json)、[分支明细 CSV](06_running/pdip-sql-modes-smoke-v2-20261007-230549/analysis/branch/pdip-prefetch-branch-mispredict.csv)。
+
+| Workload / SID | SQL mode | Base fill | Mask fill | Branch commits | Correct | Mispredict | 每 core DB 表数 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| benchbase-noop / 0 | branch-events | 558 | 19 | 1675 | 1112 | 563 | 1 |
+| benchbase-noop / 0 | full | 693 | 56 | 2656 | 1788 | 868 | 16 |
+| benchbase-noop / 0 | off | 558 | 19 | 1675 | 1112 | 563 | 0 |
+
+复核命令从 `/data1/GB/gem5` 执行；完成与 CSV/图生成命令不启动模拟器。已完成目录的 launcher 拒绝覆盖；重新 smoke 需新 ID、目录和 preflight。
+
+```bash
+sh results/prefetch_reproduction/06_running/pdip-sql-modes-smoke-v2-20261007-230549/launch-smoke.sh
+rg -l 'end of SimPoint interval' results/prefetch_reproduction/06_running/pdip-sql-modes-smoke-v2-20261007-230549/*/benchbase-noop/pdip/simpoint-0/gem5.log
+python3 util/prefetch_reproduction/plots/03_diagnostics/validate_pdip_sql_modes_smoke.py --root results/prefetch_reproduction/06_running/pdip-sql-modes-smoke-v2-20261007-230549 --out results/prefetch_reproduction/06_running/pdip-sql-modes-smoke-v2-20261007-230549/analysis/sql-mode-closure.json
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_prefetch_branch_mispredict.py --root results/prefetch_reproduction/06_running/pdip-sql-modes-smoke-v2-20261007-230549 --out results/prefetch_reproduction/06_running/pdip-sql-modes-smoke-v2-20261007-230549/analysis/branch
+```
+<!-- pdip-sql-modes:pdip-sql-modes-smoke-v2-20261007-230549:end -->
+
+## 已完成：CRFT base-key rollback TPCC2 1M+1M（crft-basekey-tpcc2-1m1m-20261007-1745）
+
+- 状态：源码回退、重编译、100K smoke 和正式 1M warmup + 1M measurement 均通过，1/1 workload 完成；输出目录为 [`06_running/crft-basekey-tpcc2-1m1m-20261007-1745/`](06_running/crft-basekey-tpcc2-1m1m-20261007-1745/)。
+- 目的：将 CRFT 从 `(callPc, regionBase, PHR)` 恢复为上一版 `(callPc, regionBase)` key，验证实际配置、lookup/train closure 和后续 1M warmup + 1M measurement 可复现性。
+- 源码：HEAD `3e1e8d78c3` 上应用 `source-revert.patch`；该 patch 仅反向撤销 PHR key 提交，其他 dirty worktree 变更不纳入。binary SHA256 为 `19598209b51452e330c054ebaeaffc77da329a8f22399539835e1e54942fd1ad`。实际配置不含 `use_phr_context`。
+- 配置/范围：TPCC2 SimPoint 2，core1 `MultiPrefetcher([CRFT, FDIP])`，CRFT 512×8、1 KiB region、4 slots、request budget 4、BTB 8192；正式范围为 1M warmup + 1M measurement，smoke 为 100K。
+- 启动命令：`sh 06_running/crft-basekey-tpcc2-1m1m-20261007-1745/launch.sh smoke`；smoke 通过后运行 `sh 06_running/crft-basekey-tpcc2-1m1m-20261007-1745/launch.sh formal`。完成标准是正式日志包含 `end of SimPoint interval`，stats/config 非空、闭合检查通过、无残留进程。
+- 分析命令：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_crft_fdip.py --run-dir 06_running/crft-basekey-tpcc2-1m1m-20261007-1745/formal/benchbase-tpcc2.no_security_features/simpoint-2 --out 06_running/crft-basekey-tpcc2-1m1m-20261007-1745/analysis`。
+- 正式结果：core1 IPC `0.387751`，cycles `2,578,985`，L1I demand misses `15,737`；CRFT lookup/hit/miss `173,808/69,887/103,921`，training `2,651/2,651`，accepted/useful `4,697/441`；FDIP accepted/useful `69,900/24,098`。所有 lookup、request、translation、single-miss、accepted-requestor 和 wrapper closure 通过；结果仅确认 base-key arm，不与不同 binary 的旧 PHR 结果直接计算 speedup。
+
+## 已完成：CRFT PHR context key TPCC2 1M+1M（crft-phr-context-tpcc2-1m1m-20261007-1205）
+
+- 状态：1/1 workload 完成，100K smoke 与正式 1M warmup + 1M measurement 均通过；输出目录为 [`06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/`](06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/)。正式 `gem5.log` 同时包含 warmup reset 和 `end of SimPoint interval`，exit status 0，无本实验残留进程。
+- 配置：`benchbase-tpcc2.no_security_features`、SimPoint `sid=2`、`--crft --fdp --crft-phr-context`，主 BTB 8192，CRFT 512×8；实际 CRFT 实例为 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0`，FDIP 为 `prefetchers1`。binary SHA256 为 `f98e33c71335b7037771506966392e703cfd92bf264166c695ad7b166b99996b`。
+- 正式 measurement：core1 IPC `0.427698`，cycles `2,338,100`，L1I demand misses `12,726`（12.726 MPKI）。CRFT lookups/hits/misses `148,077/11,518/136,559`，trainEvents/trainAccepted `1,911/1,911`，PHR snapshots/trainings `148,077/1,911`，PHR lookup hit rate `7.78%`；CRFT data/target prefetches `11,840/1`，accepted/useful `1,294/115`，translation `11,841=11,841 success + 0 failure`。FDIP accepted/useful `91,832/18,962`。
+- 所有 closure 通过：lookup、PHR snapshot、request、translation、single-miss observation、CRFT accepted、requestor accepted、wrapper dequeue/drop。原始统计、CSV 和图见 [`EXPERIMENT.md`](06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/EXPERIMENT.md)、[`CSV`](06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/analysis/crft-fdip.csv)、[`PNG`](06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/analysis/crft-fdip.png)、[`PDF`](06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/analysis/crft-fdip.pdf)。
+- 解释边界：这是单 arm 的 PHR-key 诊断结果，不能报告相对无 PHR CRFT 的 speedup。精确 `(call PC, region base, PHR)` key 的表项碎片化风险需要同 binary、同 workload、仅去掉 `--crft-phr-context` 的对照运行才能量化。
+- 可复制命令：`sh 06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/launch.sh smoke`；`sh 06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/launch.sh formal`；`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_crft_fdip.py --run-dir 06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/formal/benchbase-tpcc2.no_security_features/simpoint-2 --out 06_running/crft-phr-context-tpcc2-1m1m-20261007-1205/analysis`。
 
 ## 已拒绝：CRFT/PDIP probe guard 轮中的 PDIP formal（crft-vs-pdip-tpcc2-1m1m-probe-fix-20261007-084151）
 
@@ -174,6 +279,20 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_tr
 - 正式 CRFT 与 PDIP 均 `1M warmup + 1M measurement` 完成，2/2，退出状态 0，均有 `end of warmup, starting to simulate SimPoint` 和 `end of SimPoint interval`，stats/config/time 非空，无残留 gem5。CRFT+FDIP：`IPC=0.518642`、cycles `1,928,116`、L1I demand miss `22,723`；FDIP+PDIP：`IPC=0.529218`、cycles `1,889,580`、L1I demand miss `19,239`。PDIP 相对 CRFT 为 `+2.039%` IPC、`-1.999%` cycles、`-15.332%` L1I demand misses。
 - CRFT 计数：accepted `13,661`、useful `2,083`、training `5,409`；PDIP 计数：queue-issued `6,162`、accepted `5,026`、dropped `1,136`、fills `5,026`、training `456`、timely useful `2,771`。修复后的 PDIP miss/FTQ 闭合为 `instCacheMisses=19,239=L1I demand miss`，`core.ftq.inserts=1,262,788=PDIP.ftqInsertions=tableLookups`。
 - 解释限制：CRFT 开启 FEC-BTB、canonical PDIP 关闭 FEC-BTB，因此这里只能作为 bug 修复后的诊断比较，不能作为公平的 CRFT/PDIP 硬件收益结论；`pfUseful`/admission 统计是窗口局部值，ROI 边界在途请求保留为 `unknown_or_overlap`。原始结果、CSV 和图见 [实验记录](03_diagnostics/crft-vs-pdip-tpcc2-1m1m-pdip-miss-listener-fix-20261007-085924/EXPERIMENT.md)、[CSV](03_diagnostics/crft-vs-pdip-tpcc2-1m1m-pdip-miss-listener-fix-20261007-085924/analysis/crft-vs-pdip.csv)、[PNG](03_diagnostics/crft-vs-pdip-tpcc2-1m1m-pdip-miss-listener-fix-20261007-085924/analysis/crft-vs-pdip.png)。
+
+## 已拒绝：独立 CRFT 与 PDIP 的 TPCC2 1M+1M 初始运行（crft-vs-pdip-tpcc2-1m1m-20261006-2015）
+
+- 状态：CRFT 与 PDIP 两组 100K 配置 smoke 均通过；CRFT 正式运行约 47 分钟仍未完成，原因是旧实现的 per-commit pending-miss 全表扫描和三个核心重复接收 CRFT probes。实验目录为 [`06_running/crft-vs-pdip-tpcc2-1m1m-20261006-2015/`](06_running/crft-vs-pdip-tpcc2-1m1m-20261006-2015/)，该轮不纳入性能结果；替代轮为 20261006-2120。
+- 范围为现有 `benchbase-tpcc2.no_security_features` SimPoint `sid=2`；CRFT 是独立、直接挂到 L1I 的 `CallRegionPrefetcher`，PDIP 对照采用 FDIP+PDIP 的 `unified-trigger`（T0），两者不同时启用。测量统计通过 warmup 结束时的 `m5.stats.dump/reset` 单独计数。
+- 预期报告目标 core1 的 IPC、committed instructions、cycles、L1I demand misses，以及各自预取器的发起/训练/translation/FEC stall 计数。smoke 配置已分别确认 CRFT 与 PDIP 实例正确，lookup 和 translation 计数闭合；短测 IPC 不作为结果。
+- 完成标准：两个正式 `gem5.log` 都包含 `end of SimPoint interval`，stats/config 非空，检查无 fatal/panic/assert/timeout 和残留 gem5 进程。该单 workload 结果只作 TPCC2 比较，没有 GeoMean；CRFT 启用 FEC-BTB、PDIP baseline 不启用，硬件 metadata 配置差异会在解释中保留。
+
+## 已完成：CRFT 与 PDIP TPCC2 1M+1M（crft-vs-pdip-tpcc2-1m1m-20261006-2120）
+
+- 前一轮 2015 运行暴露了 CRFT 的实现开销：`commit()` 对每条提交指令线性扫描 `pendingMisses`，且 CRFT 被错误地实例化在 checkpoint 的三个 O3 核心上；该轮在约 47 分钟仍未完成，已拒绝且不纳入统计。修复为按 cacheline 建索引，并只在 measurement core1 挂 CRFT。
+- 新轮两组均通过 1M warmup + 1M measurement：CRFT `IPC=0.538615`、cycles `1,856,616`、L1I demand misses `60,056`；PDIP `IPC=0.526913`、cycles `1,897,850`、L1I demand misses `18,857`。CRFT/PDIP IPC ratio `1.022209`（`+2.221%`）。
+- CRFT 正式计数为 `156,427` lookups、`27,097` training、`152,276` data prefetch requests、`4` target requests、`4` BTB updates；translation `152,280` requests / `149,811` success / `2,469` failure。PDIP 为 `2,537,000` table lookups、`557` training、`7,070` issued、`118,688` FEC decode-stall cycles。
+- 解释限制：CRFT 当前 generic `pfIssued/pfUseful` 尚未完整接通，且本轮 CRFT 开启 FEC-BTB、PDIP 未开启，因此这是单 TPCC2 诊断结果，不是最终公平硬件对比。原始统计、CSV、图和可复制命令见 [实验记录](06_running/crft-vs-pdip-tpcc2-1m1m-20261006-2120/EXPERIMENT.md)、[CSV](06_running/crft-vs-pdip-tpcc2-1m1m-20261006-2120/analysis/crft-vs-pdip.csv)、[PNG](06_running/crft-vs-pdip-tpcc2-1m1m-20261006-2120/analysis/crft-vs-pdip.png)。
 
 <!-- pdip-request-fix:pdip-physical-request-t0-fix-v1-20261005-124825:start -->
 ## 已完成修复验证：PDIP 物理请求与默认 T0（pdip-physical-request-t0-fix-v1-20261005-124825）
@@ -200,15 +319,921 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_tr
 - [修复短验证](03_diagnostics/pdip-physical-request-t0-fix-v1-20261005-124825/EXPERIMENT.md)：修复物理目标存储与请求构造，默认采用 T0 查询/训练一致的 trigger。完整正式矩阵需使用新 ID 重跑；目前尚未启动。正式替代矩阵记录后清理 rejected artifacts。
 <!-- active-seven-key:insight1-trigger-active-seven-key-v1-20261004-161550:end -->
 
-## 进行中：Insight 1 B1 被动观察与 B2 active 25% coverage
 
-- 归档时间：2026-09-23（Asia/Shanghai）。两项均未完成，以下是盘点时的快照；进度会继续变化。
-- B1：`run_insight1_matrix.py --batch B1 --jobs 11`，runner PID `540800`，子 runner PID `540802`；16 个 workload，FDIP + monitor-only PDIP，PDIP training/issue 关闭。输出位于 [`insight1-matrix-v1/B1/P-FREQ-TRIGGER/`](06_running/insight1-matrix-v1/B1/P-FREQ-TRIGGER/)。盘点时已有 12 个 `gem5.log`，6/12 有 `end of SimPoint interval`，12/12 `stats.txt` 非空；剩余 4 个 workload 尚未生成日志。各有效 SimPoint 的被动 SQLite 文件为 `pdip-debug.sqlite.core1`。
-- B2：用户选择跳过 B1 门禁后，直接执行 `run_prefetchers.py --checkpoint-kind simpoint --config pdip --pdip-profile baseline --pdip-debug-db --jobs 11 --timeout 12000`，16 个 workload。runner PID `782216`；盘点时已启动 11 个 workload，均有 `gem5.log`、非空 `stats.txt` 和 active debug SQLite 文件，0/11 有 `end of SimPoint interval`。输出位于 [`insight1-matrix-v1/B2/A-25P-COVERAGE/`](06_running/insight1-matrix-v1/B2/A-25P-COVERAGE/)。余下 5 个 workload 由 runner 在活动任务释放 job slot 后继续调度。
-- B2 active 命令完整 workload 列表为：`cassandra-new1`、`verilator`、`kafka.final`、`finagle-http`、`benchbase-tpcc2.no_security_features`、`xalan-final`、`tomcat.dacapo-new`、`dotty`、`speedometer2.0`、`benchbase-ycsb`、`benchbase-twitter`、`benchbase-voter`、`benchbase-smallbank`、`benchbase-tatp`、`benchbase-sibench`、`benchbase-noop`。配置继承 runner 的 512 x 8 PDIP、25% training、8192-entry BTB、10M warmup + 100M measurement；FDIP 基础流保留。
-- 重要限制：B2 是在 B1 完成前独立启动的，因而不是按矩阵计划完成的 matched passive/active 分析。B2 可用于检查 active run 的 FEC、采样和训练事件；但在 B1 完成并生成 passive 结果前，不能声称已完成 passive/active 对照或 B1 到 B2 的逐频次 coverage 比较。直接 `run_prefetchers.py` 也不会自动运行 Insight 1 active analyzer。
-- 完成判据：每个 workload 的 `gem5.log` 出现 `end of SimPoint interval` 且 `stats.txt` 非空；两组均完成后分别汇总。B1 被动分析入口：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py --root results/prefetch_reproduction/06_running/insight1-matrix-v1/B1/P-FREQ-TRIGGER`。B2 active 分析入口：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py --root results/prefetch_reproduction/06_running/insight1-matrix-v1/B2/A-25P-COVERAGE`。
-- 运行中检查命令：
+## 进行中：Insight1 active trigger-key intervention v4 screening (`insight1-trigger-active-intervention-v4-20261004-125704`)
+
+- 状态：screening 已完成，下一步只对筛选出的 workload 做 100M confirmation；目标为 3 个 active arm × 11 个 workload，A0 `baseline`、A1 `unified-trigger`、A2 `t1-context`。
+- 目的：在相同 512 sets × 8 ways、25% training、8192-entry BTB、10M warmup + 100M measurement 配置下，测试统一 trigger key 和在线 T1 context 对 IPC、FEC stall、usefulness、replacement 和 live duplicate reference 的影响。
+- replacement 原因：`insight1-trigger-active-intervention-v1-20261003-234055` 使用 24000 秒 timeout，最终仅 22/33 个 `gem5.log` 含 `end of SimPoint interval`；A0 剩余 3 个、A1 剩余 4 个、A2 剩余 4 个由 runner timeout 终止，部分结果不纳入聚合。
+- 新输出目录：[`06_running/insight1-trigger-active-intervention-v4-20261004-125704/`](06_running/insight1-trigger-active-intervention-v4-20261004-125704/)。formal 不启用 `--pdip-debug-db`，并采用 1M warmup + 10M measurement 筛选区间；生命周期只使用已有 500K diagnostic DB。命令、统计闭合和分析命令见目录内 `EXPERIMENT.md`。
+- 完成标准：33/33 screening marker、33 个非空 `stats.txt`、无 runner/gem5 残留；筛选结果只用于选择后续 100M confirmation workload。
+
+v4 screening 结果（1M warmup + 10M measurement、无 SQLite）如下；完整 33 行在 [per-workload CSV](06_running/insight1-trigger-active-intervention-v4-20261004-125704/analysis/active-intervention-per-workload.csv)，图在 [IPC PNG](06_running/insight1-trigger-active-intervention-v4-20261004-125704/analysis/active-intervention-ipc.png)、[IPC PDF](06_running/insight1-trigger-active-intervention-v4-20261004-125704/analysis/active-intervention-ipc.pdf)。
+
+| workload | A1 IPC vs A0 | A2 IPC vs A0 | A1 FEC stall x A0 | A2 FEC stall x A0 |
+|---|---:|---:|---:|---:|
+| verilator | -0.052% | +0.011% | 0.997 | 0.995 |
+| kafka.final | -0.161% | -0.124% | 0.990 | 0.995 |
+| benchbase-tpcc2.no_security_features | -36.920% | -0.105% | 2.289 | 1.023 |
+| tomcat.dacapo-new | -0.115% | -0.178% | 1.124 | 1.056 |
+| benchbase-ycsb | +0.796% | +2.642% | 1.007 | 0.986 |
+| benchbase-twitter | -0.839% | +0.849% | 1.000 | 0.983 |
+| benchbase-voter | +0.118% | +1.289% | 0.998 | 0.986 |
+| benchbase-smallbank | -0.592% | +0.365% | 1.017 | 1.001 |
+| benchbase-tatp | +0.638% | -0.149% | 1.010 | 1.025 |
+| benchbase-sibench | +2.534% | +3.556% | 0.938 | 0.948 |
+| benchbase-noop | -1.019% | -0.775% | 1.004 | 1.005 |
+| **GeoMean IPC ratio** | **-3.992%** | **+0.663%** | — | — |
+
+解释边界：A2 的方向比 A1 稳定，但 screening interval 不能替代 100M confirmation；TPCC 的 A1 异常回退和 YCSB/Sibench 的 A2 增益是下一轮最小确认集。
+
+## Reject/incomplete：Insight1 active trigger-key intervention v3 (`insight1-trigger-active-intervention-v3-20261004-102939`)
+
+- v3 关闭 SQLite 后仍使用 10M warmup + 100M measurement，完成 `15/33` 后手动停止；剩余 Java workload 仍在长时间 measurement/warmup，未形成完整比较。
+- v3 不纳入 aggregate；3/3 no-DB 500K smoke 复用为 v4 的 smoke 证据。
+
+## Reject/incomplete：Insight1 active trigger-key intervention v2 (`insight1-trigger-active-intervention-v2-20261004-064723`)
+
+- v2 启用 `--pdip-debug-db` 进行 100M formal，完成 `12/33` 后手动停止。每条 active lifecycle event 都执行 SQLite insert，并扫描整张 table 计算 live reference，三个 arm 输出约 170 GB，运行速度显著低于普通 PDIP。
+- v2 不纳入 aggregate；500K smoke DB 保留为 lifecycle schema/action 诊断。replacement 为 v3 的无 SQLite formal。
+
+## Reject/incomplete：Insight1 active trigger-key intervention v1 (`insight1-trigger-active-intervention-v1-20261003-234055`)
+
+- 该目录保留作失败证据，不纳入任何 aggregate。三个 arm 分别完成 A0 `8/11`、A1 `7/11`、A2 `7/11`，总计 `22/33`；runner 日志明确记录 tomcat、voter、smallbank、sibench 等 workload 的 `TIMEOUT; terminating process group`。
+- 失败原因是 per-workload timeout `24000` 秒，不是统计闭合或 gem5 fatal；replacement 为上面的 v2，使用相同 binary/configuration 和 `48000` 秒 timeout。
+
+## 已完成：FEC 粗粒度根因归因 fec-coarse-cause-v1-20261001-215503
+
+- 实验目录：[`06_running/fec-coarse-cause-v1-20261001-215503/`](06_running/fec-coarse-cause-v1-20261001-215503/)。本条是唯一实验报告；保留计划指定路径。
+- 原始 v1 目的：将每个确认 FEC 归入唯一一级类别 `control_flow`、`l1i_residency`、`prefetch`、`itlb_residency`、`unknown_or_overlap`。阻塞条件、服务过程、控制区域是辅助维度，不另计一级事件。
+- 正式 matched arms：`passive/` 为 FDIP + monitor-only PDIP；`active/` 为 FDIP + baseline PDIP。两组使用相同 quick SimPoint 和 instrumentation；统计/workload 层面对比，不能逐 event 配对。
+- Binary：`build/X86/gem5.fast`；BTB `8192` entries；PDIP baseline 为 `512 sets × 8 ways`、`25%` training。正式 warmup `10,000,000`、measurement `100,000,000` instructions。每 workload timeout **24000 秒**；每组 `--jobs 16`，两组并行执行（用户明确指定各组并行度 16；当前各 11 个 workload，合计最多 22 个 workload 同时运行）。[`run-status.json`](06_running/fec-coarse-cause-v1-20261001-215503/run-status.json) 记录二进制和输入 SHA256、实际命令、PID、时间和门禁状态，每 60 秒刷新完成数；[`parallel-pipeline.log`](06_running/fec-coarse-cause-v1-20261001-215503/parallel-pipeline.log) 保存并行进度与验证证据；每个 workload 的 `command.sh` 保存 checkpoint/kernel/disk/SimPoint 路径。
+- 输入：[`quick-points.csv`](01_baseline/eval-pdip-baseline/quick-points.csv)，11 个 workload/SID：`verilator/0`、`kafka.final/2`、`benchbase-tpcc2.no_security_features/2`、`tomcat.dacapo-new/1`、`benchbase-ycsb/3`、`benchbase-twitter/3`、`benchbase-voter/3`、`benchbase-smallbank/1`、`benchbase-tatp/0`、`benchbase-sibench/0`、`benchbase-noop/0`。
+- 统计实例由 `config.json` 核实为 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`，对应 `board.processor.cores1.core`。核心门禁是 `COUNT(passive_fec_events)=finalizedFECs`、`SUM(stall_cycles)=fecDecodeStallCycles=decodeStallCyclesByCause::total`。原始 event/cycle 加总；只有比例增加 GeoMean，不对原始计数取几何平均。
+
+<!-- fec-coarse-cause-v1-20261001-215503:upstream-v2-start -->
+当前归因修订 v2（2026-10-02，用户确认）：**L1-I 淘汰是目标行不在 cache 的直接条件；根因分类追踪有证据的上游需求路径与预取/translation 链。**低使用频率作为待验证机制，不能从淘汰状态直接推断。
+
+当前采用以下规则，原始 SQLite 和 v1 `coarse_cause` 保留，派生字段为 `upstream_cause`：
+
+1. 缺少 miss→stall→refill 公共链：`unknown_or_overlap`。
+2. 有完整实际 redirect→精确目标→miss/stall/refill 链：优先 `control_flow`；L1-I 淘汰、prefetch、ITLB 仍保留为直接条件或次级证据。
+3. 无上述控制流链时，实际 late/使用前淘汰链为 prefetch 候选，ITLB entry replacement+translation decode 饥饿链为 ITLB 候选；两者同时成立仍为 `unknown_or_overlap`，仅一个成立则分别归 `prefetch` 或 `itlb_residency`。
+4. 只有 L1-I fill→eviction/invalidate→miss 历史、没有上游链：`unknown_or_overlap`，理由为 `upstream_mechanism_unobserved`；不再把它称为独立根因。
+
+因此当前一级域为 `control_flow`、`prefetch`、`itlb_residency`、`unknown_or_overlap`；`l1i_state` 是直接条件。v2 的 control-flow 优先级是用户确认的层次归因规则，保留实际时间链，不等于通过反事实实验排除了其他机制。后面的 v1 独占分类作为历史对照。
+
+| arm | v2 upstream cause | FEC events | stall cycles | event share | stall-cycle share |
+|---|---|---:|---:|---:|---:|
+| passive | control_flow | 1,945,560 | 38,140,521 | 25.290% | 39.506% |
+| passive | prefetch | 0 | 0 | 0.000% | 0.000% |
+| passive | itlb_residency | 466,732 | 2,383,495 | 6.067% | 2.469% |
+| passive | unknown_or_overlap | 5,280,662 | 56,020,181 | 68.643% | 58.025% |
+| active | control_flow | 1,937,093 | 38,129,813 | 25.130% | 39.573% |
+| active | prefetch | 3,250,493 | 25,788,100 | 42.169% | 26.764% |
+| active | itlb_residency | 407,675 | 2,067,850 | 5.289% | 2.146% |
+| active | unknown_or_overlap | 2,113,043 | 30,368,329 | 27.413% | 31.517% |
+
+control_flow 的 cycle share 由 v1 独占口径的 `0.105% / 0.090%` 变为 **39.506% / 39.573%**。重新归因来自原 overlap 样本，并非新增 FEC 或性能变化：passive 原 unknown 中 `1,943,482 events / 38,039,088 cycles`、active 原 unknown 中 `1,935,458 / 38,042,797` 转入 control_flow。原独占 L1-I 类分别 `4,512,868 / 48,450,749`、`1,291,982 / 22,430,100` 转为上游机制未观测，而不删除这些事件。
+
+active 的 prefetch cycle share 变为 26.764%，其中原 `l1i_residency+prefetch` 的 `3,172,481 events / 24,240,709 cycles` 归 prefetch，L1-I removal 留在直接条件。此类代表当前 FEC 上的实际预取链，最新来源记录主要为 FDIP；不是 PDIP 单独贡献或总体预取 coverage。passive 的 prefetch 零值仍由 monitor-only 口径决定，不能解释为 FDIP 无实际覆盖。
+
+按 workload 的 v2 cycle share（全部 11 个保留；GeoMean 对比例计算，原始 event/cycle 只加总）：
+
+| workload | passive control_flow | active control_flow | active prefetch | passive unknown | active unknown |
+|---|---:|---:|---:|---:|---:|
+| verilator | 32.455% | 31.931% | 43.478% | 67.072% | 24.031% |
+| kafka.final | 31.612% | 30.558% | 31.222% | 68.045% | 37.911% |
+| benchbase-tpcc2.no_security_features | 45.504% | 46.541% | 22.269% | 50.577% | 28.023% |
+| tomcat.dacapo-new | 30.600% | 31.545% | 28.002% | 69.285% | 40.358% |
+| benchbase-ycsb | 35.395% | 34.806% | 28.118% | 64.071% | 36.541% |
+| benchbase-twitter | 36.466% | 35.214% | 29.961% | 61.987% | 33.305% |
+| benchbase-voter | 27.444% | 27.190% | 26.242% | 69.889% | 44.506% |
+| benchbase-smallbank | 42.559% | 43.237% | 26.549% | 55.629% | 28.577% |
+| benchbase-tatp | 38.912% | 39.377% | 25.784% | 57.609% | 31.825% |
+| benchbase-sibench | 36.625% | 37.062% | 25.746% | 60.202% | 34.472% |
+| benchbase-noop | 47.540% | 47.291% | 24.584% | 49.521% | 25.544% |
+| GeoMean | 36.339% | 36.260% | 27.942% | 60.858% | 32.633% |
+
+进一步检查用户提出的先后关系：以下分母为该 arm 的 **v2 control_flow events/cycles**，不含其他 root。`before_or_at` 包含同一 tick，不能据此进一步判断同 tick 内顺序。
+
+| arm | 目标 physical line 的时间关系 | FEC events | stall cycles | control_flow event share | control_flow cycle share |
+|---|---|---:|---:|---:|---:|
+| passive | evicted_before_or_at_redirect | 1,943,177 | 38,036,032 | 99.87752% | 99.72604% |
+| passive | evicted_after_redirect_before_miss | 53 | 859 | 0.00272% | 0.00225% |
+| passive | other_l1i_state | 2,330 | 103,630 | 0.11976% | 0.27171% |
+| active | evicted_before_or_at_redirect | 1,934,696 | 38,021,033 | 99.87626% | 99.71471% |
+| active | evicted_after_redirect_before_miss | 34 | 774 | 0.00176% | 0.00203% |
+| active | other_l1i_state | 2,363 | 108,006 | 0.12199% | 0.28326% |
+
+这直接支持“在这批有完整控制流链的 FEC 中，需求转回目标时，该行通常已经被替换”的观测描述。两组约 99.88% 的 control_flow events、99.73% / 99.71% 的 control_flow cycles 对应目标在 redirect 前或同 tick 已淘汰。旧的独占规则把这类样本当作 control-flow 与 residency 的两个并列候选，几乎都推入 overlap；v2 将两者作为上下游关系，保留目标不驻留的事实。
+
+“低使用频率导致被替换”仍待验证。当前 L1-I 为 32 KiB、8-way、LRU；replacement 比较候选的 `lastTouchTick`，实际命运取决于访问次序、同组压力及插入。FEC DB 不含每条行的完整 demand hit/use 历史、last demand use 或同组 reuse distance，无法证明低频，也无法区分 capacity、conflict 或 prefetch pollution。
+
+可测的是最后一次 eviction→当前 demand miss 的不驻留间隔，按每个 run 的实际 CPU clock（500 ticks/cycle）换算。下表分母为 **l1i_state=evicted 且有有效 fill/removal 链的 FEC events**；不是所有指令访问，也不是访问频率分布。
+
+| eviction→当前 miss 间隔（cycles） | passive event share | active event share |
+|---|---:|---:|
+| 0-1K | 2.109% | 2.306% |
+| 1K-10K | 11.171% | 11.057% |
+| 10K-100K | 40.003% | 40.439% |
+| 100K-1M | 37.658% | 37.152% |
+| >1M | 9.059% | 9.047% |
+
+约 **86.72% / 86.64%** 的这类 FEC 在淘汰后超过 10K cycles 才发生当前 miss，与较长不驻留间隔后再次需求的场景一致；它不等于低使用频率已得到证明。区间端点分别为 `<=1K`、`(1K,10K]`、`(10K,100K]`、`(100K,1M]`、`>1M`。
+
+v2 unknown 的 cycle share 为 `58.025% / 31.517%`。其中公共链缺失为 `7.798% / 7.872%`，上游机制未观测为 `50.227% / 23.308%`；active 另有 `0.337%` 为无控制流链时 prefetch 与 ITLB 同时成立。unknown 保留在总数和分母中。没有 redirect 证据不等于没有正常控制流切换：当前记录仍只捕捉两类误预测 redirect 后首个 FTQ 的精确目标行，不能把所有普通分支、call/return 跳转重新标为 control_flow。
+
+本轮只读重分析已完成的 22 个 DB；两组 event/cycle 总量分别仍为 `7,692,954 / 96,544,197`、`7,708,304 / 96,354,092`。22/22 v2 与原 stats/原五类计数闭合；控制流新类与完整链覆盖严格相等；7 项规则案例、全部 11 workload、原始加总、share GeoMean、各条件组闭合及 PNG/PDF 均已核对。原始 DB 和 v1 产物保留，无新增仿真。
+
+v2 产物：
+
+- [根因加总](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-summary.csv)
+- [全部 workload 根因](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-workload.csv)
+- [v1→v2 迁移](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-original-cause.csv)
+- [直接 L1-I 条件](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-proximate-condition.csv)
+- [阻塞条件](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-blocking-condition.csv)
+- [服务路径](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-service-path.csv)
+- [控制区域](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-control-region.csv)
+- [控制流模式](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-control-flow-mode.csv)
+- [预取状态](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-prefetch-state.csv)
+- [归因依据和 unknown 原因](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-attribution-basis.csv)
+- [不驻留间隔分桶](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-by-eviction-to-miss-interval.csv)
+- [间隔统计](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-eviction-return-interval.csv)
+- [eviction/redirect 时间顺序](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-control-flow-eviction-timeline.csv)
+- [v2 闭合校验](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-verification.csv)
+- [规则和来源](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/analysis-metadata.json)
+- [时序验证日志](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/control-eviction-timeline.log)
+- [v2 PNG](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-stall-cycles.png)、[PDF](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/fec-upstream-cause-stall-cycles.pdf)。各条件 CSV 的 cause share 以条件组为分母，另存 group share；汇总/workload 的分母为全部 FEC。
+- [重新归因脚本](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_upstream_cause.py)、[重新归因日志](06_running/fec-coarse-cause-v1-20261001-215503/upstream-re-attribution.log)。
+
+复现命令（从 `/data1/GB/gem5` 执行；分析命令同时生成 CSV/PNG/PDF 和时序校验，复用既有数据）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_upstream_cause.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 \
+  > results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/upstream-re-attribution.log
+
+# 已完成 v2 主分析时，仅追加 eviction/redirect 顺序；不重算主表。
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_upstream_cause.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 --timeline-only \
+  > results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/control-eviction-timeline.log
+```
+<!-- fec-coarse-cause-v1-20261001-215503:upstream-v2-end -->
+
+<!-- fec-coarse-cause-v1-20261001-215503:global-local-start -->
+**当前主汇总口径：按 stall 周期加总的 Aggregate（2026-10-02，用户最终指定）**
+
+汇总占比采用 `Σ各 workload 该类 stall cycles / Σ各 workload 全部 FEC stall cycles`。当前主图保留全部 11 个 workload 与 Aggregate，四个互斥分类合计为 100%。
+
+| arm | 全局或局部标签相关 stall cycles | 全部 FEC stall cycles | Aggregate 合并覆盖率 |
+|---|---:|---:|---:|
+| passive | 68,499,565 | 96,544,197 | **70.952%** |
+| active | 68,608,862 | 96,354,092 | **71.205%** |
+
+当前主产物：[Aggregate PNG](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-breakdown-aggregate.png)、[PDF](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-breakdown-aggregate.pdf)、[全部 workload + Aggregate CSV](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-breakdown-aggregate.csv)、[数值验证](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/aggregate-breakdown-verification.log)。24 行覆盖两组各 11 workload 与 Aggregate；独立核对原始计数加总、所有 Aggregate 比例的分子/分母和四类 100% 闭合；已生成并查看 PNG/PDF。
+
+复现当前主图（从 `/data1/GB/gem5` 执行；复用已验证的 scope CSV）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_global_local_control.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 \
+  --call-window 100 --aggregate-only \
+  > results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/global-local-aggregate-plot.log
+```
+
+下方保留此前交叉定义、逐 workload 明细和 GeoMean 作为统计对照。曾生成的等权 Mean 图留作历史辅助产物；当前约 71% 的结论和主图采用 Aggregate。相关覆盖率的因果限制仍适用。
+
+**全局窗口 × 局部控制流交叉分析（2026-10-02，call 后 100 条口径已由用户确认）**
+
+将此前 call/return 上下文与当前 v2 控制流链在同一批 DB 的同一 FEC 上交叉，仍只做两个 arm 的统计层面对比。定义如下：
+
+- 全局切换窗口 G：`control_region=call_to_return` 且 `0<=call_to_stall_instructions<=100`。距离为当前动态 call frame 的 call 提交到该 FEC 首次 decode stall 的 inclusive 提交指令距离；不是 call 之前的指令，也不是 exclusive 函数体指令数。按照首次 stall 的位置给整个事件及其全部 stall cycles 贴标签。
+- 局部控制流链 L：沿用 v2 的完整两模式 redirect→精确目标→translation→miss→stall/refill 时间链，即 `temporal AND cf`。这仍是误预测 redirect 后首目标行的观测范围；redirect 类型也可能包含 call/return 误预测，不能将全部 L 严格解释成函数内普通分支。
+- G 与 L 可以同时成立；用 `global_and_local`、`global_only`、`local_only`、`neither_recorded` 四组互斥覆盖全部 FEC。四组是控制上下文/机制交叉维度，保留 v2 `upstream_cause`。`global_only` 只表示处于窗口且没有已确认局部链；`neither_recorded` 不表示程序没有控制流变化。
+
+加总结果；event/cycle share 和最后一列均以各 arm **全部 FEC** 为分母，最后一列是该 scope 内 unknown cycles 对全部 FEC cycles 的贡献：
+
+| arm | 互斥控制组 | FEC events | stall cycles | event share | stall-cycle share | unknown cycle share of all FEC |
+|---|---|---:|---:|---:|---:|---:|
+| passive | 全局窗口 + 局部链 | 793,994 | 15,735,658 | 10.321% | 16.299% | 0.000% |
+| passive | 仅全局窗口 | 3,162,399 | 30,359,044 | 41.108% | 31.446% | 29.343% |
+| passive | 仅局部链 | 1,151,566 | 22,404,863 | 14.969% | 23.207% | 0.000% |
+| passive | 两类标签均未记录 | 2,584,995 | 28,044,632 | 33.602% | 29.048% | 28.682% |
+| active | 全局窗口 + 局部链 | 794,615 | 15,831,594 | 10.309% | 16.431% | 0.000% |
+| active | 仅全局窗口 | 3,175,600 | 30,479,049 | 41.197% | 31.632% | 15.805% |
+| active | 仅局部链 | 1,142,478 | 22,298,219 | 14.821% | 23.142% | 0.000% |
+| active | 两类标签均未记录 | 2,595,611 | 27,745,230 | 33.673% | 28.795% | 15.712% |
+
+全局窗口覆盖 passive/active 的 **47.745% / 48.063%** FEC stall cycles；局部链覆盖 **39.506% / 39.573%**，两者重叠 **16.299% / 16.431%**。并集应按 G+L−交集计算，为 **70.952% / 71.205%**，对应 `5,107,959 / 5,112,693 events`、`68,499,565 / 68,608,862 cycles`。这回答了扩展控制流标签后的关联覆盖规模，不是已证明由控制流单独造成的比例。
+
+此前 passive 的 call 后 0–100 条记录为 `46,094,702 cycles`，以 `call_to_return` 的 `94,222,974 cycles` 为分母得到 **48.921%**；本轮全局窗口得到相同原始周期数，以全部 FEC 的 `96,544,197 cycles` 为分母得到 **47.745%**。此前 97.596% 的完整 call-to-return 区域覆盖不能全部视为 call 入口切换窗口。
+
+原 v2 unknown 可以进一步描述为：
+
+| arm | unknown total events | unknown total cycles | 位于全局窗口的 unknown events | 位于全局窗口的 unknown cycles | 窗口内 / unknown events | 窗口内 / unknown cycles |
+|---|---:|---:|---:|---:|---:|---:|
+| passive | 5,280,662 | 56,020,181 | 2,761,914 | 28,329,156 | 52.302% | 50.570% |
+| active | 2,113,043 | 30,368,329 | 1,068,464 | 15,228,783 | 50.565% | 50.147% |
+
+因此 passive/active 原 unknown 的 **50.570% / 50.147% stall cycles** 与 call 入口附近上下文相关；分别贡献全部 FEC cycles 的 **29.343% / 15.805%**。剩余 unknown 分别贡献 **28.682% / 15.712%**。有 call 上下文不等于已经补齐 call→目标→miss 因果链，所以 v2 unknown 总占比仍为 **58.025% / 31.517%**，只增加上下文细分，不将近 call 事件自动改写成已证实根因。
+
+active 的“仅全局窗口”内有 `13,480,367 cycles` 保留 prefetch 上游类、`1,769,899` 保留 ITLB 上游类、`15,228,783` 保留 unknown；passive 对应 `2,029,888` 为 ITLB、`28,329,156` 为 unknown。全局入口上下文可与预取或翻译证据共存，不能把整组全部转入单一 control_flow。
+
+逐 workload 的四组 stall-cycle share（全部 FEC 为分母；原始 event/cycle 和 event share 见 workload CSV）：
+
+按用户要求补充逐 workload breakdown 图及合并覆盖率（2026-10-02）：G 为全局 call 窗口，L 为完整局部 redirect 链；合并覆盖率为 G∪L，等于前三组之和。
+
+passive：
+
+| workload | G∩L | 仅 G | 仅 L | 两类均未记录 | G∪L 合并覆盖率 |
+|---|---:|---:|---:|---:|---:|
+| verilator | 4.687% | 3.935% | 27.767% | 63.610% | 36.390% |
+| kafka.final | 10.966% | 33.844% | 20.647% | 34.544% | 65.456% |
+| benchbase-tpcc2.no_security_features | 23.787% | 27.373% | 21.717% | 27.124% | 72.876% |
+| tomcat.dacapo-new | 10.107% | 32.098% | 20.493% | 37.302% | 62.698% |
+| benchbase-ycsb | 11.173% | 33.773% | 24.223% | 30.831% | 69.169% |
+| benchbase-twitter | 10.335% | 35.338% | 26.132% | 28.195% | 71.805% |
+| benchbase-voter | 11.792% | 46.009% | 15.652% | 26.546% | 73.454% |
+| benchbase-smallbank | 17.665% | 29.681% | 24.894% | 27.760% | 72.240% |
+| benchbase-tatp | 14.523% | 32.958% | 24.389% | 28.131% | 71.869% |
+| benchbase-sibench | 12.962% | 32.165% | 23.663% | 31.210% | 68.790% |
+| benchbase-noop | 26.468% | 29.535% | 21.072% | 22.925% | 77.075% |
+| Aggregate | 16.299% | 31.446% | 23.207% | 29.048% | 70.952% |
+| GeoMean | 12.776% | 27.176% | 22.546% | 31.342% | 66.327% |
+
+active：
+
+| workload | G∩L | 仅 G | 仅 L | 两类均未记录 | G∪L 合并覆盖率 |
+|---|---:|---:|---:|---:|---:|
+| verilator | 4.503% | 4.109% | 27.428% | 63.961% | 36.039% |
+| kafka.final | 9.656% | 30.227% | 20.903% | 39.215% | 60.785% |
+| benchbase-tpcc2.no_security_features | 25.006% | 27.703% | 21.536% | 25.756% | 74.244% |
+| tomcat.dacapo-new | 8.393% | 34.908% | 23.152% | 33.547% | 66.453% |
+| benchbase-ycsb | 11.581% | 34.898% | 23.225% | 30.296% | 69.704% |
+| benchbase-twitter | 10.941% | 35.488% | 24.274% | 29.298% | 70.702% |
+| benchbase-voter | 11.520% | 45.658% | 15.670% | 27.152% | 72.848% |
+| benchbase-smallbank | 18.045% | 29.101% | 25.193% | 27.661% | 72.339% |
+| benchbase-tatp | 14.792% | 33.283% | 24.585% | 27.340% | 72.660% |
+| benchbase-sibench | 13.159% | 32.804% | 23.904% | 30.133% | 69.867% |
+| benchbase-noop | 26.445% | 30.062% | 20.847% | 22.647% | 77.353% |
+| Aggregate | 16.431% | 31.632% | 23.142% | 28.795% | 71.205% |
+| GeoMean | 12.569% | 27.382% | 22.584% | 31.167% | 66.378% |
+
+合并覆盖率的 Aggregate 为 **70.952% / 71.205%**，按各 workload 原始 cycles 加总后计算；GeoMean 为 **66.327% / 66.378%**，先逐 workload 计算 G∪L 比例，再对 11 个比例取几何平均。GeoMean 各列独立计算，不能将前三列的 GeoMean 相加得到合并覆盖率，也不能要求四个 GeoMean 分量合计为 100%。图将全部 workload 的互斥堆叠与 GeoMean 的独立柱分开展示。
+
+逐 workload 的 unknown 内全局窗口占比（各 workload **unknown** 为分母）：
+
+| workload | passive event share within unknown | active event share within unknown | passive cycle share within unknown | active cycle share within unknown |
+|---|---:|---:|---:|---:|
+| verilator | 4.894% | 10.028% | 5.623% | 11.167% |
+| kafka.final | 49.535% | 46.356% | 49.339% | 46.852% |
+| benchbase-tpcc2.no_security_features | 47.143% | 52.239% | 48.210% | 50.742% |
+| tomcat.dacapo-new | 40.549% | 53.124% | 46.178% | 57.681% |
+| benchbase-ycsb | 52.019% | 51.119% | 51.879% | 54.249% |
+| benchbase-twitter | 56.079% | 51.992% | 54.515% | 49.841% |
+| benchbase-voter | 57.467% | 63.399% | 62.066% | 66.956% |
+| benchbase-smallbank | 55.397% | 48.614% | 50.496% | 46.884% |
+| benchbase-tatp | 55.322% | 53.832% | 52.076% | 52.743% |
+| benchbase-sibench | 52.910% | 48.859% | 49.363% | 47.663% |
+| benchbase-noop | 55.192% | 47.338% | 54.476% | 48.295% |
+| Aggregate | 52.302% | 50.565% | 50.570% | 50.147% |
+| GeoMean | 41.881% | 44.381% | 42.254% | 45.120% |
+
+GeoMean 对每个 share 分别计算，四个 GeoMean 分量无需闭合到 100%；原始计数只用 Aggregate 加总。条件组为空时，组内比例及其 GeoMean 留空，不把未定义比例当成零。
+
+workload 差异显著：passive verilator 的仅全局窗口占比为 3.935%，unknown 内窗口周期占比为 5.623%；voter 对应 46.009% 和 62.066%。不能用加总约一半 unknown 处于 call 窗口的结果代替每个程序。
+
+当前窗口只覆盖 call 入口，不构造 return 后 100 条窗口。`return_to_next_call` 区域的 passive/active FEC cycles 为 `1,108,740 / 955,971`，其中有局部链的为 `445,030 / 430,552`；嵌套 return 会恢复父 frame，往往仍处于 call_to_return。active 的完整 call frame 记录受 monitor-only 写入限制，无法对两组都建立可靠 return 后指令距离。区域交叉表保留全部 return 和 unknown 区域。
+
+因果限制：这批样本支持“多数 FEC stall 周期与 call 入口附近或已记录 redirect 链相关”的描述；不能证明 call 指令本身导致 miss、低使用频率导致淘汰，或 call 窗口内的风险高于窗口外。后者还需要所有窗口内/外的指令执行与 cache 访问暴露量作为分母；当前比例条件在 FEC 上。call 标签在提交时建立，也不能覆盖全部提交前的推测取指路径。
+
+验证：复用原始完成门禁及 DB integrity 记录；本轮 22/22 四组 events/cycles 闭合、各 v2 upstream cause 与既有 v2 表严格相同、局部两组加总与 v2 control_flow 严格相同、全局窗口 frame/tick/提交距离一致性异常为零。另以独立只读 SQL 逐 run 核对全局窗口计数，核对 root/区域分组闭合、全部 11 workload、share-only GeoMean（含空条件组）、原始计数加总和 PNG/PDF；已查看图。复用表达式前后的两组 v2 SQL SHA256 完全相同；四个 scope 布尔组合通过。未启动新仿真，原始 DB 和 v1/v2 结果保留。
+
+交叉分析产物：
+
+- [四组加总](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-summary.csv)
+- [全部 workload 四组](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-by-workload.csv)
+- [scope × v2 upstream cause](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-by-upstream-cause.csv)
+- [call/return 区域 × scope × upstream cause](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-by-control-region.csv)
+- [unknown 内全局窗口](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-unknown.csv)
+- [22-run 闭合校验](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-verification.csv)
+- [口径和来源](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/analysis-metadata.json)
+- [独立验证日志](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/independent-verification.log)
+- [PNG 图](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-control.png)
+- [PDF 图](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-control.pdf)
+- [含合并覆盖率的逐 workload breakdown CSV](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-breakdown-by-workload.csv)
+- [逐 workload + 独立 GeoMean breakdown PNG](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-breakdown.png)
+- [breakdown PDF](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/fec-global-local-breakdown.pdf)
+- [breakdown 数值验证](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/breakdown-verification.log)
+- [分析脚本](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_global_local_control.py)、[执行日志](06_running/fec-coarse-cause-v1-20261001-215503/global-local-analysis.log)。
+
+复现命令（从 `/data1/GB/gem5` 执行；本轮无新启动/编译阶段，分析命令内检查既有完成门禁及交叉闭合，并同时生成全部 CSV/PNG/PDF）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_global_local_control.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 \
+  --call-window 100 \
+  > results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/global-local-analysis.log
+```
+只从已验证的 scope CSV 重新生成 breakdown 图和合并覆盖率 CSV（无需重新扫描原始 DB）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_global_local_control.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 \
+  --call-window 100 --plot-only \
+  > results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/global-local-breakdown-plot.log
+```
+
+历史辅助验证：含 Mean 的 breakdown CSV 共 28 行，两组全部 11 workload、Aggregate、Mean、GeoMean；各 scope 原始数值和 share 与既有 CSV 相同，四组闭合，Mean 为等权算术平均，每列 GeoMean 为几何平均；Mean/GeoMean 的原始计数留空。当前主图与主 CSV 采用上方指定的 Aggregate 口径。
+
+<!-- fec-coarse-cause-v1-20261001-215503:remaining-scope-start -->
+**剩余部分单独 breakdown（2026-10-02）：全局窗口和局部链之外还有什么 FEC stall**
+
+本轮 population 严格采用原图灰色 `neither_recorded`：不在 call 提交后 0–100 条窗口，且没有通过现有两模式门禁的完整 redirect→目标→miss/stall/refill 链。passive 为 `2,584,995 events / 28,044,632 cycles`，占全部 FEC cycles **29.048%**；active 为 `2,595,611 / 27,745,230`，占 **28.795%**。保持 v2 归因和原始 DB 不变，只拆分这一残余 population。
+
+下表中“剩余内占比”的分母为各 arm 灰色部分，“占全部”的分母为各 arm 全部 FEC cycles；每组主分类互斥、合计闭合到灰色总量。L1-I removal 只保留为直接条件，不提升为上游根因。
+
+| 证据/缺口类别 | passive cycles | passive 剩余内占比 | passive 占全部 | active cycles | active 剩余内占比 | active 占全部 |
+|---|---:|---:|---:|---:|---:|---:|
+| 实际预取过晚链 | 0 | 0.000% | 0.000% | 11,618,233 | 41.875% | 12.058% |
+| 实际预取使用前被淘汰链 | 0 | 0.000% | 0.000% | 689,500 | 2.485% | 0.716% |
+| ITLB 替换链 | 353,607 | 1.261% | 0.366% | 297,951 | 1.074% | 0.309% |
+| 目标已淘汰，但上游链未观测 | 23,957,981 | 85.428% | 24.816% | 11,195,985 | 40.353% | 11.620% |
+| 其他驻留状态，上游链未观测 | 18,777 | 0.067% | 0.019% | 11,910 | 0.043% | 0.012% |
+| miss/stall/refill 公共链缺失 | 3,714,267 | 13.244% | 3.847% | 3,875,398 | 13.968% | 4.022% |
+| prefetch 与 ITLB 链重叠 | 0 | 0.000% | 0.000% | 56,253 | 0.203% | 0.058% |
+
+active 灰色部分中，实际 prefetch 链合计 `12,307,733 cycles`，占剩余 **44.360%**、占全部 FEC **12.773%**；ITLB 替换链 `297,951 cycles`，对应 **1.074% / 0.309%**。两类合计可按 v2 识别 **45.434%** 的剩余周期，即全部 FEC 的 **13.083%**。其余 unknown 为 `15,139,546 cycles`，占剩余 **54.566%**、占全部 **15.712%**。prefetch 数值包含真实 accepted issue/arrival/use 或使用前 eviction 证据，是当前 FEC 的链关联，不能解释成 PDIP 单独贡献或节省的周期。
+
+passive 的 prefetch 主分类为零由 monitor-only 归因口径决定，不能解释成 FDIP 未实际预取。其 unknown 对应 `27,691,025 cycles`，占剩余 **98.739%**；ITLB 链对应 **1.261%**。
+
+unknown 的主要细分：
+
+- active `11,195,985 cycles`（剩余 **40.353%**、全部 **11.620%**）有有效 fill→eviction→miss 历史和公共链，但没有当前规则能区分的上游链。属于“目标已不驻留，需求再次到达”的直接条件；缺 last demand use、同组 reuse distance、完整正常分支路径，不能继续判成低频、capacity/conflict 或 pollution。
+- active `3,875,398 cycles`（剩余 **13.968%**、全部 **4.022%**）缺公共链，其中 `3,874,804` 是 refill 未匹配/未观测，另 `594` 为 refill 先于首次 stall。它是观测缺口，不能直接称 memory service 根因，也不能把缺少日志当作硬件没有 refill。
+- active `56,253 cycles`（剩余 **0.203%**、全部 **0.058%**）为没有当前局部控制流链时 prefetch 与 ITLB 两条链同时成立，按 v2 保留 unknown；其他驻留状态的上游未知为 `11,910 cycles`。
+
+更细的生命周期描述：上游链未观测的 active 样本中，`5,350,981 cycles`（剩余 **19.286%**、全部 **5.553%**）有已验证的 prefetched_line_evicted 生命周期；因为没有成为 unused-prefetch 候选且公共链完整，记录表明它先前到达并被 demand fetch 消耗，随后淘汰，再发生当前 miss。此项是上述已淘汰未知类的子集，不能另加到主分类总和。另有 `5,628,115 cycles` 为 prefetch_state_unknown、`228,799` 为观测内 no_prefetch。
+
+跨所有残余类别的目标 eviction 历史覆盖 passive/active **99.928% / 99.931%** 剩余 cycles。这种条件与 prefetch、ITLB 和未知类别重叠，不能作为额外可相加根因。first_fill 仍只是观测首次，不是严格 cold。
+
+为何这些样本仍可能有未覆盖的控制变化：passive/active 剩余 cycles 的 **95.077% / 95.687%** 仍在 call_to_return，均超过当前 100 条入口窗口；约 **13.765% / 14.208%** 有 redirect 记录，但 mode 不在两种已追踪模式内，另 **3.102% / 3.284%** 有两模式 redirect 证据却缺公共链。源码只将 redirect 证据绑定到首次 FTQ 和精确目标行。这些上下文不改写本轮主分类，也不能直接加到此前 71% 的关联覆盖率。
+
+逐 workload 数值；prefetch/ITLB/unknown 三列以各 workload 的剩余 cycles 为分母，“剩余占全部”以全部 FEC cycles 为分母。Aggregate 按原始周期加总，GeoMean 只对逐 workload 比例计算：
+
+passive：
+
+| workload | 剩余占全部 | prefetch 占剩余 | ITLB 占剩余 | unknown 占剩余 |
+|---|---:|---:|---:|---:|
+| verilator | 63.610% | 0.000% | 0.485% | 99.515% |
+| kafka.final | 34.544% | 0.000% | 0.206% | 99.794% |
+| benchbase-tpcc2.no_security_features | 27.124% | 0.000% | 3.428% | 96.572% |
+| tomcat.dacapo-new | 37.302% | 0.000% | 0.030% | 99.970% |
+| benchbase-ycsb | 30.831% | 0.000% | 0.000% | 100.000% |
+| benchbase-twitter | 28.195% | 0.000% | 0.003% | 99.997% |
+| benchbase-voter | 26.546% | 0.000% | 0.130% | 99.870% |
+| benchbase-smallbank | 27.760% | 0.000% | 0.798% | 99.202% |
+| benchbase-tatp | 28.131% | 0.000% | 1.855% | 98.145% |
+| benchbase-sibench | 31.210% | 0.000% | 2.324% | 97.676% |
+| benchbase-noop | 22.925% | 0.000% | 1.664% | 98.336% |
+| Aggregate | 29.048% | 0.000% | 1.261% | 98.739% |
+| GeoMean | 31.342% | 0.000% | 0.177% | 99.001% |
+
+active：
+
+| workload | 剩余占全部 | prefetch 占剩余 | ITLB 占剩余 | unknown 占剩余 |
+|---|---:|---:|---:|---:|
+| verilator | 63.961% | 66.032% | 0.593% | 33.376% |
+| kafka.final | 39.215% | 48.401% | 0.218% | 51.382% |
+| benchbase-tpcc2.no_security_features | 25.756% | 43.669% | 2.737% | 53.594% |
+| tomcat.dacapo-new | 33.547% | 49.042% | 0.048% | 50.910% |
+| benchbase-ycsb | 30.296% | 44.817% | 0.000% | 55.183% |
+| benchbase-twitter | 29.298% | 42.978% | 0.003% | 57.019% |
+| benchbase-voter | 27.152% | 45.747% | 0.090% | 54.163% |
+| benchbase-smallbank | 27.661% | 44.400% | 0.725% | 54.875% |
+| benchbase-tatp | 27.340% | 43.212% | 1.778% | 55.010% |
+| benchbase-sibench | 30.133% | 38.260% | 1.868% | 59.872% |
+| benchbase-noop | 22.647% | 40.329% | 1.352% | 58.319% |
+| Aggregate | 28.795% | 44.360% | 1.074% | 54.566% |
+| GeoMean | 31.167% | 45.630% | 0.167% | 52.531% |
+
+验证：22/22 原始剩余总量和原 v2 各 upstream cause 计数完全相同；每个证据维度的 event/cycle/unknown 计数闭合。独立验证全部 11 workload、Aggregate 原始加总与分母、share-only GeoMean、PNG/PDF；已查看图。无新仿真。
+
+产物：
+
+- [剩余逐类别 CSV](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/remaining-scope/fec-remaining-cause-by-workload.csv)
+- [全部证据与全部 workload CSV](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/remaining-scope/fec-remaining-evidence-by-workload.csv)
+- [Aggregate 全证据摘要](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/remaining-scope/fec-remaining-summary.csv)
+- [22-run 闭合校验](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/remaining-scope/fec-remaining-verification.csv)
+- [独立验证](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/remaining-scope/independent-verification.log)
+- [口径元数据](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/remaining-scope/analysis-metadata.json)
+- [剩余 breakdown PNG](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/remaining-scope/fec-remaining-scope-breakdown.png)
+- [PDF](06_running/fec-coarse-cause-v1-20261001-215503/re-attribution-v2/global-local-control/remaining-scope/fec-remaining-scope-breakdown.pdf)
+- [分析脚本](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_remaining_scope.py)、[执行日志](06_running/fec-coarse-cause-v1-20261001-215503/remaining-scope-analysis.log)。
+
+复现命令（同时检查剩余 population/原 v2 闭合并生成全部 CSV/PNG/PDF）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_remaining_scope.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 \
+  > results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/remaining-scope-analysis.log
+```
+<!-- fec-coarse-cause-v1-20261001-215503:remaining-scope-end -->
+
+<!-- fec-coarse-cause-v1-20261001-215503:global-local-end -->
+
+
+下面保留 v1 的原始独占分类和此前分析，作为历史对照。
+
+<!-- fec-coarse-cause-v1-20261001-215503:status-start -->
+状态更新 `2026-10-02T01:43:25.036021+08:00`：**正式完成，两组均 11/11，全部门禁通过**。
+
+两组各 `11/11` 完成；22 个目标 core DB 的归因 event/cycle 闭合，全部 66 个 core DB `integrity_check=ok`。
+
+| arm | coarse cause | FEC events | stall cycles | event share | stall-cycle share |
+|---|---|---:|---:|---:|---:|
+| passive | control_flow | 2,078 | 101,433 | 0.03% | 0.11% |
+| passive | l1i_residency | 4,512,868 | 48,450,749 | 58.66% | 50.19% |
+| passive | prefetch | 0 | 0 | 0.00% | 0.00% |
+| passive | itlb_residency | 123 | 321 | 0.0016% | 0.0003% |
+| passive | unknown_or_overlap | 3,177,885 | 47,991,694 | 41.31% | 49.71% |
+| active | control_flow | 1,635 | 87,016 | 0.02% | 0.09% |
+| active | l1i_residency | 1,291,982 | 22,430,100 | 16.76% | 23.28% |
+| active | prefetch | 78,012 | 1,547,391 | 1.01% | 1.61% |
+| active | itlb_residency | 114 | 330 | 0.0015% | 0.0003% |
+| active | unknown_or_overlap | 6,336,561 | 72,289,255 | 82.20% | 75.02% |
+
+| workload | passive FEC events | passive stall cycles | passive unknown stall-cycle share | active FEC events | active stall cycles | active unknown stall-cycle share |
+|---|---:|---:|---:|---:|---:|---:|
+| verilator | 260,073 | 3,131,564 | 45.34% | 262,613 | 3,182,311 | 89.62% |
+| kafka.final | 163,615 | 2,092,664 | 40.40% | 189,271 | 2,376,397 | 67.34% |
+| benchbase-tpcc2.no_security_features | 142,853 | 2,167,053 | 53.09% | 134,980 | 2,072,257 | 73.50% |
+| tomcat.dacapo-new | 131,976 | 1,453,873 | 40.76% | 128,310 | 1,409,751 | 69.69% |
+| benchbase-ycsb | 481,792 | 4,638,961 | 48.27% | 470,213 | 4,548,257 | 75.78% |
+| benchbase-twitter | 529,590 | 5,396,773 | 48.02% | 549,043 | 5,347,753 | 76.06% |
+| benchbase-voter | 611,941 | 6,146,696 | 43.40% | 660,184 | 6,498,667 | 67.42% |
+| benchbase-smallbank | 1,552,779 | 20,400,350 | 50.74% | 1,552,097 | 20,138,950 | 76.40% |
+| benchbase-tatp | 1,447,788 | 17,186,771 | 49.51% | 1,444,634 | 17,051,220 | 74.26% |
+| benchbase-sibench | 1,488,335 | 16,170,721 | 47.26% | 1,426,071 | 15,908,954 | 71.18% |
+| benchbase-noop | 882,212 | 17,758,771 | 56.20% | 890,888 | 17,819,575 | 78.93% |
+| GeoMean | — | — | 47.32% | — | — | 74.33% |
+
+按全部 FEC stall cycles 加总，passive 的 50.19% 与独立 L1-I 驻留证据链相关；active 对应为 23.28%，另有 1.61% 与独立 prefetch 证据链相关。unknown/overlap 分别为 49.71% 和 75.02%；在这些未知类别的 stall cycles 内，多证据重叠占 passive 84.23%、active 89.47%。
+
+active 记录 3,454,145 个 `prefetch_late` FEC event （event share 44.81%，stall-cycle share 30.20%），均有同 physical line 的实际 issue→arrival→use 证据。另外 316,279 个 miss 时的在途标签缺少完整 arrival/use 链，在分析的 `prefetch_state` 中计为 `prefetch_state_unknown`，原始标签保留在 `prefetch_state_observed`；一级归因和总 event/cycle 不变。late 状态可同时伴随驻留、redirect 或 ITLB 证据，一级根因按独占门禁保留重叠。`prefetched_line_evicted` 状态还包含使用后再淘汰的行；只有无先前 use 的生命周期链才构成 unused prefetch 候选。各 workload 的状态和置信度见 `fec-coarse-evidence-by-workload.csv`。
+
+这些比例只表述为与对应证据链相关。active/passive 不能逐 event 配对，归因构成变化不能直接解释为 IPC 收益或节省的 stall cycles。未知/重叠保留在分母中。
+`itlb_residency` 需要同一 fetch 请求的明确 capacity replacement 与 ITLB 阶段 decode 饥饿证据；本实验仍不覆盖没有 L1-I demand miss 的纯 ITLB FEC。
+<!-- fec-coarse-cause-v1-20261001-215503:status-end -->
+
+<!-- fec-coarse-cause-v1-20261001-215503:requirements-start -->
+按原方案重新组织归因分析（2026-10-02）：**实验主要回答 FEC 与控制流变化、L1-I 驻留、实际预取生命周期、ITLB 驻留中的哪些证据链相关，以及每类的 event/cycle 规模。**前表是唯一一级分类；下面分别检查证据链及计划覆盖。IPC、PDIP 请求过滤率作为后面的辅助比较，不能替代归因结论。
+
+原方案与实际覆盖：
+
+| 原方案问题 | 当前能回答的部分 | 未回答或必须保留的限制 |
+|---|---|---|
+| 每个 FEC 唯一归入五类，报告 events、cycles、两种 share、unknown/overlap | 两组 11/11；前表五类计数闭合到 `finalizedFECs` 和 `fecDecodeStallCycles`；全部逐 workload 数值在原归因 CSV/图中 | passive 49.710%、active 75.025% cycles 仍无法唯一归因，运行完成不等于根因全部可识别 |
+| 控制流是否形成 redirect→目标→miss→refill/stall 链，分 direct direction / indirect target | 新增完整时间链 × 两种模式 × ITLB 阻塞 × 一级类别的逐 workload 分解 | 不把 trigger branch 或调用区域当根因；ITLB miss 不自动改写控制流根因；未保存实际 translation page size，不能仅据地址跨区间证明实际跨 page |
+| L1-I miss 的目标 physical line 是否曾 fill 后被 eviction/invalidate | 四种 `l1i_state` 有明确历史记录；完整时间链候选与仅有历史的状态分开 | `first_fill` 是观测首次，checkpoint 之前未知，不是严格 cold；历史被淘汰不等于已确定唯一主因 |
+| active 实际预取是否覆盖、太晚、目标错误或使用前被淘汰 | 可分析 accepted issue→arrival→use 的 late，以及使用前/后 eviction；`no_prefetch` 只表示无观测内 accepted history | **及时覆盖率、wrong-target 比例未被当前 FEC 样本回答**。被及时预取避免的 miss 不进入样本；源码没有建立 wrong-target 使用链。不能将两种状态的零记录当作结果 |
+| ITLB miss 是否来自 entry 替换，以及是否实际造成 translation 阶段 decode 饥饿 | 同请求记录 miss/page walk、capacity replacement、translation decode stall；候选与独占归因分开 | **纯 ITLB stall 没有进入当前 population**；关联 FEC cycles 不是 ITLB 等待周期，不能从极小的独占类推断 ITLB 不重要 |
+| 阻塞条件、服务路径及 unknown 是否单独报告 | 已有原始三个维度 CSV；下方明确其分布与意义 | `page_walk`、refill、decode 空转是条件/服务/结果，不新增一级根因；refill 未匹配者保留为证据不足 |
+
+一级归因需要完整链且只有一个可区分候选，因此与某类证据链相关的样本可能远多于其独占类别。下面将重叠样本也计入各候选的证据覆盖；**各候选 share 不互斥，不能相加为根因占比**。分母为该 arm 全部确认 FEC，unknown 保留。
+
+| arm | 完整时间链候选 | FEC events | stall cycles | event share | stall-cycle share | 其中独占一级类 cycle share |
+|---|---|---:|---:|---:|---:|---:|
+| passive | control_flow | 1,945,560 | 38,140,521 | 25.290% | 39.506% | 0.105% |
+| passive | l1i_residency | 6,922,711 | 88,870,925 | 89.988% | 92.052% | 50.185% |
+| passive | prefetch | — | — | — | — | — |
+| passive | itlb_residency | 699,825 | 4,098,074 | 9.097% | 4.245% | 0.000332% |
+| active | control_flow | 1,937,093 | 38,129,813 | 25.130% | 39.573% | 0.090% |
+| active | l1i_residency | 6,748,406 | 85,129,562 | 87.547% | 88.351% | 23.279% |
+| active | prefetch | 3,636,373 | 32,588,830 | 47.175% | 33.822% | 1.606% |
+| active | itlb_residency | 688,288 | 4,096,496 | 8.929% | 4.252% | 0.000342% |
+
+passive 的 prefetch 项留空，因为 monitor-only opportunity 不是实际预取证据。unused-prefetch removal 在现有规则中作为一条 prefetch 生命周期链，避免同时作为独立 L1-I 候选重复判定；除此之外，相互独立的 late、redirect、line removal 和 ITLB replacement 证据仍保留 overlap。
+
+控制流两种模式只统计通过完整门禁的样本，而不直接使用 miss 快照里的模式标签：
+
+| arm | 完整控制流模式 | FEC events | stall cycles | event share | stall-cycle share |
+|---|---|---:|---:|---:|---:|
+| passive | direct_direction_change | 1,328,372 | 28,237,863 | 17.267% | 29.249% |
+| passive | indirect_target_change | 617,188 | 9,902,658 | 8.023% | 10.257% |
+| active | direct_direction_change | 1,330,482 | 28,354,026 | 17.260% | 29.427% |
+| active | indirect_target_change | 606,611 | 9,775,787 | 7.870% | 10.146% |
+
+因此两组约 39.5% 的 FEC cycles 有控制流完整链，其中 direct direction 链约 29.3%、indirect target 链约 10.2%；绝大部分同时存在其他候选，不能强行选控制流为唯一主因。控制流链同时遇到 ITLB miss 的 event 中，passive `662 events / 10,602 cycles`、active `561 events / 7,695 cycles` 仍归为独占 `control_flow`；其他分别 `235,928 / 236,059 events` 保留 overlap。ITLB miss 是同请求的阻塞条件，既不排除控制流根因，也不单独构成 ITLB residency 根因。
+
+L1-I 历史状态分布如下，包含没有完整公共时间链的样本，与上面的候选覆盖分开：
+
+| 状态 | passive events / cycles | passive event / cycle share | active events / cycles | active event / cycle share |
+|---|---:|---:|---:|---:|
+| first_fill | 3,357 / 125,025 | 0.0436% / 0.1295% | 3,378 / 126,756 | 0.0438% / 0.1316% |
+| evicted | 7,689,128 / 96,395,811 | 99.9503% / 99.8463% | 7,704,470 / 96,202,897 | 99.9503% / 99.8431% |
+| invalidated | 18 / 506 | 0.000234% / 0.000524% | 16 / 350 | 0.000208% / 0.000363% |
+| resident_unknown | 451 / 22,855 | 0.0059% / 0.0237% | 440 / 24,089 | 0.0057% / 0.0250% |
+
+这支持“样本中曾 fill 后淘汰的目标行普遍存在，invalidate 与观测首次 fill 很少”。它不支持“99.85% 的 FEC 唯一由 eviction 导致”；加上公共 miss/stall/refill 门禁并保留其他证据后，才能得到前表的一级分类和候选覆盖。
+
+active 的预取状态覆盖全部剩余 FEC：
+
+| verified 状态 | FEC events | stall cycles | event share | stall-cycle share |
+|---|---:|---:|---:|---:|
+| no_prefetch | 101,179 | 2,041,983 | 1.313% | 2.119% |
+| prefetch_late | 3,454,145 | 29,099,291 | 44.811% | 30.200% |
+| prefetched_line_evicted | 1,921,702 | 32,439,223 | 24.930% | 33.667% |
+| prefetch_state_unknown | 2,231,278 | 32,773,595 | 28.946% | 34.014% |
+| prefetch_ready | 未覆盖实际及时命中 population | — | — | — |
+| prefetch_wrong_target | 缺少目标使用链 | — | — | — |
+
+late 与使用前/后 eviction 的实际 issue/arrival/use 解释沿用后面的完整生命周期表；其中使用前淘汰 `193,092 events / 3,603,229 cycles`，使用后淘汰 `1,728,610 / 28,835,994`。当前可回答“剩余 FEC 中预取太晚或被淘汰的证据有多少”，**不能回答总体 coverage、accuracy 或所有预取的有效率**。
+
+ITLB 阻塞条件与服务路径分别报告，均不改变一级归因：
+
+| 辅助维度 | passive events / cycles | passive event / cycle share | active events / cycles | active event / cycle share |
+|---|---:|---:|---:|---:|
+| blocking: l1i_miss | 6,985,709 / 92,374,503 | 90.807% / 95.681% | 7,014,211 / 92,190,081 | 90.996% / 95.678% |
+| blocking: l1i_miss+itlb_miss | 707,245 / 4,169,694 | 9.193% / 4.319% | 694,093 / 4,164,011 | 9.004% / 4.322% |
+| service: l1i_refill | 6,221,160 / 84,850,388 | 80.868% / 87.888% | 6,242,201 / 84,607,128 | 80.980% / 87.809% |
+| service: page_walk_then_l1i_refill | 705,983 / 4,167,104 | 9.177% / 4.316% | 693,989 / 4,163,587 | 9.003% / 4.321% |
+| service: refill_unobserved | 765,811 / 7,526,705 | 9.955% / 7.796% | 772,114 / 7,583,377 | 10.017% / 7.870% |
+
+这批 FEC 的 ITLB miss 状态均记录为 `page_walk`，其余为 `itlb_hit`。含完整 entry replacement 与 translation decode 饥饿链的候选覆盖约 4.25% 当前 FEC cycles；它们大部分与 L1-I/控制流证据重叠，所以独占 ITLB 类极小。不能把 page walk 本身称为根因，也不能用这些周期计算总 ITLB 等待占比。
+
+unknown 必须继续分解：passive `overlap 41.869% + insufficient 7.840% = 49.710%` cycles；active `67.123% + 7.902% = 75.025%`。`refill_unobserved` 分别覆盖证据不足 cycles 的 99.44% / 99.60%，主要是没有记录到与该 demand 匹配的 refill，时间链因此无法闭合；这部分是观测缺口，不能删掉或归为硬件根因。重叠部分保留前后表的候选组合，不人为指定优先级。
+
+按原问题可得的结论是：**L1-I 驻留与控制流完整证据链在两组都普遍出现；active 还有大量实际 late/使用前淘汰证据，常与前两类重叠。**当前独占门禁能区分 passive 50.290%、active 24.975% cycles，其余无法唯一确定；及时 prefetch coverage、wrong-target 和纯 ITLB stall 仍未被当前数据回答。研究问题不能仅凭运行门禁通过就宣称全部完成。
+
+补充产物：[`非互斥证据覆盖 CSV`](06_running/fec-coarse-cause-v1-20261001-215503/fec-cause-evidence-coverage.csv)、[`PNG`](06_running/fec-coarse-cause-v1-20261001-215503/fec-cause-evidence-coverage.png)、[`PDF`](06_running/fec-coarse-cause-v1-20261001-215503/fec-cause-evidence-coverage.pdf)、[`控制流完整链交叉 CSV`](06_running/fec-coarse-cause-v1-20261001-215503/fec-cause-control-flow-chains.csv)、[`原问题分析脚本`](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_cause_requirements.py)、[`验证日志`](06_running/fec-coarse-cause-v1-20261001-215503/cause-requirements-analysis.log)。两张表保留全部 11 workload、Aggregate 和 share-only GeoMean；控制流交叉从 22 个原始 DB 只读提取，逐 workload 与原候选时间链计数闭合。
+<!-- fec-coarse-cause-v1-20261001-215503:requirements-end -->
+
+<!-- fec-coarse-cause-v1-20261001-215503:comparison-start -->
+辅助性能与请求量比较（2026-10-02）：复用上述全部完成的 22 个正式运行，没有启动新仿真。这些指标提供归因分析的背景，不替代前面的根因、阻塞条件和服务路径分析。baseline PDIP 在本轮样本中 IPC 总体接近持平；PDIP 出队候选大部分被 cache 去重过滤，实际接受请求占比很低。
+
+性能比较取 `config.json` 指定的 `board.processor.cores1.core`，读取 `stats.txt` 最后一个统计块的 `.ipc`、`.numCycles` 和 `.commitStats0.numInsts`，并核对 IPC 与 instructions/cycles 一致。下表变化均为 `active/passive − 1`；FEC cycles 是本实验确认的 L1-I FEC stall cycles。
+
+| workload | passive IPC | active IPC | IPC 变化 | FEC event 变化 | FEC stall-cycle 变化 |
+|---|---:|---:|---:|---:|---:|
+| verilator | 0.957214 | 0.956003 | −0.127% | +0.977% | +1.621% |
+| kafka.final | 0.731389 | 0.698650 | −4.476% | +15.681% | +13.558% |
+| benchbase-tpcc2.no_security_features | 0.816990 | 0.830109 | +1.606% | −5.511% | −4.374% |
+| tomcat.dacapo-new | 0.802975 | 0.799235 | −0.466% | −2.778% | −3.035% |
+| benchbase-ycsb | 0.798501 | 0.815254 | +2.098% | −2.403% | −1.955% |
+| benchbase-twitter | 0.740198 | 0.731379 | −1.191% | +3.673% | −0.908% |
+| benchbase-voter | 0.603863 | 0.604747 | +0.146% | +7.884% | +5.726% |
+| benchbase-smallbank | 0.353101 | 0.352546 | −0.157% | −0.044% | −1.281% |
+| benchbase-tatp | 0.385989 | 0.394276 | +2.147% | −0.218% | −0.789% |
+| benchbase-sibench | 0.402272 | 0.408097 | +1.448% | −4.183% | −1.619% |
+| benchbase-noop | 0.344038 | 0.342916 | −0.326% | +0.983% | +0.342% |
+| GeoMean | — | — | **+0.047%** | +1.121% | **+0.554%** |
+| 原始计数加总后比较 | — | — | — | +0.200% | −0.197% |
+
+原始计数加总为 passive `7,692,954 events / 96,544,197 cycles`、active `7,708,304 events / 96,354,092 cycles`。原始 cycle 加总略降，而各 workload 等权的 ratio GeoMean 略升，两种统计回答不同问题：smallbank/tatp/sibench/noop 占 passive cycle 加总的 74.08%，加总受它们影响较大。不能把加总的 −0.197% 当作典型 workload 收益，也不对原始计数或跨 workload IPC 取几何平均。
+
+Kafka 是最值得优先复查的退化样本：IPC −4.476%，FEC events +15.681%，FEC cycles +13.558%；单次平均 FEC 从 `12.790` 降到 `12.556 cycles/event`。当前观测变化主要是 FEC 频率上升，不能表述成每次 FEC 更长。FEC cycles 与 IPC 也不是一一对应：tomcat/twitter/smallbank 的 FEC cycles 下降，但 IPC 仍下降；voter 的 FEC cycles 上升，但 IPC 略升。
+
+unknown/overlap 分解使用与原一级归因一致的时间链门禁，重建每个 event 的候选集合，逐 DB 核对一级类别、confidence 和 event/cycle 闭合。以下是主要候选组合，分母均为该 arm **全部 FEC stall cycles**，包含 unknown；表内组合保留精确集合，不把带额外候选的 event 合并进来。
+
+| 证据集合或 confidence | passive cycle share | active cycle share |
+|---|---:|---:|
+| `control_flow+l1i_residency`，完整时间链 | 37.625% | 31.345% |
+| `l1i_residency+prefetch`，完整时间链 | 0.000% | 25.158% |
+| `control_flow+l1i_residency+prefetch`，完整时间链 | 0.000% | 4.519% |
+| `l1i_residency+itlb_residency`，完整时间链 | 2.468% | 2.146% |
+| 全部 `overlap` | 41.869% | 67.123% |
+| 全部 `insufficient_evidence` | 7.840% | 7.902% |
+| 全部 `unknown_or_overlap` | 49.710% | 75.025% |
+
+unknown 上升主要来自多证据重叠，证据不足占比几乎不变。所有 `l1i_state=evicted` 的 event 覆盖 passive/active 约 `99.846% / 99.843%` 的 FEC cycles，驻留历史证据在两组都很普遍；独占 L1-I 类从 50.19% 降到 23.28% 不能解释为 eviction 问题被解决。独占 control-flow 类很小，也不能解释为控制流不重要，许多控制流时间链落在 overlap。`first_fill` 对应 `0.130% / 0.132%` cycles，仅为观测首次 fill，不能称严格 cold miss。`page_walk` 上下文对应约 `4.319% / 4.322%` 的当前 L1-I FEC cycles，不等于 ITLB 自身等待周期占比。`call_to_return` 区域包含 `97.596% / 97.816%` cycles，只说明所在函数调用区域，不能归因给 call 指令。
+
+active 的完整预取生命周期分解如下。event/cycle share 分母仍为 active **全部 FEC**；这些行属于最终发生 FEC 的样本，不涵盖被及时预取避免的 FEC。
+
+| verified 生命周期状态 | FEC events | stall cycles | event share | stall-cycle share |
+|---|---:|---:|---:|---:|
+| `prefetch_late`：实际 issue→arrival→use | 3,454,145 | 29,099,291 | 44.811% | 30.200% |
+| `prefetched_line_evicted`：使用前淘汰 | 193,092 | 3,603,229 | 2.505% | 3.740% |
+| `prefetched_line_evicted`：已使用后淘汰 | 1,728,610 | 28,835,994 | 22.425% | 29.927% |
+
+late 有完整链的 event 中，只有 `441 events / 10,805 cycles` 进入一级独占 prefetch，其余保留在 unknown/overlap；因此一级 prefetch 的 1.606% cycle share 不代表 late 发生率。一级 prefetch 的另外 `77,571 events / 1,536,586 cycles` 来自使用前淘汰，占该一级类 cycles 的 99.30%。全部 prefetched-line eviction event 中有 89.95% 已经使用过，不能全部视作预取浪费。
+
+上述完整生命周期的最新 `prefetch_source` 均为 FDIP。这只描述剩余 FEC 上保存的最新物理行历史：后续 FDIP issue 可以覆盖旧的 PDIP 历史；它既不证明 PDIP 没发出预取，也不能证明 PDIP 所有预取都及时。316,279 个缺少 arrival/use 的原始在途标签沿用上面的 unknown 降级规则；不修改原始 DB 或一级归因。
+
+实际预取接收量从 cache 的 `HardPFReq.mshrMisses::<requestor>` 读取；FDIP/PDIP 分项之和逐 workload 等于 `HardPFReq.mshrMisses::total`。源码 [`BaseCache::getNextQueueEntry`](../../src/mem/cache/base.cc) 在 cache/MSHR/write-buffer 去重之后才增加这一计数并调用 `notifyPrefetchIssued`；[`PDIP::getPacket`](../../src/mem/cache/prefetch/pdip.cc) 的 `pfIssued` 在候选出队时增加，两者口径不同。
+
+| arm / source | 出队候选 `pfIssued` | L1-I 实际接受 | 被过滤 | 接收率：accepted/dequeued |
+|---|---:|---:|---:|---:|
+| passive / FDIP | 132,873,588 | 100,592,830 | 32,280,758 | 75.7057% |
+| passive / PDIP monitor | 0 | 0 | 0 | — |
+| active / FDIP | 133,990,391 | 101,736,063 | 32,254,328 | 75.9279% |
+| active / PDIP | **422,814,030** | **252,167** | **422,561,863** | **0.05964%** |
+
+active PDIP 出队候选约 99.9404% 被过滤，只占该 arm 全部 cache-accepted prefetch 的 **0.24725%**。PDIP 接收率的 workload GeoMean 为 `0.06031%`，accepted 份额 GeoMean 为 `0.24766%`。因此本轮应优先排查 PDIP 候选冗余、与已有 cache/MSHR 项的重叠及 issue 时机；当前计数没有分解已有项由 demand、FDIP 还是先前 PDIP 产生。接收率不是 accuracy/usefulness，不能将它直接解释为性能损失，也不能据此把 Kafka 的退化归因给 PDIP 去重。完整 late 链与 FDIP 提前量有关，eviction 历史与驻留有关，两者均需后续受控比较才能判断改善空间。
+
+本轮每 workload 仅一个 quick SimPoint、每 arm 一次运行，没有重复实验置信区间；当前数据支持样本中的观测差异与证据链关联，不能宣称稳定收益或已证明反事实根因。纯 ITLB stall 和被及时预取避免的 FEC 不在当前 population。后续建议以 Kafka 和 PDIP 候选过滤为优先排查对象，本轮只分析既有数据。
+
+新增分析已核对 22/22 完成门禁、目标 core/monitor、原一级归因重建、event/cycle 闭合、全 11 workload 覆盖、GeoMean、accepted+filtered=dequeued 及全部 PNG/PDF 非空；继承原实验 66 个 core DB integrity 与 10 项测试通过记录。新增四个 CSV 和三套图见下方链接。
+<!-- fec-coarse-cause-v1-20261001-215503:comparison-end -->
+
+归因字段及因果限制：
+
+| 字段 | 定义与限制 |
+|---|---|
+| `coarse_cause` | 每 event 唯一类别；有时间链且只有一个可区分候选时才归因，多候选或证据不足均为 `unknown_or_overlap`。 |
+| `control_flow_mode` | 仅 `direct_direction_change`、`indirect_target_change`。要求实际应用 redirect、第一次后续 FTQ、精确目标 virtual line、translation/demand miss、refill 与 decode stall 的时间链；普通 trigger/last-taken 上下文不能替代这些证据。跨 page 控制流保留 `control_flow`，同时记录 ITLB 阻塞上下文；若另有独立 residency/lateness 证据，则保留 overlap。 |
+| `l1i_state` | `first_fill` 是观测中尚无 fill/驻留历史的首次 demand miss，不是严格 cold miss；`evicted` 和 `invalidated` 必须有实际 fill→removal→miss；其他情况 `resident_unknown`。显式 replacement/eviction 与 snoop/invalidate 分开。历史跨 warmup 保留，checkpoint 之前历史未知。 |
+| `prefetch_state` | SQLite 保存 miss 时的观察标签，并在匹配 refill 时补充 arrival/use。分析 CSV 的 `prefetch_state` 对 late 要求同 physical line 的真实 issue→arrival→use，对 eviction 要求真实 issue→arrival→removal 及有效 use 状态；缺链计为 `prefetch_state_unknown`。SQLite 原始标签在 CSV 的 `prefetch_state_observed` 保留，不删除 event 或改变一级归因。issue 必须经过 cache duplicate filters；`no_prefetch` 仅表示观测历史内无接受记录。unused prefetched line 被 eviction 是一条 prefetch 生命周期链。monitor-only 一律 `prefetch_state_unknown`，另存 `prefetch_opportunity`，不能解释为实际覆盖。 |
+| `itlb_state` | `itlb_hit`、`itlb_miss`、`page_walk`、`instruction_page_fault`、`itlb_state_unknown`。miss/page walk 本身不构成一级根因；`itlb_residency` 还要求同 page/PCID 的明确 capacity replacement，以及同 fetch request 在 translation 阶段造成 decode 饥饿。flush/demap 清除 replacement tombstone，避免误归因。 |
+| `blocking_condition` | `l1i_miss` 或 `l1i_miss+itlb_miss`；后者表示同请求在 translation 阶段遇到 ITLB miss，不声称两种阻塞同时发生。`itlb_decode_stall_cycles` 单独保存，不加入当前 L1-I FEC stall cycles。 |
+| `service_path` | `l1i_refill`、`page_walk_then_l1i_refill` 或 `refill_unobserved`。通过 MSHR serviceable target 精确匹配 demand 请求；不通过 latency 猜测 memory/L2/L3 命中层级。`memory_service`、page walk 和 refill 是服务过程，不是一级根因。 |
+| `cause_confidence` | `temporal_chain`、`overlap`、`insufficient_evidence`。时间链仍是观测关联，不等同于反事实因果证明。 |
+
+FEC 定义沿用“correct-path L1-I demand miss + decode starvation + 同行指令退休”。因此没有 L1-I demand miss 的纯 ITLB 阻塞、instruction page fault 不会进入当前 FEC population。`prefetch_ready` 不会造成当前 demand miss；`prefetch_wrong_target` 需要另外的目标使用链，不能把无关 issue 当作错误目标。本实验保留这两个状态名称但不强行制造 event；其零计数不能解释为不存在 ready coverage 或错误目标。active 的实际及时覆盖不能仅用剩余 FEC population 计算；两组构成差异不直接等于节省的 stall cycles 或 IPC 提升。
+
+Smoke：`benchbase-noop/SID 0`，100K warmup + 500K measurement。passive/active 的 FEC event/stall cycles 分别为 `3,954/85,715`、`3,957/86,208`，各自与 stats 闭合；callEntries=`13,461`、returnEntries=`13,483` 均非零；2 个完成标志、6 个 core DB integrity check 均通过，无 fatal/panic/assert/timeout。初步 instrumentation smoke 保留在 `smoke/pre-itlb-passive/`，需求合并 use 修复前数据保留在 `pre-demand-use-fix/` 与 `smoke/pre-demand-use-*/`；正式 gate 使用最终二进制重跑的 `smoke/passive/` 与 `smoke/active/`。10 项 synthetic 测试覆盖独占/重叠、精确 redirect 目标、cold/residency 边界、真实 prefetch issue、ITLB 替换+decode 饥饿、零比例 GeoMean、merged demand 的实际 use、缺少 arrival 的在途状态降为 unknown 并保留原标签，以及 incomplete gate。active smoke 中 `1,297` 个 late event 保存匹配的 issue/arrival/use，另有 `1,172` 个已使用后再淘汰的 prefetched-line event，不能作为 unused prefetch 归因。Smoke 数字只用于验证，不形成正式比例结论。
+
+最后两个 smallbank 在运行期间各通过一次 `SIGUSR1` 导出统计快照，没有执行统计重置；最终指标取 `stats.txt` 的最后一个统计块。
+
+产物（正式文件在两组全部 11/11 验收后生成）：
+
+- [`fec-coarse-cause-summary.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-cause-summary.csv)
+- [`fec-coarse-cause-by-workload.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-cause-by-workload.csv)
+- [`fec-coarse-cause-by-control-region.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-cause-by-control-region.csv)
+- [`fec-coarse-cause-by-blocking-condition.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-cause-by-blocking-condition.csv)
+- [`fec-coarse-cause-by-service-path.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-cause-by-service-path.csv)
+- [`fec-coarse-cause-stall-cycles.png`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-cause-stall-cycles.png)、[`PDF`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-cause-stall-cycles.pdf)
+- [`verification.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-cause-verification.csv)、[`evidence-by-workload.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-evidence-by-workload.csv)
+- [`smoke CSV/PNG/PDF 与原始数据`](06_running/fec-coarse-cause-v1-20261001-215503/smoke/)、[`smoke verification`](06_running/fec-coarse-cause-v1-20261001-215503/smoke/fec-coarse-cause-verification.csv)
+- 脚本：[`analyze_fec_coarse_cause.py`](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_coarse_cause.py)、[`run_fec_coarse_cause.py`](../../util/prefetch_reproduction/plots/03_diagnostics/run_fec_coarse_cause.py)、[`tests`](../../util/prefetch_reproduction/plots/03_diagnostics/test_fec_coarse_cause.py)。
+- 性能对比：[`fec-coarse-matched-comparison.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-matched-comparison.csv)、[`PNG`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-matched-comparison.png)、[`PDF`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-matched-comparison.pdf)。
+- 重叠证据：[`fec-coarse-overlap-by-workload.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-overlap-by-workload.csv)、[`PNG`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-overlap-evidence.png)、[`PDF`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-overlap-evidence.pdf)。
+- 完整生命周期：[`fec-coarse-prefetch-lifecycle-by-workload.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-prefetch-lifecycle-by-workload.csv)。
+- 预取实际接收：[`fec-coarse-prefetch-issue-by-workload.csv`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-prefetch-issue-by-workload.csv)、[`PNG`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-prefetch-issue.png)、[`PDF`](06_running/fec-coarse-cause-v1-20261001-215503/fec-coarse-prefetch-issue.pdf)。
+- 深入分析脚本：[`analyze_fec_coarse_comparison.py`](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_coarse_comparison.py)、[`comparison-analysis.log`](06_running/fec-coarse-cause-v1-20261001-215503/comparison-analysis.log)。四张新增表均覆盖全部 11 workload，比例增加 GeoMean，原始计数只加总；overlap/lifecycle share 的分母为该 workload 全部 FEC，issue rate 的分母为出队请求或全部实际接受预取请求。
+
+所有结果表保留 unknown/overlap，并报告 FEC events、stall cycles、event share、stall-cycle share 和 unknown/overlap share。各 dimension 的 cause share 使用该 group 的总数作分母，另存 group share；正式 workload 表按每组全部 11 workload 输出并增加 GeoMean；summary 作原始加总，dimension 表另有 Aggregate/GeoMean。缺失 group 的原始计数为 0、分母为 0 时比例留空。GeoMean 包括 0 比例；任一 workload 的 group 分母为 0 时 GeoMean 留空，不偷偷删除 workload。GeoMean 各 cause 柱段之和不必为 100%。
+
+以下命令从 `/data1/GB/gem5` 执行：
+
+```bash
+scons build/X86/gem5.fast -j16
+python3 util/prefetch_reproduction/plots/03_diagnostics/test_fec_coarse_cause.py
+
+# Smoke passive；active 使用下一条命令。
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind simpoint --config pdip-monitor --pdip-profile baseline \
+  --pdip-debug-db --jobs 1 --timeout 24000 \
+  --warmup-insts 100000 --measurement-insts 500000 --workload benchbase-noop \
+  --out results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/smoke/passive
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind simpoint --config pdip --pdip-profile baseline \
+  --pdip-debug-db --jobs 1 --timeout 24000 \
+  --warmup-insts 100000 --measurement-insts 500000 --workload benchbase-noop \
+  --out results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/smoke/active
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_coarse_cause.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/smoke --smoke
+
+# 正式两组并行执行，每组 --jobs 16，每 workload timeout 24000 秒。
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind simpoint --config pdip-monitor --pdip-profile baseline \
+  --pdip-debug-db --jobs 16 --timeout 24000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/passive &
+fec_passive_pid=$!
+PDIP_GEM5_BIN=build/X86/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind simpoint --config pdip --pdip-profile baseline \
+  --pdip-debug-db --jobs 16 --timeout 24000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/active &
+fec_active_pid=$!
+wait "$fec_passive_pid" "$fec_active_pid"
+
+# 可选：自动并行执行上述正式命令、逐组门禁、分析、绘图与本条状态更新。
+python3 util/prefetch_reproduction/plots/03_diagnostics/run_fec_coarse_cause.py \
+  --out results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv --jobs 16
+
+# 完成门禁：marker、非空 stats、无 fatal/panic/assert/timeout、所有 core DB integrity、
+# call/return smoke gate、字段与时间链、event/cycle 闭合；必须各 11/11。
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_coarse_cause.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 --check-only
+
+# 分析/CSV/PNG/PDF 是同一命令，正式门禁失败则不生成 aggregate/GeoMean。
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_coarse_cause.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv
+
+# 深入性能/overlap/生命周期/实际接收分析：只读取既有运行，生成四张 CSV 和三套 PNG/PDF。
+# 内含完成门禁、目标 core/monitor、时间链归因和计数闭合核对；不启动新仿真。
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_coarse_comparison.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 \
+  > results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/comparison-analysis.log
+
+# 按原问题检查独占分类与非互斥证据覆盖，提取 direct/indirect × ITLB 条件 × 一级类。
+# 只读已有 CSV/22 个正式 DB，生成两张 CSV 和证据覆盖 PNG/PDF；不启动新仿真。
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_cause_requirements.py \
+  --root results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503 \
+  > results/prefetch_reproduction/06_running/fec-coarse-cause-v1-20261001-215503/cause-requirements-analysis.log
+```
+
+## 已完成 smoke：FEC stall attribution instrumentation v1
+
+- 目的：在不改变 FDIP/PDIP 行为的前提下，为每个 passive FEC event 保存触发分支类型、BTB 上下文、实际 demand miss refill 延迟和物理行首次/重复观测状态，并提供按 stall cycle 的分类汇总。
+- 代码：[`src/mem/cache/prefetch/pdip.hh`](../../src/mem/cache/prefetch/pdip.hh)、[`src/mem/cache/prefetch/pdip.cc`](../../src/mem/cache/prefetch/pdip.cc)、[`analyze_insight1_trigger_events.py`](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py)。新增 stats 包括 `fecEventsByTriggerBranchType`、`decodeStallCyclesByTriggerBranchType`、`decodeStallCyclesByCauseAndBranchType`、`decodeStallCyclesByRefillLatency`、`fecEventsByLineHistory` 和 `decodeStallCyclesByLineHistory`；SQLite 表 `passive_fec_events` 新增对应字段。
+- smoke 输出：[`06_running/fec-attribution-instrumentation-smoke-v2/`](06_running/fec-attribution-instrumentation-smoke-v2/)，`benchbase-noop`、500K test instructions，完成标志为 `end of short instruction test`，数据库事件数 `4152`，stall cycles `98416`。
+- smoke 分类结果：`CallDirect` `42706` cycles (`43.39%`)，`DirectCond` `32549` (`33.07%`)，`DirectUncond` `11869` (`12.06%`)，`CallIndirect` `4244` (`4.31%`)，`IndirectUncond` `4483` (`4.56%`)，`NoBranch` `2565` (`2.61%`)；refill `101+` cycles `59164` (`60.12%`)，`11-20` cycles `19211` (`19.52%`)，无 refill evidence `4646` (`4.72%`)；首次观测物理行 `56398` (`57.31%`)，重复行 `42018` (`42.69%`)。
+- 产物：`analysis/trigger-branch-type-summary.csv`、`analysis/trigger-cause-branch-type-summary.csv`、`analysis/refill-latency-summary.csv`、`analysis/fec-line-history-summary.csv`，以及相应 stall-cycle PNG/PDF。
+- 限制：`first` 是仿真观测窗口内该物理行第一次成为 FEC，不等于严格的 L1-I cold miss；`trigger_branch_type` 是触发上下文，不等于证明该分支直接造成 cache miss；当前 monitor-only 运行不能证明 PDIP prefetch 是否及时覆盖该 miss。要得到正式比例，必须用重编译后的 `build/X86/gem5.fast` 重跑 11 workload/SimPoint 矩阵。
+
+## 已完成观测：Insight 1 trigger aggregation v1（11.6）
+
+- 目的：区分 `trigger/context` 不足与多个合法 trigger 汇聚到同一程序 target；本轮不改变 predictor 行为，也不把 confidence、replacement policy、动态 table 或 target dictionary 作为主实验。
+- 正式输出目录：[`06_running/insight1-trigger-aggregation-v1-rerun-24000/`](06_running/insight1-trigger-aggregation-v1-rerun-24000/)。先前 `insight1-trigger-aggregation-v1/` 保留为 partial 历史。B1 passive 与 B2 active 并行、独立运行；均为 512 sets x 8 ways、25% training、8192-entry BTB、10M warmup + 100M measurement，workload 固定为 11 个 quick SimPoint。
+- active debug DB 新增 `active_lifecycle_events`，记录 `train_candidate`、`train_accept`、`row_allocate`、`target_insert/update`、`lookup`、`replacement`、`evicted_before_lookup`、`reuse`、`reinsert`、`outcome`，并保存 relation/target frequency、首次 lookup、live target 和 duplicate reference 快照。passive `passive_fec_events` 增加 FTQ 插入时可见的 `cfi_type`、`predicted_successor`、前序 CFI 和 `path_hash`；`target_pc` 只作为离线 oracle label。
+- 离线 replay 使用每个 workload 事件时间前 70% train、后 30% test。K0/K1/K2 分别为 trigger、trigger+CFI/predicted successor、再加前序两个 CFI；`path_hash` 仅保留为观测字段，不进入 K2 key，避免滚动 hash 让 held-out key 几乎全部唯一。`target_pc` 仅为离线 label。输出 [`trigger-context-summary.csv`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/analysis/trigger-context-summary.csv)、[`trigger-context-coverage.png`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/analysis/trigger-context-coverage.png)、[`trigger-context-lead-time.png`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/analysis/trigger-context-lead-time.png) 和 [`trigger-aggregation-classification.csv`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/analysis/trigger-aggregation-classification.csv)。PNG 均有同名 PDF。
+- active 生命周期输出为 [`active-lifecycle-events.csv`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B2/A-25P-COVERAGE/analysis/active-lifecycle-events.csv)、[`active-residency-summary.csv`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B2/A-25P-COVERAGE/analysis/active-residency-summary.csv)、[`active-low-relation-chain.csv`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B2/A-25P-COVERAGE/analysis/active-low-relation-chain.csv) 和 [`active-low-relation-admission.png`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B2/A-25P-COVERAGE/analysis/active-low-relation-admission.png)。最终频率阈值以 active FEC trace 的完整窗口计数为准；`active-residency-summary.csv` 中旧 `low_frequency_*` 字段是事件发生时的滚动频率，不用于最终低频结论。
+- 代码入口：`util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_context.py`、`analyze_insight1_active_lifecycle.py`、`analyze_insight1_relation_chain.py`、`analyze_insight1_target_sharing_bound.py` 和 `plot_insight1_context_coverage.py`；4 个 synthetic replay、measurement boundary 和 row attribution 测试均已通过。
+
+2026-09-29 验收：B1/B2 各 `11/11` 个 `gem5.log` 含 `end of SimPoint interval`，各有 `11/11` 个非空 `stats.txt` 和 core1 SQLite；22 个 DB 的 `PRAGMA integrity_check` 均为 `ok`，日志无 fatal/panic/assert/timeout。B1 有 `10,087,868` 个 FEC event，B2 有 `10,103,648` 个 FEC event。原始 B2 lifecycle DB 含 warmup，分析器以第一段 stats 的 `finalTick` 过滤后剩 `6,786,051` 条 measurement lifecycle event；其中 `train_candidate/train_accept/row_allocate/target_insert/target_update` 分别为 `4,489,282/1,114,700/12,499/115,565/999,135`，replacement、lookup 前淘汰、reuse、reinsert 分别为 `2,569/144/1,860/916`。两组不能逐事件配对。以下不含 IPC 或 prefetch 收益结论。
+
+```bash
+nohup setsid python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind simpoint --config pdip-monitor --pdip-profile baseline \
+  --jobs 11 --timeout 24000 \
+  --out results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER \
+  --workload verilator --workload kafka.final \
+  --workload benchbase-tpcc2.no_security_features \
+  --workload tomcat.dacapo-new --workload benchbase-ycsb \
+  --workload benchbase-twitter --workload benchbase-voter \
+  --workload benchbase-smallbank --workload benchbase-tatp \
+  --workload benchbase-sibench --workload benchbase-noop \
+  --pdip-debug-db --warmup-insts 10000000 --measurement-insts 100000000 \
+  </dev/null > results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/b1-run.log 2>&1 &
+nohup setsid python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind simpoint --config pdip --pdip-profile baseline \
+  --jobs 11 --timeout 24000 \
+  --out results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/B2/A-25P-COVERAGE \
+  --workload verilator --workload kafka.final \
+  --workload benchbase-tpcc2.no_security_features \
+  --workload tomcat.dacapo-new --workload benchbase-ycsb \
+  --workload benchbase-twitter --workload benchbase-voter \
+  --workload benchbase-smallbank --workload benchbase-tatp \
+  --workload benchbase-sibench --workload benchbase-noop \
+  --pdip-debug-db --warmup-insts 10000000 --measurement-insts 100000000 \
+  </dev/null > results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000/b2-run.log 2>&1 &
+```
+
+短测命令（已通过 100K 和 500K completion）:
+
+```bash
+python3 util/prefetch_reproduction/run_insight1_matrix.py \
+  --batch B0 --workload benchbase-noop --test-insts 100000 --jobs 1 \
+  --out results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1
+python3 util/prefetch_reproduction/run_insight1_matrix.py \
+  --batch B0 --workload benchbase-noop --test-insts 500000 --jobs 1 \
+  --out results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-smoke-500k
+```
+
+500K active smoke 的 `PRAGMA integrity_check` 为 `ok`；action 已覆盖候选、准入、row/target 更新、lookup 和 outcome。由于短窗口未触发 replacement/reinsert，不能把 smoke 当作完整 replacement 结论。
+
+修复 lifecycle 缺失分支与 warmup 清理后，使用新编译的 `gem5.fast` 做了独立的
+[`benchbase-noop` 100K warmup + 500K measurement smoke](05_smoke_setup/insight1-lifecycle-reset-rebase-smoke-v2/benchbase-noop/pdip/simpoint-0/)：
+`gem5.log` 含完成标志，core1 SQLite `integrity_check=ok`；measurement 的
+`finalizedFECs=3,957` 等于数据库 FEC 行数，`trainingEvents=512` 等于 FEC
+`trained`、lifecycle `train_accept` 以及 `435 target_insert + 77 target_update`。
+最早 lifecycle tick 晚于 warmup 的 `finalTick`。该短测验证了计数闭合和 reset
+边界；完整 11-workload 数据仍来自修复前的行为相同二进制，缺失的 debug action
+按同一份 B2 FEC trace 恢复，未重新运行仿真。
+
+正式完成检查与分析命令（从 `/data1/GB/gem5` 执行）：
+
+```bash
+root=results/prefetch_reproduction/06_running/insight1-trigger-aggregation-v1-rerun-24000
+for batch in B1/P-FREQ-TRIGGER B2/A-25P-COVERAGE; do
+  rg -l 'end of SimPoint interval' "$root/$batch" -g gem5.log | wc -l
+  find "$root/$batch" -name stats.txt -type f -size +0c | wc -l
+done
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_context.py \
+  --root "$root/B1/P-FREQ-TRIGGER" --out "$root/B1/P-FREQ-TRIGGER/analysis"
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_lifecycle.py \
+  --root "$root/B2/A-25P-COVERAGE" --out "$root/B2/A-25P-COVERAGE/analysis"
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py \
+  --root "$root/B2/A-25P-COVERAGE" --out "$root/B2/A-25P-COVERAGE/analysis"
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_relation_chain.py \
+  --fec-events "$root/B2/A-25P-COVERAGE/analysis/active-fec-events.csv" \
+  --lifecycle-events "$root/B2/A-25P-COVERAGE/analysis/active-lifecycle-events.csv" \
+  --out "$root/B2/A-25P-COVERAGE/analysis"
+python3 util/prefetch_reproduction/plots/03_diagnostics/plot_insight1_context_coverage.py \
+  --summary "$root/B1/P-FREQ-TRIGGER/analysis/trigger-context-summary.csv" \
+  --out "$root/B1/P-FREQ-TRIGGER/analysis"
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_target_sharing_bound.py \
+  --lifecycle-events "$root/B2/A-25P-COVERAGE/analysis/active-lifecycle-events.csv" \
+  --out "$root/B2/A-25P-COVERAGE/analysis"
+```
+
+以下两个表均为逐 workload 观测；百分比的分母为该 workload 后 30% 的**全部** held-out FEC event。`correct` 表示 Top-1 目标正确；`timely` 还要求观测到的 FTQ 提前量不小于 demand miss 到 refill 的延迟。条件准确率、Top-2、entropy、no-prediction、lead-time 和 stall-weighted 数值见 [`trigger-context-coverage-summary.csv`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B1/P-FREQ-TRIGGER/analysis/trigger-context-coverage-summary.csv) 及原始 summary。
+
+| Workload | K0 correct | K1 correct | K2 correct | K0 timely | K1 timely | K2 timely |
+|---|---:|---:|---:|---:|---:|---:|
+| benchbase-noop | 29.1% | 40.6% | 43.3% | 11.8% | 19.3% | 20.9% |
+| benchbase-sibench | 18.9% | 30.2% | 29.7% | 9.2% | 16.6% | 17.4% |
+| benchbase-smallbank | 22.3% | 34.1% | 36.1% | 7.6% | 15.5% | 17.3% |
+| benchbase-tatp | 20.5% | 30.9% | 31.0% | 9.8% | 17.2% | 18.1% |
+| benchbase-tpcc2.no_security_features | 12.0% | 22.3% | 11.6% | 4.6% | 10.9% | 7.1% |
+| benchbase-twitter | 20.1% | 32.1% | 33.7% | 9.0% | 18.4% | 19.8% |
+| benchbase-voter | 21.0% | 30.9% | 33.1% | 6.3% | 12.5% | 14.7% |
+| benchbase-ycsb | 19.5% | 31.6% | 31.5% | 9.9% | 19.1% | 19.9% |
+| kafka.final | 6.8% | 12.1% | 10.7% | 1.2% | 5.5% | 5.0% |
+| tomcat.dacapo-new | 2.3% | 5.4% | 4.1% | 0.2% | 2.8% | 2.4% |
+| verilator | 35.2% | 40.1% | 41.7% | 10.3% | 13.7% | 14.4% |
+
+11 workload 合并后 `3,026,365` 个 test event 的 K0/K1/K2 预测覆盖率分别为 `40.36% / 38.71% / 36.27%`，有预测时 Top-1 accuracy 为 `51.87% / 82.06% / 89.94%`，全事件 Top-1 正确覆盖为 `20.93% / 31.77% / 32.62%`，全事件 timely Top-1 为 `8.61% / 16.17% / 17.37%`。这些是按事件合并的描述性比率，不使用 GeoMean。
+
+| Workload | Low relations | Trained | Inserted | Row allocated | Evicted before lookup | Replaced after lookup |
+|---|---:|---:|---:|---:|---:|---:|
+| benchbase-noop | 1929 | 459 | 329 | 115 | 0 | 13 |
+| benchbase-sibench | 768 | 172 | 129 | 65 | 0 | 0 |
+| benchbase-smallbank | 3025 | 728 | 536 | 189 | 1 | 11 |
+| benchbase-tatp | 2975 | 702 | 548 | 262 | 0 | 10 |
+| benchbase-tpcc2.no_security_features | 5842 | 1121 | 978 | 497 | 2 | 34 |
+| benchbase-twitter | 1882 | 429 | 314 | 141 | 0 | 3 |
+| benchbase-voter | 1470 | 296 | 241 | 116 | 0 | 1 |
+| benchbase-ycsb | 1773 | 434 | 308 | 107 | 0 | 1 |
+| kafka.final | 3807 | 1010 | 907 | 418 | 6 | 215 |
+| tomcat.dacapo-new | 1351 | 238 | 210 | 132 | 0 | 2 |
+| verilator | 852 | 165 | 115 | 64 | 0 | 0 |
+
+B2 合计 `25,674` 个最终频率满足 `relation<=16、target physical line>=17` 的 relation，`5,754` 个在 measurement 中被训练、`4,615` 个有 target insertion、`2,106` 个作为 row allocation 来源。由这些 row allocation 追踪到 `9` 次 lookup 前淘汰和 `290` 次 lookup 后行替换。原始二进制在 target range 向前 rebase 的成功训练分支漏写 lifecycle `target_update/train_accept`：11-workload measurement 中共 `4,963` 次，其中低频集合为 `242` 次；正式 trained 数采用 B2 FEC trace，且低频 `9,132 trained events = 5,276 insert + 3,614 logged update + 242 unlogged rebase`。源码已补齐该分支 debug 事件，并在 reset 时清空 warmup lifecycle；当前完整 11-workload DB 的分析通过时间过滤与 FEC trace 恢复这部分观测，不宣称它们来自原始 lifecycle action。`lookup` debug action 对每个 trigger 仅记首次，表中的“lookup 后替换”利用 `evicted_before_lookup` 的行生命周期标志判别，不表示低频 target 引用在替换时仍存活。
+
+三种 target 表示的乐观 payload 比较见 [`target-sharing-bound.csv`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B2/A-25P-COVERAGE/analysis/target-sharing-bound.csv) 和 [`target-sharing-bound.png`](06_running/insight1-trigger-aggregation-v1-rerun-24000/B2/A-25P-COVERAGE/analysis/target-sharing-bound.png)（同名 PDF）：原始 trigger-centric 行内地址、oracle 免费共享地址、4096-entry 在线字典加 12-bit 引用。按 active `Target.address` 的实际 64-bit `Addr`、mask 4 bit、confidence 2 bit 建模；配置中的 `target_address_bits=34` 只约束 admission 的物理地址，并不截短 `miss.pc` 写入的地址。11 个 workload 的最大同时存活唯一地址为 `3,695`。不计字典 tag/valid/refcount、set conflict 和访问延迟时，固定 8192 target-slot payload 从 `573,440` 到 `409,600` bit，乐观节省 `28.57%`；按各 workload 峰值已占用 payload，在线字典在 Verilator 反而比原始表示大 `8.0%`。该表示保留 512x8 trigger 行，row pressure 和 replacement 次数按结构不变，timely coverage 没有实测；这是容量筛选上界，不是硬件开销或性能结果。
+
+结论：K1 在 11/11 workload 提高全事件 Top-1 正确覆盖，支持当前 trigger/context 不足；K2 的附加历史只带来有限合并收益，并在 TPCC、Kafka、Tomcat 降低全事件及时覆盖。B1 的 `34,101` 个低频 relation 中，`33,984` 个只能确认多个 trigger 汇入同一 physical line，`117` 个是 context 变化候选；没有 CFG predecessor/path 合法性证据，不能把前者命名为已验证的 `program_aggregation_point`。B2 证实部分低频 relation 被训练并占用行，但 replacement 事件缺少被淘汰行的 target 列表，故仍不能完成“低频 target 引用导致 displacement”的严格链路。在线 target-sharing 表示没有 replacement 改善证据，也没有及时覆盖与完整存储开销实测，未达到实现门槛；此轮不据此修改 predictor。FEC stall 和离线 lead-time 只作需求/成本标签，不是 frontend stall 或预取收益的因果证明。
+
+### Trigger 定义诊断（2026-09-30）
+
+当前 baseline 的 trigger 定义**有问题，但问题是语义和上下文不足，不是 trigger 完全无效**：
+
+1. **实现语义存在身份错位。** `use_trigger_position=false`、`timely_trigger=false`；FTQ 插入时，`state.trigger` 取 resteer 窗口中的分支，或最近一次 `lastTakenBranches`，resteer 窗口保留 24 个 FTQ。与此同时，当前 FTQ 的 `lookup` 单独由 exit-branch/end 或 start block 计算；发射调用 `issueTargets(lookup)`，训练却使用 `training_trigger=state.trigger`。因此当前表项不是“当前选择的 CFI successor”这个单一事件的直接表示，而是时间邻近的 last-taken/resteer 代理。对应实现位于 `src/mem/cache/prefetch/pdip.cc` 的 `notifyFTQInsert()`、`selectTimelyTrigger()` 和 `finalizeFEC()`。
+2. **被动 trace 证明 K0 上下文不够。** B1 的 `10,087,868` 个 FEC event 全部带 valid trigger，但 cause 分布为 `btb_target_miss 57.75%`、`last_taken 26.53%`、`resteer 8.54%`、`direction_mispredict 7.18%`；这说明“有 trigger”不等于“同一类控制流语义”。11 workload held-out replay 中，K0/K1/K2 的预测覆盖率为 `40.36%/38.71%/36.27%`，有预测时 Top-1 为 `51.87%/82.06%/89.94%`，全事件正确覆盖为 `20.93%/31.77%/32.62%`，事件加权 `H(target|key)` 约为 `0.650/0.246/0.135` bit，及时 Top-1 为 `8.61%/16.17%/17.37%`。K1 在 11/11 workload 改善，直接支持“当前 trigger 缺少在线 CFI context”。
+3. **短历史不是无条件收益。** K2 降低覆盖率，并在 `benchbase-tpcc2.no_security_features`、`kafka.final`、`tomcat.dacapo-new` 降低 timely coverage；因此不能把更长 path hash 直接作为 key。当前最小可行方向应是有限、可复用的 CFI successor/context，而不是完整滚动 hash。
+4. **程序聚合点尚未被证明。** 低频 relation `relation<=16、target line>=17` 共 `34,101` 个，其中 `33,984` 个只能证明 structural fan-in，`117` 个是 context 变化候选；没有 CFG predecessor/path trace，不能称为合法程序 aggregation point。active 侧有 `25,674` 个低频 relation，`5,754` 个训练、`4,615` 个 target insertion、`2,106` 个 row allocation，但只有 `9` 次 lookup 前淘汰和 `290` 次 lookup 后行替换；被淘汰行没有 target 列表，不能证明低频 target 造成 displacement。
+5. **仅增加 branch position 不是已证实修复。** 已完成的 `position-explicit-1target` 联合消融虽然 11/11 完成，但 position 可用率只有 `69.26%`，table hit rate 从 `29.60%` 降到 `18.83%`，issued 变为 `0.492x`，IPC GeoMean 为 `0.976043x`；该实验同时把 targets/entry 从 2 改为 1，不能把退化单独归因于 position。
+
+判定：当前 trigger 可以保留为 PDIP baseline，但不应作为新 predictor 的冻结定义。现有证据优先支持“last-taken/resteer 代理缺少 CFI/path context，并且训练 key 与当前 lookup 的时间身份不完全一致”；不支持“已经证明多个合法 trigger 汇聚到同一程序 target”，也不支持立即实现 target sharing。下一步应在同一动态 path trace 中比较当前代理、`CFI successor + bounded context` 和 oracle，并用真实首次可用时间、服务延迟和 target displacement 作为门槛。
+
+### 已完成：七种 trigger-key 消融 replay（2026-10-03）
+
+- 实验目录：[`insight1-trigger-key-ablation-v1-20261003-202503`](06_running/insight1-trigger-key-ablation-v1-20261003-202503/)，状态 `complete`，复用已完成 B1 passive 的 11 个 SQLite，不重新启动 gem5。
+- 七种 key：`T0=trigger`、`T0C=trigger+cause`、`T1a=trigger+cfi_type`、`T1b=trigger+predicted_successor`、`T1=T1a+predicted_successor`、`T2=T1+previous_cfi1`、`T3=T2+previous_cfi2`。所有 variant 使用每个 workload 按 event time 前 70% train、后 30% held-out test；`target_pc` 只作 label，不进入 key。
+- 门禁：11/11 输入 DB 读取成功，`PRAGMA integrity_check=ok`；输出 `77` 条 workload×key summary、`70,615,076` 条 replay 行、`308` 条 cause 分层行、`77` 条 information 行；所有 variant 满足 `train+test=input events` 和 `predicted+no_prediction=test events`。
+- 11-workload 合并结果如下；`coverage` 是 held-out 可预测事件比例，`conditional Top-1` 只在有预测事件上计算，`all-event Top-1` 和 `timely Top-1` 的分母是全部 held-out event，`Hmodel` 是训练 key 分布的事件加权 `H(target|key)`。这些是离线 replay/proxy-timely 指标，不是 active IPC 或真实预取到达率。
+
+| Key | Coverage | Conditional Top-1 | All-event Top-1 | Timely Top-1 | Stall-weighted timely | Hmodel |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| T0 | 40.36% | 51.87% | 20.93% | 8.61% | 3.56% | 0.650 bit |
+| T0C | 39.18% | 56.49% | 22.14% | 9.08% | 3.72% | 0.580 bit |
+| T1a | 39.83% | 61.56% | 24.52% | 11.01% | 4.94% | 0.507 bit |
+| T1b | 38.72% | 81.99% | 31.75% | 16.15% | 8.06% | 0.246 bit |
+| T1 | 38.71% | 82.06% | 31.77% | 16.17% | 8.07% | 0.246 bit |
+| T2 | 37.18% | 89.81% | 33.39% | 17.76% | 8.97% | 0.140 bit |
+| T3 | 36.27% | 89.94% | 32.62% | 17.37% | 8.77% | 0.135 bit |
+
+`all-event Top-1/timely Top-1` 的逐 workload 值（百分比）为：
+
+| Workload | T0 | T0C | T1a | T1b | T1 | T2 | T3 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| benchbase-noop | 29.1/11.8 | 30.9/12.5 | 33.3/14.3 | 40.5/19.2 | 40.6/19.3 | 43.6/21.1 | 43.3/20.9 |
+| benchbase-sibench | 18.9/9.2 | 19.7/9.4 | 22.3/11.0 | 30.2/16.6 | 30.2/16.6 | 30.9/18.0 | 29.7/17.4 |
+| benchbase-smallbank | 22.3/7.6 | 23.7/8.1 | 26.5/10.2 | 34.1/15.5 | 34.1/15.5 | 36.7/17.5 | 36.1/17.3 |
+| benchbase-tatp | 20.5/9.8 | 21.6/10.1 | 23.5/12.0 | 30.9/17.2 | 30.9/17.2 | 32.0/18.6 | 31.0/18.1 |
+| benchbase-tpcc2.no_security_features | 12.0/4.6 | 12.9/5.1 | 12.0/4.8 | 22.4/10.9 | 22.3/10.9 | 16.3/9.4 | 11.6/7.1 |
+| benchbase-twitter | 20.1/9.0 | 21.7/9.7 | 24.5/12.6 | 32.1/18.4 | 32.1/18.4 | 34.1/19.9 | 33.7/19.8 |
+| benchbase-voter | 21.0/6.3 | 21.9/6.6 | 24.4/8.3 | 30.9/12.5 | 30.9/12.5 | 33.2/14.7 | 33.1/14.7 |
+| benchbase-ycsb | 19.5/9.9 | 20.7/10.6 | 23.7/13.2 | 31.5/19.0 | 31.6/19.1 | 33.0/20.7 | 31.5/19.9 |
+| kafka.final | 6.8/1.2 | 7.2/1.3 | 7.6/1.7 | 12.1/5.5 | 12.1/5.5 | 11.3/5.3 | 10.7/5.0 |
+| tomcat.dacapo-new | 2.3/0.2 | 2.7/0.2 | 2.5/0.4 | 5.4/2.8 | 5.4/2.8 | 4.7/2.6 | 4.1/2.4 |
+| verilator | 35.2/10.3 | 36.9/11.2 | 37.4/11.8 | 40.2/13.7 | 40.1/13.7 | 41.9/14.4 | 41.7/14.4 |
+
+- 字段消融结论：`T0C` 只有小幅收益；`T1b` 几乎解释 `T1` 的全部收益，说明主要附加信息是当前 predicted successor，而不是 cause；`T1a` 仍有独立但较小的贡献。`T2` 相对 `T1` 继续提高全事件 Top-1 `31.77% -> 33.39%` 和 proxy-timely `16.17% -> 17.76%`；`T3` 虽略降 entropy，却回落到 `32.62%/17.37%`，不支持继续增加第二个历史 CFI。
+- cause 分层显示 T1/T2 的改善主要在 `btb_target_miss` 和 `last_taken`，而 `resteer`/`direction_mispredict` 的覆盖率明显更低；因此后续 active 不能只看总体平均，必须保留 cause 分层。
+- 当前决策：离线结果已经足以把 `T1` 和 `T2` 提升为 active intervention 候选，`T3` 暂不进入 active；但仍不能声称在线 IPC、真实 prefetch arrival 或 frontend-stall 因果已被证明。下一步 active 至少比较 baseline、统一 trigger key 和 T1，并在相同表容量/训练/issue 规则下测真实 useful/late/unused、timely、replacement、FEC stall 和 IPC。
+- 原始逐事件 replay、summary、cause、information 及 PNG/PDF 见 [`analysis-formal/`](06_running/insight1-trigger-key-ablation-v1-20261003-202503/analysis-formal/)，实验记录见 [`EXPERIMENT.md`](06_running/insight1-trigger-key-ablation-v1-20261003-202503/EXPERIMENT.md)。
+
+## 已完成：Insight 1 B1 被动观察与 B2 active 25% coverage
+
+- 归档时间：2026-09-24（Asia/Shanghai）。正式 workload 集合为 `01_baseline/eval-pdip-baseline/quick-points.csv` 中的 11 个，B1、B2 均 `11/11` 完成；每个正式 workload 的 `gem5.log` 含 `end of SimPoint interval`，且 `stats.txt` 非空。已有目录中的 `finagle-http` 是额外辅助运行，不进入正式聚合。
+- 正式 workload 为：`verilator`、`kafka.final`、`benchbase-tpcc2.no_security_features`、`tomcat.dacapo-new`、`benchbase-ycsb`、`benchbase-twitter`、`benchbase-voter`、`benchbase-smallbank`、`benchbase-tatp`、`benchbase-sibench`、`benchbase-noop`。
+- 配置：B1 为 FDIP + monitor-only PDIP，B2 为 FDIP + baseline PDIP；两组均为 512 sets x 8 ways、25% training、8192-entry BTB、10M warmup + 100M measurement。B2 在 B1 门禁完成前独立启动，因此只能作 workload 级机制背景对照，不能逐事件配对。
+- B1 measurement 结果：`10,087,868` FEC events、`62,409` physical lines、`125,163,164` decode-stall cycles。B2：`10,103,648` FEC events、`57,017` physical lines、`124,933,558` decode-stall cycles；`4,659,120` eligible、`1,162,178` sampled、`1,119,663` trained。
+- B2 采样率为 `24.94%`，trained/sampled 为 `96.34%`，trained/eligible 为 `24.03%`。因此当前没有证据表明 25% sampling 是主要损失点。
+- 逐事件分析入口：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py --root results/prefetch_reproduction/06_running/insight1-matrix-v1/B1/P-FREQ-TRIGGER`；`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_active_coverage.py --root results/prefetch_reproduction/06_running/insight1-matrix-v1/B2/A-25P-COVERAGE`。
+- 分析器已修正为读取 `stats.txt` 最后的 measurement block，并按正式 11-workload 白名单过滤；此前读取首个 warmup block及混入 `finagle-http` 的汇总已作废。最终逐事件 CSV 分别约 `1009` 万和 `1010` 万行，已与正式 workload 的 `finalizedFECs` 对齐。
+- 产物：B1 的 [`fec-events.csv`](06_running/insight1-matrix-v1/B1/P-FREQ-TRIGGER/analysis/fec-events.csv)、[`trigger-cause-summary.csv`](06_running/insight1-matrix-v1/B1/P-FREQ-TRIGGER/analysis/trigger-cause-summary.csv)、[`fec-frequency-stall-summary.csv`](06_running/insight1-matrix-v1/B1/P-FREQ-TRIGGER/analysis/fec-frequency-stall-summary.csv)；B2 的 [`active-fec-events.csv`](06_running/insight1-matrix-v1/B2/A-25P-COVERAGE/analysis/active-fec-events.csv)、[`active-frequency-coverage-summary.csv`](06_running/insight1-matrix-v1/B2/A-25P-COVERAGE/analysis/active-frequency-coverage-summary.csv)、[`figure5-active-training-coverage.png`](06_running/insight1-matrix-v1/B2/A-25P-COVERAGE/analysis/figure5-active-training-coverage.png)。
+- 完成检查命令：
 
 ```bash
 for batch in B1/P-FREQ-TRIGGER B2/A-25P-COVERAGE; do
@@ -222,9 +1247,137 @@ for batch in B1/P-FREQ-TRIGGER B2/A-25P-COVERAGE; do
 done
 ```
 
-本快照不记录性能、FEC 频次或 training coverage 结果；当前 `stats.txt` 在仿真仍运行时可能是中间状态。
+本实验没有 IPC 性能结论；FEC 与 coverage 只作为 11-workload trigger 研究的描述性基线。
 
-## 进行中：PDIP current usefulness feedback 100% training
+## 已完成：Insight 1 E0.2 trigger timing/accuracy instrumentation 重跑
+
+- 新输出目录：`06_running/insight1-matrix-v2/`；不覆盖已完成的 `insight1-matrix-v1/`。
+- 目的：在同一 passive monitor run 中记录 FTQ insert、demand miss、refill 时间，并用截至当前事件已观测到的 exact-trigger target history 生成 top-1/top-2 shadow prediction，支持 trigger 的 prediction coverage、accuracy 和 timeliness 分析。
+- 行为边界：shadow prediction 只写 SQLite，不参与 PDIP lookup、训练、发射或 replacement；它是可在线实现的 historical baseline，不是 FPST 因果证明。
+- 短 smoke：`05_smoke_setup/insight1-matrix-smoke-v1/` 的 `benchbase-noop` 已通过 passive/active completion、非空 stats 和新 SQLite 字段检查；passive analyzer 已生成 frequency/cause/relation/prediction CSV 及 accuracy/timeliness 图。
+- 正式 11-workload B1 命令：
+
+```bash
+python3 util/prefetch_reproduction/run_insight1_matrix.py \
+  --batch B1 --jobs 11 \
+  --out results/prefetch_reproduction/06_running/insight1-matrix-v2
+```
+
+- 短 smoke 命令：
+
+```bash
+python3 util/prefetch_reproduction/run_insight1_matrix.py \
+  --batch B0 --workload benchbase-noop --jobs 1 \
+  --warmup-insts 100000 --measurement-insts 1000000 \
+  --out results/prefetch_reproduction/05_smoke_setup/insight1-matrix-smoke-v1
+```
+
+- 分析命令：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py \
+  --root results/prefetch_reproduction/06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER \
+  --out results/prefetch_reproduction/06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis
+```
+
+- 完成标准：11 个正式 workload 的 `gem5.log` 均包含 `end of SimPoint interval`，`stats.txt` 非空，passive event DB 非空，且 analysis 输出覆盖全部 11 个 workload。该标准已满足；`tomcat.dacapo-new` 和 `benchbase-smallbank` 采用单独并行补跑完成，原 9-workload 阶段性分析保留在 `analysis-completed-9/`。
+
+### v2 完整 11-workload 结果
+
+- B1 v2 共记录 `10,087,868` 个 FEC event、`62,409` 个 physical FEC line、`125,163,164` 个 decode-stall cycles；完整结果位于 [`analysis-completed-11/`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/)。
+- exact-trigger shadow prediction coverage 为 `99.42%`；Top-1 accuracy 为 `55.33%`，Top-1-or-Top-2 accuracy 为 `76.14%`。这些 accuracy 的分母都是 predicted events，不是全部 FEC events。
+- v2 的历史 proxy timing 字段覆盖 `47.99%` 的 predicted events；该段旧结果仅用于说明 refill probe 修复前的观测缺口。最终修复版结果见下方主图和新口径汇总。
+- `17+` 次复现的 physical line 为 `21,047/62,409 = 33.72%`，贡献 `98.42%` 的 event 和 `97.47%` 的 stall；one-shot line 只贡献 `0.30%` 的 stall。
+- 最终低频 relation 口径为 relation frequency `<=16`，并检查其 target physical line frequency 是否为 `>=17`：共 `125,944` 条低频 relation，其中 `59,753` 条落在 `17+` target 上，pooled `All` 比例为 `47.44%`，11-workload `GeoMean` 为 `50.30%`。这说明低频 relation 中有相当部分可能是高频 target 的 trigger split 候选，但不能单独证明控制流上下文是因果根因。
+- 当前 cause 分类为：`btb_target_miss` `62.60%`、`last_taken` `22.92%`、`resteer` `8.07%`、`direction_mispredict` `6.41%`；该分类仍是 monitor 规则，不是 dynamic-path causality。
+- 所有 Insight1 图的纵轴均改为百分比；CSV 同时保留原始计数和 fraction 字段。主要图的分母分别是：frequency 图按全部 physical line/event/stall，cause 图按全部 FEC event/stall，fan-in/fan-out 图按全部 target line/trigger key，low-relation 图按对应 target recurrence 桶内的 relation/event/stall，并额外给出占全部 FEC stall 的比例。
+- 分析产物包括 [`trigger-prediction-summary.csv`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/trigger-prediction-summary.csv)、[`low-relation-target-frequency-summary.csv`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/low-relation-target-frequency-summary.csv)、[`trigger-fan-in-fan-out-summary.csv`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/trigger-fan-in-fan-out-summary.csv)、[`trigger-prediction-quality.png`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/trigger-prediction-quality.png)、[`trigger-prediction-breakdown.png`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/trigger-prediction-breakdown.png)、[`fec-line-frequency-breakdown.png`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/fec-line-frequency-breakdown.png)、[`trigger-cause-events.png`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/trigger-cause-events.png)、[`trigger-cause-stall-cycles.png`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/trigger-cause-stall-cycles.png)、[`trigger-fan-in-fan-out.png`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/trigger-fan-in-fan-out.png) 和 [`low-relation-target-frequency.png`](06_running/insight1-matrix-v2/B1/P-FREQ-TRIGGER/analysis-completed-11/low-relation-target-frequency.png)。该 v2 段仅保留作历史背景，最终两张主图以修复版 v1 结果为准。
+
+### 已完成：Insight 1 E0.2 refill probe 修复重跑
+
+- 目的：修复 Fill probe 只使用单个 response request 导致的 `refill_tick` 覆盖不足。Fill probe 现在携带 MSHR，并遍历当前 response 实际服务的 demand targets；新增 `refillProbe*` 统计用于核验匹配覆盖。
+- 输出目录：`06_running/insight1-refill-probe-fix-v1/`；不覆盖 v2 结果。
+- 命令：
+
+```bash
+PDIP_GEM5_BIN=/data1/GB/gem5/build/X86/gem5.fast \
+python3 util/prefetch_reproduction/run_insight1_matrix.py \
+  --batch B1 --jobs 11 --timeout 7200 \
+  --out results/prefetch_reproduction/06_running/insight1-refill-probe-fix-v1
+```
+
+- 首轮 9/11 完成；`tomcat.dacapo-new` 和 `benchbase-smallbank` 在 7200 秒超时，无断言。随后使用相同输出目录、完整 workload 名单和 18000 秒单 workload 超时补跑，最终 11/11 完成。
+
+```bash
+PDIP_GEM5_BIN=/data1/GB/gem5/build/X86/gem5.fast \
+python3 util/prefetch_reproduction/run_insight1_matrix.py \
+  --batch B1 --jobs 2 --timeout 18000 \
+  --out results/prefetch_reproduction/06_running/insight1-refill-probe-fix-v1
+```
+
+- 完成标准已满足：11 个 workload 的 `gem5.log` 均包含 `end of SimPoint interval`，`stats.txt` 非空，passive event DB 非空。完整分析位于 [`analysis/`](06_running/insight1-refill-probe-fix-v1/B1/P-FREQ-TRIGGER/analysis/)。
+
+```bash
+root=results/prefetch_reproduction/06_running/insight1-refill-probe-fix-v1/B1/P-FREQ-TRIGGER
+printf 'completed='; rg -l 'end of SimPoint interval' "$root" -g gem5.log | wc -l
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_insight1_trigger_events.py \
+  --root "$root" --out "$root/analysis"
+```
+
+- 完整结果记录 `10,087,868` 个 FEC event、`62,409` 个 physical FEC line 和 `125,163,164` 个 decode-stall cycles。修复前后对比如下；accuracy 不变，证明修复只修正 refill 观测链路：
+
+| metric | v2 原始实现 | refill probe 修复 | 分母 |
+|---|---:|---:|---|
+| exact-trigger prediction coverage | 99.42% | 99.42% | valid-trigger events |
+| Top-1 accuracy | 55.33% | 55.33% | predicted events |
+| Top-1-or-Top-2 accuracy | 76.14% | 76.14% | predicted events |
+| proxy timing coverage | 47.99% | 91.05% | predicted events |
+| Top-1 timely / Top-1 correct | N/A* | 28.28% | Top-1 correct events |
+| Top-1-or-Top-2 timely / Top-1-or-Top-2 correct | N/A* | 37.16% | Top-1-or-Top-2 correct events |
+| Overall timely / all predicted, correctness ignored | N/A* | 45.02% | predicted events |
+| Overall timely / timing available, correctness ignored | N/A* | 49.44% | timing-available events |
+| end-to-end proxy timely Top-1 | 7.35% | 15.65% | predicted events |
+| proxy timely stall coverage | 3.89% | 6.93% | all FEC stall cycles |
+
+`*` v2 没有按修复版的 timely 分母重新导出，因此不填入不可比的旧值；旧 v2 的 timing 条目只保留其原始分母含义。
+- 修复版 timing 的定义是：`lead = miss_tick - ftq_insert_tick`，`service = refill_tick - miss_tick`，要求 `lead >= service`。`ftq_insert_tick` 和 `miss_tick` 在 11 个 workload 的 predicted events 中均可用；剩余 `8.95%` 的 timing 缺失全部表现为没有匹配到 demand refill，而不是时间戳顺序非法。该部分只能标记为“timing unavailable”，不能直接判定为 trigger 不及时。Overall timely 不检查预测是否正确；Top-1 和 Top-1-or-Top-2 timely 则分别在对应正确事件上统计。
+- 修复核验统计为：`refillProbeDemandTargets=26,270,018`、`refillProbeMatchedMisses=18,815,191`、`refillProbeUnmatchedTargets=7,454,827`、`refillProbeMissingMetadata=0`、`refillProbeFallbackPackets=0`。这些数值是 11 个 workload 各自最终 measurement block 的加总；其中 unmatched target 包含没有对应 pending FEC 的普通 demand fill，不能直接等同于 8.95% 的预测事件失败。
+- 两张主图为：[`trigger-timeliness.png`](06_running/insight1-refill-probe-fix-v1/B1/P-FREQ-TRIGGER/analysis/trigger-timeliness.png) 和 [`low-frequency-relation-on-recurrent-target.png`](06_running/insight1-refill-probe-fix-v1/B1/P-FREQ-TRIGGER/analysis/low-frequency-relation-on-recurrent-target.png)。前者按每个 workload 和 `GeoMean` 给出 Top-1/Top-1-or-Top-2 accuracy、对应正确基础上的 timely rate，以及不检查正确性的 overall timely rate；后者按每个 workload 和 `GeoMean` 给出 `relation <=16` 中 target line `>=17` 的比例。原始数据见 [`trigger-prediction-summary.csv`](06_running/insight1-refill-probe-fix-v1/B1/P-FREQ-TRIGGER/analysis/trigger-prediction-summary.csv) 和 [`low-frequency-relation-recurrent-target-summary.csv`](06_running/insight1-refill-probe-fix-v1/B1/P-FREQ-TRIGGER/analysis/low-frequency-relation-recurrent-target-summary.csv)。
+
+### 结果判断
+
+- B1 的 `17+` 次复现 physical line 只有 `21,047/62,409 = 33.72%`，却贡献 `98.42%` 的 event 和 `97.47%` 的 stall。B2 对应为 `36.31%`、`98.64%`、`97.79%`。当前主要成本集中在少量 recurrent physical line，而不是 one-shot line。
+- B1 的 stall 归因按当前实现 cause 为：`btb_target_miss` `62.60%`、`last_taken` `22.92%`、`resteer` `8.07%`、`direction_mispredict` `6.41%`。这只是当前 monitor 规则的分类，不是动态路径因果证明。
+- B1 低频 `trigger-target` relation（relation frequency `<=16`）共 `125,944` 条；其中 `59,753` 条的 target physical line frequency 为 `>=17`，pooled `All` 为 `47.44%`，11-workload `GeoMean` 为 `50.30%`。这个现象支持继续研究 trigger/key 粒度，但不能直接命名为 trigger 误归因。
+- B2 active PDIP measurement 累计 `trainingEvents=1,119,663`、`pfIssued=574,232,897`、`tableLookups=1,610,371,774`、`tableInsertions=12,499`、`tableReplacements=2,569`。`pfUseful=0`、`pfLate=0` 仍不足以判断 PDIP 是否有效，因为当前计数没有完整的 issue -> arrival -> demand 生命周期。
+- B2 的 [`figure5-active-training-coverage.png`](06_running/insight1-matrix-v1/B2/A-25P-COVERAGE/analysis/figure5-active-training-coverage.png) 也已改为百分比，所有柱子的分母均为全部 FEC stall；`17+` line 占 `97.79%` observed stall、`71.43%` eligible stall、`17.82%` sampled stall 和 `17.34%` trained stall。该图表示覆盖范围，不是预取收益。
+- 研究含义：B2 与 Insight 1 的 trigger 研究存在明显重叠，不能作为独立的 Insight 2。建议将 Insight 2 降级为“resource-constrained learnability/coverage baseline”，只有在 FPST 定义和 T1 replay 通过后，才研究 pattern generalization、replacement 和 cost-aware training。
+
+### 11 个正式 workload 的边界检查
+
+下面的表按正式 `quick-points.csv` 的 11 个 workload 展开。B1 的 `17+ stall` 是该 workload 内由复现至少 17 次的 physical line 贡献的 stall 比例；`dominant cause` 后的百分比按 stall cycles 计算。B2 的两个百分比都以该 workload 的 eligible events 为分母。`dominant cause` 仍是 monitor 的分类，不是路径因果标签。
+
+| workload | B1 FEC events | B1 stall cycles | B1 17+ stall | B1 dominant cause | B2 sampled/eligible | B2 trained/eligible |
+|---|---:|---:|---:|---|---:|---:|
+| `benchbase-noop` | 882,212 | 17.759M | 99.19% | btb_target_miss 79.3% | 24.95% | 24.10% |
+| `benchbase-sibench` | 1,488,335 | 16.171M | 99.79% | btb_target_miss 57.3% | 24.96% | 23.98% |
+| `benchbase-smallbank` | 1,533,425 | 20.167M | 99.47% | btb_target_miss 65.6% | 24.94% | 24.03% |
+| `benchbase-tatp` | 1,447,788 | 17.187M | 98.50% | btb_target_miss 60.9% | 24.96% | 24.35% |
+| `benchbase-tpcc2.no_security_features` | 146,764 | 2.334M | 53.53% | btb_target_miss 54.9% | 24.68% | 23.84% |
+| `benchbase-twitter` | 1,360,731 | 14.709M | 99.39% | btb_target_miss 61.7% | 24.96% | 24.02% |
+| `benchbase-voter` | 1,412,179 | 16.244M | 99.58% | btb_target_miss 60.8% | 24.97% | 23.82% |
+| `benchbase-ycsb` | 1,237,716 | 13.378M | 99.56% | btb_target_miss 59.4% | 24.97% | 24.03% |
+| `kafka.final` | 135,789 | 2.102M | 59.93% | btb_target_miss 41.3% | 24.90% | 24.11% |
+| `tomcat.dacapo-new` | 182,856 | 1.981M | 88.55% | last_taken 53.1% | 24.76% | 23.90% |
+| `verilator` | 260,073 | 3.132M | 91.97% | btb_target_miss 59.7% | 24.68% | 23.45% |
+
+这张表改变了结果的解释方式：总体加权的 `17+` stall 占比是 `97.47%`，但按 11 个 workload 等权平均是 `89.95%`，范围为 `53.53%~99.79%`。因此可以稳健地说“总成本主要由 recurrent physical line 贡献，且这一现象在大多数 workload 中成立”，不能说“所有 workload 都由同一种 recurrent line 模式主导”。`btb_target_miss` 在 10/11 个 workload 中是最大 cause，但占比从 `41.3%` 到 `79.3%`；`tomcat.dacapo-new` 由 `last_taken` 占 `53.1%` 主导，说明 trigger 定义至少需要允许 workload/路径类型差异，不能直接把 `btb_target_miss` 固定成新 trigger。
+
+B2 的 `sampled/eligible` 在 11 个 workload 中为 `24.68%~24.97%`，`trained/eligible` 为 `23.45%~24.35%`，说明 25% sampler 没有出现明显的 workload-specific 失真，且抽中后进入训练的比例为 `95.04%~97.57%`。现有数据更支持“训练样本已基本进入表项学习，主要未知量转移到 trigger/key、target 稳定性、replacement 和时序 outcome”，而不是继续把 sampling probability 作为 Insight 1 的核心问题。
+
+这里的 11 个 workload 是当前正式 quick workload 套件的完整范围，不是足以支持总体统计推断的随机样本；没有据此计算显著性或宣称跨程序普遍规律。后续论文结果应同时报告 workload-level 数值、等权 workload 汇总和事件/ stall 加权汇总，并明确 B1 与 B2 是两次独立运行，不能逐事件配对。当前数据支持提出 FPST 的候选定义，但仍不能证明因果性、在线 lead time 或预取收益；这些必须由 T1 的 dynamic-path capture/replay 验证。
+
+## 进行中：PDIP current usefulness feedback 100% training（10/11，smallbank timeout）
 
 实验名：`pdip-nru-usefulness-gated-100-v1`，目录：`06_running/pdip-nru-usefulness-gated-100-v1/`。配置为当前 `source-relative-targets`、NRU replacement、当前 usefulness feedback 和 100% training；对照为已完成的 25% training 版本。使用 11 个 quick SimPoint、10M warmup + 100M measurement、最多 16 并发。完成标准是每个 workload 的 `gem5.log` 含 `end of SimPoint interval`，且 `stats.txt` 非空。
 
@@ -236,7 +1389,17 @@ python3 util/prefetch_reproduction/run_prefetchers.py \
   --out results/prefetch_reproduction/06_running/pdip-nru-usefulness-gated-100-v1
 ```
 
-更新时间：2026-09-23
+当前门禁为 `10/11`：10 个 `gem5.log` 含 `end of SimPoint interval`，
+`benchbase-smallbank/simpoint-1` 只有 `end of warmup, starting to simulate SimPoint`，
+没有完成标志；因此十项结果只能作为 partial 分析，不能作为完整 11-workload 结论。
+已有十项的逐 workload 结果见 [`ten-workload-comparison-per-workload.csv`](06_running/pdip-nru-usefulness-gated-100-v1/ten-workload-comparison-per-workload.csv)、
+汇总见 [`ten-workload-comparison-summary.csv`](06_running/pdip-nru-usefulness-gated-100-v1/ten-workload-comparison-summary.csv)
+和 [`ten-workload-comparison.png`](06_running/pdip-nru-usefulness-gated-100-v1/ten-workload-comparison.png)：
+相对 matched bare PDIP，十项 IPC GeoMean 为 `0.995095x`，FEC stall GeoMean 为
+`0.969132x`；translation requests `461,421,286`，success `451,335,265`，failures
+`10,086,019`，victim evictions `158,810`。这些数值不含 smallbank，待其补跑后再更新完整汇总。
+
+更新时间：2026-09-24
 
 本文仅整理 `results/prefetch_reproduction/` 中目前保留的结果。结论按证据状态分类：**已完成**表示全部 11 个 workload/SimPoint 的 `gem5.log` 均含 `end of SimPoint interval`；**进行中**不使用运行中生成的 `stats.txt` 下结论；**历史诊断**仅可用于定位问题，不能升级为最终性能或 FEC-line 结论。
 
@@ -744,9 +1907,9 @@ find results/prefetch_reproduction/06_running/pdip-replacement-1024-reproduction
 python3 util/prefetch_reproduction/plots/02_final_pdip_bloom/plot_pdip_replacement_per_workload.py
 ```
 
-## 进行中：FDIP 物理 FEC-line 相邻发生间隔
+## 已完成：FDIP 物理 FEC-line 相邻发生间隔
 
-运行目录：[`fdip-fec-line-gap-v1/`](fdip-fec-line-gap-v1/)；因 runner 正在写入，该目录待结束后再迁入 `06_running/`。运行命令为：
+输出目录：[`03_diagnostics/fdip-fec-line-gap-v1/`](03_diagnostics/fdip-fec-line-gap-v1/)。运行命令为：
 
 ```bash
 python3 util/prefetch_reproduction/run_prefetchers.py \
@@ -758,7 +1921,7 @@ find results/prefetch_reproduction/fdip-fec-line-gap-v1 -name gem5.log -print0 \
   | xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
 ```
 
-本次检查时为 **10/11 完成**。`benchbase-smallbank` 在默认 7,200 秒 timeout 处被 runner 终止：日志只有 `end of warmup, starting to simulate SimPoint`，没有完成标记；其余 10 项均已完成。补跑仅针对该 workload，使用 `--timeout 0` 禁用 timeout，不重跑已有的 10 项：
+首次运行中 `benchbase-smallbank` 在默认 7,200 秒 timeout 处停止，随后仅补跑该 workload，使用 `--timeout 0`，没有重跑其余 10 项：
 
 ```bash
 python3 util/prefetch_reproduction/run_prefetchers.py \
@@ -767,17 +1930,26 @@ python3 util/prefetch_reproduction/run_prefetchers.py \
   --out results/prefetch_reproduction/fdip-fec-line-gap-v1
 ```
 
-补跑完成并达到 11/11 后，读取 core1 monitor 的 `fecLineRepeatPairs`、`fecLineRepeatEpochs`、`fecLineRepeatSameEpoch`、`fecLineRepeatAfter1Epoch`、`fecLineRepeatAfter2To3Epochs`、`fecLineRepeatAfter4To7Epochs`、`fecLineRepeatAfter8To15Epochs`、`fecLineRepeatAfter16PlusEpochs`，并按相邻两次同一物理 I-cache line 的 finalized FEC 事件 epoch 差值绘图。
+最终 `11/11` 个 `gem5.log` 均含 `end of SimPoint interval`，`stats.txt` 非空且无
+fatal/panic/assert/timeout。读取 core1 monitor 的
+`fecLineRepeatPairs`、`fecLineRepeatEpochs` 和六个 epoch-gap bucket；每个 workload
+均满足六个 bucket 之和等于 `fecLineRepeatPairs`。
 
 完成后的汇总与绘图命令：
 
 ```bash
 python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fdip_fec_line_gaps.py \
-  --root results/prefetch_reproduction/fdip-fec-line-gap-v1 \
+  --root results/prefetch_reproduction/03_diagnostics/fdip-fec-line-gap-v1 \
   --expected-workloads 11
 ```
 
-该命令生成 `fec-line-epoch-gap.csv`、`.png`、`.pdf`；在 11/11 前会失败，不会把部分结果写成最终图。
+该命令生成 [`fec-line-epoch-gap.csv`](03_diagnostics/fdip-fec-line-gap-v1/fec-line-epoch-gap.csv)、
+[`fec-line-epoch-gap.png`](03_diagnostics/fdip-fec-line-gap-v1/fec-line-epoch-gap.png) 和 PDF。
+全 workload 合计 `7,638,090` 个相邻重复 line pair，平均 epoch gap 为 `58.992`。
+其中 same-epoch `0.981%`、after-1 `3.766%`、after-2--3 `5.537%`、after-4--7
+`42.889%`、after-8--15 `17.518%`、after-16+ `29.310%`。这是 FDIP 原始
+physical-line recurrence 观察，不是 `(trigger,target)` relation recurrence，也不证明
+预取收益或 replacement 因果。
 
 这里刻意采用 FDIP `--fec-monitor`：统计点位于 PDIP training gate 之前，因而测的是原始 FEC line recurrence。`03_diagnostics/eval-pdip-compact-gap/` 的旧图是 PDIP exact-filter `(trigger,target)` confirmation gap，不能替代本项，也不能称为 FEC line recurrence。
 
@@ -802,7 +1974,9 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fdip_fec_line_ga
 
 1. 对外报告 Bloom 选择性时，使用“34,701 / 34,892 单次 `(trigger,target)` correlation 被抑制（99.4526%）”，并附带它不是 FEC-line 指标的说明。
 2. 对外报告性能时，使用容量实验的 IPC geomean 表，并明确 4K PDIP baseline、11 workload、及 Bloom 与容量同时变化的限制。
-3. 对 FEC line 两次出现间隔的结论，等待 `fdip-fec-line-gap-v1/` 全部完成并产出专用 CSV/PNG/PDF 后再写入；不要复用 PDIP compact-gap 图。
+3. 对 FEC line 两次出现间隔的结论，使用已完成的
+   `03_diagnostics/fdip-fec-line-gap-v1/fec-line-epoch-gap.csv/.png/.pdf`；不要复用
+   PDIP compact-gap 图。
 4. 对 replacement，只报告目前的 shadow 观察；在加入预取 outcome attribution 并完成 policy ablation 前，不主张新的 replacement policy。
 ## 已完成：显式 branch position + 单 target PDIP
 
@@ -1152,6 +2326,561 @@ python3 util/prefetch_reproduction/run_prefetchers.py \
   --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
   --out results/prefetch_reproduction/06_running/pdip-nru-old-confidence-100-v1
 ```
+## 已完成：PDIP target demand-use 窗口内外 FDIP 质量统计
+
+实验名：`pdip-fdip-window-demand-v3`，正式输出目录为
+[`03_diagnostics/pdip-fdip-window-demand-v3/`](03_diagnostics/pdip-fdip-window-demand-v3/)。目的：在同一次
+FDIP+PDIP 运行中，以 PDIP predictor hit 打开窗口，以该 hit 绑定的首个 PDIP target
+被 demand 访问结束窗口，比较窗口内外 FDIP 的 issued、useful、late、unused、
+dropped、unresolved、accuracy 和 timely rate。若 target 被取消、丢弃或填充后驱逐，
+窗口也关闭以保持生命周期闭合。计数器位于配置识别出的活动 L1I 的
+`prefetchers0`（FDIP）和 `prefetchers1`（PDIP）；解析器读取 `stats.txt` 最后一个完整
+统计块，并从连接到 processor icache port 的 L1I 中按 FDIP issued 和 PDIP predictor
+activity 选活动 cache；11 项均为 `l1icaches1` / `cores1`。
+
+accuracy 为 `useful/issued`；timely rate 为“预取行被 demand 命中且之前没有 demand
+miss”除以 issued；resolved accuracy 为 `useful/(useful+unused+dropped)`。late 是
+demand miss 先于 FDIP fill 的事件，可与最终 unused 重叠。unresolved 是 measurement
+结束仍在途或已填入但未发生 demand use/eviction 的请求，不进入 resolved accuracy。
+对每一侧检查 `useful + unused + dropped + unresolved == issued`。fill 归因查看 MSHR 本
+次实际 serviceable targets，避免仅按 response packet requestor ID 漏掉合并请求；同一
+物理行的多请求逐条保存，不互相覆盖。
+
+实现已完成：`Base` 提供 demand outcome hook，`Multi` 向 children 传递共享 PDIP window
+tracker，FDIP 跟踪每条 issued request 的 fill/use/late/eviction/drop 生命周期，PDIP 为
+每个 predictor hit 分配 token，并将 token 从 pending request 传递到 issued/resident
+line，在 demand 访问 target 时关闭。同一物理行保留多个 token，drop 通过请求身份
+只关闭对应 token。窗口守恒统计为 `pdipWindowHits`、
+`pdipWindowsClosed` 和 `pdipWindowsUnclosed`。
+
+旧的 `pdip-fdip-window-v1` 使用“target 发出即关闭”的短窗口定义。
+[`pdip-fdip-window-demand-v2/`](03_diagnostics/pdip-fdip-window-demand-v2/) 虽然
+11/11 完成，但对同一物理行仅保存一个窗口 token，后续 PDIP 发往该行会覆盖旧
+token；其窗口外仅 2,239 个 FDIP issued、未闭合窗口 218,238 个，因此该结果
+**归因失效，不用于结论**。v1/v2 的原始文件均保留。
+
+修复后的功能 smoke：[`pdip-fdip-window-demand-smoke-v5/`](05_smoke_setup/pdip-fdip-window-demand-smoke-v5/)，
+benchbase-noop，100K warmup + 500K measurement，已完成 `1/1` 且 `gem5.log` 含
+`end of SimPoint interval`。FDIP issued 为窗口内 `78,877`、窗口外 `6,103`，
+accuracy/timely rate 为 `0.209846/0.129445`，PDIP hits/closed/unclosed 为
+`57,476/57,475/1`；两侧 outcome 守恒。修复前同配置 smoke 的窗口外 issued 仅
+`439`，未闭合窗口 `77`。这只验证 token 生命周期和计数，不作为正式 workload 结论。
+
+v3 正式实验采用 11 个 baseline quick-point、PDIP baseline、8192-entry BTB、
+10M warmup + 100M measurement。完成判据为每项 `gem5.log` 含
+`end of SimPoint interval` 且 `stats.txt` 非空；随后分析活动 L1I 的 FDIP 计数，
+检查每项窗口内外 `useful + unused + dropped + unresolved == issued`，并生成
+逐 workload CSV、PNG、PDF。由于窗口可以重叠，完成后必须先检查窗口外 FDIP
+issued 样本量，再评价窗口内外准确率；timely useful 与 useful 相同时，late 仍需
+单独解释。
+
+正式实验命令（11 个 baseline quick-point workload/SimPoint，PDIP baseline，8192-entry
+BTB，10M warmup + 100M measurement，16 并发）：
+
+```bash
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind simpoint --config pdip --jobs 16 --timeout 12000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/pdip-fdip-window-demand-v3
+```
+
+完成检查：
+
+```bash
+find results/prefetch_reproduction/03_diagnostics/pdip-fdip-window-demand-v3 \
+  -path '*/pdip/simpoint-*/gem5.log' -print0 | \
+  xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
+```
+
+分析与 PNG/PDF 图：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fdip_pdip_window.py \
+  results/prefetch_reproduction/03_diagnostics/pdip-fdip-window-demand-v3 \
+  --csv results/prefetch_reproduction/03_diagnostics/pdip-fdip-window-demand-v3/fdip-pdip-window.csv \
+  --expected-workloads 11
+```
+
+最终 `11/11` 个 workload 通过完成门禁，逐 workload 的窗口内外
+`useful + unused + dropped + unresolved == issued`，最大绝对 balance delta 为 0。
+合计 FDIP issued 为窗口内 `130,107,389`、窗口外 `3,883,002`，即 `97.102%` 位于
+PDIP-hit 窗口内；窗口内/外 useful 分别为 `50,053,148` 和 `1,340,312`，对应
+加权 accuracy `38.471%` 和 `34.517%`。窗口内/外 timely useful 与 useful 完全相同，
+因此该实现的 timely rate 在这组数据中没有增加区分信息；late 仍分别有
+`9,905,736` 和 `237,849`，unused 分别为 `48,740,310` 和 `1,599,706`，dropped
+分别为 `31,311,426` 和 `942,902`。PDIP hit/window closed/unclosed 合计为
+`414,497,656 / 414,497,638 / 18`。
+
+产物：[`fdip-pdip-window.csv`](03_diagnostics/pdip-fdip-window-demand-v3/fdip-pdip-window.csv)、
+[`fdip-pdip-window.png`](03_diagnostics/pdip-fdip-window-demand-v3/fdip-pdip-window.png) 和 PDF。
+该实验只说明 PDIP-hit 窗口与 FDIP outcome 的相关分布；窗口由 predictor hit 定义，
+不能作为 PDIP 带来 IPC/FEC 收益的因果证明，且 18 个未闭合窗口不纳入 resolved accuracy。
+
+### 当前可用诊断：`pdip-fdip-window-demand-formal-v4-20261004-143100`
+
+v4 使用同一套已验证 instrumentation 和 11 个 quick SimPoint。`benchbase-smallbank`
+在 12,000 秒超时；其后续 retry 按用户要求于 `2026-10-04T21:18:03+08:00`
+手动停止，未出现完成标记。因此 v4 保持 **rejected/incomplete**，本节只分析已经同时满足
+`gem5.log` 含 `end of SimPoint interval`、`stats.txt` 非空的 **10/11** workload；smallbank
+及 retry 的 partial `stats.txt` 均排除，不发布 11-workload aggregate。
+
+离线分析产物：[`10-workload CSV`](06_running/pdip-fdip-window-demand-formal-v4-20261004-143100/fdip-pdip-window-10.csv)、
+[`PNG`](06_running/pdip-fdip-window-demand-formal-v4-20261004-143100/fdip-pdip-window-10.png)、
+[`PDF`](06_running/pdip-fdip-window-demand-formal-v4-20261004-143100/fdip-pdip-window-10.pdf)。
+
+10 个已完成 workload 的 FDIP 结果如下。`accuracy` 为 `useful/issued`；当前实现中每个
+workload 的 `timely rate` 都与 accuracy 相同，因此表中以 accuracy 代表两者；`delta` 为
+窗口内减窗口外的百分点。
+
+| workload | window issued | outside issued | window accuracy/timely | outside accuracy/timely | delta |
+|---|---:|---:|---:|---:|---:|
+| benchbase-noop | 16,169,153 | 458,343 | 23.166% | 16.337% | +6.829 pp |
+| benchbase-sibench | 20,934,063 | 503,746 | 39.646% | 32.910% | +6.737 pp |
+| benchbase-tatp | 20,926,479 | 661,796 | 34.362% | 23.255% | +11.108 pp |
+| benchbase-tpcc2.no_security_features | 2,706,815 | 53,541 | 29.085% | 23.210% | +5.874 pp |
+| benchbase-twitter | 9,114,999 | 169,493 | 45.911% | 33.866% | +12.045 pp |
+| benchbase-voter | 8,772,761 | 125,855 | 44.530% | 29.966% | +14.564 pp |
+| benchbase-ycsb | 9,453,747 | 151,910 | 44.813% | 36.130% | +8.683 pp |
+| kafka.final | 3,619,210 | 83,950 | 51.358% | 45.626% | +5.732 pp |
+| tomcat.dacapo-new | 2,356,577 | 86,396 | 53.691% | 47.095% | +6.596 pp |
+| verilator | 11,675,327 | 943,193 | 58.769% | 63.468% | -4.698 pp |
+
+按原始请求数加总，窗口内为 `105,729,131 issued / 42,336,793 useful`，accuracy 和
+timely rate 均为 **40.043%**；窗口外为 `3,238,223 / 1,234,600`，均为 **38.126%**。
+窗口内相对窗口外高 **1.917 个百分点**；排除 unresolved 后的 resolved accuracy 为
+**40.043% vs 38.127%**，结论几乎相同。窗口内 issued 占两类总请求 **97.028%**，所以
+加权 aggregate 主要由窗口内样本决定；窗口外仍有 3.24M 个请求，样本量不是零。
+
+原始 outcome 计数也闭合：窗口内 `unused=38,174,537`、`dropped=25,215,868`、
+`unresolved=1,933`，窗口外分别为 `1,185,423`、`818,086`、`114`，两侧每个 workload
+均满足 `issued = useful + unused + dropped + unresolved`。`late` 是重叠诊断标签，窗口内
+为 `7,823,079`、窗口外为 `180,878`，不能与上述 outcome 再相加。
+
+因此，现有 10 个 workload 支持的观察是：PDIP hit→首个 target demand-use 窗口内，FDIP
+准确率没有大幅下降，aggregate 反而略高，9/10 workload 为正差值；`verilator` 是唯一反例。
+这不能证明 PDIP hit 导致控制流改变，也不能证明窗口内 FDIP 预取带来性能收益。当前 timely
+定义为“use 前没有 demand miss”，而本批数据中 timely useful 与 useful 完全相同；若要让
+及时性区分“命中但来晚”和“及时命中”，需要后续运行产生可观察的 late-use 样本或增加更细的
+需求/填充时间戳统计。
+
+可复现的离线命令：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fdip_pdip_window.py \
+  results/prefetch_reproduction/06_running/pdip-fdip-window-demand-formal-v4-20261004-143100 \
+  --csv results/prefetch_reproduction/06_running/pdip-fdip-window-demand-formal-v4-20261004-143100/fdip-pdip-window-10.csv \
+  --plot-prefix results/prefetch_reproduction/06_running/pdip-fdip-window-demand-formal-v4-20261004-143100/fdip-pdip-window-10 \
+  --expected-workloads 10
+```
+
+## 已完成：FEC call/return control-region attribution v1
+
+实验名：`fec-call-region-v1`。类别：`06_running`。目的：在 FDIP + monitor-only
+PDIP 的正式 quick SimPoint 运行中，按动态提交的 call/return 栈状态归类 FEC，区分
+`before_first_call`、`call_to_return`、`return_to_next_call` 和 `unknown`，同时统计
+FEC event 数与 decode stall cycles。归类快照取第一次 decode starvation；trigger cause
+和 branch type 作为独立字段保留，不能替代调用区间。
+
+输出目录：[`06_running/fec-call-region-v1/formal-v2/`](06_running/fec-call-region-v1/formal-v2/)。旧的
+`formal/` 目录是字段扩展前被中断的运行，不纳入正式统计。
+范围为 `01_baseline/eval-pdip-baseline/quick-points.csv` 选出的 11 个 workload/SimPoint，
+10M warmup + 100M measurement，8192-entry BTB，`build/X86/gem5.fast`，16 并发，开启
+PDIP debug SQLite。正式启动命令：
+
+```bash
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind simpoint --config pdip-monitor \
+  --pdip-profile baseline --pdip-debug-db --jobs 16 --timeout 24000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v2
+```
+
+每个 workload 的完成条件是对应 `gem5.log` 含 `end of SimPoint interval`、`stats.txt`
+非空、无 fatal/panic/assert/timeout，且 `pdip-debug.sqlite.core1` 非空并通过
+`PRAGMA integrity_check`。分析脚本从活动 core1 monitor 的 SQLite 与 stats 最后完整块
+读取 event/cycle/commit 计数，检查 region accounting 闭合，并生成：
+
+```bash
+python3 util/prefetch_reproduction/analyze_fec_control_region.py \
+  --root results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v2 \
+  --output-dir results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v2/analysis \
+  --core 1
+```
+
+正式结果已达到 `11/11`：所有 `gem5.log` 含 `end of SimPoint interval`，`stats.txt`
+非空，core1 SQLite 非空且通过完整性检查，未发现 fatal/panic/assert/timeout。总 FEC 为
+`7,692,954 events`、`96,544,197 decode stall cycles`。其中 `call_to_return` 为
+`7,544,433 events`、`94,222,974 cycles`，分别占 `98.069%` 和 `97.596%`；逐 workload
+stall-share 的 GeoMean 为 `96.974%`，event-share 的 GeoMean 为 `97.322%`。
+
+`call_to_return` 的 trigger cause 交叉统计如下：`btb_target_miss` 为 `4,079,751`
+events/`56,383,974` cycles（该区间 stall cycles 的 `59.841%`），`last_taken` 为
+`2,237,048`/`23,727,030`（`25.182%`），`resteer` 为 `706,014`/`8,310,706`
+（`8.820%`），`direction_mispredict` 为 `521,620`/`5,801,264`（`6.157%`）。单事件
+stall 长度中，`11--50 cycles` 占 `51.797%` events 和 `70.544%` cycles；`51 cycles`
+以上只占 `2.518%` events，但贡献 `15.306%` cycles。
+
+逐 workload 的 `call_to_return` event/stall share 和 stall 密度为：
+
+| workload | event share | stall share | stall cycles / 1K commits |
+|---|---:|---:|---:|
+| benchbase-noop | 99.995% | 99.997% | 94.327 |
+| benchbase-sibench | 99.847% | 99.826% | 80.462 |
+| benchbase-smallbank | 95.509% | 93.865% | 98.272 |
+| benchbase-tatp | 99.994% | 99.994% | 86.887 |
+| benchbase-tpcc2 | 87.362% | 89.970% | 16.686 |
+| benchbase-twitter | 94.571% | 91.822% | 27.542 |
+| benchbase-voter | 97.397% | 97.093% | 33.619 |
+| benchbase-ycsb | 97.450% | 96.333% | 24.834 |
+| kafka | 99.490% | 99.144% | 11.324 |
+| tomcat | 99.865% | 99.683% | 8.247 |
+| verilator | 99.861% | 99.683% | 18.754 |
+
+`call_to_return` 的 call→首次 decode stall 指令距离为 `0--10`、`11--100`、
+`101--1000`、`1001--10000`、`10001+` 五档，event 数分别为 `1,486,355`、
+`2,470,038`、`1,413,268`、`932,817`、`1,241,955`。因此 `52.44%` 的 event 在 call
+后 100 条提交指令内发生，剩余 `47.56%` 位于更远的函数体位置；这支持“函数调用区间相关”，
+但不支持“call 指令本身导致 L1-I miss”。
+
+为获得更细的 breakdown，基于同一份逐事件 CSV 新增了流式分析（不重新运行 gem5）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_call_distance.py \
+  --events results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v2/analysis/fec-control-region-events.csv \
+  --output-dir results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v2/analysis/fec-call-distance
+```
+
+细分结果的分母仍是 `call_to_return` 的 `7,544,433 events` 和 `94,222,974 stall
+cycles`，且指令距离、周期距离两套 bin 都分别闭合到 100%：
+
+| call→首次 stall 的提交指令距离 | FEC events | event share | stall cycles | stall share |
+|---|---:|---:|---:|---:|
+| 0 | 983,935 | 13.042% | 7,588,525 | 8.054% |
+| 1--10 | 502,420 | 6.659% | 6,229,145 | 6.611% |
+| 11--50 | 1,687,741 | 22.371% | 22,398,665 | 23.772% |
+| 51--100 | 782,297 | 10.369% | 9,878,367 | 10.484% |
+| 101--1000 | 1,413,268 | 18.733% | 19,278,423 | 20.460% |
+| 1001--10000 | 932,817 | 12.364% | 12,447,451 | 13.211% |
+| 10001+ | 1,241,955 | 16.462% | 16,402,398 | 17.408% |
+
+因此 `0--100` 条提交指令内为 `52.441% events / 48.921% stall cycles`，而 `10001+`
+条仍有 `16.462% events / 17.408% stall cycles`。按首次 stall 的周期距离，`0--10`
+cycles 为 `10.927% events / 8.785% stall cycles`，`101--250` cycles 为
+`12.680% / 13.296%`，`10001+` cycles 为 `16.535% / 18.118%`。这说明部分事件
+紧跟 call 发生，但也有显著比例是在函数体执行较深处才首次产生 decode starvation。
+
+同时生成 cause/workload 交叉表。按 trigger cause，`btb_target_miss` 占该区间
+`59.841%` stall cycles，其中 `0--100` 条指令内的比例为 `57.797%`；`last_taken`、
+`resteer`、`direction_mispredict` 的对应比例分别为 `40.285%`、`26.093%`、`30.676%`。
+这些 cause 是触发上下文，不能单独证明 call 或 branch 指令直接造成 L1-I cache miss。
+
+`return_to_next_call` 为 `75,822 events`/`1,108,740 cycles`，`unknown` 为
+`72,698`/`1,212,465`；`before_first_call` 只有 1 个 event。smallbank 的 unknown
+为 `57,596 events`/`1,025,704 cycles`，tpcc2 为 `13,570`/`160,765`，这两个 workload
+需要优先检查 syscall/异常控制流和 unmatched return。`stall_cycles_per_1k_commits`
+用于区分执行时间长短，不能据此把控制流区间归因成 L1-I cache 根因；cause 也只是 trigger
+上下文，不是 L1-I、prefetch 或 memory hierarchy 的物理根因。
+
+逐事件结果和图表：
+[`fec-control-region-events.csv`](06_running/fec-call-region-v1/formal-v2/analysis/fec-control-region-events.csv)、
+[`fec-control-region-by-workload.csv`](06_running/fec-call-region-v1/formal-v2/analysis/fec-control-region-by-workload.csv)、
+[`fec-control-region-by-cause.csv`](06_running/fec-call-region-v1/formal-v2/analysis/fec-control-region-by-cause.csv)、
+[`fec-control-region-stall-cycles.png`](06_running/fec-call-region-v1/formal-v2/analysis/fec-control-region-stall-cycles.png)、
+[`fec-control-region-stall-cycles.pdf`](06_running/fec-call-region-v1/formal-v2/analysis/fec-control-region-stall-cycles.pdf)。
+
+Call 距离 breakdown 产物：
+[`fec-call-distance-summary.csv`](06_running/fec-call-region-v1/formal-v2/analysis/fec-call-distance/fec-call-distance-summary.csv)、
+[`fec-call-distance-by-cause.csv`](06_running/fec-call-region-v1/formal-v2/analysis/fec-call-distance/fec-call-distance-by-cause.csv)、
+[`fec-call-distance-by-workload.csv`](06_running/fec-call-region-v1/formal-v2/analysis/fec-call-distance/fec-call-distance-by-workload.csv)、
+[`fec-call-distance-breakdown.png`](06_running/fec-call-region-v1/formal-v2/analysis/fec-call-distance/fec-call-distance-breakdown.png)、
+[`fec-call-distance-breakdown.pdf`](06_running/fec-call-region-v1/formal-v2/analysis/fec-call-distance/fec-call-distance-breakdown.pdf)。
+
+## 已完成：FEC 动态函数体长度与 stall 相对位置 formal-v3
+
+实验名：`fec-call-region-v1/function-body-formal-v3`。类别：`06_running`。目的：
+在嵌套和递归调用下，以每次动态 call 的 frame ID 匹配 return，记录 inclusive
+函数体长度、扣除直接子 frame 后的 exclusive 函数体长度，以及首次 decode stall
+距 call 的两种提交指令距离。未匹配 return 和测量结束时仍打开的 frame 单独记录，
+不纳入可归一化函数体比例。沿用 FDIP + monitor-only PDIP、8192-entry BTB、
+10M warmup + 100M measurement 和 11 个 quick SimPoint；每个任务超时 24000 秒，
+最多 16 个并发任务，使用重新编译的 `build/X86/gem5.fast`。
+
+输出目录：[`06_running/fec-call-region-v1/formal-v3/`](06_running/fec-call-region-v1/formal-v3/)。
+旧 `formal-v2` 数据没有动态函数体长度，不能用于本次比例结论。独立 smoke
+[`function-body-smoke-v2/`](06_running/fec-call-region-v1/function-body-smoke-v2/)
+已完成 smoke 的 inclusive/exclusive 父子守恒检查通过，stall-cycle accounting 闭合。
+
+启动命令（从 `/data1/GB/gem5` 执行）：
+
+```bash
+python3 util/prefetch_reproduction/run_prefetchers.py \
+  --checkpoint-kind simpoint --config pdip-monitor \
+  --pdip-profile baseline --pdip-debug-db --jobs 16 --timeout 24000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv \
+  --out results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v3
+```
+
+完成门禁已通过：11/11 个 `gem5.log` 含 `end of SimPoint interval`，各自 `stats.txt`
+和 core1 的 `pdip-debug.sqlite` 非空，日志无 fatal/panic/assert/timeout，
+SQLite `PRAGMA integrity_check=ok`，数据库 stall-cycle 总数与 stats 闭合，
+已完成 frame 的 inclusive/exclusive 长度满足父子守恒。检查完成标记的命令：
+
+```bash
+find results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v3 \
+  -path '*/pdip-monitor/simpoint-*/gem5.log' -print0 | \
+  xargs -0 -r rg -l 'end of SimPoint interval' | wc -l
+```
+
+分析和绘图命令：
+
+```bash
+python3 util/prefetch_reproduction/analyze_fec_control_region.py \
+  --root results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v3 \
+  --output-dir results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v3/analysis \
+  --core 1
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_function_body.py \
+  --events results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v3/analysis/fec-control-region-events.csv \
+  --output-dir results/prefetch_reproduction/06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body
+```
+
+上述脚本从 core1 monitor 的 SQLite `passive_fec_events` 和
+`passive_call_frames`、以及 `stats.txt` 最后完整测量块读取数据；原始记录用于审计，
+本节只展示 stall-cycle share、提交距离和动态函数体长度。
+
+正式结果为 `11/11` workload，FEC stall 总计 `96,544,197 cycles`。
+`call_to_return` 为 `94,222,974 cycles`，占 `97.596%`；逐 workload GeoMean 为
+`96.974%`。其余区间为 `return_to_next_call` `1,108,740 cycles`（`1.148%`）、
+`unknown` `1,212,465 cycles`（`1.256%`）和 `before_first_call` `18 cycles`。
+这些是动态控制流区间相关性，不等价于 call 或 return 指令直接造成 L1-I miss。
+
+每个 workload 的 `call_to_return` 结果如下；`stall/1K` 是该区间 stall cycles
+除以该 workload 的 committed instructions 后乘 1000，call/return/unmatched 是
+动态调用栈计数：
+
+| workload | stall cycles | stall share | stall/1K | calls | returns | unmatched returns |
+|---|---:|---:|---:|---:|---:|---:|
+| benchbase-noop | 17,758,189 | 99.997% | 94.327 | 2,763,684 | 2,761,000 | 23 |
+| benchbase-sibench | 16,142,644 | 99.826% | 80.462 | 3,501,002 | 3,500,997 | 28 |
+| benchbase-smallbank | 19,148,779 | 93.865% | 98.272 | 3,446,104 | 3,465,412 | 19,319 |
+| benchbase-tatp | 17,185,704 | 99.994% | 86.887 | 3,305,197 | 3,304,646 | 58 |
+| benchbase-tpcc2.no_security_features | 1,949,688 | 89.970% | 16.686 | 1,361,914 | 1,425,646 | 63,732 |
+| benchbase-twitter | 4,955,446 | 91.822% | 27.542 | 2,465,136 | 2,465,130 | 1 |
+| benchbase-voter | 5,968,023 | 97.093% | 33.619 | 2,429,558 | 2,446,798 | 17,240 |
+| benchbase-ycsb | 4,468,846 | 96.333% | 24.834 | 2,470,446 | 2,470,434 | 0 |
+| kafka.final | 2,074,760 | 99.144% | 11.324 | 1,748,889 | 1,748,994 | 116 |
+| tomcat.dacapo-new | 1,449,266 | 99.683% | 8.247 | 1,540,014 | 1,539,970 | 37 |
+| verilator | 3,121,629 | 99.683% | 18.754 | 124,305 | 124,305 | 3 |
+
+函数体长度只对已经匹配 return 的 frame 做归一化，覆盖 `93,986,103` stall cycles；
+仍未返回的 frame 对应 `236,871` stall cycles，单独列在 coverage CSV。inclusive 定义为
+`return_commit_inst - call_commit_inst`，包含嵌套子调用；exclusive 在此基础上扣除
+直接子 frame 的 call 指令和 inclusive 指令。inclusive 的 stall-cycle share
+在 `0%/0--10%/10--25%/25--50%/50--75%/75--100%` 分别为
+`8.060%/34.678%/11.938%/11.813%/10.904%/30.667%`；exclusive 分别为
+`8.060%/14.814%/14.663%/26.990%/27.262%/16.271%`。11-workload GeoMean
+的 `0--10%` stall-cycle share 为 inclusive `32.348%`、exclusive `15.011%`。
+这说明嵌套调用会显著改变 stall 在当前 frame 函数体中的相对位置，不能只用
+inclusive 长度代替 exclusive 长度。
+
+匹配 frame 共 `25,152,775` 个，未匹配 frame `3,474` 个；11 个 workload 的
+inclusive/exclusive 父子守恒错误数均为 0。按 `call_target` 聚合的动态函数体长度
+在 `fec-function-length-by-target.csv` 中给出每个 workload/target 的调用次数、
+inclusive/exclusive mean、min 和 max；这是一组动态调用样本统计，不是静态符号表。
+
+逐 workload 的动态函数体平均指令数如下；inclusive 和 exclusive 的差异直接体现
+嵌套调用的影响：
+
+| workload | inclusive mean instructions | exclusive mean instructions |
+|---|---:|---:|
+| benchbase-noop | 1,805.53 | 67.08 |
+| benchbase-sibench | 1,605.18 | 56.30 |
+| benchbase-smallbank | 1,397.14 | 55.55 |
+| benchbase-tatp | 1,602.65 | 58.69 |
+| tpcc2 | 1,841.02 | 84.80 |
+| twitter | 787.59 | 72.01 |
+| voter | 1,045.14 | 72.08 |
+| ycsb | 786.38 | 71.86 |
+| kafka | 1,220.96 | 101.09 |
+| tomcat | 990.49 | 110.55 |
+| verilator | 4,091.94 | 1,338.04 |
+| **GeoMean** | **1,392.82** | **95.20** |
+
+正式 CSV 和图表：
+[`fec-control-region-summary.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-control-region-summary.csv)、
+[`fec-control-region-by-workload.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-control-region-by-workload.csv)、
+[`fec-control-region-by-cause.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-control-region-by-cause.csv)、
+[`fec-control-region-stall-cycles.png`](06_running/fec-call-region-v1/formal-v3/analysis/fec-control-region-stall-cycles.png)、
+[`fec-control-region-stall-cycles.pdf`](06_running/fec-call-region-v1/formal-v3/analysis/fec-control-region-stall-cycles.pdf)。
+
+函数体结果（本节不展示 event share）：
+[`fec-function-body-coverage.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body/fec-function-body-coverage.csv)、
+[`fec-function-frame-length-by-workload.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body/fec-function-frame-length-by-workload.csv)、
+[`fec-function-frame-length-geomean.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body/fec-function-frame-length-geomean.csv)、
+[`fec-function-frame-length-stats.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body/fec-function-frame-length-stats.csv)、
+[`fec-function-length-by-target.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body/fec-function-length-by-target.csv)。
+
+动态指令数 breakdown：
+[`fec-function-body-dynamic-instructions.png`](06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body/fec-function-body-dynamic-instructions.png)、
+[`fec-function-body-dynamic-instructions.pdf`](06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body/fec-function-body-dynamic-instructions.pdf)。
+
+函数体 stall-cycle breakdown：
+[`fec-function-body-stall-cycles.png`](06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body/fec-function-body-stall-cycles.png)、
+[`fec-function-body-stall-cycles.pdf`](06_running/fec-call-region-v1/formal-v3/analysis/fec-function-body/fec-function-body-stall-cycles.pdf)。
+图中的 GeoMean breakdown 栏将各 bin 的逐 workload 几何平均归一化到 100% 以便显示，
+未归一化的几何平均值保留在 `fec-function-frame-length-geomean.csv`。
+
+formal-v3 的 call 距离 breakdown 只报告 stall-cycle share：指令距离 `0--100`
+占 `48.921%`，`0--500` 占 `66.191%`，`10001+` 占 `17.408%`；周期距离
+`0--100` 占 `36.602%`，`0--500` 占 `58.260%`，`10001+` 占 `18.118%`。
+这些数字说明部分 stall 紧随 call，但相当比例发生在较深的函数体位置。
+
+在同一批 `call_to_return` event 上进一步使用不重叠的提交指令距离区间
+`0--10`、`11--30`、`31--60`、`61--100` 和 `101+`。这里的距离是从已提交
+call 到该 FEC 第一次观察到 decode stall 的 committed-instruction 数，分母是
+该区间的全部 `94,222,974` stall cycles，不重复统计 event：
+
+| call 到首次 stall 的提交指令距离 | stall cycles | stall-cycle share |
+|---|---:|---:|
+| `0--10` | 13,817,670 | 14.665% |
+| `11--30` | 15,831,461 | 16.802% |
+| `31--60` | 8,865,223 | 9.409% |
+| `61--100` | 7,580,348 | 8.045% |
+| `101+` | 48,128,272 | 51.079% |
+| **合计** | **94,222,974** | **100.000%** |
+
+因此 `0--100` 合计为 `48.921%`，`101+` 为 `51.079%`。这比原来的
+`0--100` 单一 bin 能更清楚地区分 call 后早期、中段和函数体较深处的 stall；其中
+`101+` 仍是最大部分，不能把该结果表述为 stall 主要集中在 call 的前 100 条指令内。
+
+逐 workload 的 stall-cycle share 如下：
+
+| workload | `0--10` | `11--30` | `31--60` | `61--100` | `101+` |
+|---|---:|---:|---:|---:|---:|
+| benchbase-noop | 19.873% | 18.812% | 10.207% | 7.113% | 43.995% |
+| benchbase-sibench | 12.059% | 15.879% | 9.357% | 7.911% | 54.794% |
+| benchbase-smallbank | 15.160% | 17.619% | 10.318% | 7.343% | 49.560% |
+| benchbase-tatp | 14.015% | 16.035% | 9.912% | 7.521% | 52.517% |
+| benchbase-tpcc2.no_security_features | 25.692% | 12.769% | 10.964% | 7.438% | 43.137% |
+| benchbase-twitter | 13.155% | 18.385% | 5.174% | 13.027% | 50.259% |
+| benchbase-voter | 14.144% | 23.710% | 9.781% | 11.897% | 40.468% |
+| benchbase-ycsb | 13.040% | 17.056% | 8.975% | 7.586% | 53.343% |
+| kafka.final | 10.808% | 11.336% | 10.559% | 12.493% | 54.804% |
+| tomcat.dacapo-new | 10.155% | 11.326% | 8.740% | 12.118% | 57.661% |
+| verilator | 2.538% | 1.961% | 1.996% | 2.156% | 91.350% |
+
+逐 workload share 的几何平均（先按 workload 求几何平均，再归一化到 100%）为
+`12.975% / 13.986% / 8.547% / 8.539% / 55.952%`。未归一化的几何平均值保留在
+`fec-call-distance-detailed-geomean.csv`；几何平均只用于比例，不用于原始 stall
+cycle 数。该 breakdown 仍是 call/return 控制流位置的描述，不证明 call 指令本身、
+branch 或某一种 cache/memory 机制造成了 FEC。
+
+Call 距离产物：
+[`fec-call-distance-summary.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-summary.csv)、
+[`fec-call-distance-by-cause.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-by-cause.csv)、
+[`fec-call-distance-by-workload.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-by-workload.csv)、
+[`fec-call-distance-breakdown.png`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-breakdown.png)、
+[`fec-call-distance-breakdown.pdf`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-breakdown.pdf)、
+逐 workload 综合图 [`fec-call-workload-breakdown.png`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-workload-breakdown.png)、
+[`fec-call-workload-breakdown.pdf`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-workload-breakdown.pdf)。
+
+细分距离产物：
+[`fec-call-distance-detailed-summary.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-detailed-summary.csv)、
+[`fec-call-distance-detailed-by-workload.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-detailed-by-workload.csv)、
+[`fec-call-distance-detailed-geomean.csv`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-detailed-geomean.csv)、
+[`fec-call-distance-detailed-stall-cycles.png`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-detailed-stall-cycles.png)、
+[`fec-call-distance-detailed-stall-cycles.pdf`](06_running/fec-call-region-v1/formal-v3/analysis/fec-call-distance/fec-call-distance-detailed-stall-cycles.pdf)。
+
+
+## fec-control-line-window-v1-20261002-144930：以动态 cache line 衡量控制流目标窗口
+
+实验输出：[原始及派生数据](06_running/fec-control-line-window-v1-20261002-144930/)。两组 matched arm 为 passive（FDIP + monitor-only PDIP）和 active（FDIP + baseline PDIP）。统一使用当前 quick-points 的 11 个 workload：verilator、kafka.final、benchbase-tpcc2.no_security_features、tomcat.dacapo-new、benchbase-ycsb、benchbase-twitter、benchbase-voter、benchbase-smallbank、benchbase-tatp、benchbase-sibench、benchbase-noop。两组同时运行，各 jobs=16，每 workload timeout=24000 秒；BTB=8192，正式 warmup=10M、measurement=100M。
+
+binary 由 `build/X86/gem5.fast` 编译后复制到本实验 `binary/gem5.fast`，避免后续构建改变正在运行的输入；本轮 SHA256 `70656ab089b5e8ae5ffd611743f6ea42c370819fda699a3c8fe5164bbed96c20`（旧二进制及数据保留在 attempts/pre-request-lifetime-fix）。二进制和 workload/SimPoint 输入 hash 记录在 experiment.json/run-status.json。
+
+全局窗口包括正确路径的 call 和 return；局部窗口包括其他 taken branch/直接或间接跳转，以及误预测恢复到 fall-through。正确预测也纳入。目标所在的动态 byte-line 访问段为第 1 段，沿实际正确路径推进；连续同 line 取指合并，离开后回访或控制转移重新进入同 line 算新段。hit、miss、frontend buffer reuse 均推进窗口；retry 不新增请求。一个 FTQ 可覆盖不同数量的 line，保留 FTQ ID 作辅助。N=1/2/4/8/16/32 同时分析；32 之后记录为位置 33。新全局切换替换全局窗口并清除局部窗口，新局部切换只替换局部窗口，另外记录测量边界/系统调用导致的截断。
+
+取指阶段为真实 demand request 分配稳定 ID，把宏指令的两侧字节请求保留到 retire。提交确认字节来源属于正确路径，距离按被确认的动态 line 访问段计数，提交指令数量和提交时间不参与距离/时间门禁。目标 miss 可以早于分支提交。miss/refill/stall 的独立生命周期由真实 request 持有，FTQ 只作上下文；来源 FTQ 被 squash 后撤销其 trigger/redirect 证据，仍保留真实请求记录。每个正确路径确认的 miss 都必须产生退休结果，独立 decode 回调计数与 canonical stall 计数逐请求核对；warmup 跨界请求单列，stall 在 ROI 边界清零，不混入 ROI 请求分母。miss/refill/stall 通过同一个 request 关联；跨行指令可确认两侧 miss。FEC 的窗口归属固定为该请求第一次被正确路径使用的位置。MSHR 服务实例用 fill_id 记录，多个需求 target 可以共享 fill。buffer reuse 不记为 L1 hit。
+
+五类为 global_only、local_only、global_and_local、outside_windows、association_unknown；outside 表示关联完整且在两窗口外，unknown 表示无法关联，两者分开。窗口归属与 L1-I/prefetch/ITLB/service_path 是交叉维度，不强制成为互斥根因。unknown 保留在所有 FEC 的分母中。主汇总 Aggregate=各 workload 分组 stall cycles 加总/全部 FEC stall cycles 加总。GeoMean 独立报告各比例和 rate，包含零值；有无效分母时记 undefined，不堆成或重新归一化为 100%。N=8 图仅作主展示，同时给完整 N 曲线。
+
+`line_window_counts` 的 requests/hits/misses 是 measurement 中实际访问 L1-I、并被正确路径确认的唯一请求；visits 是正确路径 byte-line 访问段，含 buffer reuse。`line_window_lines` 的 requests/hits/misses 是所有实际 L1-I demand 请求，含未确认投机请求；visits 仍是正确路径访问段。`line_window_requests` 保存所有 measurement demand miss，未确认行只称 unconfirmed，不能直接称为错路径。历史从 warmup 保留；初始 measurement 的访问段片段单列 boundary。reuse_distance 是所有实际需求请求之间不同 physical line 的精确数量；resident uses 是前一次驻留期间实际需求服务次数，含投机访问。首次观测或缺历史不声称严格 cold miss。检查低使用频率→eviction→控制流回访→miss→stall 的链；窗口覆盖、eviction、ITLB miss 或 memory service 单独均不能证明上游根因。active 预取结论需实际 issue/arrival/use/eviction，passive 的机会不能充当实际 coverage。
+
+完成门禁：每组 11/11 日志有 end of SimPoint interval，stats 非空，无 fatal/panic/assert/timeout；smoke callEntries/returnEntries 非零，66 个 core DB integrity=ok；五类 event/cycle 与 finalizedFECs/fecDecodeStallCycles 闭合，请求 hits+misses=requests，正确路径请求不超过全部实际请求，目标第 1 行与控制目标吻合，一个 demand request 不重复 finalize；所有正确路径确认 miss 与 retiredMisses 闭合，无 stall 的请求与 filteredNoDecodeStall 闭合，有 stall 的请求/独立周期逐项与 FEC event/stall 闭合；检查残留进程。完成后自动分析、出图、更新本条目并归档 03_diagnostics；不对部分正式 workload 生成 Aggregate/GeoMean。
+
+实现与分析脚本：[分析](../../util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_control_line_window.py)、[双 arm 流程](../../util/prefetch_reproduction/plots/03_diagnostics/run_fec_control_line_window.py)。源码快照在 source-before/，不回退此前未提交修改。
+
+编译及语义测试（工作目录 /data1/GB/gem5）：
+
+```bash
+scons build/X86/gem5.fast -j16
+python3 util/prefetch_reproduction/plots/03_diagnostics/test_fec_control_line_window.py
+```
+
+smoke 命令（100K warmup + 500K measurement，两组同时启动）：
+
+```bash
+PDIP_GEM5_BIN=results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/binary/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py --checkpoint-kind simpoint --config pdip-monitor --pdip-profile baseline --pdip-debug-db --jobs 1 --timeout 24000 --warmup-insts 100000 --measurement-insts 500000 --workload benchbase-noop --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/smoke/passive
+PDIP_GEM5_BIN=results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/binary/gem5.fast python3 util/prefetch_reproduction/run_prefetchers.py --checkpoint-kind simpoint --config pdip --pdip-profile baseline --pdip-debug-db --jobs 1 --timeout 24000 --warmup-insts 100000 --measurement-insts 500000 --workload benchbase-noop --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/smoke/active
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_control_line_window.py --root results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/smoke --smoke
+```
+
+可控小程序覆盖同 line 目标、跨 line x86 指令、跨 page call、嵌套 call/return 和超出 L1-I 的跳转链；源码及符号在 [microbench](06_running/fec-control-line-window-v1-20261002-144930/microbench/)。使用 4KiB L1-I 强制替换，L2 预取关闭，独立于正式实验参数。小程序最初的 active 测试配置使用了 stdlib 默认 L2 prefetcher，触发旧物理 PDIP 请求的 physical-address 检查；失败日志留在 attempt1/attempt2，最终配置与正式层级一致关闭该额外 L2 预取器。
+
+```bash
+gcc -nostdlib -static -no-pie -Wl,--build-id=none -o results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/microbench/program results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/microbench/program.S
+results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/binary/gem5.fast --outdir=results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/microbench/passive util/prefetch_reproduction/plots/03_diagnostics/fec_control_line_microbench.py --binary results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/microbench/program --db results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/microbench/passive/pdip-debug.sqlite
+results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/binary/gem5.fast --outdir=results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/microbench/active util/prefetch_reproduction/plots/03_diagnostics/fec_control_line_microbench.py --binary results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/microbench/program --db results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/microbench/active/pdip-debug.sqlite --active
+```
+
+修复后验收：smoke 2/2、所有 6 个 core DB integrity=ok，正确路径 miss 无遗漏。passive 6,132 个确认 miss = 6,122 FEC + 10 个无 decode stall，FEC 周期 151,160；active 6,140 = 6,124 + 16，周期 150,929。两组 callEntries=13,461、returnEntries=13,483，关联 unknown=0。可控小程序 4/4 完成，独立请求 stall 与 FEC 全闭合（详见 microbench/verification.csv）。请求级 FEC 检测修复使 active 的训练输入也更完整，PDIP baseline 表结构、训练规则及参数保持原配置；新正式结果只在本轮相同二进制两 arm 间比较，不与旧遗漏版逐事件匹配。
+
+正式两组启动（流程内部显式传入每组 jobs=16、timeout=24000、10M/100M）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/run_fec_control_line_window.py --out results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930 --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv --binary results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930/binary/gem5.fast --jobs 16
+```
+
+完成检查与 CSV/PNG/PDF 生成（两者共用分析入口；--check-only 只检查，不出图）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_control_line_window.py --root results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930 --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv --check-only
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_control_line_window.py --root results/prefetch_reproduction/06_running/fec-control-line-window-v1-20261002-144930 --quick-points results/prefetch_reproduction/01_baseline/eval-pdip-baseline/quick-points.csv
+```
+
+正式产物：
+
+- [by-workload CSV](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-by-workload.csv)
+- [by-position CSV](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-by-position.csv)
+- [by-evidence CSV](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-by-evidence.csv)
+- [by-reuse-distance CSV](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-by-reuse-distance.csv)
+- [physical-lines CSV](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-physical-lines.csv)
+- [window-truncation CSV](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-window-truncation.csv)
+- [geomean CSV](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-geomean.csv)
+- [verification CSV](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-verification.csv)
+- [N=1 breakdown PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n1.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n1.pdf)
+- [N=2 breakdown PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n2.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n2.pdf)
+- [N=4 breakdown PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n4.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n4.pdf)
+- [N=8 breakdown PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n8.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n8.pdf)
+- [N=16 breakdown PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n16.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n16.pdf)
+- [N=32 breakdown PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n32.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-breakdown-n32.pdf)
+- [n-coverage PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-n-coverage.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-n-coverage.pdf)
+- [position-miss-rate PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-position-miss-rate.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-position-miss-rate.pdf)
+- [position-stall-cycles-per-line-visit PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-position-stall-cycles-per-line-visit.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-position-stall-cycles-per-line-visit.pdf)
+- [geomean PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-geomean.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-geomean.pdf)
+
+- [evicted-reuse-distance-fec-rate PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-evicted-reuse-distance-fec-rate.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-evicted-reuse-distance-fec-rate.pdf)
+- [evicted-resident-demand-uses-fec-rate PNG](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-evicted-resident-demand-uses-fec-rate.png) / [PDF](06_running/fec-control-line-window-v1-20261002-144930/fec-control-line-evicted-resident-demand-uses-fec-rate.pdf)
+
+<!-- fec-control-line-window-v1-20261002-144930:status-start -->
+
+状态 `2026-10-02T21:06:56.703178+08:00`：**验收或分析失败**。
+
+查看 analysis.log 和 verification CSV；正式汇总结论尚未形成。
+
+<!-- fec-control-line-window-v1-20261002-144930:status-end -->
 
 ## fec-control-line-window-v2-20261002-222600：动态 cache-line 控制窗口修复版
 
@@ -1591,6 +3320,158 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.
 - [独占/交集/窗口外/未知/并集](03_diagnostics/fec-global-local-n248-20261003-133845/scope-overlap-n248.csv)
 - [逐 workload 联合生命周期 evidence](03_diagnostics/fec-global-local-n248-20261003-133845/scope-joint-evidence.csv)
 
+## fec-exclusive-control-n248-v1-20261003-144148：按最近控制事件重建互斥窗口
+
+状态：**完成，离线分析，passive/active 各 11/11 输入通过，22/22**。开始 `2026-10-03T14:41:48+08:00`，完成 `2026-10-03T14:54:25.543423+08:00`。输出 [实验记录](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/EXPERIMENT.md)。以已完成的 `fec-control-line-window-v2-20261002-222600` 为最新原始输入，不启动 gem5，不修改原始 DB 或预取器。父配置为 11 quick SimPoint、10M warmup + 100M measurement、BTB=8192；父冻结二进制 SHA256 freshly matched `5a465e0e1320adfb2511bb8365f4f9f6db76642def85f6bbcd54dd580c628e23`。
+
+**重建规则：local 建立后立即关闭旧 global；优先使用最新 local 的 position，即使 local 超过 N 也不能落回旧 global。** 位置继续使用正确路径动态 64-byte line segments，target segment=1，同 line target 的新边界保留。逐请求 anchor ID 顺序、旧 G position>=L position、独立 ROI miss/event/cycle 和 canonical retirement 均核验。
+
+**现有数据的真实边界：** 旧 schema v4 的 local `prediction=2` 合并了实际 taken 与实际 not-taken 的方向恢复，没有逐 control `actual_taken/predicted_taken`。`strict` 把此类区间单列 `window_association_unknown`，不猜测实际方向；`recorded` 则表示所有已记录控制事件的精确互斥投影，明确作为诊断对照，包含方向恢复锚点。两套口径都零 overlap，但不能将 recorded 的完整三类数值称为严格实际 taken 口径的最终数据。window unknown 与根因 `unknown_or_overlap` 完全不同。
+
+以下是 **Aggregate stall-cycle share**，分母分别为 passive `148,497,404`、active `148,387,762` cycles；FEC event 总数分别为 `11,150,374 / 11,091,481`。原始计数求和，独立 GeoMean 另列。
+
+| 口径 | Arm | N | call/return | local | outside | window unknown |
+|---|---|---:|---:|---:|---:|---:|
+| strict | passive | 2 | 48.703% | 27.509% | 3.467% | 20.321% |
+| strict | passive | 4 | 49.946% | 28.911% | 0.822% | 20.321% |
+| strict | passive | 8 | 50.148% | 29.135% | 0.396% | 20.321% |
+| strict | active | 2 | 48.557% | 27.180% | 3.559% | 20.704% |
+| strict | active | 4 | 49.784% | 28.612% | 0.900% | 20.704% |
+| strict | active | 8 | 50.033% | 28.837% | 0.426% | 20.704% |
+| recorded | passive | 2 | 48.703% | 45.032% | 6.265% | 0.000% |
+| recorded | passive | 4 | 49.946% | 47.275% | 2.779% | 0.000% |
+| recorded | passive | 8 | 50.148% | 47.818% | 2.034% | 0.000% |
+| recorded | active | 2 | 48.557% | 45.116% | 6.327% | 0.000% |
+| recorded | active | 4 | 49.784% | 47.347% | 2.869% | 0.000% |
+| recorded | active | 8 | 50.033% | 47.861% | 2.106% | 0.000% |
+
+N=8 strict 的 raw event/cycle 闭合为 passive `(5,298,973 / 74,468,416)+(4,007,252 / 43,264,134)+(51,157 / 588,395)+(1,792,992 / 30,176,459)`，active `(5,217,963 / 74,242,735)+(4,014,444 / 42,791,024)+(50,390 / 631,824)+(1,808,684 / 30,722,179)`，四项依次是 call/return、local、outside、window unknown。
+
+逐 workload N=8 strict stall-cycle share（P=passive，A=active）：
+
+| Workload | P call/return | P local | P outside | P unknown | A call/return | A local | A outside | A unknown |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| verilator | 8.452% | 9.335% | 9.800% | 72.412% | 8.087% | 10.212% | 10.159% | 71.543% |
+| kafka.final | 51.353% | 38.400% | 0.181% | 10.065% | 52.449% | 38.379% | 0.145% | 9.027% |
+| benchbase-tpcc2.no_security_features | 48.266% | 27.948% | 0.055% | 23.732% | 47.753% | 28.254% | 0.051% | 23.941% |
+| tomcat.dacapo-new | 50.662% | 41.778% | 0.000% | 7.560% | 48.367% | 42.354% | 0.000% | 9.278% |
+| benchbase-ycsb | 46.067% | 35.427% | 0.000% | 18.507% | 46.071% | 35.116% | 0.000% | 18.813% |
+| benchbase-twitter | 52.242% | 33.009% | 0.000% | 14.749% | 52.146% | 33.795% | 0.000% | 14.059% |
+| benchbase-voter | 46.311% | 40.374% | 0.000% | 13.315% | 44.512% | 42.859% | 0.000% | 12.629% |
+| benchbase-smallbank | 51.306% | 29.063% | 0.006% | 19.625% | 51.456% | 28.516% | 0.005% | 20.023% |
+| benchbase-tatp | 51.958% | 32.467% | 0.002% | 15.573% | 51.626% | 31.718% | 0.001% | 16.654% |
+| benchbase-sibench | 52.445% | 31.608% | 0.000% | 15.947% | 52.461% | 30.832% | 0.000% | 16.707% |
+| benchbase-noop | 55.615% | 20.412% | 0.000% | 23.973% | 56.190% | 19.862% | 0.000% | 23.948% |
+| Aggregate | 50.148% | 29.135% | 0.396% | 20.321% | 50.033% | 28.837% | 0.426% | 20.704% |
+| GeoMean | 42.960% | 28.963% | 0.000% | 17.762% | 42.515% | 29.211% | 0.000% | 17.992% |
+
+GeoMean 独立计算、包含零、不能把各 scope 的 GeoMean 相加。N=8 strict 的 control-window union GeoMean 为 passive `72.564%`、active `72.592%`；其 Aggregate 为 `79.283% / 78.870%`。旧并行窗口 passive global N8 `92.967%` 不能作为新的 call/return 覆盖率；新的 recorded exclusive call/return 是 `50.148% / 50.033%`。仅改变重叠归属时 recorded union 与父数据保持一致，这是 G position>=L position 导致的集合关系，不表示根因或性能改善。
+
+新统计源是 config.json 识别出的 core1 monitor 的最后一个 measurement stats block、`line_window_counts` 与 `line_window_requests` 的独立 observed/canonical stall 周期。22/22 当前日志 marker、配置、stats、逐分组 ROI miss、retirement、event/cycle 和 anchor ID 门禁通过；scope partition、position、Aggregate=sum11、完整独立 GeoMean、N 单调性、unknown population 跨 N 不变均通过。父 66 DB integrity 门禁沿用，不声称本轮重新扫描全部 131 GiB SQLite。新脚本 30,000 次独立状态机对照、Python compile、git diff --check 通过；9 PNG 解码和 9 PDF 签名检查通过，代表图已目视检查。输入 main/WAL descriptors 与 provenance/config/stats/log hashes 前后相同，无残留 runner/gem5。
+
+精确的新窗口长度/截断直方图无法完整恢复：旧 global 的 `lines` 包含后续 local，聚合 hit/visit 表没有 control ID，方向恢复又存在实际方向缺失。此字段在 reconstruction audit 明确标为 unavailable，不沿用旧 histogram 充作新结果。known-window 的逐 position visits/requests/hits/misses/events/cycles 完整保存在 CSV，unknown 留在逐 workload 总体分母。原始 coarse root-cause、预取和驻留字段保持原有定义，本轮只回答窗口关联，不给 IPC、根因或预取收益结论。
+
+可复现命令（离线，无 gem5 launch，build/simulator smoke 不适用）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_exclusive_control.py --self-test
+python3 -m py_compile util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_exclusive_control.py
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_exclusive_control.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600 --out results/prefetch_reproduction/03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148 --n 1 2 4 8 16 32 --workers 3 --check-only
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_fec_exclusive_control.py --root results/prefetch_reproduction/03_diagnostics/fec-control-line-window-v2-20261002-222600 --out results/prefetch_reproduction/03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148 --n 1 2 4 8 16 32 --workers 3
+```
+
+- [逐 workload / Aggregate / GeoMean 原始数与比例](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/scope-by-workload.csv)
+- [互斥 position 数据](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/scope-by-position.csv) / [重建能力审计](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/reconstruction-audit.csv) / [闭合及输入证据](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/validation.json)
+- Strict N=2：[PNG](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-scope-n2.png) / [PDF](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-scope-n2.pdf)；N=4：[PNG](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-scope-n4.png) / [PDF](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-scope-n4.pdf)；N=8：[PNG](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-scope-n8.png) / [PDF](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-scope-n8.pdf)
+- Recorded N=8 诊断：[PNG](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/recorded-scope-n8.png) / [PDF](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/recorded-scope-n8.pdf)
+- Known-window 各 position miss rate：[PNG](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-position-miss-rate.png) / [PDF](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-position-miss-rate.pdf)；stall 周期份额：[PNG](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-position-stall-share.png) / [PDF](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/strict-position-stall-share.pdf)
+- 所有 workload / Aggregate / GeoMean 的 N 覆盖曲线：[PNG](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/n-coverage.png) / [PDF](03_diagnostics/fec-exclusive-control-n248-v1-20261003-144148/n-coverage.pdf)
+
+
+<!-- call-cond-altpath-smoke-v1-20261003-165400:start -->
+
+## call-cond-altpath-smoke-v1-20261003-165400：rejected
+
+SE 配置类名 Cache 与已有 SimObject 重名，初始化阶段失败；未产生可用统计、未启动正式 workload。更名为 CallCondCacheHierarchy 后使用新时间命名目录重试；旧失败产物已按 AGENTS.md 删除。诊断摘要保存在 implementation 目录的 rejected-smoke-config.json。
+
+<!-- call-cond-altpath-smoke-v1-20261003-165400:end -->
+
+
+<!-- call-cond-altpath-smoke-v1-20261003-165430:start -->
+
+## call-cond-altpath-smoke-v1-20261003-165430：call 内首个实际 taken cond 的 L1-I miss / FEC
+
+状态 `2026-10-03T16:57:03.492820+08:00`：**failed**。micro trace perturbed simulation: {'board.cache_hierarchy.l1dcaches.avgBlocked::no_mshrs': [nan, nan], 'board.cache_hierarchy.l1dcaches.avgBlocked::no_wbuffers': [nan, nan], 'board.cache_hierarchy.l1dcaches.avgBlocked::no_targets': [nan, nan], 'board.cache_hierarchy.l1dcaches.prefetcher.accuracy': [nan, nan], 'board.cache_hierarchy.l1dcaches.tags.avgRefs': [nan, nan], 'board.cache_hierarchy.l1icaches.avgBlocked::no_mshrs': [nan, nan], 'board.cache_hierarchy.l1icaches.avgBlocked::no_wbuffers': [nan, nan], 'board.cache_hierarchy.l1icaches.avgBlocked::no_targets': [nan, nan], 'board.cache_hierarchy.l1icaches.prefetcher.coverage': [nan, nan], 'board.cache_hierarchy.l1icaches.prefetcher.prefetchers0.pdipWindowAccuracy': [nan, nan], 'board.cache_hierarchy.l1icaches.prefetcher.prefetchers0.pdipWindowTimelyRate': [nan, nan], 'board.cache_hierarchy.l1icaches.prefetcher.prefetchers0.pdipWindowResolvedAccuracy': [nan, nan], 'board.cache_hierarchy.l1icaches.prefetcher.prefetchers1.accuracy': [nan, nan], 'board.cache_hierarchy.l2cache.avgBlocked::no_mshrs': [nan, nan], 'board.cache_hierarchy.l2cache.avgBlocked::no_wbuffers': [nan, nan], 'board.cache_hierarchy.l2cache.avgBlocked::no_targets': [nan, nan], 'board.cache_hierarchy.l2cache.tags.avgRefs': [nan, nan], 'board.memory.mem_ctrl.dram.writeRowHitRate': [nan, nan], 'board.processor.cores.core.branchPred.fecBtbHitRatio': [nan, nan]}；未发布部分汇总。
+
+实验文档：[EXPERIMENT.md](06_running/call-cond-altpath-smoke-v1-20261003-165430/EXPERIMENT.md)。
+
+<!-- call-cond-altpath-smoke-v1-20261003-165430:end -->
+
+
+<!-- call-cond-altpath-smoke-v1-20261003-170000:start -->
+
+## call-cond-altpath-smoke-v1-20261003-170000：call 内首个实际 taken cond 的 L1-I miss / FEC
+
+状态 `2026-10-03T16:59:31.545843+08:00`：**failed**。command failed rc=2: /data1/GB/gem5/results/prefetch_reproduction/06_running/call-cond-altpath-smoke-v1-20261003-170000/passive-runner.log；未发布部分汇总。
+
+实验文档：[EXPERIMENT.md](06_running/call-cond-altpath-smoke-v1-20261003-170000/EXPERIMENT.md)。
+
+<!-- call-cond-altpath-smoke-v1-20261003-170000:end -->
+
+
+<!-- call-cond-altpath-smoke-v1-20261003-170139:start -->
+
+## call-cond-altpath-smoke-v1-20261003-170139：call 内首个实际 taken cond 的 L1-I miss / FEC
+
+状态 `2026-10-03T17:05:42.078845+08:00`：**complete**。所有本阶段完成 marker、DB integrity、首个 taken / request / FEC 闭合通过。数据图与 CSV 见 analysis/；模拟未实现真实预取，不能作为性能收益。
+
+实验文档：[EXPERIMENT.md](06_running/call-cond-altpath-smoke-v1-20261003-170139/EXPERIMENT.md)。
+
+<!-- call-cond-altpath-smoke-v1-20261003-170139:end -->
+
+
+<!-- call-cond-altpath-passive-v1-20261003-172844:start -->
+
+## call-cond-altpath-passive-v1-20261003-172844：call 内首个实际 taken cond 的 L1-I miss / FEC
+
+状态 `2026-10-04T00:08:56+08:00`：**rejected/incomplete**。11 个 workload 中 8 个完成，`benchbase-sibench`、`benchbase-smallbank`、`benchbase-tatp` 均达到原定 24000 秒 timeout；它们没有 SimPoint completion marker，因此该目录不参与任何 aggregate。无统计修正，runner 已清理且无残留本实验进程。
+
+实验文档：[EXPERIMENT.md](06_running/call-cond-altpath-passive-v1-20261003-172844/EXPERIMENT.md)。替代重跑：[retry-manifest.json](06_running/call-cond-altpath-passive-retry-v2-20261004-111106/retry-manifest.json)。
+
+<!-- call-cond-altpath-passive-v1-20261003-172844:end -->
+
+
+<!-- call-cond-altpath-passive-retry-v2-20261004-111106:start -->
+
+## call-cond-altpath-passive-retry-v2-20261004-111106：call 内首个实际 taken cond 的 L1-I miss / FEC
+
+状态 `2026-10-04T13:59:38.393004+08:00`：**stopped_by_user / incomplete**。用户要求停止补测；runner、3 个 gem5 子进程组及自动监控已终止，残留相关进程为 0。完成标记为 **8/11**（复用已完成的 8 个 workload），3 个 retry workload 在完成前被停止。保留八点逐 workload 核心分析；全量 integrity/history/request 验证未完成，不生成 11 点 aggregate，不作为完整正式实验结论。其他实验未收到停止信号。
+
+实验文档：[EXPERIMENT.md](06_running/call-cond-altpath-passive-retry-v2-20261004-111106/EXPERIMENT.md)。运行状态：[run-status.json](06_running/call-cond-altpath-passive-retry-v2-20261004-111106/run-status.json)。停止证据：[stop-record.json](06_running/call-cond-altpath-passive-retry-v2-20261004-111106/stop-record.json)。八点结果：[altpath-icache-miss-by-workload.csv](06_running/call-cond-altpath-passive-retry-v2-20261004-111106/analysis-completed-8-core/altpath-icache-miss-by-workload.csv)。
+
+<!-- call-cond-altpath-passive-retry-v2-20261004-111106:end -->
+
+## 实施中：在线 ideal FEC-BTB v1
+
+- 授权范围：复用 `01_baseline/eval-pdip-baseline` 的 11 个指定 SimPoint；只新增 ideal arm，不重跑 baseline，不读取 baseline 动态分支序列。
+- 实施记录：`06_running/ideal-fec-btb-implementation-v1-20261004-160822/`。主 BTB/victim miss 后恢复 direct metadata，条件方向始终使用原预测器，方向历史仅由提交更新。
+- 统计门禁：同一动态 source-VA line/FTQ visit 去重，BTB branch miss event 单列；SQLite 与最终 ROI 统计必须闭合。源码、binary SHA 和配置在运行前冻结；短 FS smoke 通过且提交验证后的 instrumentation，才允许正式 11-workload。
+- 当前状态：instrumentation 与 workflow 已验证并提交（a1d65eb709、b56d78428e）；directed passed、8/8 验收测试 passed、FS smoke 1/1 passed。正式 ideal-only 11-workload 已直接启动（ideal-fec-btb-v1-20261004-174341，本组 11 并发）；尚无正式 ideal 性能结果。未知 x86 instruction boundary、间接分支/return 和未关联 demand 均显式保留。
+- Smoke 归档：`05_smoke_setup/ideal-fec-btb-smoke-v1-20261004-164218`。directed fixture 两次初始配置分别缺少 ISA/interrupt controller，在 instantiate 前或初始化阶段 rejected；无有效统计结果，replacement directed-v3 在相同 binary 上全部 assertions passed。已记录原因并删除两次 rejected setup artifacts。
+- 脚本：`util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py`；启动/校验/分析命令见相应 `EXPERIMENT.md`。
+
+<!-- ideal-fec-btb:ideal-fec-btb-v1-20261004-170030:begin -->
+## 已替换的空队列：ideal-fec-btb-v1-20261004-170030
+
+- 全局 gem5 admission 导致未启动任何 workload；0/11，own runner/supervisor 已停止，无 gem5 子进程。按用户“直接运行”，替换为 `ideal-fec-btb-v1-20261004-174341`，本组最多 11 并发。旧目录仅保留排队记录，无正式统计结果。
+<!-- ideal-fec-btb:ideal-fec-btb-v1-20261004-170030:end -->
+
+<!-- ideal-fec-btb:ideal-fec-btb-v1-20261004-174341:begin -->
+## 未完成：ideal-fec-btb-v1-20261004-174341
+
+- 运行或验收失败；保留在 `06_running/ideal-fec-btb-v1-20261004-174341`。见 runner.log、failure.json、analysis.log。未发布性能聚合；修复后须新实验 ID，重新 smoke 和正式矩阵。
+<!-- ideal-fec-btb:ideal-fec-btb-v1-20261004-174341:end -->
+
 
 <!-- active-seven-key:pdip-trigger-online-two-batch-v1-20261005-133958:start -->
 ## 已拒绝：pdip-trigger-online-two-batch-v1-20261005-133958
@@ -1641,6 +3522,57 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/plot_fec_global_local_n.
 
 <!-- active-seven-key:pdip-trigger-online-two-rounds-v2-20261005-154535:end -->
 
+<!-- ideal-fec-btb:ideal-fec-btb-c-20261005-202404:begin -->
+## 已拒绝：ideal-fec-btb-c-20261005-202404
+
+- 原因：initial smoke used physical PDIP addresses as virtual addresses; second smoke retained broken hit lifecycle: squashed also unresolved, undecoded wrong-path hits lost。旧组无 runner/gem5 残留，所有数据排除聚合；按统计修复流程删除 rejected 目录。
+- 替换：[C v4 EXPERIMENT.md](06_running/ideal-fec-btb-c-v4-20261005-213020/EXPERIMENT.md)。最小拒绝证据保存在 replacement 的 rejected-evidence/。
+<!-- ideal-fec-btb:ideal-fec-btb-c-20261005-202404:end -->
+
+<!-- ideal-fec-btb:ideal-fec-btb-c-20261005-211709:begin -->
+## 已拒绝：ideal-fec-btb-c-20261005-211709
+
+- 原因：FTQ removal counted unresolved before commit; metadata lifecycle not mutually exclusive; superseded by per-hit commit/squash/pending gauge。旧组无 runner/gem5 残留，所有数据排除聚合；按统计修复流程删除 rejected 目录。
+- 替换：[C v4 EXPERIMENT.md](06_running/ideal-fec-btb-c-v4-20261005-213020/EXPERIMENT.md)。最小拒绝证据保存在 replacement 的 rejected-evidence/。
+<!-- ideal-fec-btb:ideal-fec-btb-c-20261005-211709:end -->
+
+<!-- ideal-fec-btb:ideal-fec-btb-c-v4-20261005-213020:begin -->
+## 未完成：ideal-fec-btb-c-v4-20261005-213020
+
+- C-only 运行/验收失败，保留在 `06_running/ideal-fec-btb-c-v4-20261005-213020`。`benchbase-tatp` 在 `0x7f3ba8b73dbf` 触发 online metadata/live-predecode mismatch；仅 verilator、tomcat、ycsb、twitter 完成。见 `formal/failure.json`、`pipeline-failure.json` 和 `analysis-partial-completed/`。
+- 四个完成 workload 的原始 C 数据可用于诊断：metadata hit 23,164,540、actual taken recovery 398,138、coalesced not-taken 19,367,895、FEC stall 7,707,135 cycles、I-cache demand miss 3,004,149。由于 C 与注册 T0 binary SHA256 不同，未发布 speedup、cycle reduction 或 GeoMean；历史 T0 对照仅保存在 partial CSV。统计修复后须新 ID 和新 smoke。
+<!-- ideal-fec-btb:ideal-fec-btb-c-v4-20261005-213020:end -->
+
+<!-- crft:crft-independent-functional-v1-20261006-184949:begin -->
+## 未完成：独立 CRFT 功能测试（crft-independent-functional-v1-20261006-184949）
+
+- 状态：incomplete；仿真完成但未通过有效功能验收。3999 次 lookup 正常，training/issuance 全为 0；诊断确认首个 callee miss 在 call 提交前发生，旧实现无法关联上下文。
+- 实验记录：[EXPERIMENT.md](06_running/crft-independent-functional-v1-20261006-184949/EXPERIMENT.md)；配置、微基准和启动命令均保存在同一目录。
+- 替代实验：`crft-independent-functional-v2-20261006-190517`，修复 speculative FTQ call trigger 关联后重新构建。
+- 目标指标：CRFT lookup/train/data-prefetch/target-prefetch/BTB-update/translation 统计及闭合关系；不是性能实验，不生成 speedup 或 GeoMean。
+
+<!-- crft:crft-independent-functional-v1-20261006-184949:end -->
+
+<!-- crft:crft-independent-functional-v2-20261006-190517:begin -->
+## 计划中：独立 CRFT 功能测试修正版（crft-independent-functional-v2-20261006-190517）
+
+- 状态：planned；在 v1 诊断后加入 speculative FTQ call trigger 关联，重新构建并运行同一个本地静态 X86 控制流微基准。
+- 实验记录：[EXPERIMENT.md](06_running/crft-independent-functional-v2-20261006-190517/EXPERIMENT.md)；配置、微基准、binary 和启动命令均保存在同一目录。
+- 目标指标：CRFT lookup/train/data-prefetch/target-prefetch/BTB-update/translation 统计及闭合关系；完成标记为 `Simulation done.`，不是性能实验，不生成 speedup 或 GeoMean。
+
+<!-- crft:crft-independent-functional-v2-20261006-190517:end -->
+
+<!-- crft:crft-independent-functional-v8-20261006-2000:begin -->
+## 已完成：独立 CRFT 功能测试（crft-independent-functional-v8-20261006-2000）
+
+- 状态：complete，1/1 本地静态 X86 O3 控制流微基准完成；CRFT 直接挂载到 L1I，显式连接 `Miss/Fill` probe，不实例化 PDIP。
+- 实验记录：[EXPERIMENT.md](06_running/crft-independent-functional-v8-20261006-2000/EXPERIMENT.md)，原始证据包括 `gem5.out`、`stats.txt`、`config.ini` 和 `config.json`。
+- 关键结果：`lookups=3999`、`hits=3999`、`trainEvents=3`、`trainAccepted=3`、`dataPrefetches=3999`、`translationRequests=3999`、`translationSuccess=3999`、`icacheMissesObserved=6`、`decodeStallEvents=95`、`backendStallEvents=79`、`commitMatches=6`；`Simulation done.` 正常出现且无残留进程。
+- `targetPrefetches=0`、`btbUpdates=0` 的原因是该微基准没有形成与训练 data line 对应的 recorded conditional position；这不否定数据 line/训练链路，仍需专门的跨 line taken conditional directed test 验证目标预取和 BTB 子路径。
+- 本实验只证明独立 CRFT 的功能和生命周期，不发布性能、speedup、coverage 或 GeoMean 结论。
+
+<!-- crft:crft-independent-functional-v8-20261006-2000:end -->
+
 <!-- fec-btb-bim:fec-btb-bim-setup-v1-20261006-224833:begin -->
 ## 已完成：FEC 行 BTB+BIM 设置（fec-btb-bim-setup-v1-20261006-224833）
 
@@ -1667,20 +3599,111 @@ python3 util/prefetch_reproduction/plots/04_btb_fec_btb/plot_fec_btb_bim_validat
 - Launch 命令为原始记录；已完成目录不得重复启动，应使用新实验 ID。性能分析暂不适用，图为设置验收状态图。保留原始路径以保持冻结 binary/config/argv 可解析。
 <!-- fec-btb-bim:fec-btb-bim-setup-v1-20261006-224833:end -->
 
+<!-- crft:crft-fdip-tpcc2-1m1m-20261006-2236:begin -->
+## 已拒绝：CRFT+FDIP TPCC2 直接 current-fast 运行（crft-fdip-tpcc2-1m1m-20261006-2236）
+
+- 用户授权使用现有 `build/X86/gem5.fast` 直接运行 TPCC2 SimPoint 2：1M warmup + 1M measurement；输出保存在 `06_running/crft-fdip-tpcc2-1m1m-20261006-2236/formal-current-fast/`。
+- 执行层面完成 1/1：退出码 0，耗时 2:10.16，存在 warmup reset 和 `end of SimPoint interval`；但不通过统计验收，不能作为正式结果或归一化对照。
+- 拒绝原因：当前 binary SHA256 为 `74a2c86ea641e3675963636fe8264f49fae87cf6ebe1cd4a7458fbd7a37fe750`，仍包含旧的 CRFT probe/useful 统计问题；测量块 `icacheMissesObserved=45668` 而 L1I demand misses=`22834`，CRFT `pfUseful=0`。分析器另因 gem5 结束标记空格数差异先报 truncated stats，但宽松解析确认最终块存在；这不改变上述统计门禁失败。
+- 原始指标仅作诊断证据：instructions=`1000000`、cycles=`1933562`、IPC=`0.517180`、CRFT accepted=`14340`、FDIP accepted=`100465`、FDIP `pfUseful=46988`。不发布 CRFT usefulness、speedup、GeoMean 或因果结论。
+- 替代 binary 已在同一目录冻结，SHA256=`33c5dfe4d9a470c9bd588f19c27fe78fa53adb0e36d6a0165ec49cfa7f2d664f`。100K smoke 通过：CRFT `icacheMissesObserved=4763` 与 L1I demand misses=`4763`，CRFT `pfIssued=658`、`pfUseful=55`，训练事件=`796`，所有闭合检查通过。
+- 仍未启动正式 1M+1M：`FetchDirectedPrefetcher::regProbeListeners()` 以及 UDP/PDIP 派生 listener 在 `MultiPrefetcher` 和 Python SimObject 两次调用下仍会追加，需先修复并以新 binary/smoke 重验；因此当前没有可发布的 CRFT+FDIP 性能或与 PDIP 的归一化比较。
+<!-- crft:crft-fdip-tpcc2-1m1m-20261006-2236:end -->
+
+<!-- crft-probe:crft-pdip-probe-idempotence-tpcc2-100k-20261007-083334:begin -->
+## 已完成 smoke：CRFT/FDIP/PDIP probe 注册幂等修复（crft-pdip-probe-idempotence-tpcc2-100k-20261007-083334）
+
+- 状态：2/2 smoke 通过；这是生命周期和统计修复验证，不是正式性能比较。
+- 修复：`FetchDirectedPrefetcher`、`PriorityDirectedPrefetcher`、`UtilityDirectedPrefetcher` 和 CRFT 的第二次 `regProbeListeners()` 调用不再追加重复 listener；CRFT 保留显式 cache Miss/Fill/Hit probe 路径，避免 generic listener 转换造成 miss 回调丢失。
+- 前一 replacement smoke `crft-pdip-probe-idempotence-tpcc2-100k-20261007-082705` 已拒绝：generic Base-listener 尝试使 CRFT `icacheMissesObserved=0`，替代目录为本实验；其输出不进入任何聚合。
+- Binary SHA256：`fa6d7503ee91ee4e787673ef2c8e0f6f00cf2a89e447e3d8ac4df6325ba37b65`。
+- CRFT+FDIP smoke：L1I demand/CRFT observed misses=`4745/4745`，CRFT accepted=`615`，CRFT `pfUseful=46`，training=`770`；FDIP candidate history 为 `oneShot=17983`、`balanced=17586`、`biased=399981`，不再出现修复前的 `oneShot=balanced=18090` 重复注册特征。
+- FDIP+PDIP smoke：core1 FTQ inserts=`255487`，PDIP `ftqInsertions=255487`、`tableLookups=255487`，说明 PDIP FTQ callback 已一对一；短测内 `trainingEvents=0`、`issued=0`，不作性能结论。
+- 证据：[实验记录](06_running/crft-pdip-probe-idempotence-tpcc2-100k-20261007-083334/EXPERIMENT.md)、[CRFT validation](06_running/crft-pdip-probe-idempotence-tpcc2-100k-20261007-083334/validation-crft/validation.json)。正式 1M+1M 仍需新 binary 下重新运行 CRFT+FDIP 与 canonical FDIP+PDIP。
+<!-- crft-probe:crft-pdip-probe-idempotence-tpcc2-100k-20261007-083334:end -->
+
 <!-- fec-btb-bim-formal:ideal-fec-btb-bim-v1-20261006-233111:begin -->
-## 运行中：FEC BTB+BIM 正式11-workload组（ideal-fec-btb-bim-v1-20261006-233111）
+## 已拒绝、方案废弃：FEC BTB+BIM 正式11-workload组（ideal-fec-btb-bim-v1-20261006-233111）
 
 - 类别：04_btb_fec_btb；运行输出：[EXPERIMENT.md](06_running/ideal-fec-btb-bim-v1-20261006-233111/EXPERIMENT.md)。
-- 用户已授权仅新 ideal BTB+BIM 一组；11个固定workload/SimPoint，10M warmup/100M measurement，jobs11，timeout86400秒，admission_scope=experiment，不等待其他实验。
+- 该轮因 `benchbase-voter: metadata mismatch fatal` 在 formal 启动后被 runner 拒绝，0/11 完成；随后整个 Ideal FEC-BTB+BIM 方案废弃，不再继续该轮或其变体。
 - 配置：FDIP+PDIP unified-trigger512x8/tag10/train25%，BTB8192，2bases/4mask；两个ideal开关；TAGE_SC_L_64KB。
 - Binary SHA256：05593d3e681fa7b0560ac85998c212254e989ce900e70a77503969caebc753a9；冻结独立build，same-binary BIM smoke1/1、directed6/6、acceptance19/19已通过。
 - 指标：实际生成core/PDIP实例的cycles、IPC、FEC stall cycles、L1-I demand misses；全部metadata/BIM stats与schema3 SQL闭合。
-- 启动：2026-10-06T23:39:57+08:00，runner PID 1080508；当前0/11完成；完成需11/11 end of SimPoint interval、完整stats/实际配置/SQLite闭合及无owned进程。失败停止本组并保留证据。
+- 启动：2026-10-06T23:39:57+08:00；最终 0/11，owned 进程已清理，failure/run-status 证据保留，不参与分析。
 - 大体积原始任务数据放在/home/gb515897968/gem5-experiment-artifacts/ideal-fec-btb-bim-v1-20261006-233111，从标准实验路径的workload symlink访问；manifest/命令使用原输出路径。
 - Launch：nohup bash /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111/launch.sh > /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111/runner.log 2>&1 &；check/CSV/plot：frozen runner的validate/raw --out /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-v1-20261006-233111；完整命令和source fields见EXPERIMENT。
-- 当前baseline binary不同，不发布对旧baseline的speedup/IPC增幅/GeoMean；本组测实际原始性能，不重跑baseline。
+- 当前 baseline binary 不同，且该轮已拒绝；不发布 speedup、IPC 增长或 GeoMean。
 - 启动核对：2026-10-06T23:41:20+08:00，11/11任务活跃、queued0、completed0/11；实际配置INI+JSON全部通过，两个ideal开关均在目标core开启，无启动fatal。证据：[launch-validation.json](06_running/ideal-fec-btb-bim-v1-20261006-233111/launch-validation.json)。
 <!-- fec-btb-bim-formal:ideal-fec-btb-bim-v1-20261006-233111:end -->
+
+<!-- fec-btb-bim-fix:ideal-fec-btb-bim-fix-v2-20261007-1045:begin -->
+## 计划中：FEC BTB+BIM x86 micro-op 校验修正版（ideal-fec-btb-bim-fix-v2-20261007-1045）
+
+- 类别：04_btb_fec_btb；实验记录：[EXPERIMENT.md](06_running/ideal-fec-btb-bim-fix-v2-20261007-1045/EXPERIMENT.md)。
+- 原因：v1 在 voter 的 x86 宏指令内部控制 micro-op 上将微 PC 目标误报为架构 direct target；v2 只放宽该 live-predecode 校验，不改变 oracle target、BTB 优先级、方向预测或 BIM 训练。
+- Binary SHA256：`ac3b778aaa7ac7f8de55f9ed780e404bb6bacf3262f3adbcdc3c5005eab9b7d0`；scope 先为 benchbase-noop SID0 smoke（100K/500K），新 binary 与新目录，旧 v1 输出不复用。
+- 预期门禁：`metadataMismatch=0`、SQLite schema3/integrity、全部访问/生命周期/BIM closure；通过后才允许创建新的 11-workload formal 目录。性能和 GeoMean 在 11/11 完成且匹配 baseline binary 前不发布。
+- 启动命令：`IDEAL_FEC_BTB_ROOT=/data1/GB/gem5 python3 util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py run --out /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-fix-v2-20261007-1045`。
+<!-- fec-btb-bim-fix:ideal-fec-btb-bim-fix-v2-20261007-1045:end -->
+
+<!-- fec-btb-bim-formal-fix:ideal-fec-btb-bim-fix-v2-formal-20261007-1050:begin -->
+## 计划中：FEC BTB+BIM 修正版正式 11-workload 组（ideal-fec-btb-bim-fix-v2-formal-20261007-1050）
+
+- 类别：04_btb_fec_btb；实验记录：[EXPERIMENT.md](06_running/ideal-fec-btb-bim-fix-v2-formal-20261007-1050/EXPERIMENT.md)。
+- 范围：verilator/0、kafka.final/2、tpcc2/2、tomcat/1、ycsb/3、twitter/3、voter/3、smallbank/1、tatp/0、sibench/0、noop/0；10M warmup + 100M measurement，jobs11，timeout86400，admission_scope=experiment。
+- Binary SHA256：`ac3b778aaa7ac7f8de55f9ed780e404bb6bacf3262f3adbcdc3c5005eab9b7d0`；v2 BIM smoke 1/1 已通过，使用同 binary 和同配置。
+- 验收：每项 `end of SimPoint interval`、实际 core/PDIP 配置、SQLite schema3/integrity、metadata/BIM/lifecycle closure、无残留 owned 进程；任何 mismatch、配置错误或缺失 counter 都使本组无效。
+- 性能：在 11/11 完成前不发布 speedup、IPC 增长或 GeoMean；当前 binary 与注册 T0 binary 不同，formal 先保留 measured raw C arm，不能对旧 baseline 做归一化比较。
+- 启动命令：`IDEAL_FEC_BTB_ROOT=/data1/GB/gem5 python3 util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py run --out /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-fix-v2-formal-20261007-1050`。
+<!-- fec-btb-bim-formal-fix:ideal-fec-btb-bim-fix-v2-formal-20261007-1050:end -->
+
+<!-- fec-btb-bim-formal-fix:ideal-fec-btb-bim-fix-v2-formal-20261007-1050-rejected:begin -->
+## 未完成：FEC BTB+BIM 修正版 formal 启动尝试（ideal-fec-btb-bim-fix-v2-formal-20261007-1050）
+
+- supervisor 在启动 `verilator` 和 `kafka.final` 两个 gem5 后退出，未产生完成 workload 或 simulator fatal；两个 owned PID 已终止，目录保留失败证据，不参与任何分析。
+- 替换：创建新的 timestamped formal 目录，并用独立 session 保持 supervisor 存活。详见该目录的 `failure.json` 和 `EXPERIMENT.md`。
+<!-- fec-btb-bim-formal-fix:ideal-fec-btb-bim-fix-v2-formal-20261007-1050-rejected:end -->
+
+<!-- fec-btb-bim-formal-fix:ideal-fec-btb-bim-fix-v2-formal-20261007-1055:begin -->
+## 已停止、排除分析：FEC BTB+BIM 修正版正式替换组（ideal-fec-btb-bim-fix-v2-formal-20261007-1055）
+
+- 类别：04_btb_fec_btb；实验记录：[EXPERIMENT.md](06_running/ideal-fec-btb-bim-fix-v2-formal-20261007-1055/EXPERIMENT.md)。
+- 这是 1050 supervisor 启动故障后的新目录；11 个固定 workload/SimPoint、10M/100M、jobs11、timeout86400、experiment-scoped admission 已重新冻结。
+- Binary SHA256：`ac3b778aaa7ac7f8de55f9ed780e404bb6bacf3262f3adbcdc3c5005eab9b7d0`；同 binary BIM smoke certificate：[validation.json](06_running/ideal-fec-btb-bim-fix-v2-20261007-1045/validation.json)。
+- 通过 11/11 completion/config/SQLite/metadata/BIM/lifecycle/process gates 后才生成 raw analysis；binary 与注册 T0 不同，不发布旧 baseline 的 speedup/IPC/GeoMean。
+- 启动命令：`IDEAL_FEC_BTB_ROOT=/data1/GB/gem5 python3 util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py run --out /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-fix-v2-formal-20261007-1055`。
+<!-- fec-btb-bim-formal-fix:ideal-fec-btb-bim-fix-v2-formal-20261007-1055:end -->
+- 用户要求关闭 SQL 重跑；旧组 0/11 正式完成，owned runner/11 个 gem5 均已停止。完整数据保留作停止证据，不参与分析。
+- 替换实验：[ideal-fec-btb-bim-nosql-v1-20261007-115307](06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/EXPERIMENT.md)。
+
+
+<!-- fec-btb-bim-nosql:ideal-fec-btb-bim-nosql-v1-20261007-115307:begin -->
+## 已废弃：在线 FEC BTB+BIM 无 SQL 重跑（ideal-fec-btb-bim-nosql-v1-20261007-115307）
+
+- 类别：04_btb_fec_btb；记录：[EXPERIMENT.md](06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/EXPERIMENT.md)。
+- 状态：方案已废弃。11/11 formal 曾完成，`validate` 和 `raw` 均通过；无失败、无残留 owned 进程、无 SQLite 文件。原始数据仅保留作历史诊断，不纳入任何后续性能 aggregate。
+- 目的：保留在线 FEC metadata/BIM/计数和执行路径，关闭逐事件 SQLite 持久化以减小输出。
+- 参数：BTB8192、PDIP unified-trigger 512x8/tag10/train25%/2 base/4 mask，11 workload/固定 SID，10M warmup+100M measurement，timeout86400，jobs11，admission_scope=experiment。
+- Source：`f0a4069333e139ef2ab18faeac57c90235553956`；binary 为实验目录 `binary/gem5.fast`，SHA/build/smoke 证据已记录。
+- 预期统计：目标 board.processor.cores1.core.branchPred.idealFecBtb.*，FEC stall 来自 board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.fecDecodeStallCycles；同一 final stats block；metadata lifecycle/coverage/source/history/BIM closures，metadataMismatch/bimUnsupported=0。
+- SQL 关闭：生成 INI/JSON 必须 idealFecBtbSql=false，无 ideal-fec-btb.sqlite/WAL/SHM；逐事件时间戳和 DB integrity/row joins 不适用。
+- Smoke：同 binary SQL-on/off benchbase-noop/0，100K+500K；要求执行/统计逐项相同，SQL-on 保留 DB/训练语义验收。
+- Formal 完成门槛：11/11 `end of SimPoint interval`、正确 ROI/config/counters、无 owned 残留进程，已全部满足。raw 输出：[per-workload-raw.csv](06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/formal/analysis/per-workload-raw.csv)、[raw-sums.json](06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/formal/analysis/raw-sums.json)、[cycles-fec-stall.png](06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/formal/analysis/cycles-fec-stall.png)、[hit-lifecycle.png](06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/formal/analysis/hit-lifecycle.png)。
+- 历史 baseline 仅供配置/输入参考，binary 不同，不跑 baseline，不发布 normalized speedup/IPC 增长。
+- 废弃原因与交接规则：[DEPRECATED_HANDOFF.md](06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/DEPRECATED_HANDOFF.md)。不要继续启动本方案，不要将 metadata hit、counterfactual taken 或 raw cycles 解读为 PDIP 性能提升。
+
+```bash
+cd /data1/GB/gem5
+IDEAL_FEC_BTB_ROOT=/data1/GB/gem5 python3 util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py run --out /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/formal
+IDEAL_FEC_BTB_ROOT=/data1/GB/gem5 python3 util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py validate --out /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/formal
+IDEAL_FEC_BTB_ROOT=/data1/GB/gem5 python3 util/prefetch_reproduction/plots/04_btb_fec_btb/run_ideal_fec_btb.py raw --out /data1/GB/gem5/results/prefetch_reproduction/06_running/ideal-fec-btb-bim-nosql-v1-20261007-115307/formal
+```
+
+- raw 在全部验收后生成 per-workload CSV、cycles-fec-stall.png/pdf、hit-lifecycle.png/pdf；其数值都为实际 no-SQL arm 原始测量。
+- 原始汇总：cycles=`1940747925`，FEC stall cycles=`86676344`，L1-I misses=`15827448`，BTB miss visits=`118371375`，metadata hits=`152445094`，taken recovered=`5011913`。BTB miss visits/branch visits=`40.54%`，metadata hits/BTB miss events=`98.62%`，taken recovered/metadata hits=`3.29%`，cold conditional/conditional miss visits=`13.48%`。
+- 解释限制：registered baseline SHA256 与本次 binary 不同，因此不发布 speedup、IPC 增长或 GeoMean；这些是已完成 no-SQL ideal arm 的 raw diagnostic 结果。
+<!-- fec-btb-bim-nosql:ideal-fec-btb-bim-nosql-v1-20261007-115307:end -->
 
 <!-- crft-oldbinary:crft-oldbinary-provenance-20261007-1905:begin -->
 ## 已完成：CRFT 旧 0.51 binary 复现（crft-oldbinary-provenance-20261007-1905）
@@ -1713,6 +3736,72 @@ python3 util/prefetch_reproduction/plots/04_btb_fec_btb/plot_fec_btb_bim_validat
 - 记录：[EXPERIMENT.md](03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/EXPERIMENT.md)、[CSV](03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/analysis/comparison.csv)、[PNG](03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/analysis/comparison.png)、[validation](03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/analysis/validation.json)。launch：`for arm in legacy-crft crft pdip; do bash results/prefetch_reproduction/03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/launch.sh "$arm" formal || exit; done`（归档结果脚本拒绝覆盖，重新启动必须新ID/目录）；completion：`rg -n 'end of SimPoint interval|fatal:|panic:|Assertion|Traceback' results/prefetch_reproduction/03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025/formal/*/benchbase-tpcc2.no_security_features/simpoint-2/gem5.log`；CSV/PNG/PDF：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_crft_shared_fdip.py --root results/prefetch_reproduction/03_diagnostics/crft-pdip-shared-fdip-restore-20261007-2025`。
 - 合理性边界：与PDIP保持相同FDIP路径、参数、Multi仲裁和cache/MSHR接收通路合理；轮询起点和probe回调顺序作为额外变量保留历史配置。初始化造成重复FTQ回调只是历史兼容行为，不是两个硬件请求端口或有效吞吐模型。另记录已有 `fdp.hh operator==(const int&)` 地址窄化问题，未在本次恢复中修改或作性能归因。
 <!-- crft-shared-fdip:crft-pdip-shared-fdip-restore-20261007-2025:end -->
+
+<!-- pdip-branch-mispredict:pdip-prefetch-branch-mispredict-v1-20261007-211946:begin -->
+## Formal 数据完成：PDIP FEC 行 branch mispred 与 IPC 诊断（pdip-prefetch-branch-mispredict-v1-20261007-211946）
+
+- 类别：06_running；记录：[EXPERIMENT.md](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/EXPERIMENT.md)。
+- 目的：只对真实 PDIP refill residency 中被正确路径取指并最终提交的动态 branch 统计 mispred，按 base/mask offset、branch type 和 direction/BTB/other cause 闭环；PDIP 选择但 L1I 已命中的行不进入该集合。
+- 源码/build：branch `pdip`，HEAD `9a32dc367c29bcc74da706bdec00c2667c9b4aa3` 加本实验 instrumentation；`build/X86/gem5.fast` SHA256 `95d39620f0bbf0a645d92cbf086ca30f61fd1a7c361b031ea3bacaab4f95f054`。
+- 配置实证：生成的 `config.json` 中实际实例为 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`，`unified-trigger`、512x8、train25%、target_mask_bits=4、BTB8192，source-relative/timely/FEC-BTB/ideal-FEC-BTB/victim-BTB 关闭。
+- Smoke：benchbase-noop SID0，100K warmup + 500K measurement，SQL-on/off 各 1/1 完成；SQL-on fills=749、commits=2656、correct=1788、mispredicts=868、rate=0.326807，SQL event=2656 且 `(tid,seq_num)` 唯一、offset 0..3、`fetch_tick>=fill_tick`；SQL-off fills=577、commits=1675、correct=1112、mispredicts=563。两 arm 只作 instrumentation/closure 验证，不作性能比较。
+- 原始 CSV/validation/图：[CSV](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis/pdip-prefetch-branch-mispredict.csv)、[validation](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis/validation.json)、[offset PNG](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis/mispredict-by-offset.png)、[rate PNG](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis/mispredict-rate.png)。
+- Formal FEC branch mispred 汇总：11 个 workload 共 `18,885,032` 个 FEC 行 control commits、`4,067,071` 个 mispred，pooled rate `21.536%`；BaseFec 为 `21.635%`，mask successor 合计为 `21.352%`。`Return`/`DirectCond` 占 mispred 的 `61.424%`/`26.101%`，cause 以 `Resteer` `55.577%` 和 `BtbTargetMiss` `38.200%` 为主。逐 workload 最高 `tomcat.dacapo-new` `31.943%`，最低 `benchbase-tpcc2.no_security_features` `11.763%`。
+- 覆盖与收益边界：总提交指令为 `1,100,000,029`；FEC 行 control commits 占 `1.717%`，FEC 行 mispred 占 `0.370%`，后者占 core 总 branch mispred 的 `10.65%`。因此 branch-prediction 侧直接覆盖范围较小；但 `pdipPrefetchFilledLines` 是 line residency 数量，不能作为指令覆盖率，也不能单独否定 L1I 预热对普通指令或 frontend stall 的潜在收益。若反事实地把所有 FEC mispred 消除并假设每次代价 10 cycles， pooled speedup 上限约 `2.119%`；这是敏感性模型，不是实测结果。
+- 预热收益限制：formal 只有 PDIP treatment，没有 matched PDIP-disabled baseline；必须进一步比较 L1I demand miss/refill、frontend stall cycles、总 cycles 和 IPC，才能判断真实预热收益，当前不发布 speedup 或因果结论。
+- FEC branch mispred 分析：[报告](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal/FEC_BRANCH_MISPRED_ANALYSIS.md)、[summary CSV](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal/fec-branch-mispred-summary.csv)、[summary JSON](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal/fec-branch-mispred-summary.json)。重跑命令：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_fec_branch_mispred.py --branch-csv results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal/pdip-prefetch-branch-mispredict.csv --ipc-csv results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal/ipc-analysis.csv --out results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal`。
+- Formal raw IPC：11/11 固定 workload/SimPoint，10M warmup + 100M measurement，SQL-off，所有日志各有一个 `end of SimPoint interval`，stats/config 非空。core1 IPC：benchbase-noop `0.359289`、smallbank `0.364894`、tatp `0.392812`、sibench `0.419597`、voter `0.604272`、kafka `0.730906`、twitter `0.741421`、ycsb `0.788377`、tomcat `0.802586`、tpcc2 `0.820038`、verilator `0.962929`。
+- IPC 证据：[IPC 分析](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal/IPC_ANALYSIS.md)、[CSV](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal/ipc-analysis.csv)、[PNG](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal/ipc-by-workload.png)、[PDF](06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal/ipc-by-workload.pdf)。IPC 用最终 stats block 的 committed instructions/cycles 重算，与 stats IPC 最大误差 `4.21e-7`。
+- IPC 复核命令：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_formal_ipc.py --root results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/formal --out results/prefetch_reproduction/06_running/pdip-prefetch-branch-mispredict-v1-20261007-211946/analysis-formal`。
+- 解释边界：只有 PDIP treatment，没有同 binary、同 SimPoint、同 warmup/measurement 的 PDIP-disabled baseline，因此不发布 IPC speedup、差值或 GeoMean。该轮是直接 runner 完成，没有统一 `run-status.json`，所以 per-workload IPC 作为 raw diagnostic，不注册 reusable formal version。
+<!-- pdip-branch-mispredict:pdip-prefetch-branch-mispredict-v1-20261007-211946:end -->
+
+<!-- fdip-pdip-crft-idempotent:fdip-pdip-crft-idempotent-tpcc2-20261007-212544:begin -->
+## 已完成：FDIP listener 幂等修复后三结构对照（fdip-pdip-crft-idempotent-tpcc2-20261007-212544）
+
+- 类别：06_running；记录：[EXPERIMENT.md](06_running/fdip-pdip-crft-idempotent-tpcc2-20261007-212544/EXPERIMENT.md)。`CART` 在当前仓库没有对应实现，按确认使用 `CRFT`（`CallRegionPrefetcher`）。
+- 源码/build：`99948df2b3`，修复 `FetchDirectedPrefetcher::regProbeListeners()` 的 CPU FTQ listener 幂等注册；`scons build/X86/gem5.fast -j8` 通过；冻结 binary SHA256 为 `55fd9225e8fded677b889f18fe6c2e24e509830eb69a8b88c1556b8b5a5527b5`。
+- 结构：同一 TPCC2 SID2、measurement core1、BTB8192、同一 kernel/disk/checkpoint/SimPoint；FDIP、FDIP+PDIP（unified-trigger 512x8/tag10/train25%/2 targets）和 FDIP+CRFT（`[FDIP,CRFT]`，CRFT 512x8）均使用同一修复后 binary。
+- Smoke：3/3，100K instructions，exit0，均有 `end of short instruction test`；配置实例、FDIP 参数、cache accepted/requestor、Multi dequeue/drop、PDIP lifecycle 和 CRFT lookup/request/acceptance closures 全部通过。原始比较：[CSV](06_running/fdip-pdip-crft-idempotent-tpcc2-20261007-212544/validation-smoke/comparison.csv)、[validation](06_running/fdip-pdip-crft-idempotent-tpcc2-20261007-212544/validation-smoke/validation.json)。
+- Formal：3/3，TPCC2 SID2，1M warmup + 1M measurement，三臂并行，均 exit0；每臂各有唯一 `end of warmup, starting to simulate SimPoint` 和 `end of SimPoint interval`，所有 required files 非空，无本实验残留进程。正式分析：[CSV](06_running/fdip-pdip-crft-idempotent-tpcc2-20261007-212544/analysis/comparison.csv)、[validation](06_running/fdip-pdip-crft-idempotent-tpcc2-20261007-212544/analysis/validation.json)、[PNG](06_running/fdip-pdip-crft-idempotent-tpcc2-20261007-212544/analysis/comparison.png)、[PDF](06_running/fdip-pdip-crft-idempotent-tpcc2-20261007-212544/analysis/comparison.pdf)。
+- 正式结果：FDIP `IPC=0.469887`、`cycles=2,128,169`、L1I misses=`11,702`；FDIP+PDIP `IPC=0.430181`、`cycles=2,324,607`、L1I misses=`12,863`，相对 FDIP 为 `-8.450% IPC / +9.230% cycles / +9.921% misses`；FDIP+CRFT `IPC=0.507526`、`cycles=1,970,342`、L1I misses=`10,190`，相对 FDIP 为 `+8.010% IPC / -7.416% cycles / -12.921% misses`。
+- 事件闭合：PDIP `queue-issued=1,016=accepted 974+dropped 42`，fills=`974`；CRFT `lookups=108,581=hits 37,820+misses 70,761`，translation requests `43,998=data 43,996+targets 2`。FDIP/Multi/accepted requestor 闭合和三臂 FDIP 参数一致性全部通过。
+- 解释边界：这是修复后二进制、单一 TPCC2 SimPoint 的结果；`pfUseful` 是 measurement-window 局部观察，不是严格准确率。实际 CRFT 配置为 `on_miss=true`、decoder-backed `fec_btb`、virtual-address mode、4-entry request budget；PDIP 为 `on_miss=false`、无 FEC Bloom filter、physical-target encoding、unified-trigger table，因此两臂不是单一算法变量的隔离实验，不能把本轮差值当作跨 workload speedup 或 GeoMean。当前仓库没有 CART 实现，CRFT（`CallRegionPrefetcher`）是对应比较臂。
+<!-- fdip-pdip-crft-idempotent:fdip-pdip-crft-idempotent-tpcc2-20261007-212544:end -->
+
+<!-- fdip-pdip-timeliness:fdip-pdip-unified-nosql-11workload-20261008-160802:begin -->
+## FDIP / FDIP+PDIP 11-workload及时性代理指标
+
+- 实验：[fdip-pdip-unified-nosql-11workload-20261008-160802](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/EXPERIMENT.md)，正式组 22/22 完成，SQL-off；已按用户要求归档为最新 baseline measurement。
+- gem5 没有在该组中记录每个预取请求的 request-to-fill 延迟。这里报告 L1I `MultiPrefetcher` wrapper 的 `pfLate / pfIssued`：`pfLate=pfHitInCache+pfHitInMSHR+pfHitInWB`，表示预取包出队时目标已在 cache、MSHR 或 write buffer，属于晚到/重复请求代理。
+- FDIP-only：issued=`132,873,588`，late=`32,280,758`（`24.294%`）；FDIP+PDIP：issued=`137,890,862`，late=`32,621,636`（`23.658%`）。late 比率降低 `0.637` 个百分点，但 late 绝对数增加 `340,878`，且总 issued 增加约 `3.78%`，不能据此声称组合整体及时性改善。
+- late 来源中，MSHR 命中占 FDIP-only 的 `98.49%`、组合的 `97.93%`；cache 命中分别为 `1.49%`、`2.02%`，write buffer 均低于 `0.05%`。
+- Per-workload late rate（FDIP-only -> FDIP+PDIP）：noop `27.57% -> 26.87%`；sibench `19.02% -> 18.47%`；smallbank `25.51% -> 24.46%`；tatp `21.91% -> 21.14%`；tpcc2 `35.70% -> 33.61%`；twitter `24.81% -> 25.19%`；voter `24.80% -> 24.66%`；ycsb `25.50% -> 24.85%`；kafka `13.34% -> 14.47%`；tomcat `8.54% -> 8.09%`；verilator `32.87% -> 32.56%`。
+- wrapper 的 `pfHit*` 统计不能分配给 FDIP/PDIP 子对象，因此没有 PDIP-only late rate。late proxy 也不代表非 late 请求一定在需求前完成填充。逐 workload 数据：[CSV](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/formal/analysis/per-workload.csv)；图：[PNG](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/formal/analysis/late-rate.png)、[PDF](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/formal/analysis/late-rate.pdf)。
+<!-- fdip-pdip-timeliness:fdip-pdip-unified-nosql-11workload-20261008-160802:end -->
+
+<!-- baseline:fdip-pdip-unified-nosql-11workload-20261008-160802:begin -->
+## 最新 baseline：FDIP 与 FDIP+PDIP T0（2026-10-08）
+
+- 用户指定本组作为当前最新 baseline。两组各 11/11，共 22/22 完成；失败/重试 0、SQL 文件 0、残留 runner/gem5 0，所有 final stats、实际配置、ROI 与生命周期闭合通过。
+- 正式运行时间：`2026-10-08T16:15:56+08:00` 至 `2026-10-08T18:41:06+08:00`；按用户请求于当日归档。保留全部 raw run、冻结 binary、launcher 证据、smoke、CSV/JSON/图。
+- 目录：[完整归档](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/)、[最新入口](01_baseline/latest-fdip-pdip/)、[版本登记](01_baseline/registry/fdip-pdip-unified-nosql-11workload-20261008-160802.json)。`formal/<workload>/fdip/` 为 FDIP-only，`formal/<workload>/pdip/` 为 FDIP+PDIP。
+- baseline 定义仍为 `fdip-pdip-unified-trigger-v1`：unified-trigger、512x8、tag10、训练25%、2 targets、BTB8192；source-relative/timely/FEC-BTB/ideal-FEC-BTB/victim-BTB 关闭。10M warmup / 100M measurement，目标 core1，jobs16，timeout86400。
+- Binary SHA256：`1e179dae77ea62eb1144fa5ed01235f738875dbdf175bb8d6a81c7d8fe598503`。70 个外部 workload/checkpoint/SimPoint 输入已独立重算 SHA256 并与历史冻结指纹一致，registry 另记录 22 个 raw run 的配置、统计和日志指纹；不复用旧性能数据。历史 quick-points 的其他列不代表本轮性能或本轮 SimPoint 权重。
+- 最新入口替代的是测量版本，旧 baseline 原始数据和旧 registry 保留。源码/二进制、workload/SimPoint、配置或区间变化后必须重测。构建时的 dirty patch 未保存，重现应保留归档 executable，不能仅靠 source commit 重建。
+- 汇总和全部逐 workload 数值：[CSV](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/formal/analysis/per-workload.csv)、[JSON](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/formal/analysis/aggregate.json)、[IPC 图](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/formal/analysis/ipc-speedup.png)、[late 图](01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802/formal/analysis/late-rate.png)。前述 useful/accuracy/late 统计口径不变。
+- 历史 launch 命令保存在归档 `launch-formal.sh`、`launch-command.sh` 和 `EXPERIMENT.md`；原 `06_running/` 路径为兼容链接，不保存重复数据。重新运行必须另建 ID/目录并由用户执行 wrapper；本次仅归档，不启动实验。
+
+归档复核和分析（从 `/data1/GB/gem5` 执行，输出到临时目录以保留已归档的派生文件）：
+
+```bash
+python3 -m json.tool results/prefetch_reproduction/01_baseline/latest-fdip-pdip/run-status.json
+python3 util/prefetch_reproduction/plots/01_baseline/analyze_fdip_pdip_unified_formal.py --root results/prefetch_reproduction/01_baseline/latest-fdip-pdip/formal --out /tmp/fdip-pdip-baseline-analysis-verification-20261008
+```
+
+分析命令同时生成逐 workload CSV、aggregate JSON 以及 IPC/late PNG/PDF。复核应与归档的 CSV/JSON 一致。
+<!-- baseline:fdip-pdip-unified-nosql-11workload-20261008-160802:end -->
+
 
 <!-- pdip-buffered-refill-final-smoke-20261011-2256:begin -->
 ## 已完成：PDIP buf trigger 按本次 refill latency 选择（实现验证）
@@ -1869,6 +3958,20 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/diagnose_pdip_buffered_r
 <!-- pdip-buffered-refill-pair-v1-20261011-233254:end -->
 
 
+## pdip-redirect-margin-smoke-20261012-175836：rejected development smoke
+
+- 状态：rejected；仅本轮开发短测试，无性能/aggregate复用。
+- 原因：入队前未清理已失效事件，可能在容量替换时挤掉更老有效trigger。
+- 替代：`pdip-redirect-margin-final-smoke-20261012-183023`；已修复、重建并在新目录重新验证；开发测试artifact按仓库规则清理。
+
+
+## pdip-redirect-margin-100k-smoke-20261012-182103：rejected development smoke
+
+- 状态：rejected；仅本轮开发短测试，无性能/aggregate复用。
+- 原因：入队前未清理已失效事件，可能在容量替换时挤掉更老有效trigger。
+- 替代：`pdip-redirect-margin-final-smoke-20261012-183023`；已修复、重建并在新目录重新验证；开发测试artifact按仓库规则清理。
+
+
 ## pdip-redirect-margin-final-smoke-20261012-183023：实际重定向 buf 与固定 +10 cycles
 
 - 状态：**complete，2/2 implementation smoke passed**；分类：`05_smoke_setup`。源码实现/build/短测试已验收；正式实验和性能验收是后续独立步骤。
@@ -1902,6 +4005,11 @@ rg -n 'end of short instruction test|fatal:|panic:|Traceback' "$PDIP_EVIDENCE"/b
 python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_refill_smoke.py --root "$PDIP_EVIDENCE" --out /tmp/pdip-redirect-margin-archive-recheck --redirect-events --queue-margin 10
 ```
 
+
+## pdip-redirect-margin-pair-v1-20261012-185345：未启动的paired计划已被替代
+
+- 状态：superseded without execution，0/22；用户明确只运行buf trigger。
+- 替代：[pdip-redirect-margin-buf-v1-20261012-191723](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/EXPERIMENT.md)，单臂11任务；旧launch-user.sh已停用。旧预检、冻结文件及dry-run记录保留，无T0/正式gem5运行。
 
 ## pdip-redirect-margin-buf-v1-20261012-191723：buf trigger +10 cycles，11/11验收完成
 
@@ -2129,6 +4237,40 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/diagnose_pdip_kafka_ipc.
 ```
 
 正式 launch 不适用于既有数据诊断；原 launch 命令保留于两实验的 `EXPERIMENT.md`。不同 binary 的新 buf 历史比较、单次/单 SimPoint、变化的动态执行流限制了因果解释；不登记 reusable baseline、不发布各因素的 cycle 贡献比例。
+#### 追问复核：旧 buf 的约4.22%下降原因（2026-10-13，Asia/Shanghai）
+
+本次复核不启动模拟、不修改simulator/统计。既有三臂诊断的36个raw/provenance/binary/script hash均经归档路径映射重新读取并匹配；250个原始计数直接从三个run最终stats block核对，三份CSV与独立Decimal验收hash一致。旧paired Kafka actual PDIP config只有`buffered_trigger_training=false→true`不同，故它是同binary buffer开关对照；后来的redirect+10和当前源FTQ修正版均属不同binary历史参考。
+
+两次约−4.22%必须区分：Oct11 FTQ snapshot buf IPC0.700038231188（T0=0.730906096028，−4.223233%）；Oct12 redirect+10 buf IPC0.700054476839（−4.221010%）。前者没有当前redirect缺失则跳过lookup的逻辑，不能用后者75.521%的no-source查询门控解释前者。
+
+**旧snapshot版的明确机制限制**：每个FTQ push一次，6项不等于6个独立branch，held resteer/last-taken会重复占槽；refill时才选此刻剩余历史，满足`miss−snapshot>=refill−miss`的snapshot到refill时年龄至少2倍miss服务时长，可能已经被新FTQ挤掉。同地址较早snapshot只改变timing标签，不改变unified-trigger地址key，不能保证未来issue提前；更早的不同地址又可能降低target路径条件性。Kafka selected222,853=timely160,324+fallback62,529，noEligible158,267，即71.942%的selected被判timely、41.527%的选择事件无eligible；fallback仍可训练，noEligible仍回退state.trigger。上述都是源码限制/选择观察，不是最终训练分类或IPC因果证明。
+
+| Kafka SID2，最终ROI | T0 | 旧snapshot buf |
+| --- | ---: | ---: |
+| tableLookups | 89,197,675 | 95,280,687 |
+| trainingEvents | 6,242 | 6,038 |
+| candidates | 50,400,621 | 57,657,204 |
+| PFQ enqueued | 301,014 | 398,636 |
+| accepted | 206,934 | 284,102 |
+| timelyUseful | 88,652 | 98,191 |
+| lateUseful | 12,440 | 13,117 |
+| unused | 105,825 | 172,772 |
+| PDIP mean PQ wait cycles | 5.252456 | 4.019073 |
+| PDIP mean acceptance→fill cycles | 18.135247 | 16.961323 |
+| FDIP+PDIP accepted | 3,732,549 | 4,332,654 |
+| L1I replacements | 3,899,967 | 4,513,813 |
+| PDIP row replacements | 7 | 10 |
+
+旧buf新增accepted77,168，unused净增66,947，其差分比86.7549%；这是两个run的计数差分，不能把它解读为逐一配对后“新增请求中86.75%无用”。accuracy48.852%→39.179%，timelyRate87.694%→88.216%；请求精度降低、total accepted增加16.078%、L1I替换增加15.742%，符合额外请求/替换压力候选。然而平均PDIP PQ和fill均缩短、总Multi及时覆盖77.546%→79.643%上升，不能认定平均queue拥堵、整体及时覆盖下降或table容量是主因。
+
+**最强的执行侧线索是固定100M全系统ROI中执行内容改变。** 旧buf比T0多6,032,860cycles（+4.409%）；用户态指令69,381,096→65,210,302，减少4,170,794，非用户态相应增加。Return1,752,894→1,937,191（+184,297），Return错误1,713,036→1,896,164（+183,128），typed committed总分支错误2,299,760→2,484,354（+184,594）；其他类型分支错误净增仅1,466，DirectCond错误497,643→487,643反而减少。Return错误率97.726160%→97.882140%，按`baseline_error_rate*delta_count + new_count*delta_error_rate`分解，新增Return错误180,106.38（98.3500%）来自数量项，3,021.62来自错误率项。因此不能把它解释为buf破坏RAS预测；原测量本来已有接近98%的Return错误率。
+
+同期icache stall增加2,544,026cycles、SerializeStall增加2,400,741cycles、commitSquashedInsts增加6,887,806，L1D demand misses增加10.906%、平均demand miss84.752→97.423cycles。这些观察与更多系统/恢复/数据侧开销一致，但停顿可重叠，不能相加分摊6.03Mcycles。固定100M macro instructions包含用户和非用户态，不能保证相同Kafka用户工作量；更慢引发更多中断/调度，或相位/线程执行改变引发变慢，两种方向当前都缺事件证据。尚无法认定具体调度、GC、系统调用或cache污染根因。
+
+当前Oct13源FTQ修正Kafka IPC0.730993261646，user instructions69,359,864、Return1,754,103、Return错误1,714,252、SerializeStall15,714,616，均接近T0；相对T0 total accepted反而下降0.618%，PDIP accepted636,164高于两版旧buf。这个跨binary观察支持优先调查lookup/关联及guest执行流，不能用“PDIP请求越多则IPC必然越低”解释旧回退，也不能据此隔离具体修复的贡献。
+
+原有[三臂CSV](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/kafka-metrics.csv)、[诊断图](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/kafka-diagnosis.png)与[原始路径/计数](03_diagnostics/pdip-redirect-margin-buf-v1-20261012-191723/kafka-diagnosis-20261013-124100/selected-raw-stats.csv)保留。本追问不新增measurement或总体汇总；重算命令沿用上面的诊断脚本、使用新的out。最终根因未闭合；下一步需同binary控制实验及按user/kernel/线程/PC的区间计数，把训练selected key、未来query、prefetch生命周期和关键miss连接起来。
+
 <!-- pdip-kafka-ipc-diagnosis-20261013:end -->
 
 
@@ -2234,9 +4376,9 @@ python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_buffered_r
 
 
 <!-- pdip-source-line-buf-v1-20261013-155021:begin -->
-### 源分支行/源FTQ时间修正后的 buf-trigger 正式运行准备（2026-10-13）
+### 已完成：源分支行/源FTQ时间修正后的 buf-trigger 单臂正式测量（2026-10-13）
 
-状态：running；用户wrapper于2026-10-13T16:03:18+08:00启动。2026-10-13T17:45:49+08:00检查为9/11完成标记、failed0，Smallbank/Sibench仍未完成，存在实验进程，尚未最终验收；prepare时间2026-10-13T15:50:21.888535+08:00。只运行buf-trigger；新源行修正ccda745ce2，固定miss-refill+10cycles。新目录：[EXPERIMENT.md](06_running/pdip-source-line-buf-v1-20261013-155021/EXPERIMENT.md)，全部完成验收后归类03_diagnostics。
+状态：complete，已最终验收。用户 wrapper 于 `2026-10-13T16:03:18+08:00` 启动，`2026-10-13T18:31:58+08:00` 完成，wall time 2h28m40s；state=complete、exit0、11/11、failed0、timeout0、retry0。Sibench 于18:01:10、Smallbank 于18:31:48结束，均为北京时间。冻结分析器于 `2026-10-13T19:39:28.583727+08:00` 验收通过：27个冻结artifact hash、70个外部输入identity、actual config、每条run唯一SimPoint marker、exit0、10M/100M ROI、两stats块、FTQ/source/admission/selector-histogram/V2闭合、无SQL artifact及无本实验wrapper/runner/gem5残留。 原始输出保留当前路径，归档03_diagnostics待后续处理。
 
 配置：FDIP+PDIP unified-trigger，512×8、tag10、training25%、BTB8192；buffer6、margin10cycles、ignore_returns=true；block/direct，source-relative/timely/FEC/ideal/victim/SQL关闭。Frozen binary SHA256 d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30，与accepted源行smoke一致；actual8相关source hash未变。源key/time只来自该动态分支自身源FTQ，missing/mismatch不借用后继时间；每个FTQ仍查询自身key。
 
@@ -2257,14 +4399,547 @@ bash results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-1
 
 ~~~bash
 util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/buffer-on --follow
-python3 results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_margin_buf.py --root results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021 --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/analysis
+python3 results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/runtime/util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redirect_margin_buf.py --root results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021 --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/analysis-recheck-20261013-1950
 ~~~
 
-预期输出analysis/per-workload.csv、validation.json、buffer-on.png/.pdf。未产生本轮正式性能数据；旧错误后继绑定组rejected，不重启。
+产物：[验收JSON](06_running/pdip-source-line-buf-v1-20261013-155021/analysis/validation.json)、[逐workload CSV](06_running/pdip-source-line-buf-v1-20261013-155021/analysis/per-workload.csv)、[PNG](06_running/pdip-source-line-buf-v1-20261013-155021/analysis/buffer-on.png)、[PDF](06_running/pdip-source-line-buf-v1-20261013-155021/analysis/buffer-on.pdf)。分析器要求新的--out；复查时若示例复查输出目录已存在，换成新时间戳，不覆盖当前analysis。原launch仅为执行记录，不重复启动。
 
-交接状态（2026-10-13T17:45:49+08:00）：新binary hash及8个相关source hash未变；wrapper进度与逐run marker一致。代码修正和27/27单测、2/2统计smoke已验收；正式单臂尚未验收，不发布partial aggregate。下一步只刷新状态，11/11且runner/gem5退出后运行上面的冻结分析器，更新完成记录并归档03_diagnostics。最新实现/源时间示例、剩余任务及复制命令集中于[PDIP_HANDOFF.md 14.11](PDIP_HANDOFF.md#pdip-source-line-current-handoff)。
+| workload | SID | 原始 IPC | accuracy | timelyRate | source mismatch / observed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `verilator` | 0 | 0.967685 | 82.13% | 98.37% | 36.80% |
+| `kafka.final` | 2 | 0.730993 | 60.77% | 98.77% | 3.42% |
+| `benchbase-tpcc2.no_security_features` | 2 | 0.798063 | 36.14% | 96.85% | 7.98% |
+| `tomcat.dacapo-new` | 1 | 0.798204 | 64.26% | 98.13% | 2.82% |
+| `benchbase-ycsb` | 3 | 0.801636 | 86.21% | 98.06% | 9.81% |
+| `benchbase-twitter` | 3 | 0.733800 | 88.39% | 98.98% | 10.30% |
+| `benchbase-voter` | 3 | 0.606981 | 88.76% | 98.48% | 12.67% |
+| `benchbase-smallbank` | 1 | 0.377680 | 69.23% | 96.43% | 22.14% |
+| `benchbase-tatp` | 0 | 0.398265 | 71.26% | 97.23% | 20.85% |
+| `benchbase-sibench` | 0 | 0.417845 | 74.91% | 97.67% | 18.82% |
+| `benchbase-noop` | 0 | 0.381699 | 63.87% | 95.55% | 25.26% |
+
+| workload | observed | source bound | source mismatch | selected | timely selected | fallback | trainingEvents | pending |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `verilator` | 4,536,684 | 2,867,175 | 1,669,509 | 486,110 | 482,879 | 3,231 | 6,794 | 3 |
+| `kafka.final` | 957,720 | 924,961 | 32,759 | 363,005 | 362,137 | 868 | 3,260 | 41 |
+| `benchbase-tpcc2.no_security_features` | 1,230,291 | 1,132,155 | 98,136 | 291,563 | 289,146 | 2,417 | 11,547 | 62 |
+| `tomcat.dacapo-new` | 682,516 | 663,268 | 19,248 | 229,730 | 229,351 | 379 | 2,799 | 27 |
+| `benchbase-ycsb` | 898,568 | 810,416 | 88,152 | 758,676 | 758,612 | 64 | 4,688 | 11 |
+| `benchbase-twitter` | 976,444 | 875,864 | 100,580 | 786,784 | 786,749 | 35 | 8,363 | 6 |
+| `benchbase-voter` | 1,057,223 | 923,259 | 133,964 | 903,832 | 900,066 | 3,766 | 11,264 | 34 |
+| `benchbase-smallbank` | 4,612,229 | 3,591,267 | 1,020,962 | 2,076,985 | 2,068,715 | 8,270 | 27,064 | 72 |
+| `benchbase-tatp` | 3,637,015 | 2,878,606 | 758,409 | 1,979,893 | 1,976,486 | 3,407 | 18,687 | 33 |
+| `benchbase-sibench` | 3,293,163 | 2,673,455 | 619,708 | 2,234,839 | 2,233,904 | 935 | 20,164 | 27 |
+| `benchbase-noop` | 3,398,979 | 2,540,413 | 858,566 | 1,222,030 | 1,205,586 | 16,444 | 20,995 | 33 |
+
+数据口径：core1最终measurement块；IPC=commitStats0.numInsts/numCycles，accuracy=(V2 timelyUseful+lateUseful)/accepted，timelyRate=timelyUseful/(timelyUseful+lateUseful)。
+
+完整11点原始事件合计：source observed25,280,832=bound19,880,839+missing0+mismatch5,399,993；mismatch/observed=21.3600%。选择11,333,447=timely11,293,631+fallback39,816，timely/selected=99.6487%；选择发生在FEC与最终训练gate前，不能当作最终训练及时率或实际请求及时率。noEligibleHistory35,082、noSourceTraining2,098、originalRedirect0，criticalBlocks548,055、trainingEvents135,625。
+
+请求合计：queueIssued21,020,827=accepted20,713,428+dropped307,399；accepted20,713,428=acceptedRefills20,713,426+outstandingInflight2。V2 accepted20,713,428=timelyUseful14,293,909+lateUseful416,527+unused6,002,643+pending349；otherClosed0、unknown0。Pending是ROI结束尚未决的生命周期结果，不等于仍有gem5进程；其中inflight2，其余已fill但尚未终结。原始分子分母相加的pooled accuracy=71.0188%、timelyRate=97.1685%、timely/accepted=69.0079%，均非GeoMean或baseline提升。完整逐workload值见CSV。
+
+解读：当前有用请求的及时比例较高（95.55%–98.98%），但TPCC2 accuracy仅36.14%，其366,643/574,210=63.85% accepted请求判为unused；timelyRate高不能替代accuracy。Verilator source mismatch为1,669,509/4,536,684=36.80%，值得优先追踪源FTQ key/time不匹配的事件。Mismatch计数混合key/time不兼容，本轮SQL关闭且没有逐事件归因，不能断言是BTB错误或将其等同于被跳过的训练。
+
+范围与限制：仅buffer-on、11个固定代表SimPoint；6条refill时历史、固定+10cycles，未验证候选冻结/cache-ready/动态PQ/context/source-relative方案。当前没有同binary的buffer-off/T0测量，不计算相对IPC/speedup/GeoMean，不复用旧binary或rejected组，不登记reusable baseline。
+
+#### 用户请求：当前 IPC 与历史共同 T0 baseline 的区别（2026-10-13）
+
+已对比登记baseline `fdip-pdip-unified-nosql-11workload-20261008-160802`（PDIP arm）与当前源行buf。两组均11/11验收通过，所有SimPoint SID、core1最终stats块及10M/100M ROI一致；70个外部输入内容SHA256的multiset一致（输入路径曾从data1迁到data2），本次沿用accepted输入指纹，没有重新读取全部大文件。基准11条run共55个登记raw文件hash复核通过。Binary不同：baseline `1e179dae77ea62eb1144fa5ed01235f738875dbdf175bb8d6a81c7d8fe598503`，current `d485ba83d7815cc6dc4b5b25f339bb00914c8d59b7426f676effe705e9cc1c30`；因此是用户请求的跨binary历史逐workload参考，不注册为新baseline，不作为受控buf因果收益，不生成GeoMean。
+
+IPC从原始`commitStats0.numInsts/numCycles`重算，差值=`100*(IPC_current/IPC_historical_T0-1)`。
+
+| workload | T0 IPC | 当前buf IPC | 历史差值 |
+| --- | ---: | ---: | ---: |
+| `verilator` | 0.962929 | 0.967685 | +0.494% |
+| `kafka.final` | 0.730906 | 0.730993 | +0.012% |
+| `benchbase-tpcc2.no_security_features` | 0.820038 | 0.798063 | -2.680% |
+| `tomcat.dacapo-new` | 0.802586 | 0.798204 | -0.546% |
+| `benchbase-ycsb` | 0.788377 | 0.801636 | +1.682% |
+| `benchbase-twitter` | 0.741421 | 0.733800 | -1.028% |
+| `benchbase-voter` | 0.604272 | 0.606981 | +0.448% |
+| `benchbase-smallbank` | 0.364894 | 0.377680 | +3.504% |
+| `benchbase-tatp` | 0.392812 | 0.398265 | +1.388% |
+| `benchbase-sibench` | 0.419597 | 0.417845 | -0.418% |
+| `benchbase-noop` | 0.359289 | 0.381699 | +6.237% |
+
+7项增加、4项下降。历史T0另一次已验收测量 `pdip-buffered-refill-pair-v1-20261011-233254/t0` 的原始instructions/cycles在11项上均精确等于登记baseline，同时具有V2请求统计；以下辅助计数取自这版T0，对照当前buf，88个stats/config/log/exit原始hash均与两组accepted证据匹配。旧T0 wrapper的orphaned状态仍保留，其子任务恢复验收沿用既有completion-reconciliation，不伪造wrapper exit。
+
+| workload | Δtotal cycles | Δfetch icache stall cycles | ΔFEC decode stall cycles | ΔL1I replacements | Δcommit branch mispredicts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `verilator` | -0.492% | -1.513% | -32.260% | -0.137% | +0.370% |
+| `kafka.final` | -0.012% | +0.291% | -17.569% | -0.648% | -0.375% |
+| `benchbase-tpcc2.no_security_features` | +2.754% | +2.133% | -4.016% | +22.816% | +1.249% |
+| `tomcat.dacapo-new` | +0.549% | +1.094% | -21.953% | +4.709% | +0.955% |
+| `benchbase-ycsb` | -1.654% | -1.418% | -56.114% | -1.397% | -0.426% |
+| `benchbase-twitter` | +1.039% | -0.610% | -25.768% | -0.905% | +0.858% |
+| `benchbase-voter` | -0.446% | -0.580% | -27.969% | -1.013% | +0.377% |
+| `benchbase-smallbank` | -3.385% | -7.585% | -65.325% | -0.037% | -0.719% |
+| `benchbase-tatp` | -1.369% | -4.585% | -62.416% | +0.077% | -0.170% |
+| `benchbase-sibench` | +0.419% | -3.208% | -57.850% | -0.786% | -0.039% |
+| `benchbase-noop` | -5.871% | -11.055% | -66.812% | +0.006% | -0.122% |
+
+解读：
+
+- Noop IPC历史差值+6.237%，total cycles278,327,483→261,986,410，减少16,341,073；fetchStats0.icacheStallCycles减少11.055%、FEC decode stall减少66.812%；commit branch mispredicts变化仅-0.122%。Smallbank IPC+3.504%，total cycles减少9,277,441，取指cache stall减少7.585%、FEC stall减少65.325%。这些观察符合前端等待缓解方向，但跨binary对照不能隔离是哪项修改产生收益。
+- TPCC2 IPC-2.680%，total cycles增加3,357,832；取指cache stall+2.133%、L1I replacements+22.816%、commit branch mispredicts+1.249%。Accepted169,810→574,210，unused105,709→366,643；V2 accuracy37.743%→36.137%，尽管timelyRate88.023%→96.852%。预取流量/替换压力是需要验证的候选，尚未证明污染是回退根因；单靠FEC减少4.016%解释不了total cycles增长。
+- Twitter IPC-1.028%、Sibench-0.418%，各自fetch icache stall仍减少0.610%/3.208%，FEC stall减少25.768%/57.850%；说明局部停顿指标与总执行cycles不能等同，计数器存在重叠，也未覆盖全部后端等待。KafkaIPC差值仅+0.011926%，可表述为几乎持平，不能单次测量宣称显著改善。
+- 历史T0的unified-trigger查询/训练使用FTQ插入时保存的resteer/last-taken `state.trigger`；这不同于当前FTQ自身的出口分支行或start/NIP key。当前源码把unified-trigger lookup改为当前FTQ自身key，并由6条实际redirect源分支行/源FTQ查询时间历史在refill时选择训练key，固定+10cycles提前量、无有效源则跳过。因此本次历史比较同时包含lookup语义变化和训练选择变化。25% sampling仍保持，但实际trainingEvents397,281→135,625，accepted9,898,382→20,713,428；训练gate覆盖、关联、lookup hit与请求过滤一起变化，“训练减少/及时率提高”都不能单独证明IPC改善。
+
+证据：[IPC逐workload CSV](06_running/pdip-source-line-buf-v1-20261013-155021/ipc-baseline-comparison-20261013-2012/per-workload.csv)、[IPC图PNG](06_running/pdip-source-line-buf-v1-20261013-155021/ipc-baseline-comparison-20261013-2012/ipc-comparison.png)、[PDF](06_running/pdip-source-line-buf-v1-20261013-155021/ipc-baseline-comparison-20261013-2012/ipc-comparison.pdf)、[历史比较验收](06_running/pdip-source-line-buf-v1-20261013-155021/ipc-baseline-comparison-20261013-2012/validation.json)、[辅助逐workload计数](06_running/pdip-source-line-buf-v1-20261013-155021/ipc-baseline-comparison-20261013-2012/diagnostic-counts.csv)、[辅助raw hash](06_running/pdip-source-line-buf-v1-20261013-155021/ipc-baseline-comparison-20261013-2012/diagnostic-provenance.json)。计数路径：core1 `fetchStats0.icacheStallCycles`、`commit.branchMispredicts`、L1I `replacements`、core1 PDIP `fecDecodeStallCycles`及V2。
+
+此次为只读结果分析/绘图，不适用launch/build/smoke，没有启动模拟。复查IPC/CSV/figure命令（新out，已有目录拒绝覆盖）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_redirect_margin_ipc.py \
+  --registry results/prefetch_reproduction/01_baseline/registry/fdip-pdip-unified-nosql-11workload-20261008-160802.json \
+  --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 \
+  --buf-root results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021 \
+  --buf-analysis results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/analysis \
+  --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/ipc-baseline-recheck-20261013-2020
+```
+
+要确认当前buf的受控IPC效果，须同当前binary重测buffer-off/T0、保持相同config/input/ROI，只改变buffer开关；本次没有准备或启动新正式组。
+
+#### 用户请求：只换 trigger 为什么 PDIP 请求增加（2026-10-13 20:23，Asia/Shanghai）
+
+这是同一11点测量的只读诊断，没有启动gem5或更改模拟源码/统计。输入仍为accepted Oct11 T0与当前Oct13 buf；88个stats/config/log/exit raw hash再次匹配accepted证据，两冻结binary hash匹配，70个外部输入内容指纹一致。每个workload均检查core1最终measurement块、actual config、ROI、唯一completion marker，以及candidate/PFQ/admission/outcome/Multi闭合。完整逐workload每级计数见CSV；无GeoMean、受控因果归因或baseline登记。旧T0 wrapper的orphaned状态及恢复验收依据不变。
+
+**源码定位：此次历史比较不只改变训练trigger。** 根据Oct11 `source/commit.txt`的`cb16ed33417ddac06c6c26e6a60bbefa27df58fd`和`source/working-source.patch`在内存中重建pdip.cc，preimage逐行匹配、postimage git blob=`daf13946b5b51a48603eaac941743991fb57b80f`，SHA256=`32ccf66934b8e6f12c4e45d97523b82d693d9960c7e080a4dd81dab3a725e1da`。当前pdip.cc hash与本次冻结source hash一致。两版`predictorKey`、`issueTargets`和`enqueue`完全相同，但`lookupKey`、`trainingKey`、redirect来源及buffer选择不同。
+
+- 旧T0 `lookupKey(unified-trigger)`返回`predictorKey(state.trigger,...)`，而predictorKey直接返回trigger；`state.trigger`在resteer后24个FTQ使用同一源，之后使用last-taken。训练也使用这个插入快照。
+- 当前`lookupKey(unified-trigger)`返回FTQ自身的lookup：有出口分支时为出口分支行，否则start/NIP行。训练从最多6条实际redirect中选源分支行，按真实源FTQ query tick选择提前量。**旧版反复查询同一held trigger和新版按每个FTQ自身行查询不能视为同一查询流。** 新binary即使buffer-off也采用新lookupKey实现；同binary off/on对照可隔离buffer开关，但不能单独归因新旧lookup实现的历史差异。
+- `resteerPath`没有改变direct模式发出置信度门限。当前direct模式会发出存储的base target及mask successor，confidence过滤和usefulness feedback只在source-relative模式生效；本次该模式关闭。新target的confidence=0并不阻止本次direct模式发出。两slots、mask4、PFQ40、latency1cycle、cacheSnoop及MSHR门限配置未放宽。
+
+**已观测的放大位置是过滤后的PFQ入队和cache admission，不是更多查表/候选。** 完整11点原始计数之和：lookups1,348,939,254→1,352,258,912，hits661,657,918→301,062,945，candidates1,236,529,190→527,584,332；PFQ enqueued15,572,239→28,008,022，dequeued11,672,458→21,020,827，accepted9,898,382→20,713,428，admission duplicateDropped1,774,076→307,399。旧T0有3次ROI dequeued属于PFQ-stage carry-in，stage计数`pfqDequeued`=11,672,455；不能要求ROI enqueued与lifecycle dequeued直接相减闭合。当前PFQ pending7，request outcome pending349，二者语义不同。
+
+TPCC2流水线提供更直接的例子：
+
+| core1 PDIP指标 | 历史T0 | 当前buf |
+| --- | ---: | ---: |
+| tableLookups | 84,636,733 | 86,923,703 |
+| predictorHits | 37,199,389 | 30,733,974 |
+| candidates | 63,390,010 | 50,443,287 |
+| cache/MSHR snoop filtered | 62,603,668 | 49,412,912 |
+| PFQ merged | 567,561 | 330,477 |
+| PFQ enqueued | 218,781 | 699,898 |
+| enqueued / candidates | 0.3451% | 1.3875% |
+| PFQ canceled | 38,967 | 120,218 |
+| dequeued | 179,814 | 579,680 |
+| admission duplicateDropped | 10,004 | 5,470 |
+| accepted | 169,810 | 574,210 |
+| timelyUseful | 56,415 | 200,972 |
+| lateUseful | 7,676 | 6,533 |
+| unused | 105,709 | 366,643 |
+
+两组candidate均严格等于filtered+merged+enqueued；入队概率提高约4倍，故candidate减少20.42%仍可产生3.20倍enqueue和3.38倍accepted。不是candidate减少本身产生流量，而是候选地址、发出时刻及cache/inflight状态组成改变了通过率。源码`enqueue`在目标已经inCache或inMissQueue时过滤；更早/不同的关联可能在目标仍不存在时通过，旧的晚查询或重复查询则更容易被过滤。该机制与统计方向一致，但本次没有逐事件配对，不能量化提前量、目标集合、cache替换、wrong-path、tag alias各自的贡献。
+
+**PDIP增加还包含对FDIP的替代。** 两者共享L1I和MSHR，一个更早的PDIP请求可使后来的FDIP请求被合并或过滤。完整逐workloadaccepted如下，total为Multi V2 accepted，均已验证total=FDIP+PDIP：
+
+| workload | T0 PDIP | 当前PDIP | T0 FDIP | 当前FDIP | T0 total | 当前total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator | 120,294 | 530,952 | 8,439,859 | 8,033,206 | 8,560,153 | 8,564,158 |
+| kafka | 206,934 | 636,164 | 3,525,615 | 3,073,319 | 3,732,549 | 3,709,483 |
+| tpcc2 | 169,810 | 574,210 | 1,697,253 | 1,745,974 | 1,867,063 | 2,320,184 |
+| tomcat | 142,833 | 468,913 | 2,136,779 | 1,926,664 | 2,279,612 | 2,395,577 |
+| ycsb | 324,009 | 744,390 | 6,898,914 | 6,418,106 | 7,222,923 | 7,162,496 |
+| twitter | 414,628 | 734,615 | 6,657,297 | 6,282,132 | 7,071,925 | 7,016,747 |
+| voter | 507,640 | 844,993 | 6,454,791 | 6,037,135 | 6,962,431 | 6,882,128 |
+| smallbank | 2,480,875 | 5,296,430 | 16,730,141 | 14,156,001 | 19,211,016 | 19,452,431 |
+| tatp | 2,239,042 | 4,674,862 | 15,603,349 | 13,346,778 | 17,842,391 | 18,021,640 |
+| sibench | 2,059,236 | 3,394,621 | 16,073,660 | 14,729,427 | 18,132,896 | 18,124,048 |
+| noop | 1,233,081 | 2,813,278 | 11,153,186 | 9,695,645 | 12,386,267 | 12,508,923 |
+
+11点原始accepted合计：PDIP9,898,382→20,713,428，FDIP95,370,844→85,444,387，total105,269,226→106,157,815。这个加和仅用于核对请求组成，不能当作平均workload流量或performance speedup。Noop total只增加0.990%，Smallbank1.257%，Verilator0.047%；TPCC2 total则增加24.269%，Tomcat5.087%。因此“所有workload都出现翻倍的总预取流量”与观测不符。
+
+更早trigger也可能跨越更多条件分支，其target被查询时尚不一定会执行；相同物理target可在多个trigger下存储，direct模式也没有unused触发的confidence衰减/无效化。代码允许这些机制，而不是证明本轮发生了哪一种。TPCC2 unused净增260,934、accepted净增404,400，accuracy37.743%→36.137%；同时L1I替换增加22.816%。这些是多余预取/替换压力的线索，尚未证明IPC回退的因果链。此处accepted指L1I检查cache/MSHR/WB后分配MSHR的请求，不能直接等同L2/LLC/DRAM访问或字节带宽。
+
+产物：[逐workload流水线CSV](06_running/pdip-source-line-buf-v1-20261013-155021/trigger-traffic-diagnosis-20261013-2023/per-workload.csv)、[验收与源码证据](06_running/pdip-source-line-buf-v1-20261013-155021/trigger-traffic-diagnosis-20261013-2023/validation.json)、[函数差异](06_running/pdip-source-line-buf-v1-20261013-155021/trigger-traffic-diagnosis-20261013-2023/source-functions.diff)、[图PNG](06_running/pdip-source-line-buf-v1-20261013-155021/trigger-traffic-diagnosis-20261013-2023/trigger-traffic.png)、[PDF](06_running/pdip-source-line-buf-v1-20261013-155021/trigger-traffic-diagnosis-20261013-2023/trigger-traffic.pdf)。脚本AST检查、真实11点分析和图像目视检查通过；模拟launch/build/smoke不适用，未新增统计或运行实验。复查/CSV/figure使用同一命令，必须换成新的out：
+
+```bash
+cd /data1/GB/gem5
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_trigger_traffic.py \
+  --t0-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 \
+  --buf-root results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021 \
+  --accepted-diagnostic results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/ipc-baseline-comparison-20261013-2012/diagnostic-provenance.json \
+  --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/trigger-traffic-recheck-new
+```
+
+#### 用户请求：最新 buf 对历史 PDIP baseline 的全指标及 GeoMean（2026-10-13）
+
+分析完成时间：`2026-10-13T22:04:16+08:00`。用户明确要求baseline对比及GeoMean，本节补充完整11点的**描述性历史汇总**，替代此前未计算GeoMean的报告范围；不把跨binary比值解释为buf开关的独立因果收益。模拟launch/build/smoke不适用于本次只读数据分析，未启动任何gem5。
+
+最新buf为源分支行/源FTQ查询时间版本，buffer6、margin10cycles；accepted11/11、wrapper complete/exit0。Baseline IPC使用登记Oct8 T0；V2请求数/准确率/及时率使用accepted Oct11 T0，逐项验证其原始instructions、cycles和IPC与登记版本精确一致。三冻结binary分别为`1e179dae...`（登记T0）、`5661bb6e...`（T0 V2）、`d485ba83...`（最新buf）；full SHA256见validation.json。均core1最终第二stats块、10M warmup/100M measurement、相同11个SID、70外部输入内容指纹一致。224个artifact、binary、分析依赖文件hash重新读取，其中accepted原始文件逐个与登记hash匹配；22个V2任务两stats块生命周期、Multi/shared-demand/requestor闭合重新检查。无本实验残留进程；无SQL。旧T0 wrapper orphaned保留，22子任务的既有恢复验收策略不变。
+
+口径：accuracy=100×(timelyUseful+lateUseful)/accepted；timelyRate=100×timelyUseful/(timelyUseful+lateUseful)。及时率分母是有用请求，排除unused；不是buffer选择及时比例。queueIssued=V2.dequeued=pdipQueueIssued，含最终duplicateDropped；accepted=V2.accepted=pdipAccepted，是L1I分配MSHR的真实接受请求，不能等同DRAM请求。
+
+以下均为baseline → 最新buf；workload简写映射和SID保留于CSV。
+
+| workload | IPC | IPC变化 | PDIP准确率 | PDIP及时率 | PDIP accepted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| verilator | 0.962929 → 0.967685 | +0.494% | 68.74% → 82.13% | 77.33% → 98.37% | 120,294 → 530,952 |
+| kafka | 0.730906 → 0.730993 | +0.012% | 48.85% → 60.77% | 87.69% → 98.77% | 206,934 → 636,164 |
+| tpcc2 | 0.820038 → 0.798063 | -2.680% | 37.74% → 36.14% | 88.02% → 96.85% | 169,810 → 574,210 |
+| tomcat | 0.802586 → 0.798204 | -0.546% | 58.08% → 64.26% | 86.37% → 98.13% | 142,833 → 468,913 |
+| ycsb | 0.788377 → 0.801636 | +1.682% | 87.07% → 86.21% | 75.21% → 98.06% | 324,009 → 744,390 |
+| twitter | 0.741421 → 0.733800 | -1.028% | 86.91% → 88.39% | 83.13% → 98.98% | 414,628 → 734,615 |
+| voter | 0.604272 → 0.606981 | +0.448% | 87.88% → 88.76% | 84.67% → 98.48% | 507,640 → 844,993 |
+| smallbank | 0.364894 → 0.377680 | +3.504% | 62.72% → 69.23% | 78.07% → 96.43% | 2,480,875 → 5,296,430 |
+| tatp | 0.392812 → 0.398265 | +1.388% | 66.82% → 71.26% | 79.93% → 97.23% | 2,239,042 → 4,674,862 |
+| sibench | 0.419597 → 0.417845 | -0.418% | 66.43% → 74.91% | 78.36% → 97.67% | 2,059,236 → 3,394,621 |
+| noop | 0.359289 → 0.381699 | +6.237% | 65.83% → 63.87% | 75.38% → 95.55% | 1,233,081 → 2,813,278 |
+
+| workload | PDIP queueIssued：T0 → buf | FDIP accepted：T0 → buf | FDIP+PDIP accepted：T0 → buf |
+| --- | ---: | ---: | ---: |
+| verilator | 139,728 → 533,669 | 8,439,859 → 8,033,206 | 8,560,153 → 8,564,158 |
+| kafka | 229,483 → 641,636 | 3,525,615 → 3,073,319 | 3,732,549 → 3,709,483 |
+| tpcc2 | 179,814 → 579,680 | 1,697,253 → 1,745,974 | 1,867,063 → 2,320,184 |
+| tomcat | 155,678 → 472,653 | 2,136,779 → 1,926,664 | 2,279,612 → 2,395,577 |
+| ycsb | 417,461 → 750,239 | 6,898,914 → 6,418,106 | 7,222,923 → 7,162,496 |
+| twitter | 500,199 → 739,199 | 6,657,297 → 6,282,132 | 7,071,925 → 7,016,747 |
+| voter | 583,811 → 854,098 | 6,454,791 → 6,037,135 | 6,962,431 → 6,882,128 |
+| smallbank | 2,947,083 → 5,401,554 | 16,730,141 → 14,156,001 | 19,211,016 → 19,452,431 |
+| tatp | 2,623,243 → 4,754,091 | 15,603,349 → 13,346,778 | 17,842,391 → 18,021,640 |
+| sibench | 2,423,267 → 3,436,931 | 16,073,660 → 14,729,427 | 18,132,896 → 18,124,048 |
+| noop | 1,472,691 → 2,857,077 | 11,153,186 → 9,695,645 | 12,386,267 → 12,508,923 |
+
+| 汇总定义/指标 | T0 | 最新buf | 变化 |
+| --- | ---: | ---: | ---: |
+| IPC比值GeoMean | 1.000000 | 1.008011 | +0.801% |
+| PDIP accuracy：合计分子/合计分母 | 67.1935% | 71.0188% | +3.8253pp |
+| PDIP timelyRate：合计分子/合计分母 | 79.1509% | 97.1685% | +18.0176pp |
+| PDIP queueIssued：原始计数合计 | 11,672,458 | 21,020,827 | +80.089% |
+| PDIP accepted：原始计数合计 | 9,898,382 | 20,713,428 | +109.261% |
+| FDIP accepted：原始计数合计 | 95,370,844 | 85,444,387 | -10.408% |
+| FDIP+PDIP accepted：原始计数合计 | 105,269,226 | 106,157,815 | +0.844% |
+| PDIP accepted比值GeoMean | 1.000000 | 2.425723 | +142.572% |
+| PDIP queueIssued比值GeoMean | 1.000000 | 2.111092 | +111.109% |
+| FDIP+PDIP accepted比值GeoMean | 1.000000 | 1.024400 | +2.440% |
+| PDIP accuracy比值GeoMean | 1.000000 | 1.068040 | +6.804% |
+| PDIP timelyRate比值GeoMean | 1.000000 | 1.203587 | +20.359% |
+
+GeoMean=exp(sum(log(buf/T0))/11)，11个固定代表SimPoint各workload等权，没有使用quick-points历史weight，不代表完整程序加权结果。IPC原始值不作算术平均；准确率/及时率主汇总使用分子分母相加，额外提供它们的归一化比值GeoMean（百分比变化，不是pp）。原始计数相加与归一化计数比值GeoMean是不同统计量。独立60位Decimal从instructions/cycles、outcome整数重算全部逐项比值及6种GeoMean，均与CSV/summary一致。
+
+观察：7项IPC上升、4项下降，IPC GeoMean+0.801%；Noop+6.237%、Smallbank+3.504%，TPCC2−2.680%、Twitter−1.028%；Kafka+0.012%，几乎持平。PDIP accepted合计+109.261%，FDIP−10.408%，total仅+0.844%；不能把PDIP翻倍解释为总流量翻倍。PDIP pooled准确率+3.8253pp、及时率+18.0176pp，但Noop/TPCC2/YCSB准确率仍下降；及时率高不保证性能更高。历史对照包含新旧lookup语义和训练选择变化，尚无当前binary下的T0开关对照，不登记新reusable baseline。
+
+产物：[逐workload CSV](06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-20261013-2205/per-workload.csv)、[汇总CSV](06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-20261013-2205/summary.csv)、[summary JSON](06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-20261013-2205/summary.json)、[raw hash/闭合验收](06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-20261013-2205/validation.json)、[独立Decimal验收](06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-20261013-2205/independent-validation.json)、[PNG](06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-20261013-2205/buf-baseline-comparison.png)、[PDF](06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-20261013-2205/buf-baseline-comparison.pdf)。图目视检查通过；脚本AST及diff检查通过。
+
+复现验收/CSV/GeoMean/绘图同一命令（从仓库根目录执行，out必须新建；不启动模拟）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_buf_metrics.py \
+  --registry results/prefetch_reproduction/01_baseline/registry/fdip-pdip-unified-nosql-11workload-20261008-160802.json \
+  --baseline-root results/prefetch_reproduction/01_baseline/fdip-pdip-unified-nosql-11workload-20261008-160802 \
+  --baseline-v2-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 \
+  --buf-root results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021 \
+  --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-recheck-new
+```
+
+#### 用户请求：准确率、及时率和 IPC speedup 三栏最新图（2026-10-13）
+
+使用已验收的`baseline-metrics-20261013-2205`逐workload CSV/summary，重新检查其224个来源hash及独立Decimal验收中的CSV/summary hash；11/11完整点。图上两栏为T0/最新buf的PDIP准确率、及时率（百分数，最后一组为原始分子分母相加的Pooled），底栏为逐workload`100×(IPC_buf/IPC_T0−1)`及等权GeoMean+0.801%。所有bar标数值，正负speedup颜色区分；保留不同binary历史对照说明，不归因单独buf开关。
+
+产物：[PNG](06_running/pdip-source-line-buf-v1-20261013-155021/latest-figure-20261013-2220/accuracy-timeliness-ipc-speedup.png)、[PDF](06_running/pdip-source-line-buf-v1-20261013-155021/latest-figure-20261013-2220/accuracy-timeliness-ipc-speedup.pdf)、[SVG](06_running/pdip-source-line-buf-v1-20261013-155021/latest-figure-20261013-2220/accuracy-timeliness-ipc-speedup.svg)、[图来源记录](06_running/pdip-source-line-buf-v1-20261013-155021/latest-figure-20261013-2220/figure-provenance.json)。目视无重叠/截断，脚本AST检查通过；未改模拟器、未启动实验。复现命令（out需为新路径）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/plot_pdip_buf_summary.py \
+  --input results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-20261013-2205 \
+  --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/latest-figure-recheck-new
+```
+
+#### 用户请求：当前四个性能下降点的机制分析（2026-10-13）
+
+分析范围仍为已验收的11个固定SimPoint、core1最终第二stats块、10M/100M。最新source-line buf与历史T0跨binary，lookup和training选择均有变化；本节定位实际代价路径，不把相关计数写成buf独立因果结论。重新核对既有224个accepted来源hash，新增完整11点counter CSV，全部IPC使用独立60位Decimal复算；没有启动模拟或修改统计代码。CPU idle/rename/FDIP/walker的已冻结源码与两个版本一致，当前fetch/PDIP源码与本轮configured-source hash一致。
+
+下表是buf−T0原始周期差，不是互斥的损失分解。`active tick=core.numCycles−core.idleCycles`由CPU源码的加法关系直接得到；Icache wait包含hit响应等待。ITLBwait是fetch状态计数，ITLB.exMisses和itb.walker流量则混合FDIP与demand，不得叫作纯demand TLB miss。
+
+| workload | ΔCPU cycles | Δactive tick | Δidle | ΔIcache wait | ΔITLB wait | ΔSerializeStall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator | -510,493 | -126,735 | -383,758 | -551,102 | +416,462 | -3,727 |
+| kafka | -16,313 | +103,490 | -119,803 | +102,911 | -76,347 | +34,155 |
+| tpcc2 | +3,357,832 | +2,699,593 | +658,239 | +768,885 | +730,278 | +356,729 |
+| tomcat | +684,091 | +687,970 | -3,879 | +333,003 | +36,784 | +100,038 |
+| ycsb | -2,097,941 | -1,444,567 | -653,374 | -596,970 | -1,001,769 | +149,216 |
+| twitter | +1,400,840 | +3,037,978 | -1,637,138 | -257,877 | +3,224,728 | -7,514 |
+| voter | -738,486 | -174,115 | -564,371 | -252,352 | -155,812 | -569,339 |
+| smallbank | -9,277,441 | -5,339,911 | -3,937,530 | -6,589,398 | +1,671,642 | +85,296 |
+| tatp | -3,485,407 | -2,373,821 | -1,111,586 | -3,425,256 | +1,038,204 | +228,979 |
+| sibench | +999,602 | -83,542 | +1,083,144 | -2,388,612 | +1,152,600 | +1,575,830 |
+| noop | -16,341,073 | -7,589,120 | -8,751,953 | -8,511,698 | +2,845,974 | +59,976 |
+
+**TPCC2（IPC−2.680%）：四项中，额外无用填充和实际memory压力证据最强。** FDIP+PDIP accepted1,867,063→2,320,184（+453,121），unused860,433→1,179,458（+319,025），timelyUseful只增加120,656。PDIP自身新增accepted404,400、unused260,934，accuracy37.743%→36.137%；96.852%的timelyRate仅说明有用子集中大多数提前到达，不限制unused成本。L1I replacement+463,541，demand misses376,004→406,276（+30,272），新demand MSHR miss+10,409；共享demandMissEpisodes402,620→426,586，表明更多及时填充与更多未覆盖miss同时存在。memory controller readReqs674,368→748,989（+74,621），其中FDIP+PDIP读请求441,532→497,707（+56,175）；这次不仅是PDIP替代FDIP，确有下层请求增加。取指cache wait+768,885、ITLB wait+730,278、序列化+356,729、idle+658,239。静态路径是direct PDIP多目标无confidence发出门限，unused反馈不适用于direct；进入L1I后参与正常替换，增加不需要的目标可以挤出后续demand line。观测支持这条候选链，但未记录逐地址“prefetch插入→驱逐demand victim→victim再次miss”的证据，故不能宣布污染贡献已被量化。L1I noMSHR/noTargets仅增加4,406/701cycles，不能以“MSHR持续满”解释335.8万cycles回退；PDIP tableReplacements2,941→2,349也不支持表容量压力恶化。
+
+**Twitter（IPC−1.028%）：新增代价主要定位在取指翻译路径，流量/缓存污染说法与本点观测不符。** total accepted−55,178、unused−42,493，L1I demand misses−75,807、新MSHR miss−12,602、replacement−67,787，cache wait−257,877，memory readReqs−122；而fetch ITLBwait10,984,077→14,208,805（+3,224,728）。idle减少1,637,138，实际active tick增加3,037,978，新增zero-commit样本2,678,147。Committed user instructions只少3,491，uops只多1,585，SerializeStall−7,514，执行混合变化很小。
+
+更深机制：本轮PDIP物理目标不翻译，V2.translationStarted=0；FDIP仍在FTQInsert对虚拟行执行`translateTiming(...Execute)`，与demand fetch共享core1 ITLB/page walker。FDIP要在translation完成以后才用物理地址cache-snoop，因此cache已经被PDIP暖好、FDIP最终accepted减少，不代表其此前的translation消失。x86 walker存在在途walk时将新请求排到currStates尾部，前一walk完成以后才启动下一个，没有同页walk合并或demand优先逻辑。Twitter FDIP translationStarted136,499,675→135,672,222（数量少827,453），平均完成latency5.270→6.284cycles（+19.243%，包括hit、miss、成功、失败），共享ITLB exMisses2,812,717→3,056,610，ITB walker页表访问9,266,036→10,200,871。MMU-cache ITB新MSHR miss114,699→121,045，但每次下层miss平均服务只17.059→17.244cycles；ITB walker DRAM读仅157→163。这些把怀疑重点放到TLB命中/页集合与串行walker队列时序，而非DRAM带宽饱和。尚缺demand/FDIP分别的miss、walker入队深度/排队时间/服务时间及地址对照，不能证明多出的322万fetch等待中哪一部分由FDIP排在前面造成。FDIP取消FTQ translation只标canceled，未重写BaseMMU::Translation.squashed()，会继续walk后才丢弃结果；这是可放大队列竞争的已有机制，并非本轮新代码或已证实根因。
+
+**Sibench（IPC−0.418%）：缓存收益被idle、翻译服务及序列化等待的变化抵消。** total accepted−8,848、unused−70,909，timelyUseful+226,366；L1I demand misses−210,048、cache wait−2,388,612，FEC stall−4,784,246。CPU cycles+999,602，而idle+1,083,144，扣除idle的active tick−83,542。这是严格的CPU计数加法关系，表明IPC回退净额来自更多计入分母的idle；idle是O3停止tick后wakeCPU补记的空档，不是OS睡眠计数，也不能直接叫cache miss停顿。仍需定位每段空档是等fetch translation、cache response、其他事件还是线程激活。
+
+活动周期内，SerializeStall17,423,078→18,998,908（+1,575,830），serializing+tempSerializing遇到次数1,730,489→1,792,756（+62,267，3.598%）；rename在serialize-before遇到时停止新指令，等ROB空且instsInProgress=0才恢复，故这是实际ROB排空等待，不能直接当作“syscall变多”。ITLBwait+1,152,600，尽管共享ITLB misses−261,143，ITB MMU-cache新MSHR miss+20,043，DTB+38,666，L1D demand miss+25,144。FDIP平均translation10.280→10.817cycles。候选是页表/数据访问服务和串行边界导致更长无活动区间，现有计数无法把每个idle区间和ROB老指令/translation request关联起来。该点不支持“额外L1I预取冲垮缓存”或“更多TLB miss”作为统一解释。
+
+**Tomcat（IPC−0.546%）：小幅取指响应和ROB排空代价，尚不能归结为缓存miss恶化。** total accepted+115,965、unused+93,347，timelyUseful只增加43,994；cache wait+333,003，SerializeStall+100,038，ITLBwait仅+36,784。L1I access+270,922，但demand miss只+1,191、新MSHR miss−3,294、MSHR服务latency总和−6,589,498ticks、MSHR blocked也下降；memory readReqs−486。fetch每次发起cache请求就可以进入IcacheWaitResponse，hit也会等待，所以cache stall增加不能推出更多长延迟miss。本点取指请求数及ICache squash+35,368、typed branch mispred+7,696的变化值得追踪；同时user instructions少453,922、uops多210,794，固定100M并非逐指令相同的执行流。静态机制/计数只支持响应时序、控制流/执行混合、ROB排空的候选组合，目前没有足够证据指定单一根因。
+
+统计说明：这里的branch合计明确为`branchPred.mispredicted_0::total`；它与前节`commit.branchMispredicts`是不同口径，不能互换或把Return子项变化直接解释成RAS根因。V2 useful由L1I demand fetch访问判定，没有commit路径过滤，可能包括随后被squash的取指；不能把所有timelyUseful视为关键路径收益。多个stage wait互相重叠，idle期间又不执行stage tick，不能把所有差值相加当作完整CPU损失。上述11点所有新增原始计数及衍生量均见CSV；已有完整IPC GeoMean图不变。
+
+后续最小因果验证顺序：先用同一binary跑精确T0/当前lookup-training对照；TPCC2记录带owner的L1I victim与重访miss，检查direct模式unused target限流是否回收周期；Twitter记录demand/FDIP walker的queue/service/取消，干预demand优先或取消walk；Sibench记录CPU deschedule/wake原因及serialize指令/ROB头，分离空档来源；Tomcat记录取指hit/miss response与取消重发。这里只给出验证目标，不启动或将上述建议称为已验证修复。
+
+产物：[完整11点宽表](06_running/pdip-source-line-buf-v1-20261013-155021/regression-bottlenecks-20261013-2245/per-workload.csv)、[带原始stat路径的计数证据](06_running/pdip-source-line-buf-v1-20261013-155021/regression-bottlenecks-20261013-2245/counter-evidence.csv)、[hash/源码口径验收](06_running/pdip-source-line-buf-v1-20261013-155021/regression-bottlenecks-20261013-2245/validation.json)。源码位置：`cpu.cc:413/1351`idle补记、`rename.cc:704/1295`序列化、`fetch.cc:1186/1697`响应和翻译等待、`fdp.cc:491/213`共享翻译及翻译后cache-snoop、`pagetable_walker.cc:80/128`串行队列、`pdip.cc:2249/2311`direct物理发出；使用本轮冻结configuration/util/cache_configs.py:471确认MMU注册。
+
+可复现分析与验收命令（out需为新目录；读取全部11点，不启动gem5；figure沿用上一节三栏图，launch/build/smoke不适用）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buf_regressions.py \
+  --accepted-metrics results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/baseline-metrics-20261013-2205 \
+  --baseline-v2-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 \
+  --buf-root results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021 \
+  --out results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-20261013-155021/regression-bottlenecks-recheck-new
+```
 
 <!-- pdip-source-line-buf-v1-20261013-155021:end -->
+
+
+## 2026-10-14：按用户要求撤回 TLB / PTW translation cache 修改
+
+- 状态：用户要求停止并回退 TLB 修改；已撤回此前 v1 cache 接入及未完成的 v2 合并、demand 优先、失效重试和一级 ITLB 回填改造，移除对应 cache 配置接线与启动 profile。TLB/page walker 恢复添加该 cache 之前的快照，原有 FEC 插桩、buf trigger 和 VA encoding 保留。
+- 回退记录及撤回源码备份：[rollback.json](06_running/pdip-buf-va-ptw-cache-v2-20261014-105640/rollback/rollback.json)。未构建、未测试、未启动正式实验。现有 build binary 未重建，不能当作回退源码的构建产物。
+- [v1 历史目录](06_running/pdip-buf-va-ptw-cache-v1-20261014-100638/) 及其冻结 binary、smoke 数据保留，仅对应撤回前原型；不代表当前源码，不作为 4K cache 或 v2 的验证证据。旧实验专用 runner/analyzer 保留用于冻结历史版本。
+
+
+## 2026-10-14：配置现有 PTW 页表数据缓存（不改 TLB）
+
+- 状态：仅配置修改与静态检查通过，未构建、未测试、未启动实验。记录：[EXPERIMENT.md](06_running/pdip-buf-va-walk-cache-config-v1-20261014-111858/EXPERIMENT.md)。
+- 新增 `--pdip-profile buffered-va-walk-cache`：buf + VA encoding + 每核 32KiB 页表数据缓存，按此前 4K 个 8 字节页表项解释；实际按 cache line 混合缓存各级 PDE/PTE，不是完整翻译缓存。`--ptw-cache-size` 可选 `8KiB` / `32KiB` / `256KiB`，显式参数覆盖 profile 容量。
+- 沿用现有 instruction/data walker 共享 MMUCache 的连线、4-way、1/1/1 latency 和 20 MSHRs；仅容量参数化。T0 与其他 profile 默认仍为 8KiB。未恢复任何撤回的 TLB/walker 改造，相关源码哈希保持一致。
+- 源码/配置/输入变化后的结果必须重新验收，不混用旧 final-translation-cache binary 或数据。launch、completion、analysis、plot 目前不适用：没有运行授权、冻结二进制和测量结果。静态证据：[static-validation.json](06_running/pdip-buf-va-walk-cache-config-v1-20261014-111858/static-validation.json)。
+
+
+## 2026-10-14：未编码 VA + 32KiB PTW 的后续 PDIP baseline，构建与短验证已通过
+
+- 新实验：`pdip-raw-va-ptw-baseline-v2-20261014-183655`，[EXPERIMENT.md](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/EXPERIMENT.md)。用户确认开始实现：保留 VA 预取，关闭 source-relative encoding；新增独立 `virtual_targets` 参数，存完整 VA 行并先翻译再发物理请求。标准 runner 的 `baseline` profile 使用新版本 `fdip-pdip-unified-raw-va-ptw32-v2`；旧 PA 定义保留给历史分析和 `physical-targets-legacy` profile。
+- 配置：FDIP+PDIP unified-trigger、512×8/tag10/train25%、两个 base targets、max-confidence、BTB8192、32KiB/4-way 物理页表数据缓存。Source-relative encoding、encoded usefulness feedback、buffered/timely-trigger、dictionary/Bloom/FEC-BTB/ideal/victim/额外prefetcher/SQLite关闭。TLB/walker不改；基本PDIP训练门限和cache snoop保留。
+- 使用隔离 `pdip-raw-va-ptw-baseline-v2-20261014-183655/build/X86` 构建，保留正在使用共享binary的无关进程。验收分别记录源码/构建、Twitter 1M smoke、100K/100K ROI-reset、100K VA/PA地址证据短测试。地址短测试单独开启SQLite以检查完整VA与PA不同；formal禁止SQLite。
+- Formal范围：冻结11个quick SimPoint，10M/100M、jobs16、单点timeout24000、wall-timeout86400。用户在短验证通过后运行 `bash results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/launch.sh`；监控 `util/prefetch_reproduction/run_experiment.sh status --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/formal --follow`。当前formal未启动，无性能结果；与旧encoded+buf binary不同，不能当作buffered-trigger单因素对照。
+- 完成检查/CSV/制图：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/analysis-runtime-v2/util/prefetch_reproduction/plots/01_baseline/analyze_pdip_raw_va.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655 --mode formal --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/analysis`。只在11/11、exit0、唯一markers、实际config、PDIP/V2/MMU闭合、无残留进程后输出完整逐点CSV及PNG/PDF；本baseline单臂无speedup/GeoMean。旧baseline registry保持历史状态，新的可复用测量记录须完整验收后登记。
+
+- 短验证完成时间：2026-10-14T18:58:15.780962+08:00。隔离build通过、helper tests48/48、Twitter三个短测试exit0、0重试，配置/V2/PDIP/MMU闭合通过，无本实验runner/gem5残留。binary SHA256=`b888b7747ddd63ce2faabb01b0d23bf9a234378db76fa6a39b678aedc7284e32`；统计验证见[validation.json](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/smoke-validation/validation.json)、[逐短测试CSV](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/smoke-validation/per-workload.csv)、[PNG](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/smoke-validation/metrics.png)、[PDF](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/smoke-validation/metrics.pdf)。1M test翻译14953=14887成功+66失败、accepted677/dequeued1398；reset最终translation1218/accepted48；两项bufferSelected=0、unknown/pending=0。诊断VA `0xffffffff813c2f40` 与PA `0x13c2f40` 不同，SQLite integrity通过。分析器WAL/SHM枚举修正单独冻结在analysis-runtime-v2；原runtime保留，未改二进制/统计口径。短测试IPC及usefulness只验证实现，不代表正式性能结果。
+
+
+## 2026-10-14：VA target + 32KiB PTW 的 PDIP baseline，待用户执行
+
+- 用户修订：后续 baseline 必须关闭 `source_relative_target_encoding`，保留 32KiB PTW 数据缓存。原 HANDOFF 启动命令开启该特性，现已标记不可执行；该臂尚未启动。当前实现将 VA 编码与 VA 翻译路径绑定，关闭后为 PA 目标预取；“新增未编码 VA 模式”或“接受 PA profile”待确认。确认后按新配置创建新实验 ID 和输出目录，以下为原准备记录。
+
+- 状态：`planned`，尚未运行 smoke 或 formal。该臂是已完成 `buf trigger + VA target + 32KiB MMUCache` 的匹配控制，只关闭 buffered-trigger training；VA source-relative encoding、`unified-trigger`、512×8/tag10/train25%、BTB8192 和 32KiB/4-way MMUCache 均保持一致。
+- 实验记录：[EXPERIMENT.md](06_running/pdip-va-ptw-baseline-v1-20261014-165338/formal/EXPERIMENT.md)，交接说明：[HANDOFF.md](06_running/pdip-va-ptw-baseline-v1-20261014-165338/HANDOFF.md)。复用冻结 binary `15508a13d8cee7837250565698f39b9167e9d137c40088ccf80a873d8fa7ed29`，不重建、不改 TLB/walker/final translation cache。
+- 固定范围为 11 个 quick SimPoint，10M warmup + 100M measurement，formal 最多 16 并发、单点 timeout 24000s。必须先完成 HANDOFF 中的 1M smoke 和 100K/100K ROI-reset，确认实际 `config.json`、VA translation、PDIP/V2 lifecycle、MMUCache `accesses=hits+misses` 闭合后才可启动 formal。
+- 仅在 smoke 通过后，由用户执行 HANDOFF 中的 wrapper 命令；formal 接受标准为 11/11、每点唯一 `end of SimPoint interval`、exit 0、非空 `stats.txt/config.json`、无 SQLite、无 fatal/panic/assert/timeout 和无残留进程。完成前不发布聚合、speedup 或 baseline registry 更新。
+
+
+## 2026-10-14：buf trigger + VA target encoding + 32KiB MMUCache，11/11 已验收
+
+- 状态：build/helper、smoke/reset 2/2、用户 wrapper 启动的 formal 11/11 均已通过。formal 开始 `2026-10-14T13:38:20+08:00`，结束 `2026-10-14T16:06:00+08:00`，exit0、0失败、0 workload重试；无残留 runner/gem5。已逐点检查唯一完成 marker、实际 config、两块 ROI stats、V2/FTQ/source/buf/MMUCache闭合；无SQLite。[实验记录](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/EXPERIMENT.md)、[formal验收](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis/validation.json)。实际冻结 binary SHA256：`15508a13d8cee7837250565698f39b9167e9d137c40088ccf80a873d8fa7ed29`。
+- 配置：FDIP+PDIP unified-trigger，512×8/tag10/train25%，BTB8192，buf6/margin10，VA source-relative payload60/confidence2，现有共享页表数据 MMUCache32KiB。11个既定 quick SimPoint，10M/100M，jobs16、单点 timeout24000；本次单臂完成。历史IPC比值另列，受控speedup仍需相同binary的新T0。
+- 已执行阶段命令：`bash results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/01-build-freeze.sh` 编译/helper验证并冻结binary/config/runtime/input；`bash results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/02-smoke-user.sh` 执行Twitter1M短验证和100K/100K ROI-reset并验收；用户执行 `bash results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/03-launch-user.sh` 通过wrapper启动11点。formal runner检查冻结artifact、短验证ready与active wrapper。更早 preflight-failed wrapper没有产出gem5测量结果，不纳入统计。
+- 监控：`util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/formal --follow`；完成后分析与制图：`bash results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/04-analyze.sh`，11/11/config/ROI/V2/buf/MMUCache闭合全部通过后输出逐workload CSV、validation.json、PNG/PDF。
+- 现有70个input的dev/inode/size/mtime/ctime只读检查全部匹配；build-freeze再次检查后才能复用其文件hash。单臂不能隔离encoding与扩容影响；受控speedup需另准备相同版本T0，不混用历史baseline。
+
+- 本次最终请求量使用core1最后 measurement stats块：PDIP `pfIssued = prefetchMetricsV2.dequeued = pdipQueueIssued`；L1I `accepted` 为MSHR准入计数，与 `HardPFReq.mshrMisses::<requestor>` 一致。`pfIssued` 包含出队后被cache/MSHR/write buffer拒绝的请求；accepted并不等于DRAM读请求。11个100M ROI原始计数直接求和，无SimPoint加权、无GeoMean。
+- PDIP发出总数：历史T0 **11,672,458**，当前 **16,230,331**；PDIP接受：历史 **9,898,382**，当前 **11,409,832**；FDIP接受：历史 **95,370,844**，当前 **88,989,666**；FDIP+PDIP接受：历史 **105,269,226**，当前 **100,399,498**。当前PDIP出队但未准入 **4,820,499** 次，满足issued=accepted+dropped。
+- 历史T0的11点精确committed-instruction/cycle/IPC与登记baseline完全相同，70个输入内容hash multiset一致，V2计数器源码语义一致；三者binary不同，因此下表为历史观测，不用于受控IPC归一化或单因素因果结论。
+
+| workload | 历史PDIP发出 / 接受 | 当前PDIP发出 / 接受 | 历史FDIP+PDIP接受 | 当前FDIP+PDIP接受 |
+| --- | ---: | ---: | ---: | ---: |
+| verilator | 139,728 / 120,294 | 466,181 / 407,146 | 8,560,153 | 8,509,216 |
+| kafka | 229,483 / 206,934 | 383,582 / 270,397 | 3,732,549 | 3,648,478 |
+| tpcc2 | 179,814 / 169,810 | 99,513 / 72,794 | 1,867,063 | 1,631,106 |
+| tomcat | 155,678 / 142,833 | 262,131 / 178,557 | 2,279,612 | 2,295,929 |
+| ycsb | 417,461 / 324,009 | 706,763 / 532,589 | 7,222,923 | 7,209,089 |
+| twitter | 500,199 / 414,628 | 734,522 / 561,614 | 7,071,925 | 6,926,524 |
+| voter | 583,811 / 507,640 | 774,069 / 560,616 | 6,962,431 | 6,793,823 |
+| smallbank | 2,947,083 / 2,480,875 | 4,194,102 / 2,820,912 | 19,211,016 | 17,820,711 |
+| tatp | 2,623,243 / 2,239,042 | 3,676,356 / 2,543,517 | 17,842,391 | 16,799,650 |
+| sibench | 2,423,267 / 2,059,236 | 3,012,746 / 2,055,938 | 18,132,896 | 17,057,067 |
+| noop | 1,472,691 / 1,233,081 | 1,920,366 / 1,405,752 | 12,386,267 | 11,707,905 |
+| 原始计数合计 | 11,672,458 / 9,898,382 | 16,230,331 / 11,409,832 | 105,269,226 | 100,399,498 |
+
+- 产物：[当前逐workload IPC/准确率/及时率/翻译/请求CSV](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis/per-workload.csv)、[当前图PNG](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis/metrics.png)、[PDF](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis/metrics.pdf)；[完整历史原始对比CSV](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/snapshot-baseline-20261014-final-traffic/per-workload.csv)、[原始counter证据](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/snapshot-baseline-20261014-final-traffic/counter-evidence.csv)、[对比验收](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/snapshot-baseline-20261014-final-traffic/validation.json)、[对比图PNG](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/snapshot-baseline-20261014-final-traffic/comparison.png)、[PDF](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/snapshot-baseline-20261014-final-traffic/comparison.pdf)。
+- 历史逐点对比/CSV/制图：从 `/data1/GB/gem5` 运行下列命令；重做时指定新 `--out`，脚本拒绝覆盖已有快照：
+
+```bash
+PDIP_REPO_ROOT=/data1/GB/gem5 python3 util/prefetch_reproduction/plots/03_diagnostics/snapshot_pdip_buf_va_walk.py \
+  --root results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514 \
+  --registry results/prefetch_reproduction/01_baseline/registry/latest.json \
+  --baseline-v2-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-refill-pair-v1-20261011-233254 \
+  --out results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/snapshot-baseline-20261014-final-traffic
+```
+
+
+历史 IPC speedup、准确率和及时率（分析 ID `analysis-historical-metrics-v1-20261014-162306`）：11/11 完整历史对照；binary 不同，以下为历史观测比值，不是单因素受控收益。IPC speedup=current IPC/historical T0 IPC；准确率=(timelyUseful+lateUseful)/accepted，及时率=timelyUseful/(timelyUseful+lateUseful)。
+
+| workload | IPC speedup | IPC变化 | 历史准确率 | 当前准确率 | 历史及时率 | 当前及时率 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator | 1.0251× | +2.51% | 68.74% | 98.72% | 77.33% | 97.97% |
+| kafka | 0.9746× | -2.54% | 48.85% | 98.32% | 87.69% | 99.11% |
+| tpcc2 | 1.0438× | +4.38% | 37.74% | 82.14% | 88.02% | 95.66% |
+| tomcat | 1.0033× | +0.33% | 58.08% | 97.48% | 86.37% | 98.40% |
+| ycsb | 1.0440× | +4.40% | 87.07% | 98.04% | 75.21% | 98.46% |
+| twitter | 1.0470× | +4.70% | 86.91% | 96.46% | 83.13% | 98.21% |
+| voter | 1.1380× | +13.80% | 87.88% | 98.67% | 84.67% | 98.08% |
+| smallbank | 1.1029× | +10.29% | 62.72% | 93.43% | 78.07% | 95.88% |
+| tatp | 1.1368× | +13.68% | 66.82% | 94.90% | 79.93% | 96.47% |
+| sibench | 1.1088× | +10.88% | 66.43% | 94.72% | 78.36% | 97.38% |
+| noop | 1.1494× | +14.94% | 65.83% | 93.28% | 75.38% | 93.18% |
+| 汇总：IPC GeoMean；率按请求计数汇总 | 1.0688× | +6.88% | 67.19% | 94.89% | 79.15% | 96.50% |
+
+- 准确率与及时率不做GeoMean；汇总先加原始事件数再除。历史/current unknown=0/0，pending=167/54，pending留在accepted分母且不视作unused。IPC GeoMean等权覆盖11个选定点，没有全SimPoint权重。
+- 验证：脚本syntax check和11点真实分析通过；所有已验收原始文件与快照输出hash重新匹配，从final ROI stats独立复算全部IPC与率并核对CSV，无runner/gem5残留，已检查图。
+- [逐workload CSV](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis-historical-metrics-v1-20261014-162306/per-workload.csv)、[汇总JSON](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis-historical-metrics-v1-20261014-162306/summary.json)、[验收](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis-historical-metrics-v1-20261014-162306/validation.json)、[PNG](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis-historical-metrics-v1-20261014-162306/comparison.png)、[PDF](06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis-historical-metrics-v1-20261014-162306/comparison.pdf)。
+- 历史比值/CSV/制图命令；从 `/data1/GB/gem5` 运行，重做使用新 `--out`：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/report_pdip_historical_metrics.py \
+  --snapshot results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/snapshot-baseline-20261014-final-traffic \
+  --out results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514/analysis-historical-metrics-v1-20261014-162306
+```
+
+
+## 2026-10-14 21:26 +08:00：raw VA baseline 与 buf + target encode 全开 IPC 运行中快照
+
+- 状态：新 baseline 用户于 `2026-10-14T19:14:28+08:00` 通过 wrapper 启动；本次快照 `2026-10-14T21:26:25+08:00` 为 **10/11，0 failed**，Smallbank:1 尚在运行。全开组为已验收 11/11。不是新 baseline 的整组验收，不更新 registry，不计算 speedup/GeoMean/其他汇总。
+- 实际配置已核对：baseline 为 `virtual_targets=true`、`source_relative_target_encoding=false`、`buffered_trigger_training=false`、`target_encoding_usefulness_feedback=false`；全开组后三项为 true、buf6/margin10、payload60/confidence2。两组均 FDIP+PDIP unified-trigger、512×8/tag10/train25%、BTB8192、每核心32KiB/4-way物理页表数据 MMUCache；FEC/ideal/victim/dictionary 关闭。全开旧 binary 无独立 virtual_targets 字段，由 source-relative flag 启用 VA 路径。
+- 比较边界：baseline binary `b888b7747ddd63ce2faabb01b0d23bf9a234378db76fa6a39b678aedc7284e32`，全开 binary `15508a13d8cee7837250565698f39b9167e9d137c40088ccf80a873d8fa7ed29`。冻结 quick-points 内容、external input hashes/identities 相同。除 buf 外，encoding/encoded feedback/可存 target 容量也变化，因此只能报告两个实现的逐点观测，不能归因于单独 buf 或 encoding。
+- 验证：完整核验 baseline frozen manifest/外部输入 identity、全开组已验收 raw 文件 hashes；10 个已完成 baseline 点逐一通过唯一完成/warmup markers、exit0、两块 ROI stats、配置、V2/PDIP/MMU 闭合；core1 最终 `commitStats0.numInsts/numCycles` 用 Decimal 复算。Smallbank 没有最终 exit-status/完成 marker，排除其 warmup stats。baseline wrapper/runner/Smallbank child 仍运行；全开组无残留进程。未启动模拟或修改模拟器。
+
+| workload | sid | raw VA baseline IPC | buf + encode 全开 IPC |
+| --- | --- | ---: | ---: |
+| verilator | 0 | 0.953443 | 0.987115 |
+| kafka.final | 2 | 0.710622 | 0.712311 |
+| tpcc2 | 2 | 0.834219 | 0.855967 |
+| tomcat.dacapo-new | 1 | 0.803869 | 0.805214 |
+| ycsb | 3 | 0.826369 | 0.823035 |
+| twitter | 3 | 0.739871 | 0.776294 |
+| voter | 3 | 0.613825 | 0.687656 |
+| smallbank | 1 | 运行中，不读取 warmup IPC | 0.402443 |
+| tatp | 0 | 0.400001 | 0.446535 |
+| sibench | 0 | 0.413866 | 0.465262 |
+| noop | 0 | 0.362677 | 0.412969 |
+
+- 逐点观察：Noop/Sibench/TATP/Voter 的全开 IPC 明显高于 raw VA；Kafka/Tomcat 接近；YCSB 为 0.826369→0.823035，略低。不存在“全开必然使所有点更快”的证据；目前不做单因素因果解释。
+- 产物：[逐点 IPC CSV](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-snapshot-20261014-2127/per-workload-ipc.csv)、[已完成 baseline 点检查/原始指标](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-snapshot-20261014-2127/baseline-point-metrics.csv)、[快照验证](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-snapshot-20261014-2127/snapshot-validation.json)、[PNG](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-snapshot-20261014-2127/ipc.png)、[PDF](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-snapshot-20261014-2127/ipc.pdf)。图无汇总条，Smallbank 明确标记 pending，已目视检查。完整验收仍使用原 EXPERIMENT.md 中 formal analyzer，待11/11且无残留时执行。
+- 本阶段仅分析已有结果，launch 不适用；原用户 wrapper 命令见该实验 EXPERIMENT.md。监控与复现 CSV/图命令（复现需新 out）：
+
+```bash
+util/prefetch_reproduction/run_experiment.sh status \
+  --out results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/formal
+python3 util/prefetch_reproduction/plots/03_diagnostics/snapshot_raw_va_vs_buf_encode.py \
+  --baseline results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655 \
+  --treatment results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514 \
+  --out results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-snapshot-recheck-new
+```
+
+
+## 2026-10-14：raw VA + PTW32 baseline 11/11 最终验收及 buf + encode 全开 IPC 对比
+
+- 最终状态：baseline 用户 wrapper 从 `2026-10-14T19:14:28+08:00` 至 `2026-10-14T21:42:08+08:00`，11/11 completed，0 failed、exit0，无 runner/gem5 残留；全开组此前已验收11/11。此次只分析已有数据，未启动实验。11个实际 config/最终ROI/唯一warmup+completion markers/PDIP+V2+MMU闭合均通过；formal无SQLite。冻结输入、quick-point文件相同；两组均10M warmup/100M measurement。core1最终committed instructions/cycles独立60位Decimal复算全部22个IPC和11个ratio/GeoMean通过，图已目视检查。
+- 配置：新 baseline 完整VA + PTW32，buf/source-relative encoding/encoded usefulness feedback 关闭；全开组上述三个开关开启。共有 unified-trigger、PDIP512×8/tag10/train25%、BTB8192、每核心32KiB/4-way页表数据 MMUCache，FEC/ideal/victim/dictionary关闭。baseline二进制`b888b7747ddd63ce2faabb01b0d23bf9a234378db76fa6a39b678aedc7284e32`；全开`15508a13d8cee7837250565698f39b9167e9d137c40088ccf80a873d8fa7ed29`。
+- 完整11点等权GeoMean **1.063072×，+6.307208%**，10点提升/1点回退。变化定义`100×(全开IPC/raw VA baseline IPC−1)`；仅描述两个完整实现的观测比值，binary、buf、encoding、feedback和目标容量不同，不能归因于某个单开关；不是全SimPoint加权结果，也不是77点矩阵结果。
+
+| workload | raw VA baseline IPC | buf + encode 全开 IPC | IPC变化 |
+| --- | ---: | ---: | ---: |
+| verilator | 0.953443 | 0.987115 | +3.53% |
+| kafka.final | 0.710622 | 0.712311 | +0.24% |
+| benchbase-tpcc2.no_security_features | 0.834219 | 0.855967 | +2.61% |
+| tomcat.dacapo-new | 0.803869 | 0.805214 | +0.17% |
+| benchbase-ycsb | 0.826369 | 0.823035 | -0.40% |
+| benchbase-twitter | 0.739871 | 0.776294 | +4.92% |
+| benchbase-voter | 0.613825 | 0.687656 | +12.03% |
+| benchbase-smallbank | 0.366433 | 0.402443 | +9.83% |
+| benchbase-tatp | 0.400001 | 0.446535 | +11.63% |
+| benchbase-sibench | 0.413866 | 0.465262 | +12.42% |
+| benchbase-noop | 0.362677 | 0.412969 | +13.87% |
+| GeoMean（11点等权比值） | — | — | +6.31% |
+
+- 最大提升Noop +13.87%，其次Sibench +12.42%、Voter +12.03%、TATP +11.63%；Smallbank最终0.366433→0.402443（+9.83%）。Kafka/Tomcat分别+0.24%/+0.17%，YCSB−0.40%。无需用warmup代替任何最终ROI。
+- baseline完整验收：[validation](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/analysis/validation.json)、[完整单臂CSV](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/analysis/per-workload.csv)、[单臂PNG](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/analysis/metrics.png)。对比：[逐点CSV](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-final-20261014-2215/per-workload-ipc.csv)、[summary](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-final-20261014-2215/summary.json)、[验收及来源hash](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-final-20261014-2215/snapshot-validation.json)、[归一化PNG](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-final-20261014-2215/ipc-ratio.png)、[PDF](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-final-20261014-2215/ipc-ratio.pdf)、[原始IPC图](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-final-20261014-2215/ipc.png)。目录暂保留原路径以维持冻结manifest/argv可解析；本次只完成结果验收和对比，未更新baseline registry。
+- 启动命令保留在原EXPERIMENT.md，本阶段launch不适用。复现验收、CSV及图（out需新目录）：
+
+```bash
+util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/formal
+python3 results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/analysis-runtime-v2/util/prefetch_reproduction/plots/01_baseline/analyze_pdip_raw_va.py --root results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655 --mode formal --out results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/analysis-final-recheck-new
+python3 util/prefetch_reproduction/plots/03_diagnostics/snapshot_raw_va_vs_buf_encode.py --final --baseline results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655 --treatment results/prefetch_reproduction/06_running/pdip-buf-va-walk-cache-launch-v1-20261014-113514 --out results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/ipc-final-recheck-new
+```
+
+
+## 2026-10-14：PTW8三臂预检v1拒绝
+
+状态rejected：`fdip-pdip-pdipopt-ptw8-v1-20261014-2202`的OPT短验证因同时启用`--pdip-virtual-targets`和`--pdip-source-relative-target-encoding`触发布局互斥fatal；正式矩阵未启动，所有v1短验证排除。修正OPT仅用编码开关（内部仍走VA翻译），binary/统计不变；新ID`fdip-pdip-pdipopt-ptw8-v2-20261014-2210`从头验证。已确认v1无活跃子进程；按结果生命周期规则删除本轮创建的拒绝目录。
+
+
+## 2026-10-14：FDIP / PDIP / PDIP-OPT，同binary PTW8KiB三臂计划
+
+- ID `fdip-pdip-pdipopt-ptw8-v2-20261014-2210`，分类预定03_diagnostics；当前planned/ready，**正式0/33，尚未启动**；静态33条唯一命令、wrapper preflight、Twitter短验证6/6通过。实验记录：[EXPERIMENT.md](06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/EXPERIMENT.md)，[formal预检](06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/formal/EXPERIMENT.md)。本轮用户指定8KiB，原32KiB结果保留，不能混合复用。
+- 三臂：FDIP仅FDIP；PDIP为FDIP+PDIP unified-trigger、512×8/tag10/train25%、完整VA（virtual_targets=true），buf/source-relative encoding/encoded usefulness feedback全关；PDIP-OPT为FDIP+PDIP，buf6/margin10 + source-relative payload60/confidence2 + usefulness feedback全开。OPT的raw-layout flag为false，encoded flag内部启用VA；两个布局开关互斥。三臂MMUCache均每核心8192bytes/4-way/64B/1-1-1/20MSHR/12targets，TLB64及walker路径不变，BTB8192，无FEC/ideal/victim/monitor/dictionary/Bloom/SQLite。
+- 同冻结binary `/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/binary/gem5.fast`，SHA256 `b888b7747ddd63ce2faabb01b0d23bf9a234378db76fa6a39b678aedc7284e32`，复用已build/helper验证的raw-VA-v2二进制；新runner/配置/runtime/input独立冻结，`provenance.json`校验SHA与外部input identity。未增加或修改统计实现。
+- 输入沿用11固定quick SimPoint，每臂11，共33；warmup10M/measurement100M，单点timeout24000s，wrapper wall86400s；单ThreadPool全局jobs16，按workload交错三臂，最多16个gem5合计。SQLite关闭。期望输出formal/results/<workload>/<arm>/simpoint-N。
+- 短验证：三臂Twitter1M +100K/100K reset，共6/6，exit0无重试；唯一marker、实际8KiB config、ROI block、child/Multi V2全生命周期、PDIP translation/buffer/FTQ/source/cohort及MMU闭合均通过，disabled counters0、OPT selected>0；MMU hits/misses均非零，无残留。见[验收](06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/smoke-validation/validation.json)、[逐测试CSV](06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/smoke-validation/per-workload.csv)、[PNG](06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/smoke-validation/metrics.png)、[PDF](06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/smoke-validation/metrics.pdf)。短测试只验证实现，不报告正式IPC收益。
+- 正式完成条件33/33、逐点唯一end of SimPoint interval、exit0、两stats块最后core1 measurement、配置/计数闭合、无DB/无残留、wrapper complete。完成后报告逐workload IPC、PDIP/FDIP、OPT/FDIP、OPT/PDIP及11点等权GeoMean；准确率/及时率由对应child原始计数计算，汇总先加事件再除。OPT是buf+encoding+feedback+容量的组合效果；不是全SimPoint加权结果，不混入原32KiB或77点矩阵。
+- 已运行静态/短验证命令：
+
+```bash
+python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_ptw8_three_arm.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210 --action verify
+python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_ptw8_three_arm.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210 --action dry-run
+python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_ptw8_three_arm.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210 --action smoke --jobs 3
+python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_ptw8_three_arm.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210 --action smoke-reset --jobs 3
+python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_ptw8_three_arm.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210 --action validate-smoke --jobs 3
+```
+
+- 用户正式启动、监控、完成分析和制图（agent没有执行formal）：
+
+```bash
+/data1/GB/gem5/util/prefetch_reproduction/run_experiment.sh run --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/formal --expected-runs 33 --jobs 16 --interval 30 --wall-timeout 86400 -- python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_ptw8_three_arm.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210 --action formal --jobs 16
+/data1/GB/gem5/util/prefetch_reproduction/run_experiment.sh status --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/formal --follow
+python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_ptw8_three_arm.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210 --action analyze --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-v2-20261014-2210/analysis
+```
+
+同一分析命令输出analysis/per-workload.csv、ipc-ratios.csv（含GeoMean）、summary.json、validation.json、metrics.png/pdf；任何缺点/错配置/未闭合则停止，不输出部分汇总。
+
+
+## 2026-10-14：PTW8三臂用户启动中断与重启准备
+
+`fdip-pdip-pdipopt-ptw8-v2-20261014-2210`于22:17:07启动，22:17:37 stopped；launcher.log明确receivedSIGTERM，16子进程exit-15/cancelled、17未启动，完成0/33，无残留。没有数据验收结果，不汇总。原结果完整保留；`--resume`只监控不能重启stopped。新目录`fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105`准备同binary/config/input的33点重新执行，提供launch-detached.sh使用nohup隔离终端退出；仍由用户启动wrapper。配置PTW8KiB、jobs16、10M/100M、timeout24000/wall86400不变；preflight/smoke待本次复核。
+
+重启目录已于本轮完成fresh6/6短验证，config/ROI/V2/PDIP/buf/MMU检查通过，无残留，33命令唯一且preflight/shell语法通过。Agent未启动formal。用户后台启动：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/launch-detached.sh`；监控`util/prefetch_reproduction/run_experiment.sh status --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/formal --follow`；分析/CSV/图`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_ptw8_three_arm.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105 --action analyze --out /data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/analysis`。短验证见新目录smoke-validation/validation.json、per-workload.csv、metrics.png/pdf。
+
+
+## 2026-10-14：已验收raw-VA/PTW32 PDIP baseline重复请求和无用预取审计
+
+- 范围：`pdip-raw-va-ptw-baseline-v2-20261014-183655`完整11/11，core1最终100M measurement stats块，rawVA/32KiB、buf/encoding/feedback全关。binary `b888b7747ddd63ce2faabb01b0d23bf9a234378db76fa6a39b678aedc7284e32`。本次只分析已验收结果，没有启动模拟、修改源码或统计定义；不是新8KiB正在运行矩阵。验收原始55文件hash、实际binary SHA核对通过；PDIP/metrics_v2/cache/base/Multi五个源码hash与built-source一致。逐点counter用独立Decimal读取最终stats块复核，V2闭合/请求归属/原始汇总通过。
+- 结论：存在明显重复预测/翻译和出队后MSHR重复；MSHR命中丢弃不产生新的下层预取请求。实际accepted中19.912%未使用就驱逐，80.086%被使用；不同workload差异较大，有无用填充但不等于已经证明“过度预取导致污染或IPC下降”。需要同binary减量对照和逐地址驱逐/再次demand miss证据才能量化代价。
+- 阶段1：候选120,930,410=merged2,863,284+translationStarted118,067,126（filtered/physical均0）；translatedSuccess116,404,689，failed1,662,436，pending1。`droppedCacheSnoop104,236,325/translationStarted118,067,126=88.286%`，多数请求在translationComplete之后、PFQ之前被早期拒绝。但该counter源码合并了ICache/MSHR并可能包含uncacheable成功翻译；缺少各自细分，不可称为精确cache-hit数或精确MSHR-hit数，更不能归为纯错误地址预测。preQueueDropped106,839,520=success+failed−pfqEnqueued，另包含取消、failed、PFQ full等；不能全叫cache hit。translation requests不是page walks。
+- 阶段2：PFQ enqueued11,227,605=dequeued9,516,566+canceled1,711,038+pending1。最终出队9,516,566=accepted5,563,268+Cache duplicate166,712+MSHR duplicate3,786,055+WB duplicate531；以出队为分母分别58.459%、1.752%、39.784%、0.00558%。重复总计41.541%，重复中95.77%是MSHR。Cache在getPacket之后按Cache→MSHR→WB顺序查找，命中立即delete pkt；MSHR命中是丢弃而非新增MSHR target。无法从计数判断已有MSHR是demand、FDIP还是先前PDIP发起。
+- 阶段3：accepted5,563,268=timelyUseful3,814,170+lateUseful641,232+unused1,107,781+pending85；other/unknown0，fillSamples=accepted。因此19.912%的accepted确实填入后未用就驱逐；useful/dequeued46.817%与useful/accepted80.086%分母不同。pending不视为unused。sum事件再除，未取GeoMean率；11个固定点不做全SimPoint加权。
+
+| workload | PDIP出队 | 新MSHR准入 | Cache重复/出队 | MSHR重复/出队 | 未用驱逐 | 未用驱逐/准入 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator | 454,816 | 367,587 | 0.34% | 18.84% | 21,125 | 5.75% |
+| kafka.final | 232,651 | 135,849 | 0.30% | 41.31% | 35,268 | 25.96% |
+| tpcc2 | 122,015 | 76,141 | 0.46% | 37.10% | 27,015 | 35.48% |
+| tomcat.dacapo-new | 150,276 | 85,960 | 0.61% | 42.18% | 17,454 | 20.30% |
+| ycsb | 204,072 | 108,213 | 0.54% | 46.43% | 12,652 | 11.69% |
+| twitter | 316,229 | 172,853 | 0.96% | 44.38% | 13,340 | 7.72% |
+| voter | 337,945 | 203,311 | 0.76% | 39.08% | 26,024 | 12.80% |
+| smallbank | 2,535,226 | 1,468,439 | 1.86% | 40.22% | 328,859 | 22.40% |
+| tatp | 2,319,742 | 1,307,124 | 2.40% | 41.25% | 274,881 | 21.03% |
+| sibench | 1,672,120 | 921,371 | 2.16% | 42.74% | 180,928 | 19.64% |
+| noop | 1,171,474 | 716,420 | 1.50% | 37.33% | 170,235 | 23.76% |
+| 原始计数汇总 | 9,516,566 | 5,563,268 | 1.75% | 39.78% | 1,107,781 | 19.91% |
+
+- 配置cache_snoop=true，VA enqueue先检查translationq同VA/tid合并，必须翻译得PA后才检查ICache/MSHR；之后到实际PFQ出队又有新请求竞争和状态变化，所以“早期snoop过滤很多”和“出队又有MSHR hit”可以同时存在。raw目标不使用encoded usefulness feedback/额外target confidence门限，不能靠encoded门限自动抑制所有无用预取。
+- 旧统计陷阱：child `pfHitInCache/pfHitInMSHR`均0不代表无重复，BaseCache调用的是Multi对象旧计数；V2通过packet requestorId归属子prefetcher。child legacy `pfUnused39,947,160`也不是PDIP专属unused，Multi::prefetchUnused向所有children广播；仅用V2.unused1,107,781。`droppedMSHR1,714,036`是在lookup时freeMSHR不足的保护事件，不是same-line MSHR-hit，不要与duplicateMshr混用。`pfIssued9,516,566`仅packet出队，不是accepted/DRAM请求数。
+- 源码语义：src/mem/cache/prefetch/pdip.cc:2277、4641（VA enqueue/翻译后的snoop）；src/mem/cache/base.cc:999（出队后的查cache/MSHR/WB与丢弃）；src/mem/cache/prefetch/metrics_v2.hh:217（eviction→unused）；src/mem/cache/prefetch/multi.cc:128（legacyunused广播）。这些源码已与冻结built hash匹配。
+- 产物：[逐workload完整原始CSV](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/redundancy-20261014-2301/per-workload.csv)、[原始汇总JSON](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/redundancy-20261014-2301/summary.json)、[验证](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/redundancy-20261014-2301/validation.json)、[PNG](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/redundancy-20261014-2301/stages.png)、[PDF](06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/redundancy-20261014-2301/stages.pdf)。三栏阶段分母明示，Pooled为sum raw events，图已目视检查。启动不适用；完成检查使用原analysis/validation.json+formal/run-status.json；复现分析/CSV/图命令（out需新路径）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_redundancy.py --root results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655 --out results/prefetch_reproduction/06_running/pdip-raw-va-ptw-baseline-v2-20261014-183655/redundancy-recheck-new
+```
 
 
 ## 2026-10-15：可选 L1I MSHR provenance SQLite，实现与短验证完成
@@ -2287,6 +4962,37 @@ python3 results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-2026101
 
 ```bash
 python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_mshr_trace.py --db results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-on.core1.sqlite --stats results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-on/stats.txt --prefix board.cache_hierarchy.l1icaches1 --control-stats results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-off/stats.txt --require-all-origins --out results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-validation
+```
+
+
+## 2026-10-15：PTW8 FDIP / FDIP+PDIP / FDIP+PDIP-OPT 三臂33/33完成
+
+- 实验：`fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105`；用途为同binary同输入下的8KiB PTW数据缓存三臂性能比较；类别03_diagnostics；状态complete。保留[用户指定原路径](06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/EXPERIMENT.md)及冻结绝对命令，本轮不移动。
+- 用户wrapper开始2026-10-14T22:35:23+08:00，结束2026-10-15T01:38:38+08:00；33/33通过，每臂11/11，0失败/0重试，33次START/33次DONE；exit0且无timeout/cancel。每点恰好一个warmup及`end of SimPoint interval`，两个stats块，取`board.processor.cores1.core`最后100M ROI；IPC以commitStats0.numInsts/numCycles精确计算。冻结文件hash、外部输入identity、实际配置、V2/PDIP/VA/buffer/MMU闭合、请求归属与Multi和关系通过；无SQLite（禁用DB），无实验残留进程。验收时间2026-10-15T11:44:19+08:00。
+- 同一binary SHA256 `b888b7747ddd63ce2faabb01b0d23bf9a234378db76fa6a39b678aedc7284e32`；11个固定quick SimPoint，warmup10M、measurement100M，BTB8192、MMUCache8KiB/4-way/64B，不修改TLB/walker。PDIP为raw-VA unified-trigger512×8/tag10/train25%，buf/encoding/feedback关闭；OPT打开buf6/margin10、source-relative60bit payload/2bit confidence及encoded usefulness feedback。正式并行总上限16，单点timeout24000秒，wrapper86400秒。
+- 等权GeoMean：PDIP/FDIP=0.9943658762（−0.563%），OPT/FDIP=1.0514831714（+5.148%），OPT/PDIP=1.0574409245（+5.744%）。OPT对PDIP为11/11点提升，对FDIP为8/11点提升。这里只报告性能；OPT为多因素联合变化，不能归因给单个机制。此8KiB数据不替代32KiB标准baseline，不混入历史77-run矩阵。每workload仅一个点，非全SimPoint加权结果。
+
+| workload / SimPoint | FDIP IPC | FDIP+PDIP IPC | FDIP+PDIP-OPT IPC | PDIP / FDIP变化 | OPT / FDIP变化 | OPT / PDIP变化 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator/0 | 0.957214 | 0.953706 | 0.982632 | -0.366% | +2.655% | +3.033% |
+| kafka.final/2 | 0.731389 | 0.698786 | 0.731267 | -4.458% | -0.017% | +4.648% |
+| benchbase-tpcc2.no_security_features/2 | 0.816990 | 0.806438 | 0.832067 | -1.292% | +1.845% | +3.178% |
+| tomcat.dacapo-new/1 | 0.802975 | 0.798190 | 0.798781 | -0.596% | -0.522% | +0.074% |
+| benchbase-ycsb/3 | 0.798501 | 0.810064 | 0.820839 | +1.448% | +2.797% | +1.330% |
+| benchbase-twitter/3 | 0.740198 | 0.734741 | 0.738936 | -0.737% | -0.170% | +0.571% |
+| benchbase-voter/3 | 0.603863 | 0.609498 | 0.661048 | +0.933% | +9.470% | +8.458% |
+| benchbase-smallbank/1 | 0.353101 | 0.350313 | 0.386772 | -0.789% | +9.536% | +10.408% |
+| benchbase-tatp/0 | 0.385989 | 0.384188 | 0.419050 | -0.467% | +8.565% | +9.074% |
+| benchbase-sibench/0 | 0.402272 | 0.404488 | 0.441921 | +0.551% | +9.856% | +9.254% |
+| benchbase-noop/0 | 0.344038 | 0.342987 | 0.391604 | -0.306% | +13.826% | +14.174% |
+| GeoMean | — | — | — | -0.563% | +5.148% | +5.744% |
+
+- 原始数值与证据：[逐点CSV](06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/analysis/per-workload.csv)、[归一化与GeoMean CSV](06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/analysis/ipc-ratios.csv)、[汇总JSON](06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/analysis/summary.json)、[验收与原始hash](06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/analysis/validation.json)、[PNG](06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/analysis/metrics.png)、[PDF](06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/analysis/metrics.pdf)。图已目视检查；逐点CSV中的accuracy/timelyRate在FDIP臂指FDIP子对象，在另两臂指PDIP子对象，不能当作系统整体率横向比较。
+- 启动：已由用户执行，完整copyable wrapper命令见[EXPERIMENT.md](06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/EXPERIMENT.md)；本次只分析，未启动新模拟。完成检查、分析/CSV/绘图（同一analyze命令生成全部产物，复核需新out路径）：
+
+```bash
+util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/formal
+python3 results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/runtime/util/prefetch_reproduction/plots/03_diagnostics/run_ptw8_three_arm.py --root results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105 --action analyze --out results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-v3-20261014-222105/analysis-recheck-new
 ```
 
 
@@ -2330,3 +5036,11 @@ python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_mshr_trace.py -
 
 - 实验`pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915`；类别05_smoke_setup，2/2 bounded1M指令DB on/off，均exit0和short-test marker，无正式ROI；all3DB完整性/FK/exit、实际PTW8KiB配置及core1生命周期/V2闭合通过，1107相关仿真计数on/off一致，无残留。开始14:30:17+08:00，完成14:32:26+08:00。
 - PDIP admission2969：demand1217、FDIP625、PDIP1127；translation_snoop2564：demand1008、FDIP447、PDIP1109。不是旧100Mbaseline归因比例，也不与Twitter做性能比较。文档和复现命令：[EXPERIMENT.md](06_running/pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915/EXPERIMENT.md)；[CSV](06_running/pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915/analysis/roi/pdip-owners-roi.csv)、[PNG](06_running/pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915/analysis/roi/pdip-owners-roi.png)、[验收JSON](06_running/pdip-mshr-db-ptw8-smallbank-smoke-20261015-142915/analysis/validation.json)。
+
+## 2026-10-15：Twitter同FTQ demand-owned MSHR的空间/时序分析
+
+- 对Twitter最终epoch2的4,962个同core/tid/FTQ、且由demand最初创建的PDIP admission MSHR hit做独立分析。4,962个FTQ和allocation均唯一；4,793个target位于PDIP lookup key前一条64B line（96.594%），169个在后一条（3.406%），不是动态控制流距离或FTQ序号距离。
+- 3,428个（69.085%）PDIP与demand同tick创建，1,534个（30.915%）PDIP早创建；PDIP创建领先的中位数为0、p90为4、最大38 cycles。PDIP translation在1,977个（39.843%）早于demand MSHR allocation、2,985个（60.157%）同tick，晚于allocation为0。demand allocation与demand translation completion在4,962个中全部相同。
+- 因此主要现象是同一个64B FTQ fetch segment内的相邻line并发竞争，叠加PDIP translation完成后进入cache admission的调度延迟；不是PDIP translation普遍晚于demand。translation完成到PDIP admission hit的总体中位数1.002、p90 27.002、最大84.004 cycles。`+1`子组虽然PDIP平均早20 cycles且translation观测为0 latency，仍约27 cycles后才在admission hit，表明不能只用空间距离解释。
+- 源码对应：`src/mem/cache/prefetch/pdip.cc:2585-2587`按FTQ start（exit branch时end）确定unified-trigger lookup，`pdip.cc:3133-3135`从demand miss PC训练raw-VA target，`pdip.cc:4618-4633`把FTQ/trigger复制到PDIP请求，`src/cpu/o3/fetch.cc:575-590`给demand请求记录当前FTQ。当前fetch buffer和target width均为64B。
+- 分析产物：[timing summary](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/same-ftq-timing/summary.json)、[timing CSV](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/same-ftq-timing/timing.csv)、[distance CSV](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/same-ftq-timing/distance.csv)、[图](06_running/pdip-mshr-db-ptw8-twitter-1m10m-20261015-143631/analysis/same-ftq-timing/distance-and-timing.png)。same-tick不能确定tick内回调先后；MSHR immutable owner和event顺序只证明demand先拥有MSHR、随后PDIP命中。

@@ -1,0 +1,94 @@
+{
+  "epoch": 2,
+  "workload": "benchbase-twitter",
+  "ticks_per_cycle": 500,
+  "count": 4962,
+  "unique_ftqs": 4962,
+  "unique_allocations": 4962,
+  "signed_line_offsets": {
+    "-1": 4793,
+    "1": 169
+  },
+  "timing": {
+    "pdip_creation_lead_over_demand_cycles": {
+      "count": 4962,
+      "min": 0.0,
+      "mean": 1.2535268037081821,
+      "median": 0.0,
+      "p90": 4.0,
+      "max": 38.0
+    },
+    "pdip_translation_cycles": {
+      "count": 4962,
+      "min": 0.0,
+      "mean": 7.1711003627569525,
+      "median": 0.0,
+      "p90": 49.0,
+      "max": 357.0
+    },
+    "translation_complete_to_admission_cycles": {
+      "count": 4962,
+      "min": 1.0,
+      "mean": 8.892511084240226,
+      "median": 1.002,
+      "p90": 27.002,
+      "max": 84.004
+    },
+    "demand_translation_cycles": {
+      "count": 4962,
+      "min": 0.0,
+      "mean": 13.081217251108423,
+      "median": 0.0,
+      "p90": 73.0,
+      "max": 381.0
+    },
+    "demand_mshr_age_at_hit_cycles": {
+      "count": 4962,
+      "min": 0.002,
+      "mean": 1.7288673921805724,
+      "median": 1.0,
+      "p90": 7.002,
+      "max": 14.004
+    }
+  },
+  "counts": {
+    "created_same_tick": 3428,
+    "pdip_created_earlier": 1534,
+    "pdip_zero_observed_translation_latency": 4184,
+    "pdip_translation_before_demand_allocation": 1977,
+    "pdip_translation_same_tick_demand_allocation": 2985,
+    "pdip_translation_after_demand_allocation": 0,
+    "pdip_nominal_ready_no_later_than_demand_allocation": 1977,
+    "demand_allocated_at_translation_completion": 4962
+  },
+  "example": {
+    "event_id": 1484435,
+    "request_id": 1542400,
+    "allocation": 84481,
+    "ftq": 1091966,
+    "trigger": 139733279809856,
+    "target_va": 139733279809792,
+    "origin_target": 139733279809792,
+    "owner_request_id": 1542401,
+    "owner_ftq": 1091966,
+    "owner_target_va": 139733279809792,
+    "created": 364597976768000,
+    "translated": 364597976768000,
+    "demand_created": 364597976768000,
+    "demand_translated": 364597976768000,
+    "allocated": 364597976768000,
+    "tick": 364597976768500,
+    "created_relative_cycles": 0.0,
+    "translated_relative_cycles": 0.0,
+    "demand_created_relative_cycles": 0.0,
+    "demand_translated_relative_cycles": 0.0,
+    "allocated_relative_cycles": 0.0,
+    "tick_relative_cycles": 1.0
+  },
+  "limitations": [
+    "VA offset is not dynamic control-flow distance",
+    "post-translation delay includes fixed latency, queue and scheduling",
+    "same-tick timestamps do not encode intra-tick ordering"
+  ],
+  "analyzer_sha256": "2fadf502f63ab9a691f57f5ed8b5d391d6d4ba5aa7e8f9d970fb40d3e261f38e"
+}
