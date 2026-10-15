@@ -5066,10 +5066,10 @@ python3 results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-
 - 完成检查、CSV和绘图同一命令：`python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_event_trigger.py --job /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/twitter-on --control /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/twitter-off --out /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-event-trigger-fixed-smoke-20261015-175628/analysis`。没有正式实验、IPC比较、speedup或GeoMean；后续正式实验仍必须由用户执行wrapper。
 
 
-## 2026-10-15：v3 MSHR-only 11-workload诊断，待用户启动
+## 2026-10-15：v3 MSHR-only 11-workload诊断，用户取消并删除
 
-- 实验 `pdip-event-v3-mshr-only-11workload-20261015-182152`，类别03_diagnostics，当前0/11正式运行；没有启动正式wrapper/runner/gem5。11个固定quick SimPoint，10M warmup+100M measurement，jobs16，timeout24000s，wall604800s，v3 event training/rawVA/PTW32KiB/BTB8192。
-- 根据用户指示，只加`--mshr-trace-db`；`pdip_debug_db`为空，call_cond_monitor关闭，不开PDIP、line-window、passive、active和branch-event SQL。MSHR自己的请求/分配/事件/epoch和地址上下文保留。
-- [完整预检与精确wrapper命令](06_running/pdip-event-v3-mshr-only-11workload-20261015-182152/EXPERIMENT.md)。binary SHA256 `136b3260a02ac5aeb6a9e6142bc021ca551f79188da1bb1c3e15914abc03eca3`；冻结配置、runner和11个SP选择；共享大输入记录identity，小输入额外hash。11条dry-run命令已检查仅MSHR SQL；补充MSHR-only Twitter SP3 1M smoke验收PASS：3核仅MSHR schema、integrity/FK/exit通过，core1生命周期/地址/translation及DB/stat闭合通过；8,957个非host模拟计数与DB-off一致，smoke-validation.json ready=true作为launch前置门槛。正式0/11，尚未启动。
-- 用户启动：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-event-v3-mshr-only-11workload-20261015-182152/launch.sh`；监控：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-event-v3-mshr-only-11workload-20261015-182152/monitor.sh`；完成检查、逐workload final-epoch CSV和PNG/PDF：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-event-v3-mshr-only-11workload-20261015-182152/analyze.py`。
-- 验收：11/11唯一SimPoint结束与warmup marker、exit0、actualconfig、新baseline配置、无其他SQL、3core integrity/FK/exit、core1 MSHR生命周期与最终epoch DB/stat闭合、无残留。输出analysis/per-workload.csv、status.png/pdf及各workload/roi/*；不发布部分聚合或性能因果结论。
+- 实验 `pdip-event-v3-mshr-only-11workload-20261015-182152`，类别03_diagnostics；状态 **cancelled/deleted**，按用户“kill掉 并删除这个”指示终止并删除该实验目录，全部数据排除聚合。开始2026-10-15T19:07:16+08:00；取消/清理时间 2026-10-15T19:43:50.944553+08:00。
+- 范围：11个固定quick SimPoint，10M warmup+100M measurement，jobs16，timeout24000s，event-trigger v3/rawVA/PTW32KiB/BTB8192；MSHR SQL开启，其他PDIP debug SQL关闭；binary SHA256 `136b3260a02ac5aeb6a9e6142bc021ca551f79188da1bb1c3e15914abc03eca3`。
+- 取消原因：用户取消长程全量MSHR SQL诊断；追踪包含大量FDIP/PDIP translation-snoop cache-hit和MSHR事件，产生显著运行开销及数据体量。取消时完成 0/11，全部已过warmup但未取得完整formal验收；不发布性能、GeoMean、预取效果或因果结论。
+- 停止检查：通过SIGTERM通知标准wrapper，runner及11个gem5子任务全部退出；原有13个相关进程组与实验路径进程均无存活残留。wrapper最终状态 `stopped`，exit_code `1`。删除前目录磁盘占用约 179.21 GiB。
+- 删除范围：仅 `06_running/pdip-event-v3-mshr-only-11workload-20261015-182152/`（含binary/config/runtime、smoke及formal SQL/日志、启动与分析脚本）。之前通过验收的event-trigger smoke、共享源码和其他实验保留。无替代实验启动；已取消实验不再提供launch/analysis/figure命令。
