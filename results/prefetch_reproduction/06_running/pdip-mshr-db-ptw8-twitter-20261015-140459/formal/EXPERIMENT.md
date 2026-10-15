@@ -1,0 +1,89 @@
+# Experiment record
+
+## Identity and timing
+
+- Experiment ID: pdip-mshr-db-ptw8-twitter-20261015-140459
+- Status: planned; prepared only, not launched.
+- Purpose: 有界PDIP原始VA诊断，记录ICache/MSHR重复及MSHR最初创建者和FTQ来源。
+- Hypothesis or question: PDIP请求分别命中demand、FDIP、PDIP创建的MSHR多少；分别处于translation_snoop还是admission阶段？
+- Start time (ISO 8601 with timezone): preparation 2026-10-15T14:04:59+08:00; actual execution time will be recorded by wrapper run-status.json.
+- End time (ISO 8601 with timezone): pending user execution and acceptance.
+- Replacement experiment, if rejected: none; fresh diagnostic scope, no prior output reused.
+
+## Source and binary
+
+- Repository branch: pdip; existing unrelated dirty changes preserved.
+- Source commit: 8cead78cca59b6ab921e68508eee5632f1be016c; verified binary was built with the preserved dirty worktree, not a clean-HEAD build. Source/build provenance: /data1/GB/gem5/results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/EXPERIMENT.md and task.patch.
+- Binary path: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/binary/gem5.fast
+- Binary SHA256: 408f9971f674a8a15c00e354471871df23ce8c4de68c24d8103a70edce7ca76e
+- Configuration file and relevant parameters: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/configuration/svr-simpoint-run-x86.py, copied from the validated smoke snapshot. FDIP+PDIP raw VA unified-trigger,512x8,tag10,train25%,BTB8192, physical MMUCache8KiB/4way. Source-relative encode/usefulness feedback/buffered/timely/FEC-BTB/ideal/victim disabled. TLB/walker unchanged. This is an8KiB diagnostic variant; canonical32KiB baseline remains unchanged.
+- Runtime/input freezing: frozen.sha256 covers binary, configuration, runner, analyzer and scripts. External kernel/checkpoint/simpoint metadata hash and large disk/pmem size+mtime+resolved path in inputs/external-identity.json; launch verifies them. Large shared inputs are not copied and are not fully content-hashed.
+
+## Scope and launch
+
+- Workload/SimPoint list: benchbase-twitter / SimPoint3 only; 1 requested run, same selected point as prior 11-workload set. inputs/quick-points.csv is explicit selection, not a newly measured speedup claim.
+- Warmup instructions: 1000000 on measurement core1 after checkpoint restore.
+- Measurement instructions: 1000000 on core1; standard SimPoint path, no --test-insts.
+- Per-workload timeout: 7200 seconds; wrapper wall timeout7800 seconds.
+- Concurrency: --jobs16 in runner and wrapper; actual concurrency1 because scope contains one job.
+- Launch command: /bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/launch.sh
+
+Exact outer wrapper and runner (only user executes):
+```sh
+/data1/GB/gem5/util/prefetch_reproduction/run_experiment.sh run --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/formal --expected-runs 1 --jobs 16 --interval 30 --wall-timeout 7800 -- env PDIP_REPO_ROOT=/data1/GB/gem5 PDIP_GEM5_BIN=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/binary/gem5.fast PDIP_GEM5_CONFIG=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/configuration/svr-simpoint-run-x86.py PDIP_CKPT_ROOT=/data2/cpu_workload/gem5/server_workload python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/runtime/run_prefetchers.py --config pdip --pdip-profile baseline --pdip-key-mode unified-trigger --ptw-cache-size 8KiB --mshr-trace-db --workload benchbase-twitter --quick-points /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/inputs/quick-points.csv --warmup-insts 1000000 --measurement-insts 1000000 --jobs 16 --timeout 7200 --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/formal
+```
+
+## Statistics to validate
+
+| Statistic or DB field | Configured instance | Source block/table | Expected meaning | Validation relation |
+| --- | --- | --- | --- | --- |
+| origin,ftq,trigger,VA,PA | per-core L1I; primary board.cache_hierarchy.l1icaches1 | requests | source and FTQ identity, no tick-nearest join | known prefetch FTQ non-NULL, translation order and address checks |
+| owner,slot,generation | same L1I | allocations | immutable initial owner; distinguish reused slot | one allocate each; allocations=retired+pending; no overlapping slot reuse |
+| kind,stage,request,allocation | same L1I | events,mshr_hits | cache_hit/mshr_hit; translation_snoop vs admission | hits inside allocation lifetime and target line agrees; owner FK resolves |
+| epoch/reset/exit | same L1I | boundaries | ROI separation, carry-in owners retained | select final epoch for stats closure; exit boundary required; pending legal |
+| accepted,duplicateMshr,duplicateCache | L1I prefetcher.prefetchers0 FDIP,prefetchers1 PDIP | last stats block prefetchMetricsV2 | admission allocations/MSHR/cache duplicates | DB final epoch counts equal corresponding counters |
+| IPC/instructions | board.processor.cores1.core | last stats block | diagnostic context only | no historical-binary speedup comparison or GeoMean |
+
+### Smoke validation
+
+- Smoke command: exact final four bounded commands in /data1/GB/gem5/results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/final-smoke-commands.json; analysis command below reproduces the existing validation without launching a simulator.
+- Expected completion marker: smoke end of short instruction test; new diagnostic uses end of SimPoint interval.
+- Expected values, bounds, or closure relations: SQLite integrity/FK/FTQ/lifetime/address/slot/ROI pass; DB on/off simulated counters identical; admission DB counts match V2. Known owner/stage coverage was demonstrated on Twitter, not required nonzero for every future window.
+- Smoke result and evidence: final-source4/4 passed; Twitter1098 and SE1068 simulated counters identical on/off; Twitter allocations84195=84193retired+2pending,16slots reused; SE includes allocation spanning reset. Existing validation used PTW32KiB; new8KiB actual config and ROI closure require post-run acceptance, no8KiB dynamic pass claimed yet.
+```sh
+python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/runtime/validate_mshr_trace.py --db /data1/GB/gem5/results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-on.core1.sqlite --stats /data1/GB/gem5/results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-on/stats.txt --prefix board.cache_hierarchy.l1icaches1 --control-stats /data1/GB/gem5/results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-off/stats.txt --require-all-origins --out /data1/GB/gem5/results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-validation
+```
+
+## Formal acceptance gate
+
+- Required completion marker for every workload: end of SimPoint interval, exactly once; warmup marker exactly once.
+- Required nonempty files: gem5.log, stats.txt, config.json, all configured core DBs.
+- Required database integrity checks: PRAGMA integrity_check=ok; foreign_key_check empty; schema/owner/FTQ/lifetime/address/reset/stats closure; exit boundary in every DB.
+- Required residual-process check: no root-matching wrapper runner or gem5 process; runtime/check_result.py implements this after completion.
+- Required completed/total count:1/1; wrapper complete is marker readiness only, analyze.sh must pass for full acceptance.
+- Configuration acceptance: actualconfig baseline params with explicit8KiB override, BTB8192 and per-core DB names. No final aggregate before acceptance.
+
+## Analysis and outputs
+
+- Completion-check command: /bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/monitor.sh
+- Analysis/CSV command: /bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/analyze.sh
+- Figure command: same analyze.sh writes PNG/PDF with CSV and validation JSON.
+- Expected per-workload tables/figures: analysis/hits.csv, hits.png,hits.pdf,validation.json for TwitterSP3; raw core1 DB under formal/benchbase-twitter/pdip/simpoint-3/mshr-trace.core1.sqlite.
+- Normalization and GeoMean rule: single-workload event attribution only; no normalized IPC/GeoMean. Sum raw counters only within identical stage/epoch definitions.
+- Known limitations and unknown_or_overlap cases: validator stats closure uses final epoch but default hits.csv/hit_groups includes all recorded epochs (warmup included); filter SQL to epoch=MAX(boundaries.epoch) for ROI-only attribution. DB records L1I hits but not resident-line fill provenance or upstream TQ/PFQ merges. Owner is initial creator; demand_merged_before_hit is separate. unknown origins and NULL identities remain explicit. DB cost about252MiB/1M Twitter instructions in prior short test; exact new size unknown. Abrupt kill may lose up to4096 uncommitted writes; no exit means invalid acceptance.
+
+ROI-only PDIP MSHR owner query after completion:
+```sql
+SELECT stage,owner_origin,COUNT(*) FROM mshr_hits
+WHERE origin='pdip' AND epoch=(SELECT MAX(epoch) FROM boundaries)
+GROUP BY stage,owner_origin ORDER BY stage,owner_origin;
+```
+
+## Final result
+
+- Final status: planned, not launched by agent.
+- Completed/total:0/1; failures/retries pending execution.
+- Failed or retried workloads: none yet.
+- Evidence links: preparation-checks.json and frozen.sha256; future run-status.json and analysis/validation.json.
+- Interpretation: pending; instrumentation readiness does not establish excessive prefetching or performance impact.
+- Causal/performance claims and limits: event-owner attribution only; no causal/whole-baseline claim.

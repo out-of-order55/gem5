@@ -2288,3 +2288,14 @@ python3 results/prefetch_reproduction/06_running/pdip-source-line-buf-v1-2026101
 ```bash
 python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_mshr_trace.py --db results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-on.core1.sqlite --stats results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-on/stats.txt --prefix board.cache_hierarchy.l1icaches1 --control-stats results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-off/stats.txt --require-all-origins --out results/prefetch_reproduction/06_running/mshr-provenance-db-20261014-232238/twitter-final-validation
 ```
+
+
+## 2026-10-15：PDIP PTW8 Twitter SP3 MSHR DB诊断启动包（待用户执行）
+
+- 实验：`pdip-mshr-db-ptw8-twitter-20261015-140459`；类别03_diagnostics；状态planned，0/1，agent未启动正式实验。冻结经过4/4 smoke验证的binary SHA256 `408f9971f674a8a15c00e354471871df23ce8c4de68c24d8103a70edce7ca76e`及对应配置、runner、validator。详情：[EXPERIMENT.md](06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/EXPERIMENT.md)。
+- 范围：仅Twitter SimPoint3，warmup1M、measurement1M；FDIP+PDIP raw-VA unified-trigger，512x8/tag10/train25%，BTB8192，PTW8KiB，buf/encode/feedback/timely/FEC/ideal/victim关闭，打开MSHR来源DB。此有界8KiB诊断不替代32KiB标准baseline；与旧binary/100M结果不作性能归一化。jobs16上限，实际单任务，单点7200s、wrapper7800s。
+- 验证：binary hash、外部输入identity、preflight、Python/shell语法、runner dry-run通过；未执行新的8KiB测量。已有统计短验证为PTW32KiB；新的实际config、ROI和DB闭合待正式输出验收。
+- 预期指标：core1 DB中MSHR原始创建者demand/FDIP/PDIP及FTQ，按translation_snoop/admission拆分。最后epoch admission计数与core1 FDIP/PDIP V2计数闭合；SQLite完整性/外键/地址/生命周期、1/1 marker及无残留进程为完成门槛。默认hits.csv包括warmup；ROI-only查询在EXPERIMENT.md，勿混合口径。
+- 启动（仅用户执行，内部使用标准wrapper）：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/launch.sh`。
+- 监控：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/monitor.sh`。
+- 完成验收、CSV和PNG/PDF：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-db-ptw8-twitter-20261015-140459/analyze.sh`。预期输出analysis/hits.csv、hits.png、hits.pdf、validation.json；未运行前没有结果或因果结论。
