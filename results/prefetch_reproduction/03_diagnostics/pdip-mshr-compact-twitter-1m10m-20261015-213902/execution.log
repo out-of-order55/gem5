@@ -1,0 +1,188 @@
+Frozen binary/config/runner/analyzer and external input identities verified
+[2026-10-15T14:02:20+00:00] state=running complete=0/1 discovered=0 incomplete=0 failed=0 pending=1
+[2026-10-15T14:02:35+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:02:50+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:03:05+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:03:20+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:03:35+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:03:50+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:04:05+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:04:20+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:04:35+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:04:50+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:05:05+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:05:20+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:05:35+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:05:50+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:06:05+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:06:20+00:00] state=running complete=0/1 discovered=1 incomplete=1 failed=0 pending=1
+[2026-10-15T14:06:35+00:00] state=complete complete=1/1 discovered=1 incomplete=0 failed=0 pending=0
+Frozen binary/config/runner/analyzer and external input identities verified
+{
+  "db": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/formal/benchbase-twitter/pdip/simpoint-3/mshr-trace.core1.sqlite",
+  "epoch": 2,
+  "events": [
+    [
+      "",
+      "allocate",
+      115709
+    ],
+    [
+      "admission",
+      "mshr_hit",
+      36635
+    ],
+    [
+      "translation_snoop",
+      "mshr_hit",
+      70977
+    ]
+  ],
+  "owner_rows": [
+    [
+      "admission",
+      "demand",
+      2461,
+      6.717619762522178,
+      0,
+      1948.3831775700935
+    ],
+    [
+      "admission",
+      "fdip",
+      978,
+      2.6695782721441246,
+      20,
+      1100.2106339468303
+    ],
+    [
+      "admission",
+      "pdip",
+      33196,
+      90.6128019653337,
+      60,
+      1710.7697614170381
+    ],
+    [
+      "translation_snoop",
+      "demand",
+      745,
+      1.04963579751187,
+      0,
+      5318.120805369127
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      1923,
+      2.7093283739803034,
+      249,
+      6322.58762350494
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      68309,
+      96.24103582850783,
+      108,
+      5005.169831208186
+    ]
+  ],
+  "ftq_relations": [
+    [
+      "admission",
+      "demand",
+      "different_ftq",
+      1790
+    ],
+    [
+      "admission",
+      "demand",
+      "same_ftq",
+      670
+    ],
+    [
+      "admission",
+      "demand",
+      "unknown",
+      1
+    ],
+    [
+      "admission",
+      "fdip",
+      "different_ftq",
+      971
+    ],
+    [
+      "admission",
+      "fdip",
+      "same_ftq",
+      7
+    ],
+    [
+      "admission",
+      "pdip",
+      "different_ftq",
+      33196
+    ],
+    [
+      "translation_snoop",
+      "demand",
+      "different_ftq",
+      745
+    ],
+    [
+      "translation_snoop",
+      "fdip",
+      "different_ftq",
+      1923
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "different_ftq",
+      68309
+    ]
+  ],
+  "stage_mshr_totals": {
+    "admission": 36635,
+    "translation_snoop": 70977
+  },
+  "scope": "final epoch only; carry-in allocation owners retained"
+}
+{
+  "ready": true,
+  "completed": 1,
+  "total": 1,
+  "checked_at": "2026-10-15T14:06:52.714377+00:00",
+  "workload": "benchbase-twitter",
+  "sid": 3,
+  "epoch": 2,
+  "instructions": 10000007.0,
+  "cycles": 12812023.0,
+  "ipc": 0.780517,
+  "pending_mshr_allocations_at_exit": 2,
+  "pdip_dequeued": 159410,
+  "pdip_accepted": 115709,
+  "pdip_admission_mshr_hits": 36635,
+  "pdip_admission_cache_hits_scalar_only": 7066,
+  "pdip_admission_mshr_fraction": 0.2298161972272756,
+  "omissions": [
+    {
+      "origin": "fdip",
+      "stat": "duplicateMshr",
+      "status": "not_recorded"
+    },
+    {
+      "origin": "fdip",
+      "stat": "duplicateCache",
+      "status": "not_recorded"
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateCache",
+      "status": "not_recorded"
+    }
+  ],
+  "limits": "Final ROI only; cache-hit SQL detail not recorded. No matched control, speedup, GeoMean or causal claim. Carry-in owners retained."
+}

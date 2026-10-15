@@ -1,0 +1,36 @@
+{
+  "ready": true,
+  "completed": 1,
+  "total": 1,
+  "checked_at": "2026-10-15T14:10:12.633649+00:00",
+  "workload": "benchbase-twitter",
+  "sid": 3,
+  "epoch": 2,
+  "instructions": 10000007.0,
+  "cycles": 12812023.0,
+  "ipc": 0.780517,
+  "pending_mshr_allocations_at_exit": 2,
+  "pdip_dequeued": 159410,
+  "pdip_accepted": 115709,
+  "pdip_admission_mshr_hits": 36635,
+  "pdip_admission_cache_hits_scalar_only": 7066,
+  "pdip_admission_mshr_fraction": 0.2298161972272756,
+  "omissions": [
+    {
+      "origin": "fdip",
+      "stat": "duplicateMshr",
+      "status": "not_recorded"
+    },
+    {
+      "origin": "fdip",
+      "stat": "duplicateCache",
+      "status": "not_recorded"
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateCache",
+      "status": "not_recorded"
+    }
+  ],
+  "limits": "Final ROI only; cache-hit SQL detail not recorded. No matched control, speedup, GeoMean or causal claim. Carry-in owners retained."
+}

@@ -1,0 +1,3 @@
+stage,pdip_owner_hits,same_core_tid,same_ftq,same_lookup_key,same_target_va_line,distinct_allocations,demand_merged_before_hit,mean_mshr_age_ticks,workload,sid,epoch,same_lookup_key_fraction
+admission,33196,33196,0,32864,33196,26554,60,1710.7697614170381,benchbase-twitter,3,2,0.9899987950355464
+translation_snoop,68309,68309,0,67304,68309,36742,108,5005.169831208186,benchbase-twitter,3,2,0.9852874438214584

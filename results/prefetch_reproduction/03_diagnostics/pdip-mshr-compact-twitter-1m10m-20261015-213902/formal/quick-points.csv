@@ -1,0 +1,2 @@
+workload,sid,weight,config,fdip_ipc,candidate_ipc,speedup_over_fdip_pct,weight_scaled_contribution_pp
+benchbase-twitter,3,,,,,0,

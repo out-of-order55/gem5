@@ -1,0 +1,32 @@
+{
+  "status": "complete",
+  "completed": 1,
+  "total": 1,
+  "failed": 0,
+  "retries": 0,
+  "measurement_start": "2026-10-15T22:02:20+08:00",
+  "measurement_end": "2026-10-15T22:06:33+08:00",
+  "measurement_wall_seconds": 253.09764781221747,
+  "wrapper_start": "2026-10-15T14:02:20+00:00",
+  "wrapper_end": "2026-10-15T14:06:35+00:00",
+  "acceptance_checked_at": "2026-10-15T14:10:12.633649+00:00",
+  "recorded_at": "2026-10-15T22:12:18.046359+08:00",
+  "residual_experiment_processes": [],
+  "final_directory": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902",
+  "historical_compatibility_symlink": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902",
+  "supplemental_analysis_script": "util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_repeat_context.py",
+  "supplemental_analysis_sha256": "eed339361ee2935c8b5962a6a6613fe29dd4a4a7d8c79b43de4c1720c2913994",
+  "checks": [
+    "standard wrapper complete 1/1",
+    "warmup and measurement markers",
+    "actual all-core event-trigger-v3/raw-VA/PTW32 baseline and SQL scope",
+    "warmup 1M and final ROI 10000007 instructions",
+    "three DB integrity and foreign-key checks",
+    "compact schema3 six tables",
+    "core1 DB/stat/lifecycle closure",
+    "warmup and final V2/child/wrapper closure",
+    "primary analysis rerun after final-directory move",
+    "supplemental lookup-key context consistency",
+    "no wrapper runner or gem5 processes"
+  ]
+}

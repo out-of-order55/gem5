@@ -1,0 +1,98 @@
+{
+  "db": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/formal/benchbase-twitter/pdip/simpoint-3/mshr-trace.core1.sqlite",
+  "cache": "board.cache_hierarchy.l1icaches1",
+  "epoch": 2,
+  "schema_version": 3,
+  "trace_mode": "pdip-mshr",
+  "not_recorded": [
+    {
+      "origin": "fdip",
+      "stat": "duplicateMshr",
+      "status": "not_recorded"
+    },
+    {
+      "origin": "fdip",
+      "stat": "duplicateCache",
+      "status": "not_recorded"
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateCache",
+      "status": "not_recorded"
+    }
+  ],
+  "allocations": 809382,
+  "retired": 809380,
+  "pending": 2,
+  "reused_slots": 16,
+  "cross_origin_hits": 6394,
+  "demand_merged_hits": 492,
+  "checks": [
+    "duplicate_allocate",
+    "retire_closure",
+    "owner_mismatch",
+    "event_outside_lifetime",
+    "overlapping_reuse",
+    "missing_ftq",
+    "address_mismatch",
+    "missing_creation",
+    "translation_order",
+    "missing_translation"
+  ],
+  "stats_comparisons": [
+    {
+      "origin": "fdip",
+      "stat": "accepted",
+      "count": 578913
+    },
+    {
+      "origin": "pdip",
+      "stat": "duplicateMshr",
+      "count": 36635
+    },
+    {
+      "origin": "pdip",
+      "stat": "accepted",
+      "count": 115709
+    }
+  ],
+  "hit_groups": [
+    [
+      "admission",
+      "pdip",
+      "demand",
+      2617
+    ],
+    [
+      "admission",
+      "pdip",
+      "fdip",
+      1046
+    ],
+    [
+      "admission",
+      "pdip",
+      "pdip",
+      35519
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "demand",
+      753
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "fdip",
+      1978
+    ],
+    [
+      "translation_snoop",
+      "pdip",
+      "pdip",
+      72622
+    ]
+  ],
+  "ready": true
+}

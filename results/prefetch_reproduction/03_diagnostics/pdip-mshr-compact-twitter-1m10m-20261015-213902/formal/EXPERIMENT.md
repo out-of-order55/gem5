@@ -7,11 +7,11 @@ experiment artifacts or its final report.
 ## Identity and timing
 
 - Experiment ID: pdip-mshr-compact-twitter-1m10m-20261015-213902
-- Status: planned; user launch required; no gem5 process started
+- Status: complete; 1/1 measurement and analysis gates passed
 - Purpose: Twitter SP3 上以 compact MSHR SQL 诊断 PDIP 重复请求，区分 MSHR 初始创建者、同/不同 FTQ；仅分析最终 10M ROI。
 - Hypothesis or question: PDIP admission 与 translation_snoop 的 MSHR hit 分别由 demand/FDIP/PDIP 创建的比例是什么？compact 记录能否满足 ROI/生命周期/统计闭合？
-- Start time (ISO 8601 with timezone): 2026-10-15T21:39:02.167612+08:00 (preparation; actual launch time recorded by wrapper)
-- End time (ISO 8601 with timezone): not started; wrapper/analysis will record completion
+- Start time (ISO 8601 with timezone): 2026-10-15T22:02:20+08:00 (preparation was 2026-10-15T21:39:02.167612+08:00)
+- End time (ISO 8601 with timezone): 2026-10-15T22:06:33+08:00; acceptance 2026-10-15T14:10:12.633649+00:00
 - Replacement experiment, if rejected: none; cancelled old 11-workload data are not reused
 
 ## Source and binary
@@ -29,7 +29,7 @@ experiment artifacts or its final report.
 - Measurement instructions: 10000000 instructions on measurement core1; final complete stats block; allow stop overshoot <=12 instructions
 - Per-workload timeout: 3600 seconds; wrapper wall timeout3900 seconds
 - Concurrency: --jobs16 upper limit; only one Twitter/pdip/SP3 task (actual concurrency1)
-- Launch command: /bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/launch.sh (user executes; complete wrapper argv below; automatically analyzes after successful wrapper completion)
+- Launch command: /bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/launch.sh (agent executes per latest explicit user authorization; complete wrapper argv below; automatically analyzes after successful wrapper completion)
 
 ## Statistics to validate
 
@@ -68,17 +68,63 @@ experiment artifacts or its final report.
 
 ## Final result
 
-- Final status: planned, unlaunched; awaiting user execution
-- Completed/total: 0/1
-- Failed or retried workloads: none (not started)
-- Evidence links: preparation-checks.json,runner-dry.log,provenance.json,frozen-sha256.json,inputs/external-identity.json; measurement analysis absent until execution
-- Interpretation: no new 1M+10M data yet; do not substitute historical PTW8 or old full-SQL results
-- Causal/performance claims and limits: none before completion; one diagnostic point does not establish performance improvement or reusable baseline version
+- Final status: complete, accepted; 1/1; archived under 03_diagnostics
+- Completed/total: 1/1
+- Failed or retried workloads: none; failures0/retries0
+- Evidence links: preparation-checks.json,runner-dry.log,provenance.json,frozen-sha256.json,inputs/external-identity.json; analysis/acceptance.json,analysis/validation.json,analysis/completion-record.json,analysis/repeat-context.json
+- Interpretation: final epoch2 measured; PDIP-to-PDIP MSHR repetition dominates; only this new measurement is used
+- Causal/performance claims and limits: one accepted diagnostic point; no matched-control performance improvement, causal attribution or reusable baseline registration
 
-## Exact user-executed wrapper command
+## Exact authorized wrapper command
 
 ```sh
 /data1/GB/gem5/util/prefetch_reproduction/run_experiment.sh run --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/formal --expected-runs 1 --jobs 16 --interval 15 --wall-timeout 3900 -- env PDIP_REPO_ROOT=/data1/GB/gem5 PDIP_GEM5_BIN=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/binary/gem5.fast PDIP_GEM5_CONFIG=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/configuration/gem5-configs/svr-simpoint-run-x86.py PDIP_CKPT_ROOT=/data2/cpu_workload/gem5/server_workload python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/runtime/util/prefetch_reproduction/run_prefetchers.py --config pdip --pdip-profile baseline --pdip-key-mode unified-trigger --ptw-cache-size 32KiB --mshr-trace-db --mshr-trace-mode pdip-mshr --workload benchbase-twitter --quick-points /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/inputs/quick-points.csv --warmup-insts 1000000 --measurement-insts 10000000 --jobs 16 --timeout 3600 --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/formal
 ```
 
-`launch.sh` checks frozen inputs, executes this wrapper, and then invokes `analyze.sh`. No process has been launched during preparation.
+`launch.sh` checks frozen inputs, executes this wrapper, and then invokes `analyze.sh`. Preparation launched no process. The user subsequently explicitly authorized the agent to launch: “你直接运行就行”.
+
+## Launch authorization update
+
+- Authorization recorded at: 2026-10-15T22:02:19.763148+08:00
+- Latest user instruction: “你直接运行就行”; explicitly supersedes the earlier user-executed-only restriction for this exact Twitter SP3 1M+10M scope.
+- Launch source HEAD: db82a6e538cff7aaf41d438c10a5a0fa7a169342; frozen binary/config/inputs remain unchanged.
+
+- Wrapper actual start time: 2026-10-15T14:02:20+00:00 (UTC; Asia/Shanghai 2026-10-15T22:02:20+08:00).
+
+## Accepted measurement and analysis
+
+- Final directory: /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902
+- Historical command/config path retained by compatibility symlink: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902
+- Measurement start/end (Asia/Shanghai): 2026-10-15T22:02:20+08:00 / 2026-10-15T22:06:33+08:00
+- Measurement process wall time: 253.098 s; wrapper start/end: 2026-10-15T14:02:20+00:00 / 2026-10-15T14:06:35+00:00
+- Final acceptance: 2026-10-15T14:10:12.633649+00:00; documentation: 2026-10-15T22:12:18.046359+08:00
+- Completion: 1/1; failures 0; retries 0; residual wrapper/runner/gem5 processes 0.
+- Final ROI: epoch2, 10,000,007 instructions (7 stop-overshoot), 12,812,023 cycles, IPC 0.780517; warmup excluded.
+- PDIP admission: 159,410 dequeued = 115,709 accepted + 36,635 MSHR duplicates + 7,066 cache duplicates; WB duplicates0. MSHR duplicates/dequeued = 22.98%.
+- All-recorded core1 lifetime closure, including warmup: 809,382 allocations = 809,380 retired + 2 outstanding at exit; outstanding entries are valid, not a trace leak.
+- Three databases pass integrity/FK/schema/table-scope and reset/ROI/exit boundaries. Core1 DB admission/accepted counts match final scalar stats. Warmup and ROI V2, wrapper sums and shared denominators pass.
+
+| Stage | Initial owner | Count | Share of stage MSHR hits |
+| --- | --- | ---: | ---: |
+| admission | demand | 2,461 | 6.72% |
+| admission | fdip | 978 | 2.67% |
+| admission | pdip | 33,196 | 90.61% |
+| translation_snoop | demand | 745 | 1.05% |
+| translation_snoop | fdip | 1,923 | 2.71% |
+| translation_snoop | pdip | 68,309 | 96.24% |
+
+- PDIP-owned hits: admission 33,196, translation_snoop 68,309; every one has the same core/tid but a different FTQ and the same target VA line as the owner.
+- Among those PDIP-owned hits, same recorded table_lookup_key: admission 32,864/33,196 (99.00%); translation_snoop 67,304/68,309 (98.53%). This key is not event_trigger_line.
+- All-owner FTQ relation: admission same677/different35957/unknown1; translation_snoop different70977. Owner unknown0. Exact core/tid/FTQ comparison is used.
+- Observed request IDs at both MSHR-hit stages: 0; nevertheless stage counts have different denominators and are not a combined hit rate.
+- Observation: this point is dominated by PDIP-to-PDIP repetition across dynamic FTQs with matching static lookup key and target VA line. A narrowly scoped in-flight target filter is an optimization candidate; this run does not validate a filter or a performance benefit.
+- Cache-hit SQL detail and FDIP MSHR-hit detail remain not_recorded; their scalar counters are retained. Age units are ticks. No matched-control speedup, GeoMean, causal attribution, or reusable baseline registration.
+
+### Reproduce analysis and figures
+
+```sh
+/bin/sh /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analyze.sh
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_repeat_context.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902
+```
+
+Primary command reruns all acceptance gates, CSVs and PNG/PDF. Supplemental command verifies persisted lookup-key context and produces repeat-context.csv/json. The frozen historical launch command above records the accepted measurement; a new measurement must use a new experiment ID/output directory.

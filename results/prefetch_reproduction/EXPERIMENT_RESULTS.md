@@ -5101,3 +5101,29 @@ python3 results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-
 - 完成检查、CSV与绘图：`python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_x86_l2_tlb.py --out /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/x86-l2-tlb-smoke-v3-20261015-2102`。脚本同时输出CSV、JSON、PNG/PDF。
 - 拒绝记录：v1 `x86-l2-tlb-smoke-20261015-2050` 三组定向通过，但附加O3配置默认预测器不支持decoupled frontend，报branchPlaceholder panic；v2 `x86-l2-tlb-smoke-v2-20261015-2101` 新增drain测试遗漏恢复PCID0，错误地址空间导致预期外fault。已修正测试、旧产物删除并排除全部聚合；v3二进制重新编译、10/10从头验证，无旧数据复用。
 - 限制：这是全相联STLB抽象，无lookup端口带宽/队列争用模型，Atomic不计L2延迟，functional保持旁路；现有CR3语义未扩展为完整INVPCID，INVLPG保守清所有PCID同VA。旧L1 accesses仍包含walker完成replay。未实现demand/prefetch隔离统计，不能据此判断FDIP/PDIP污染或性能收益。
+
+## 2026-10-15：Twitter SP3 compact-MSHR，1M+10M 完成验收
+
+- 实验 `pdip-mshr-compact-twitter-1m10m-20261015-213902`；类别03_diagnostics；**complete，1/1，失败0、重试0、所属残留进程0**。用户最新明确授权“你直接运行就行”，由agent通过标准wrapper执行。测量开始 `2026-10-15T22:02:20+08:00`，结束 `2026-10-15T22:06:33+08:00`；单点墙钟 **253.10s**（约4分13秒）。wrapper于2026-10-15T22:06:35+08:00完成。
+- 配置：冻结binary SHA256 `547094fb40ab63e22bc3b66eba014e2c280bff5ca2c380f5562395828f2c9dd7`；FDIP+PDIP event-trigger-v3/rawVA/unified-trigger，512x8/tag10/train25%，BTB8192，PTW32KiB；原64-entry L1 ITLB/DTLB和walker。仅 `mshr_trace_mode=pdip-mshr`，每核六张MSHR表；其他PDIP debug SQL关闭。实际config、binary和输入核验通过；未使用并行工作的L2 TLB新binary或历史PTW8数据。
+- ROI：仅最终 **epoch2**，测量指令 **10,000,007**（停止超出7条，在<=12门槛内），cycles **12,812,023**，IPC **0.780517**。warmup独立1M，不混入下表。无匹配control，因此IPC只作单点背景，不计算speedup或GeoMean。
+- 验收：唯一warmup/SimPoint完成marker、两份完整stats、实际三核配置、三库integrity/FK/schema/六表/ROI边界、core1 SQL/scalar/lifecycle、FDIP/PDIP/Multi V2闭合均通过。全记录core1分配 **809,382=809,380 retired+2 pending**，含预热，退出时允许真实在途项。原路径保留兼容symlink，完成后归档。
+
+| Stage | Initial owner | Count | Share of stage MSHR hits |
+| --- | --- | ---: | ---: |
+| admission | demand | 2,461 | 6.72% |
+| admission | fdip | 978 | 2.67% |
+| admission | pdip | 33,196 | 90.61% |
+| translation_snoop | demand | 745 | 1.05% |
+| translation_snoop | fdip | 1,923 | 2.71% |
+| translation_snoop | pdip | 68,309 | 96.24% |
+
+- PDIP admission总出队 **159,410 = 115,709 accepted + 36,635 duplicateMshr + 7,066 duplicateCache**；WB0。**MSHR重复占出队22.98%**；cache重复4.43%，全部重复27.41%。SQL与scalar MSHR计数一致；cache-hit SQL明细未记录，7,066来自scalar。
+- PDIP自身创建的MSHR占admission重复 **90.61%**、translation_snoop重复 **96.24%**。这两类PDIP→PDIP事件全部同core/tid、**不同FTQ且同target VA line**；其中同 `table_lookup_key` 为 **32,864/33,196=99.00%** 与 **67,304/68,309=98.53%**。核对了两侧persisted key context；不把lookup key当作event_trigger_line。
+- 全owner的FTQ关系：admission同FTQ677、不同35,957、unknown1；translation_snoop不同70,977。PDIP-owned hit前已有demand merge为60与108，只描述命中时状态，不推导最终有用性。两阶段均出现的request ID为0；仍按阶段报告，不构造共同命中率。
+- 独立usefulness计数（最终V2）：PDIP accepted115,709=timely98,414+late4,750+unused12,534+pending11，unknown/other0；accuracy=(98,414+4,750)/115,709=89.16%。这是已准入请求生命周期，与重复请求来源分开解释。FDIP同范围逐项见metrics-v2.csv。
+- 解释：本点主要是**相同静态lookup key/相同目标行在不同动态FTQ上重复请求仍在途的PDIP MSHR**，FDIP交叠占比较小。优先候选是目标行在途去重，并正确释放取消/失败/完成状态；尚未实现或验证该候选，不能据此承诺IPC收益，也不能推断训练本身错误。
+- 限制：只代表Twitter SP3这一点；不发布可复用baseline或全workload结论；cache-hit和非PDIP MSHR-hit SQL明细为not_recorded而非0；MSHR age单位ticks；owner/FTQ是上下文关系，不是因果证明。
+- 证据：[EXPERIMENT.md](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/EXPERIMENT.md)、[验收](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/acceptance.json)、[完整完成记录](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/completion-record.json)、[逐点CSV](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/per-workload.csv)、[V2 CSV](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/metrics-v2.csv)、[owner CSV](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/roi/pdip-owners-roi.csv)、[FTQ关系](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/roi/pdip-ftq-relations-roi.csv)、[lookup重复CSV](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/repeat-context.csv)、[PNG](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/roi/pdip-owners-roi.png)、[PDF](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/roi/pdip-owners-roi.pdf)。
+- 历史启动命令：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-twitter-1m10m-20261015-213902/launch.sh`；完整wrapper argv和scope保存在实验记录、launch-argv.json及formal/launch-command.sh。本测量已结束，不在原目录重复启动；新测量必须新ID。
+- 完成检查：`util/prefetch_reproduction/run_experiment.sh status --out /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/formal`。验收/CSV/绘图：`/bin/sh /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analyze.sh`。lookup重复补充分析：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_repeat_context.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902`。主分析在归档后重跑通过；补充分析Python编译及本次已验收数据库检查通过。

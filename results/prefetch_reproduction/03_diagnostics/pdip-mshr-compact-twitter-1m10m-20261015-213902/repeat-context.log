@@ -1,0 +1,39 @@
+{
+  "ready": true,
+  "epoch": 2,
+  "db": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/formal/benchbase-twitter/pdip/simpoint-3/mshr-trace.core1.sqlite",
+  "stages": [
+    {
+      "stage": "admission",
+      "pdip_owner_hits": 33196,
+      "same_core_tid": 33196,
+      "same_ftq": 0,
+      "same_lookup_key": 32864,
+      "same_target_va_line": 33196,
+      "distinct_allocations": 26554,
+      "demand_merged_before_hit": 60,
+      "mean_mshr_age_ticks": 1710.7697614170381,
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "same_lookup_key_fraction": 0.9899987950355464
+    },
+    {
+      "stage": "translation_snoop",
+      "pdip_owner_hits": 68309,
+      "same_core_tid": 68309,
+      "same_ftq": 0,
+      "same_lookup_key": 67304,
+      "same_target_va_line": 68309,
+      "distinct_allocations": 36742,
+      "demand_merged_before_hit": 108,
+      "mean_mshr_age_ticks": 5005.169831208186,
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "epoch": 2,
+      "same_lookup_key_fraction": 0.9852874438214584
+    }
+  ],
+  "request_ids_observed_at_both_mshr_hit_stages": 0,
+  "limits": "Final ROI; lookup key is recorded table_lookup_key, not event_trigger_line. Counts are per-stage events; no common hit-rate denominator or causal/performance inference. Same FTQ requires matching core, tid and FTQ. MSHR ages are ticks, not cycles."
+}
