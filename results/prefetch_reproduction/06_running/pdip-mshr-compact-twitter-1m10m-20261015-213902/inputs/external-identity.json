@@ -1,0 +1,50 @@
+[
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java/benchbase-twitter/cpt.SimPoint3/board.pc.south_bridge.ide.disks.image.cow",
+    "resolved": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java/benchbase-twitter/cpt.SimPoint3/board.pc.south_bridge.ide.disks.image.cow",
+    "size": 24107224,
+    "mtime_ns": 1786966859036569805,
+    "sha256": "c9f085ee7b9968ca16965235378fd99f9031e53a26cb53b15c4007a44a015cba"
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java/benchbase-twitter/cpt.SimPoint3/board.physmem.store0.pmem",
+    "resolved": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java/benchbase-twitter/cpt.SimPoint3/board.physmem.store0.pmem",
+    "size": 311735914,
+    "mtime_ns": 1786966906140885220,
+    "sha256": "28860e5ad9e2e126dcfd753faf638a772530af786b816ba834fd9b0a1829f06b"
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java/benchbase-twitter/cpt.SimPoint3/m5.cpt",
+    "resolved": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java/benchbase-twitter/cpt.SimPoint3/m5.cpt",
+    "size": 17329823,
+    "mtime_ns": 1786966906400886953,
+    "sha256": "2e1188121ba6763aa0de34ec31a0b97714748db8c400b51517d040ac89cc1a42"
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "resolved": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "size": 67645734912,
+    "mtime_ns": 1786438968694168657
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "resolved": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "size": 35355504,
+    "mtime_ns": 1786432643968980109,
+    "sha256": "3e989b054d68789aae2bf91b209b95ab1e35984fe59f9a64e1f392cb221dcb33"
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java/benchbase-twitter/results.simpts",
+    "resolved": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java/benchbase-twitter/results.simpts",
+    "size": 28,
+    "mtime_ns": 1786871460937666671,
+    "sha256": "6ffbcdc73de738c0dfb5f954e3d6cfa053f4063e04629317d6d4c70dbe386576"
+  },
+  {
+    "path": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java/benchbase-twitter/results.weights",
+    "resolved": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java/benchbase-twitter/results.weights",
+    "size": 54,
+    "mtime_ns": 1786871460937666671,
+    "sha256": "1ecd0f913a115d0c02b6cd8eb24242149576e92d00590635f26d2329d756615a"
+  }
+]

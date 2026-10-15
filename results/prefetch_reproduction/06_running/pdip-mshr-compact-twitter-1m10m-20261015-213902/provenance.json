@@ -1,0 +1,16 @@
+{
+  "experiment_id": "pdip-mshr-compact-twitter-1m10m-20261015-213902",
+  "prepared_at": "2026-10-15T21:39:02.167612+08:00",
+  "preparation_commit": "e236a8b3034fa40ed4f2815af0b45ff932213403",
+  "binary_sha256": "547094fb40ab63e22bc3b66eba014e2c280bff5ca2c380f5562395828f2c9dd7",
+  "binary_build_source_commit": "f1aeeb1cfe94b5d31580a25d0f9ddea89b277380",
+  "binary_build_worktree": "dirty source; use accepted compact smoke build and its provenance",
+  "smoke_root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-mshr-compact-smoke-20261015-200057",
+  "semantic_version": "fdip-pdip-event-trigger-raw-va-ptw32-v3",
+  "scope": {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "warmup": 1000000,
+    "measurement": 10000000
+  }
+}
