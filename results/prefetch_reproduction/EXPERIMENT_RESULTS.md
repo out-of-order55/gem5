@@ -5384,13 +5384,64 @@ TPCC2也不支持“性能提升必定来自更高I-cache覆盖率”：IPC+0.77
 
 ## pdip-buffered-encode-return-candidate-1m10m-20261016-173033
 
-状态：**运行中，已按用户明确授权启动11个candidate任务**；[EXPERIMENT.md](06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/EXPERIMENT.md)。用户明确允许代理启动实验，并要求只跑候选、复用已有baseline；该直接指令覆盖仓库用户启动限制。外层仍使用run_experiment.sh。固定11点，1M warmup+10M ROI，buffered+source-relative encode target(payload60/confidence2)+Return；encoding feedback关闭；其余PDIP512x8/tag10/25%、BTB8192、L2TLB1536/8、PTWoff与上轮匹配；jobs16、单任务3600s、总7200s。
+状态：**完成并验收，11/11新candidate + 11/11复用baseline；失败0、重试0**。已归档[EXPERIMENT.md](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/EXPERIMENT.md)；开始2026-10-16T17:31:43+08:00，结束2026-10-16T17:46:14+08:00。按用户明确授权，代理只启动11个候选，未重跑base；正式外层run_experiment.sh expected11/jobs16/单任务3600s/总7200s，wrapper与runner/gem5 exit0。所有新任务唯一SimPoint marker、warmup marker、两完整stats块、无SQL/残留进程；22条比较数据全部配置/闭合通过。
 
-- baseline复用：03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642内11个PDIP base点，忽略Return、raw VA/event training。已核对同一binary SHA、全部runtime文件hash、59个输入fingerprint、固定SID与除artifact路径外的全部模拟argv；另冻结55个base配置/命令/stats/log/exit-status文件SHA。来源完整22/22验收已通过，详见manifest.json与preflight-check.json。
-- 启动/自动分析/绘图：`bash /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/launch.sh`（本次代理执行；已启动时勿重复）。完整wrapper expected11/jobs16/SimPoint marker/timeout见实验文档与launch.sh，11条gem5 argv见manifest.json。
-- 完成监控：`util/prefetch_reproduction/run_experiment.sh status --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033 --follow`。
-- 完成检查/分析/CSV/性能图：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`。
-- 诊断CSV/图：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_details.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`。
-- smoke证据重验：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033 --smoke-evidence` 已PASS。新组合10M短测试1/1，encoded live rows330，victim evictions265，confidence updates/invalidations0，buffer selected94218；[smoke CSV](05_smoke_setup/pdip-buffered-encode-return-smoke-20261016-172421/analysis/metrics.csv)、[验证](05_smoke_setup/pdip-buffered-encode-return-smoke-20261016-172421/analysis/validation.json)、[图](05_smoke_setup/pdip-buffered-encode-return-smoke-20261016-172421/analysis/smoke.png)。只作功能验证。
-- 验收：11/11新任务退出0、唯一SimPoint marker与两stats块、全部实际配置和MetricsV2/FEC/FTQ/encoding计数检查、无残留；加11/11基线证据重新校验，共22 paired observations后才生成GeoMean。已有11基线单独通过不会发布部分aggregate。统计读取core1最终10M ROI及PDIP prefetchers1/FDIP/wrapper；未改C++统计。
-- 输出：per-arm.csv显式记录reused/source_run，per-point.csv列11对IPC/cycles；summary.json、validation.json、performance.png/pdf、diagnostic-per-point.csv、diagnostics.png/pdf。该比较同时改变buffer/Return/encoding，不能分离因果，不注册为PTW32标准baseline。
+固定11点、1M warmup+10M ROI；候选buffer6/margin10+Return+source-relative encode target(payload60/confidence2)，usefulness feedback与issue-all关闭。Base继续raw VA/event training/忽略Return。统一PDIP512x8/tag10/25%、BTB8192、L2TLB1536/8、PTWoff。Baseline来自先前完整22/22矩阵的11个base点，复用前核对同SHA binary、全部runtime文件、59个输入fingerprints、相同SID/区间/除artifact路径外全部模拟argv；55个base命令/配置/stats/log/exit-status文件SHA已冻结在manifest。
+
+- 历史启动完整wrapper命令见EXPERIMENT.md Scope and launch与launch.sh（启动路径保留06_running），实际11条gem5 argv见manifest。当前目录已归档，历史启动脚本仅作provenance，新模拟需新ID。
+- 完成检查/分析/CSV/性能绘图：`python3 /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`。
+- 诊断CSV/图：`python3 /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_details.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`。
+- 与此前raw buffered逐点比较及CSV/图：`python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_encoded_buffered.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`。
+- [验收](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/validation.json)、[逐臂计数及来源CSV](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/per-arm.csv)、[逐点性能CSV](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/per-point.csv)、[编码对照CSV](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/encoding-comparison.csv)、[诊断逐点CSV](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/diagnostic-per-point.csv)。统计来自core1最终10M reset block与PDIP prefetchers1/FDIP/wrapper；无新C++统计或build。
+- [性能PNG](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/performance.png)/[PDF](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/performance.pdf)、[诊断PNG](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/diagnostics.png)/[PDF](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/diagnostics.pdf)、[encode/raw比较PNG](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/encoding-comparison.png)/[PDF](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/encoding-comparison.pdf)。各图/表包含所有11点，normalized图含GeoMean。
+
+| Workload/SP | Base IPC | Buffered raw vs base | Buffered encode vs base | encode vs raw buffered |
+| --- | ---: | ---: | ---: | ---: |
+| verilator/0 | 0.996038 | +0.195% | +0.148% | -0.047% |
+| kafka.final/2 | 0.548339 | +0.099% | -0.454% | -0.553% |
+| tpcc2/2 | 0.592076 | +0.778% | -0.141% | -0.911% |
+| tomcat.dacapo-new/1 | 0.619278 | -0.129% | +0.210% | +0.339% |
+| ycsb/3 | 0.854132 | +0.821% | +0.566% | -0.253% |
+| twitter/3 | 0.852541 | +0.788% | +0.061% | -0.721% |
+| voter/3 | 0.850846 | +0.106% | +0.002% | -0.104% |
+| smallbank/1 | 0.496823 | +3.856% | +2.783% | -1.034% |
+| tatp/0 | 0.553888 | +1.333% | +1.247% | -0.085% |
+| sibench/0 | 0.573208 | +1.521% | +1.153% | -0.362% |
+| noop/0 | 0.521759 | +6.232% | +5.597% | -0.598% |
+| GeoMean（11固定点等权） | — | +1.402% | +1.002% | −0.394% |
+
+| Workload/SP | encoded live rows | encoded victim evictions | feedback inc/dec/invalidation |
+| --- | ---: | ---: | --- |
+| verilator/0 | 888 | 356 | 0/0/0 |
+| kafka.final/2 | 1056 | 274 | 0/0/0 |
+| tpcc2/2 | 3213 | 1193 | 0/0/0 |
+| tomcat.dacapo-new/1 | 1109 | 257 | 0/0/0 |
+| ycsb/3 | 327 | 168 | 0/0/0 |
+| twitter/3 | 332 | 219 | 0/0/0 |
+| voter/3 | 331 | 334 | 0/0/0 |
+| smallbank/1 | 1873 | 2748 | 0/0/0 |
+| tatp/0 | 1738 | 1806 | 0/0/0 |
+| sibench/0 | 875 | 2056 | 0/0/0 |
+| noop/0 | 2265 | 2191 | 0/0/0 |
+
+| 原始计数求和 / 比率 | 先前raw buffered | 新encoded buffered | 变化 |
+| --- | ---: | ---: | ---: |
+| accepted | 2,668,736 | 2,488,924 | -6.74% |
+| timelyUseful | 1,772,411 | 1,696,297 | -4.29% |
+| lateUseful | 43,098 | 44,562 | +3.40% |
+| unused | 852,853 | 747,700 | -12.33% |
+| targetTranslationRequests | 60,295,288 | 53,625,020 | -11.06% |
+| criticalBlocks | 151,578 | 163,630 | +7.95% |
+| trainingEvents | 37,239 | 36,192 | -2.81% |
+| l1iDemandMisses | 1,542,690 | 1,587,806 | +2.92% |
+| fetchIcacheWaitCycles | 56,865,644 | 57,131,125 | +0.47% |
+| pdipAccuracyPct | 68.0288% | 69.9442% | +1.9154 pp |
+| combinedTimelyCoveragePct | 76.0627% | 75.2494% | -0.8133 pp |
+
+相对PDIP base，encoded候选9点正向、2点负向；Noop+5.597%、Smallbank+2.783%，Kafka−0.454%、TPCC2−0.141%。原始cycles合计171,298,371→169,301,459（−1,996,912 cycles）；GeoMean按11点IPC比值等权，不能由raw cycles求和代替。
+
+与此前raw buffered相比，encoded的IPC GeoMean低0.394361%，10点下降、Tomcat上升。新旧候选的实际PDIP配置逐点比对，仅source_relative_target_encoding与virtual_targets两字段变化；编码路径仍以VA工作。这给出本次加入编码后的直接测量差别，但每点仅一次运行，无显著性/稳定性检验，不能把很小变化当普遍结论。
+
+编码减少了accepted、翻译请求和unused，但timelyUseful也减少，combined timely episode coverage由76.06%降到75.25%，仍高于PDIP base73.81%。I-cache demand misses与fetch I-cache等待比raw buffered增加；因此节省预取流量没有转化成更高性能。配置/统计证明编码路径被执行，所有confidence feedback计数为0；victim eviction计数只描述编码payload满后的target替换，不能单凭它确定哪个关键target丢失或完整解释性能差距。需要target级证据才能分离编码容量、跨度、替换和关键路径覆盖的具体贡献。
+
+与PDIP base的比较同时含buffer/Return/encoding差异；与先前raw buffered的逐点比较保持相同Return和buffer设置，用于观察新增encoding。仅11固定点、1M+10M，不是全SimPoint加权suite或标准PTW32归一化注册。Baseline实际复用且未重跑，source_run/reused字段明确标记来源；原始命令、binary/runtime/输入及baseline测量证据hash均保留。

@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "new_tasks": 11,
+  "reused_baselines": 11,
+  "rows": 22,
+  "points": 11,
+  "source": "final reset-based ROI blocks",
+  "reuse_files_and_runtime_verified": true,
+  "encoded_config_feedback_counters_zero": true,
+  "raw_reference_config_differences_only_encoding": true,
+  "comparison_script_sha256": "9d1dc375d1016386bc198741a721f8bfa847f9f5e47387c0440a586114511b61"
+}

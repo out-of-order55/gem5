@@ -1,0 +1,8 @@
+{
+  "original_root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033",
+  "archived_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033",
+  "archived_at": "2026-10-16T17:48:44.479602+08:00",
+  "new_tasks": 11,
+  "reused_baselines": 11,
+  "provenance": "original launch/command/manifest paths retained; use archived --root for analysis"
+}

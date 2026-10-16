@@ -3,11 +3,11 @@
 ## Identity and timing
 
 - Experiment ID: pdip-buffered-encode-return-candidate-1m10m-20261016-173033
-- Status: running; 11 candidate tasks launched by agent under explicit user authorization.
+- Status: complete; 11/11 new candidates and 11/11 reused baselines accepted, archived.
 - Purpose: Compare buffered triggers plus source-relative encoded targets including Return against PDIP event triggers ignoring Return over the fixed 11 points.
 - Hypothesis or question: Does adding target encoding to the Return-inclusive buffered candidate improve IPC versus PDIP base after 1M warmup and during a 10M ROI?
-- Start time (ISO 8601 with timezone): prepared 2026-10-16T17:23:31.630641+08:00; actual start pending agent wrapper, recorded in run-status.json.
-- End time (ISO 8601 with timezone): pending completion of explicitly authorized agent-started formal matrix.
+- Start time (ISO 8601 with timezone): 2026-10-16T17:31:43+08:00
+- End time (ISO 8601 with timezone): 2026-10-16T17:46:14+08:00
 - Replacement experiment, if rejected: none.
 
 ## Source and binary
@@ -97,9 +97,64 @@ No new C++ counters/instrumentation. Configured measurement core is board.proces
 
 ## Final result
 
-- Final status: running; user authorized agent launch and baseline reuse.
-- Completed/total: 0/11 new candidate tasks; prior matching baseline 11/11, verification recorded in preflight-check.json.
-- Failed or retried workloads: none.
-- Evidence links: manifest.json, provenance.json, preflight-check.json, analysis/smoke-validation.json.
-- Interpretation: no new matrix performance result; target encoding is an existing binary feature enabled by configuration.
-- Causal/performance claims and limits: full 11/11 new tasks plus 11/11 reused baseline acceptance required before normalized comparisons or GeoMean; no automatic reuse of previous baseline measurements.
+- Final status: complete; archived at /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033 after no-residual-process and full acceptance checks.
+- Completed/total: 11/11 new candidate jobs; 11/11 existing baseline points revalidated, 22/22 paired observations.
+- Failed or retried workloads: failures0, retries0; runner/wrapper/gem5 exit0, no timeout/cancel, no DB/residual process.
+- Start/end: 2026-10-16T17:31:43+08:00 to 2026-10-16T17:46:14+08:00. User explicitly authorized agent launch and candidate-only execution; no baseline simulator was launched.
+- Binary/runtime/input/argv baseline reuse verification: manifest.json reused_baseline section with55 measured artifact hashes, same binary SHA and all runtime hashes,59 matching shared inputs; per-arm.csv explicitly records reused and source_run.
+- Current completion/analysis/CSV/PNG/PDF: `python3 /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`.
+- Diagnostic CSV/PNG/PDF: `python3 /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_details.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`.
+- Comparison with raw buffered, CSV/PNG/PDF: `python3 util/prefetch_reproduction/plots/03_diagnostics/compare_pdip_encoded_buffered.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`; analysis/encoding-comparison-validation.json records actual config differences and same baseline matches.
+- Historical launch.sh, manifest command argv and run-status.json retain original06_running paths; do not rewrite provenance when archiving. Replays use the archived --root commands above. New simulation launch requires a new experiment ID.
+- Evidence links: analysis/validation.json, analysis/details-validation.json, analysis/per-arm.csv, analysis/per-point.csv, analysis/diagnostic-per-arm.csv, analysis/diagnostic-per-point.csv, analysis/encoding-comparison.csv, analysis/performance.png/.pdf, analysis/diagnostics.png/.pdf, analysis/encoding-comparison.png/.pdf, archive-record.json.
+
+| Workload/SP | Base IPC | Buffered raw vs base | Buffered encode vs base | encode vs raw buffered |
+| --- | ---: | ---: | ---: | ---: |
+| verilator/0 | 0.996038 | +0.195% | +0.148% | -0.047% |
+| kafka.final/2 | 0.548339 | +0.099% | -0.454% | -0.553% |
+| tpcc2/2 | 0.592076 | +0.778% | -0.141% | -0.911% |
+| tomcat.dacapo-new/1 | 0.619278 | -0.129% | +0.210% | +0.339% |
+| ycsb/3 | 0.854132 | +0.821% | +0.566% | -0.253% |
+| twitter/3 | 0.852541 | +0.788% | +0.061% | -0.721% |
+| voter/3 | 0.850846 | +0.106% | +0.002% | -0.104% |
+| smallbank/1 | 0.496823 | +3.856% | +2.783% | -1.034% |
+| tatp/0 | 0.553888 | +1.333% | +1.247% | -0.085% |
+| sibench/0 | 0.573208 | +1.521% | +1.153% | -0.362% |
+| noop/0 | 0.521759 | +6.232% | +5.597% | -0.598% |
+| GeoMean（11固定点等权） | — | +1.402% | +1.002% | −0.394% |
+
+| Workload/SP | encoded live rows | encoded victim evictions | feedback inc/dec/invalidation |
+| --- | ---: | ---: | --- |
+| verilator/0 | 888 | 356 | 0/0/0 |
+| kafka.final/2 | 1056 | 274 | 0/0/0 |
+| tpcc2/2 | 3213 | 1193 | 0/0/0 |
+| tomcat.dacapo-new/1 | 1109 | 257 | 0/0/0 |
+| ycsb/3 | 327 | 168 | 0/0/0 |
+| twitter/3 | 332 | 219 | 0/0/0 |
+| voter/3 | 331 | 334 | 0/0/0 |
+| smallbank/1 | 1873 | 2748 | 0/0/0 |
+| tatp/0 | 1738 | 1806 | 0/0/0 |
+| sibench/0 | 875 | 2056 | 0/0/0 |
+| noop/0 | 2265 | 2191 | 0/0/0 |
+
+| 原始计数求和 / 比率 | 先前raw buffered | 新encoded buffered | 变化 |
+| --- | ---: | ---: | ---: |
+| accepted | 2,668,736 | 2,488,924 | -6.74% |
+| timelyUseful | 1,772,411 | 1,696,297 | -4.29% |
+| lateUseful | 43,098 | 44,562 | +3.40% |
+| unused | 852,853 | 747,700 | -12.33% |
+| targetTranslationRequests | 60,295,288 | 53,625,020 | -11.06% |
+| criticalBlocks | 151,578 | 163,630 | +7.95% |
+| trainingEvents | 37,239 | 36,192 | -2.81% |
+| l1iDemandMisses | 1,542,690 | 1,587,806 | +2.92% |
+| fetchIcacheWaitCycles | 56,865,644 | 57,131,125 | +0.47% |
+| pdipAccuracyPct | 68.0288% | 69.9442% | +1.9154 pp |
+| combinedTimelyCoveragePct | 76.0627% | 75.2494% | -0.8133 pp |
+
+相对PDIP base，encoded候选9点正向、2点负向；Noop+5.597%、Smallbank+2.783%，Kafka−0.454%、TPCC2−0.141%。原始cycles合计171,298,371→169,301,459（−1,996,912 cycles）；GeoMean按11点IPC比值等权，不能由raw cycles求和代替。
+
+与此前raw buffered相比，encoded的IPC GeoMean低0.394361%，10点下降、Tomcat上升。新旧候选的实际PDIP配置逐点比对，仅source_relative_target_encoding与virtual_targets两字段变化；编码路径仍以VA工作。这给出本次加入编码后的直接测量差别，但每点仅一次运行，无显著性/稳定性检验，不能把很小变化当普遍结论。
+
+编码减少了accepted、翻译请求和unused，但timelyUseful也减少，combined timely episode coverage由76.06%降到75.25%，仍高于PDIP base73.81%。I-cache demand misses与fetch I-cache等待比raw buffered增加；因此节省预取流量没有转化成更高性能。配置/统计证明编码路径被执行，所有confidence feedback计数为0；victim eviction计数只描述编码payload满后的target替换，不能单凭它确定哪个关键target丢失或完整解释性能差距。需要target级证据才能分离编码容量、跨度、替换和关键路径覆盖的具体贡献。
+
+与PDIP base的比较同时含buffer/Return/encoding差异；与先前raw buffered的逐点比较保持相同Return和buffer设置，用于观察新增encoding。仅11固定点、1M+10M，不是全SimPoint加权suite或标准PTW32归一化注册。Baseline实际复用且未重跑，source_run/reused字段明确标记来源；原始命令、binary/runtime/输入及baseline测量证据hash均保留。
