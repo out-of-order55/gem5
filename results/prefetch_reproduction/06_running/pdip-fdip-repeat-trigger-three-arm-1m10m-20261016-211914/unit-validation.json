@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "tests": 3,
+  "binary_sha256": "a0d2402e5a6f02550652d56f3f77d22b13430459c4ed4263916f5874f4711c7f",
+  "unit_binary": "repeat-trigger-unit",
+  "build": "passed"
+}

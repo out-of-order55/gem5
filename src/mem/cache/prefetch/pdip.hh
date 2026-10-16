@@ -26,6 +26,7 @@
 #include "cpu/pred/branch_type.hh"
 #include "mem/cache/base.hh"
 #include "mem/cache/prefetch/base.hh"
+#include "mem/cache/prefetch/repeat_trigger_filter.hh"
 #include "mem/cache/prefetch/pdip_v1.hh"
 #include "mem/cache/prefetch/pdip_request_lifecycle.hh"
 #include "mem/cache/prefetch/pdip_buffered_trigger.hh"
@@ -449,6 +450,8 @@ class PriorityDirectedPrefetcher : public Base
         const uint8_t targetOffset;
         const bool btbMissTrigger;
         uint64_t windowToken;
+        const Addr repeatTriggerLine;
+        const uint64_t repeatTriggerEpoch;
         RequestPtr req;
         PacketPtr pkt = nullptr;
         Tick readyTime = MaxTick;
@@ -655,6 +658,8 @@ class PriorityDirectedPrefetcher : public Base
     const bool ignoreReturns;
     const bool markReqAsPrefetch;
     const bool squashPrefetches;
+    const bool repeatTriggerFilterEnabled;
+    RepeatTriggerFilter repeatTriggerFilter;
     const bool cacheSnoop;
     const Tick latency;
     const unsigned pfqSize;
@@ -908,6 +913,12 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar targetDictionaryLiveEntries;
         statistics::Scalar targetDictionaryValidEntries;
         statistics::Scalar targetDictionaryPeakEntries;
+        statistics::Scalar repeatTriggerChecks;
+        statistics::Scalar repeatTriggerSuppressed;
+        statistics::Scalar repeatTriggerPassed;
+        statistics::Scalar repeatTriggerUpdates;
+        statistics::Scalar repeatTriggerStaleIssues;
+        statistics::Scalar repeatTriggerFlushes;
         statistics::Scalar targetEncodingMissingTriggerPaddr;
         statistics::Scalar targetEncodingVictimEvictions;
         statistics::Scalar targetEncodingConfidenceIncrements;

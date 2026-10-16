@@ -142,7 +142,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       fecPromotionDenominator(p.fec_promotion_denominator),
       requireBackendStall(p.require_backend_stall),
       ignoreReturns(p.ignore_returns), markReqAsPrefetch(p.mark_req_as_prefetch),
-      squashPrefetches(p.squash_prefetches), cacheSnoop(p.cache_snoop),
+      squashPrefetches(p.squash_prefetches),
+      repeatTriggerFilterEnabled(p.repeat_trigger_filter), cacheSnoop(p.cache_snoop),
       latency(cyclesToTicks(p.latency)), pfqSize(p.pfq_size), tqSize(p.tq_size),
       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
       stats(this)
@@ -2419,6 +2420,16 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         debugKeySemantics("lookup", ftqs.at(ftn), trigger);
     if (monitorOnly)
         return;
+    if (repeatTriggerFilterEnabled) {
+        const auto &state = ftqs.at(ftn);
+        const Addr line = state.branchExitLookup ? state.end : state.start;
+        stats.repeatTriggerChecks++;
+        if (repeatTriggerFilter.matches(tid, line)) {
+            stats.repeatTriggerSuppressed++;
+            return;
+        }
+        stats.repeatTriggerPassed++;
+    }
     stats.tableLookups++;
     if (auto it = replacementShadow.find(trigger);
         it != replacementShadow.end() && !it->second.reused) {
@@ -4315,6 +4326,10 @@ PriorityDirectedPrefetcher::notifyFetchSquash(
 {
     if (!enabled)
         return;
+    if (repeatTriggerFilterEnabled) {
+        repeatTriggerFilter.squash(squash.first);
+        stats.repeatTriggerFlushes++;
+    }
     if (eventTriggerTraining) {
         eventTriggerHistory.squash(squash.first, squash.second);
         auto &event = redirectEvents[squash.first];
@@ -4715,6 +4730,13 @@ PriorityDirectedPrefetcher::getPacket()
     if (pfq.empty())
         return nullptr;
     PacketPtr packet = pfq.front().pkt;
+    if (repeatTriggerFilterEnabled) {
+        if (repeatTriggerFilter.issued(pfq.front().tid,
+                pfq.front().repeatTriggerLine, pfq.front().repeatTriggerEpoch))
+            stats.repeatTriggerUpdates++;
+        else
+            stats.repeatTriggerStaleIssues++;
+    }
     const ThreadID tid = pfq.front().tid;
     const uint8_t target_offset = pfq.front().targetOffset;
     const uint64_t window_token = pfq.front().windowToken;
@@ -4769,7 +4791,10 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     : owner(_owner), addr(_addr), correlation{_trigger, _origin_target},
       tid(_tid), ftn(_ftn),
       targetOffset(_target_offset), btbMissTrigger(_btb_miss_trigger),
-      windowToken(_window_token)
+      windowToken(_window_token),
+      repeatTriggerLine(_owner.ftqs.at(_ftn).branchExitLookup ?
+          _owner.ftqs.at(_ftn).end : _owner.ftqs.at(_ftn).start),
+      repeatTriggerEpoch(_owner.repeatTriggerFilter.epoch(_tid))
 {
     if (_owner.virtualTargets) {
         req = std::make_shared<Request>(addr, _owner.blkSize,
@@ -4947,7 +4972,8 @@ PriorityDirectedPrefetcher::regProbeListeners()
             notifyFetchRedirect(redirect);
         }));
     using SquashListener = ProbeListenerArgFunc<std::pair<ThreadID, uint64_t>>;
-    if (bufferedTriggerTraining || eventTriggerTraining) {
+    if (bufferedTriggerTraining || eventTriggerTraining ||
+        repeatTriggerFilterEnabled) {
         listeners.push_back(cpu->getProbeManager()->connect<SquashListener>(
             "FetchSquash", [this](const auto &squash) {
                 notifyFetchSquash(squash);
@@ -5006,6 +5032,18 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "PDIP V1 valid entries, including unreferenced replacement candidates"),
       ADD_STAT(targetDictionaryPeakEntries, statistics::units::Count::get(),
                "Peak PDIP V1 target dictionary occupancy in this stats period"),
+      ADD_STAT(repeatTriggerChecks, statistics::units::Count::get(),
+               "Enabled last-issued line filter checks before candidate generation"),
+      ADD_STAT(repeatTriggerSuppressed, statistics::units::Count::get(),
+               "Checks suppressed by the same last-issued virtual line"),
+      ADD_STAT(repeatTriggerPassed, statistics::units::Count::get(),
+               "Checks allowed by the last-issued line filter"),
+      ADD_STAT(repeatTriggerUpdates, statistics::units::Count::get(),
+               "getPacket emissions updating the current squash epoch record"),
+      ADD_STAT(repeatTriggerStaleIssues, statistics::units::Count::get(),
+               "getPacket emissions from an older squash epoch, not recorded"),
+      ADD_STAT(repeatTriggerFlushes, statistics::units::Count::get(),
+               "FetchSquash notifications invalidating the thread record"),
       ADD_STAT(targetEncodingMissingTriggerPaddr, statistics::units::Count::get(),
                "Source-relative target encoding operations without a physical trigger"),
       ADD_STAT(targetEncodingVictimEvictions, statistics::units::Count::get(),

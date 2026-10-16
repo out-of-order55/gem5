@@ -762,6 +762,9 @@ class FetchDirectedPrefetcher(BasePrefetcher):
         "Mark memory requests as prefetches. Allows different handlings of "
         "request. E.g. the Arm TLB drops prefetch requests on a miss.",
     )
+    repeat_trigger_filter = Param.Bool(
+        False, "Suppress repeated virtual line candidates after getPacket; clear on FetchSquash"
+    )
     squash_prefetches = Param.Bool(
         True,
         "Squash the prefetch associated with a fetch target in case it gets "
@@ -996,6 +999,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     pfq_size = Param.Unsigned(64, "Maximum queued prefetches")
     tq_size = Param.Unsigned(64, "Maximum outstanding translations")
     mark_req_as_prefetch = Param.Bool(True, "Mark requests as prefetches")
+    repeat_trigger_filter = Param.Bool(
+        False, "Suppress repeated FTQ lookup lines after getPacket; clear on FetchSquash"
+    )
     squash_prefetches = Param.Bool(True, "Cancel requests from squashed FTQs")
     cache_snoop = Param.Bool(True, "Avoid cache and miss-queue duplicates")
 

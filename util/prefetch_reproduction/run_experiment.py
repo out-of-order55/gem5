@@ -270,8 +270,8 @@ def run_experiment(args: argparse.Namespace) -> int:
     status_path = output / STATUS_NAME
     if status_path.exists() and not args.resume:
         raise ValueError(f"{status_path} already exists; use --resume to continue monitoring")
-    if args.jobs < 1 or args.jobs > 16:
-        raise ValueError("--jobs must be in the range 1..16")
+    if args.jobs < 1 or args.jobs > 33:
+        raise ValueError("--jobs must be in the range 1..33")
     if not args.resume and (args.expected_runs is None or args.expected_runs < 1):
         raise ValueError("--expected-runs must be positive for a new run")
     if args.interval <= 0 or args.wall_timeout < 0:

@@ -1,0 +1,18 @@
+{
+  "repository": "/data1/GB/gem5",
+  "branch": "pdip",
+  "commit": "964255f40b8426043b2f3d7c9da80e6abbc568bf",
+  "prepared_at": "2026-10-16T21:19:15.098383+08:00",
+  "binary_origin": "/data1/GB/gem5/build/X86/gem5.fast",
+  "build_command": "/usr/bin/scons build/X86/gem5.fast -j32 PYTHON_CONFIG=/home/gb515897968/miniforge3/bin/python3.10-config",
+  "launch_authorization": "User explicitly asks direct agent launch and jobs33, overriding user-start-only and skill cap16 for this scope.",
+  "scope": "11 fixed points x buf/encode/buf-encode, all repeat-filter enabled and include Return; encode uses issue-all.",
+  "smoke": "Twitter SP3 1M short test, buf-off/buf/encode/buf-encode; no independent warmup",
+  "new_stats": "repeatTriggerChecks/Suppressed/Passed/Updates/StaleIssues/Flushes on FDIP and PDIP; getPacket emission update; FetchSquash clears per thread",
+  "normalization": "Within this fresh binary only, current filtered buf reference. No historical SHA reuse or isolated filter speedup claim.",
+  "rejected_predecessor": {
+    "id": "pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-210917",
+    "reason": "New CLI flags registered after parse_args; all four jobs failed in config startup, no measurement. Fixed registration order; no C++ or statistics change, identical built binary.",
+    "replacement": "pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914"
+  }
+}

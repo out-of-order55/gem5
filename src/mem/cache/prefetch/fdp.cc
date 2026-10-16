@@ -57,6 +57,7 @@ FetchDirectedPrefetcher::FetchDirectedPrefetcher(
       cache(nullptr),
       markReqAsPrefetch(p.mark_req_as_prefetch),
       squashPrefetches(p.squash_prefetches),
+      repeatTriggerFilterEnabled(p.repeat_trigger_filter),
       latency(cyclesToTicks(p.latency)),
       pfqSize(p.pfq_size),
       tqSize(p.tq_size),
@@ -84,6 +85,14 @@ FetchDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     const uint64_t num_blocks = (end_blk_addr - start_blk_addr) / blkSize + 1;
     for (uint64_t block = 0; block < num_blocks; ++block) {
         const Addr blk_addr = start_blk_addr + block * blkSize;
+        if (repeatTriggerFilterEnabled) {
+            stats.repeatTriggerChecks++;
+            if (repeatTriggerFilter.matches(ft->getTid(), blk_addr)) {
+                stats.repeatTriggerSuppressed++;
+                continue;
+            }
+            stats.repeatTriggerPassed++;
+        }
         auto &seen = candidateHistory[blk_addr];
         if (seen == 0)
             stats.oneShotCandidates++;
@@ -251,6 +260,13 @@ FetchDirectedPrefetcher::getPacket()
         return nullptr;
     }
     const Addr candidate_addr = pfq.front().addr;
+    if (repeatTriggerFilterEnabled) {
+        if (repeatTriggerFilter.issued(pfq.front().tid, candidate_addr,
+                                      pfq.front().repeatTriggerEpoch))
+            stats.repeatTriggerUpdates++;
+        else
+            stats.repeatTriggerStaleIssues++;
+    }
     PacketPtr pkt = pfq.front().pkt;
 
     DPRINTF(HWPrefetch, "Issue Prefetch to: pkt:%#x, PC:%#x, PFQ size:%i\n",
@@ -461,7 +477,8 @@ FetchDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     o3::FTSeqNum _ftn, Addr ftq_start)
     : owner(_owner),
       addr(_addr),
-      ftn(_ftn),
+      ftn(_ftn), tid(tid),
+      repeatTriggerEpoch(_owner.repeatTriggerFilter.epoch(tid)),
       req(nullptr),
       pkt(nullptr),
       readyTime(MaxTick),
@@ -539,12 +556,33 @@ FetchDirectedPrefetcher::regProbeListeners()
         "FTQRemove",
         [this](const o3::FetchTargetPtr &ft) { notifyFTQRemove(ft); }));
 
+    if (repeatTriggerFilterEnabled) {
+        using SquashListener = ProbeListenerArgFunc<
+            std::pair<ThreadID, uint64_t>>;
+        listeners.push_back(cpu->getProbeManager()->connect<SquashListener>(
+            "FetchSquash", [this](const auto &squash) {
+                repeatTriggerFilter.squash(squash.first);
+                stats.repeatTriggerFlushes++;
+            }));
+    }
     ftqListenersRegistered = true;
 }
 
 FetchDirectedPrefetcher::Stats::Stats(statistics::Group *parent, int pfq_size,
                                       int tq_size)
     : statistics::Group(parent),
+      ADD_STAT(repeatTriggerChecks, statistics::units::Count::get(),
+               "Enabled last-issued line filter checks before candidate generation"),
+      ADD_STAT(repeatTriggerSuppressed, statistics::units::Count::get(),
+               "Checks suppressed by the same last-issued virtual line"),
+      ADD_STAT(repeatTriggerPassed, statistics::units::Count::get(),
+               "Checks allowed by the last-issued line filter"),
+      ADD_STAT(repeatTriggerUpdates, statistics::units::Count::get(),
+               "getPacket emissions updating the current squash epoch record"),
+      ADD_STAT(repeatTriggerStaleIssues, statistics::units::Count::get(),
+               "getPacket emissions from an older squash epoch, not recorded"),
+      ADD_STAT(repeatTriggerFlushes, statistics::units::Count::get(),
+               "FetchSquash notifications invalidating the thread record"),
       ADD_STAT(fdipInsertions, statistics::units::Count::get(),
                "Number of notifications from an insertion in the FTQ"),
       ADD_STAT(pfIdentified, statistics::units::Count::get(),

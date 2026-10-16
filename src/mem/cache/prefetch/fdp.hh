@@ -52,6 +52,7 @@
 #include "cpu/o3/ftq.hh"
 #include "mem/cache/base.hh"
 #include "mem/cache/prefetch/base.hh"
+#include "mem/cache/prefetch/repeat_trigger_filter.hh"
 
 namespace gem5
 {
@@ -119,6 +120,8 @@ class FetchDirectedPrefetcher : public Base
 
     /** Squash prefetches in case its fetch target is removed from the FTQ. */
     const bool squashPrefetches;
+    const bool repeatTriggerFilterEnabled;
+    RepeatTriggerFilter repeatTriggerFilter;
 
     /** The latency of the prefetcher */
     const unsigned int latency;
@@ -164,6 +167,8 @@ class FetchDirectedPrefetcher : public Base
 
         /** The fetch target number that created this request */
         const o3::FTSeqNum ftn;
+        const ThreadID tid;
+        const uint64_t repeatTriggerEpoch;
 
         /** The request and packet that will be sent to the cache. */
         RequestPtr req;
@@ -237,6 +242,12 @@ class FetchDirectedPrefetcher : public Base
     struct Stats : public statistics::Group
     {
         Stats(statistics::Group *parent, int pfq_size, int tq_size);
+        statistics::Scalar repeatTriggerChecks;
+        statistics::Scalar repeatTriggerSuppressed;
+        statistics::Scalar repeatTriggerPassed;
+        statistics::Scalar repeatTriggerUpdates;
+        statistics::Scalar repeatTriggerStaleIssues;
+        statistics::Scalar repeatTriggerFlushes;
         statistics::Scalar fdipInsertions;
 
         statistics::Scalar pfIdentified;

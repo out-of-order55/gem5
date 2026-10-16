@@ -131,6 +131,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
     def __init__(
         self,
         fdp=False,
+        fdip_repeat_trigger_filter=False,
+        pdip_repeat_trigger_filter=False,
         crft=False,
         pdip=False,
         pdip_monitor_only=False,
@@ -193,6 +195,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_key_mode = pdip_key_mode
         self._pdip_event_trigger_training = pdip_event_trigger_training
         self._pdip_include_returns = pdip_include_returns
+        self._fdip_repeat_trigger_filter = fdip_repeat_trigger_filter
+        self._pdip_repeat_trigger_filter = pdip_repeat_trigger_filter
         self._pdip_targets_per_entry = pdip_targets_per_entry
         self._pdip_timely_trigger = pdip_timely_trigger
         self._pdip_timely_trigger_history_entries = (
@@ -292,6 +296,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 crft.registerCache(self.l1icaches[i])
                 if self._fdp:
                     fdp = FetchDirectedPrefetcher(
+                        repeat_trigger_filter=self._fdip_repeat_trigger_filter,
                         use_virtual_addresses=True,
                         cpu=cpu.core,
                         pfq_size=PREFETCH_QUEUE_SIZE,
@@ -308,6 +313,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 self._crft_core is None or i == self._crft_core
             ):
                 fdp = FetchDirectedPrefetcher(
+                    repeat_trigger_filter=self._fdip_repeat_trigger_filter,
                     use_virtual_addresses=True,
                     cpu=cpu.core,
                     pfq_size=PREFETCH_QUEUE_SIZE,
@@ -322,6 +328,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                 # L1I prefetch queue so EIP augments, rather than replaces,
                 # fetch-directed requests.
                 fdp = FetchDirectedPrefetcher(
+                    repeat_trigger_filter=self._fdip_repeat_trigger_filter,
                     use_virtual_addresses=True,
                     cpu=cpu.core,
                     pfq_size=PREFETCH_QUEUE_SIZE,
@@ -351,6 +358,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         else FetchDirectedPrefetcher
                     )
                     fdp = fdp_class(
+                        repeat_trigger_filter=self._fdip_repeat_trigger_filter,
                         use_virtual_addresses=True,
                         cpu=cpu.core,
                         pfq_size=PREFETCH_QUEUE_SIZE,
@@ -367,6 +375,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                             self._fec_btb_entries
                         )
                     pdip = PriorityDirectedPrefetcher(
+                        repeat_trigger_filter=self._pdip_repeat_trigger_filter,
                         # Legacy targets are physical; raw VA and encoded VA
                         # layouts translate asynchronously before packet creation.
                         use_virtual_addresses=False,

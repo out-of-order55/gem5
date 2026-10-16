@@ -566,6 +566,15 @@ parser.add_argument(
     choices=isa_choices.keys(),
 )
 
+parser.add_argument(
+    "--pdip-repeat-trigger-filter", action="store_true",
+    help="Suppress PDIP lookups on the last-issued FTQ line until another line issues or FetchSquash.",
+)
+parser.add_argument(
+    "--fdip-repeat-trigger-filter", action="store_true",
+    help="Suppress FDIP candidates on its last-issued virtual line until another line issues or FetchSquash.",
+)
+
 args = parser.parse_args()
 
 

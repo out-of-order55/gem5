@@ -195,6 +195,8 @@ board = X86Board(
         # EIP is defined as an extension of FDIP, so always keep the
         # fetch-directed prefetcher in the EIP configuration.
         fdp=fdp_prefetcher_enabled,
+        fdip_repeat_trigger_filter=args.fdip_repeat_trigger_filter,
+        pdip_repeat_trigger_filter=args.pdip_repeat_trigger_filter,
         crft=args.crft,
         crft_core=MEASUREMENT_CORE,
         crft_physical_requests=args.crft_physical_requests,

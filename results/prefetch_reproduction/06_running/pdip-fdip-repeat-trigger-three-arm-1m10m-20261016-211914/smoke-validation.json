@@ -1,0 +1,43 @@
+{
+  "passed": true,
+  "completed": 4,
+  "expected": 4,
+  "binary_sha256": "a0d2402e5a6f02550652d56f3f77d22b13430459c4ed4263916f5874f4711c7f",
+  "evidence_sha256": {
+    "smoke/benchbase-twitter/buf-off/simpoint-3/stats.txt": "90f35e1e5b2ca7d0ab9c8f49e69c6738a9c764341d75008b54a281acf16588f8",
+    "smoke/benchbase-twitter/buf-off/simpoint-3/config.json": "6dd401ead7801f97713073736aca987c0761e838887bbc0f9e8e88df05ebc377",
+    "smoke/benchbase-twitter/buf-off/simpoint-3/command.json": "a2577dd7b3dd3d95a755aced16b6921ade5b0dae34a7471a2e9538116edc163b",
+    "smoke/benchbase-twitter/buf-off/simpoint-3/gem5.log": "5a35413602f9f5494f669cd264e1f3f8d83dc8f04f3d9e1d7f74e8ddfa633b42",
+    "smoke/benchbase-twitter/buf-off/simpoint-3/exit-status.json": "f92bf1f113be3acea379247ecfab720443ca54455a8e6dfe553579821ccbde2b",
+    "smoke/benchbase-twitter/buf-off/simpoint-3/process.json": "e0883abc777147380bf2989342e11433ff7004a2dd9642d568c2e9d134a7972b",
+    "smoke/benchbase-twitter/buf-off/simpoint-3/time.txt": "6cb327733f850deca778a48137fefd00d6f066e4bc6454aafb7d4585d6e2d505",
+    "smoke/benchbase-twitter/buf/simpoint-3/stats.txt": "909b6df70f84196990c56e57ffc6b397e0b916d82f0e97e750f232562a209098",
+    "smoke/benchbase-twitter/buf/simpoint-3/config.json": "e6ac54ef4975b99dc064fb55c3e999a08ccfe133e3d1d14c0994646ce647bcf4",
+    "smoke/benchbase-twitter/buf/simpoint-3/command.json": "16363ce518986dcb6a0e4136c5ee92263229e137f512c8236fbf0bbef023955b",
+    "smoke/benchbase-twitter/buf/simpoint-3/gem5.log": "0158071d197b611945a7e8bd5c8647b2461a30331adf013139e8233cd5d3c5d1",
+    "smoke/benchbase-twitter/buf/simpoint-3/exit-status.json": "6330a2d14c3588d9ee358b56ee17928cb960aa7cc6ccf25f00c3d0250af76320",
+    "smoke/benchbase-twitter/buf/simpoint-3/process.json": "a009047661d9ca70a067b24bd4e08272db6ffcb30abf381872cf25ec2010c7b3",
+    "smoke/benchbase-twitter/buf/simpoint-3/time.txt": "9dede261dc7ae874e9df03a9d5de05c20b3cd39ea7704fa3ddaaa90d3dffb592",
+    "smoke/benchbase-twitter/encode/simpoint-3/stats.txt": "328d741a3cc3ceeaca28e2364c24955b8fc314a70e8fc83779a54fb3f55acb2c",
+    "smoke/benchbase-twitter/encode/simpoint-3/config.json": "fe93adaa1a6e9a254add8bc445ec9085348cb1864ec545059aa4b71e10143d85",
+    "smoke/benchbase-twitter/encode/simpoint-3/command.json": "14bca52730f4cefa3ebae2d74aa5808f92dfe601a5eebec02c4c21aecde1186f",
+    "smoke/benchbase-twitter/encode/simpoint-3/gem5.log": "bc2288ebfaab0ad3c7cd438a5bb81894e0c55c933cafb6169c1e74f52295cf65",
+    "smoke/benchbase-twitter/encode/simpoint-3/exit-status.json": "66c97a1c2bba4a8f4c913ee0423ede882119ba0281e86c082460faa727e0befd",
+    "smoke/benchbase-twitter/encode/simpoint-3/process.json": "dcf020c319644579f2c323e7d2927bd37b585755b32213a866888c409a95870b",
+    "smoke/benchbase-twitter/encode/simpoint-3/time.txt": "cff97579ca1abd70465bef119e0ac791e4e9c73e86db767a56a01d3692f3e430",
+    "smoke/benchbase-twitter/buf-encode/simpoint-3/stats.txt": "075ba11f6b9d44a9b7051128be10d25c4f8911f53d108a1c9b8a41b1f258faa3",
+    "smoke/benchbase-twitter/buf-encode/simpoint-3/config.json": "66bafe348129ac5bc63a13ee5d3ce4c10d4b5e7f51fa79ec8d14d86cd397a8c3",
+    "smoke/benchbase-twitter/buf-encode/simpoint-3/command.json": "3c8d36cae1bd81b0494d08abc2208e0491e64c0afc970f1832496fd1f0cd5147",
+    "smoke/benchbase-twitter/buf-encode/simpoint-3/gem5.log": "d95de63100dc64b6866e07ee3d64f934e3bd685ca63b2f6fc493b9cbd040209c",
+    "smoke/benchbase-twitter/buf-encode/simpoint-3/exit-status.json": "af56f6dc987c1a4e3ab8ec723576ea7aa6fb512d723a096462bd4bc2ecdd16cd",
+    "smoke/benchbase-twitter/buf-encode/simpoint-3/process.json": "c2b152099f5a2ecf5c64650102b8bc11458aa063b665357bb1d9d69efd435d00",
+    "smoke/benchbase-twitter/buf-encode/simpoint-3/time.txt": "9151a45c118182914a867348919e8b2d9b5a74a03f8a419321201e3b480b496e"
+  },
+  "scope": "fresh 1M short smoke",
+  "limits": [
+    "No old binary baseline reused; three fresh arms all enable both filters and include Return.",
+    "No full 11-point filter-off control, so no isolated filter speedup claim.",
+    "getPacket is emission, not a guarantee of cache acceptance or useful demand coverage.",
+    "One run per point; no statistical significance or full SimPoint weighted claim."
+  ]
+}
