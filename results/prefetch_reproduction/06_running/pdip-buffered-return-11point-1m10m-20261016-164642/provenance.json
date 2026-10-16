@@ -1,0 +1,19 @@
+{
+  "repository": "/data1/GB/gem5",
+  "branch": "pdip",
+  "commit": "5e55ff866718b3a0c951d54f7bc809079b131d66",
+  "prepared_at": "2026-10-16T16:46:42.503125+08:00",
+  "sha256": "01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574",
+  "binary": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/binary/gem5.fast",
+  "binary_origin": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852/binary/gem5.fast",
+  "binary_build_source": "7628580fade227ba8aafdd1f00bdadde6a3ce017 plus captured source-pdip.patch, built before eefd7400a4; Python Return path from validated smoke",
+  "checkpoint_root": "/data2/cpu_workload/gem5/server_workload",
+  "scope": "11 fixed points x 2 arms; 1M warmup + 10M ROI",
+  "base_returns": "ignored",
+  "buffered_returns": "included",
+  "smoke_evidence": {
+    "pdip": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/smoke/benchbase-twitter/pdip/simpoint-3",
+    "pdip-buffered": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852/smoke/benchbase-twitter/pdip-buffered/simpoint-3"
+  },
+  "normalization": "matched diagnostic PDIP base; raw VA, L2TLB1536/8, PTW off; not a standard PTW32 baseline registry version"
+}

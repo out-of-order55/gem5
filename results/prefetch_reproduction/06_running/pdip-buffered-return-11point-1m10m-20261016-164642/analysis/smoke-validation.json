@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "evidence": {
+    "pdip": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/smoke/benchbase-twitter/pdip/simpoint-3",
+    "pdip-buffered": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852/smoke/benchbase-twitter/pdip-buffered/simpoint-3"
+  },
+  "includes_new_measurements": false
+}

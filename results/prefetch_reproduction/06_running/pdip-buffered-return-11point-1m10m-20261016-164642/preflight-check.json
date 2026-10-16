@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "syntax": "five files parsed",
+  "preflight_document": "accepted by wrapper require_preflight",
+  "jobs": 22,
+  "shared_input_files": 59,
+  "argv_gate": "base ignores Return, buffered includes Return; correct SID and 1M+10M limits",
+  "checkpoint_paths": "all eleven selected m5.cpt and SimPoint metadata present",
+  "binary_sha256": "01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574",
+  "new_gem5_processes_started": 0,
+  "incomplete_matrix_gate": "PASS: 0/22 rejected; no performance aggregate emitted",
+  "final_syntax": "all frozen Python scripts parsed after final edits"
+}

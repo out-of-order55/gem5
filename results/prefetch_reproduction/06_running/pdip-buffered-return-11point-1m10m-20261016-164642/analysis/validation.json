@@ -1,0 +1,99 @@
+{
+  "passed": false,
+  "completed": 0,
+  "total": 22,
+  "errors": [
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/verilator/pdip/simpoint-0",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/verilator/pdip/simpoint-0: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/verilator/pdip-buffered/simpoint-0",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/verilator/pdip-buffered/simpoint-0: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/kafka.final/pdip/simpoint-2",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/kafka.final/pdip/simpoint-2: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/kafka.final/pdip-buffered/simpoint-2",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/kafka.final/pdip-buffered/simpoint-2: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-tpcc2.no_security_features/pdip/simpoint-2",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-tpcc2.no_security_features/pdip/simpoint-2: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-tpcc2.no_security_features/pdip-buffered/simpoint-2",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-tpcc2.no_security_features/pdip-buffered/simpoint-2: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/tomcat.dacapo-new/pdip/simpoint-1",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/tomcat.dacapo-new/pdip/simpoint-1: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/tomcat.dacapo-new/pdip-buffered/simpoint-1",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/tomcat.dacapo-new/pdip-buffered/simpoint-1: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-ycsb/pdip/simpoint-3",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-ycsb/pdip/simpoint-3: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-ycsb/pdip-buffered/simpoint-3",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-ycsb/pdip-buffered/simpoint-3: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-twitter/pdip/simpoint-3",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-twitter/pdip/simpoint-3: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-twitter/pdip-buffered/simpoint-3",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-twitter/pdip-buffered/simpoint-3: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-voter/pdip/simpoint-3",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-voter/pdip/simpoint-3: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-voter/pdip-buffered/simpoint-3",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-voter/pdip-buffered/simpoint-3: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-smallbank/pdip/simpoint-1",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-smallbank/pdip/simpoint-1: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-smallbank/pdip-buffered/simpoint-1",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-smallbank/pdip-buffered/simpoint-1: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-tatp/pdip/simpoint-0",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-tatp/pdip/simpoint-0: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-tatp/pdip-buffered/simpoint-0",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-tatp/pdip-buffered/simpoint-0: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-sibench/pdip/simpoint-0",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-sibench/pdip/simpoint-0: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-sibench/pdip-buffered/simpoint-0",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-sibench/pdip-buffered/simpoint-0: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-noop/pdip/simpoint-0",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-noop/pdip/simpoint-0: missing/empty config.json"
+    },
+    {
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-noop/pdip-buffered/simpoint-0",
+      "error": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/formal/benchbase-noop/pdip-buffered/simpoint-0: missing/empty config.json"
+    }
+  ],
+  "residual_processes": [],
+  "wrapper_state": null,
+  "checked_at": "2026-10-16T16:50:18.490199+08:00",
+  "roi_stats_block": "last of exactly two"
+}
