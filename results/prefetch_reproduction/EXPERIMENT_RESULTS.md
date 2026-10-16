@@ -5595,3 +5595,35 @@ Noop+2.039%、Smallbank+1.507%改善较明显；Tomcat−0.495%、Voter−0.079%
 保留的编码范围拒绝12,140次、victim eviction12,112次，最终confidence0 target4,392个现在可发出。计数也受预取改变miss/训练输入的反馈影响；拒绝发生在sample判定之前，不能当成成功抽样训练损失。live直方图是最终快照，mutation按训练更新采样，都不是lookup加权比例。
 
 限制：仅11固定点、1M+10M、每点单次，没有重复显著性或完整SimPoint权重结论。开关同时移除confidence排序/筛选，未拆分两者贡献；confidence训练/替换保留。base忽略Return，而三组buffered都纳入Return。不作为标准PTW32归一化baseline注册，不推断所有workload都该永久全发出。
+
+
+### 为什么issue-all相对raw buffered收益小：容量利用、共同覆盖和逐点抵消
+
+只读重查已验收11点，未启动新实验或更改源码。命令：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_issueall_vs_raw.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429`，同时生成[逐点诊断CSV](03_diagnostics/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/analysis/issueall-vs-raw-diagnostics.csv)、[原始stats SHA与闭合校验](03_diagnostics/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/analysis/issueall-vs-raw-validation.json)、[逐点IPC/覆盖/实际多目标行PNG](03_diagnostics/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/analysis/issueall-vs-raw-diagnostics.png)/[PDF](03_diagnostics/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/analysis/issueall-vs-raw-diagnostics.pdf)。对照双方均buffer+Return，issue-all无confidence发出筛选；逐点IPC GeoMean+0.035518%，每点单次，不能据此判定稳定优于raw。
+
+1. **未将压缩空间换成更多trigger行/更短latency。** 两臂512sets×8ways、相同模拟latency。编码只让部分行允许更多destination，不自动扩大trigger表。raw每target已有4bit邻接mask，一个基target最多覆盖自身+4条后继line，因此raw两个target也非仅能覆盖2条line。相关源码pdip.cc:118–148、2158–2174、2543–2558；编码容量公式pdip_target_encoding.hh:8。硬件存储压缩价值并不等于当前固定行数、固定延迟模型中的IPC收益，本次非等bit预算下最大容量设计比较。
+
+2. **可容纳3/4目标不等于实际存到3/4目标。** 11点最终非空行快照求和13,717，capacity3/4行7,016（51.15%），实际只存1/2/3/4目标的行为8,859/4,272/549/37；仅586行（4.27%）存到第3/4目标，平均1.400个target/非空行。第3/4槽共623个引用，但行集合/目标替换也变，不能把623当成与raw的严格集合增量。最终target引用18,859→19,198（+1.80%），唯一target15,490→15,666（+1.14%），远低于理想2→4翻倍。ROI训练mutation采样中仅2,865/31,901（8.98%）处于3/4目标状态；此为训练时刻采样，非lookup或cycle权重。数字表明当前实际多target需求/积累未充分吃到额外槽位；无法仅由这些直方图分离关联本身稀疏、训练抽样、row替换和编码范围拒绝各自贡献。
+
+3. **PDIP增加不等于前端新增同样多及时供应。** timelyUseful raw1,772,411→issue-all1,840,269（+3.83%）。共享episode归属闭合更准确：PDIP timelyEpisodes+67,860，FDIP timelyEpisodes−41,864，合计仅+25,996（+0.483%）。这与部分供应归属从FDIP转向PDIP相容，但不同运行没有逐需求事件对齐，不能断言−41,864全部是同一批FDIP收益被替代。combined denominator也改变，及时覆盖76.0627%→76.2283%（仅+0.1657pp），demandMissEpisodes−0.429%，L1I demand miss−0.441%，I-cache等待−0.294%。真正新增的共同及时覆盖远小于PDIP自身计数涨幅。
+
+4. **新增流量和仍存在的行为差异限制收益。** accepted+4.64%、unused+5.59%、target翻译请求+8.68%、ITLB walks+8.09%，ITLB等待仅+0.542%；这些是已测到的代价，尚不能定量归因于性能损失。candidates净增5,302,779，cache-snoop丢弃净增4,851,120；两差值比91.48%，只说明额外候选流量很大部分体现在cache已存在过滤，不能当作逐请求新增样本的精确过滤率。MSHR丢弃464,445→454,991反而下降，不支持把整体损失直接说成MSHR拥塞。仍有12,140次pre-sampling编码范围拒绝，训练抽样和按confidence替换仍不同于raw（pdip.cc:1932、1949、2239），所以encoded保存集合并不保证包含raw。没有测到新增XOR解码模拟周期。
+
+5. **正负点抵消。** 5点比raw上升、6点下降。Noop+1.428%、Smallbank+0.458%、TATP+0.329%，被Kafka−0.486%、TPCC2−0.586%、Twitter−0.587%等抵消。TPCC2共同及时覆盖提高0.449pp但IPC仍回退，不能仅靠coverage或miss计数解释每点周期；Twitter覆盖与I-cache/ITLB等待方向更吻合。小GeoMean不是每点都只有微小变化。
+
+| Workload/SP | issue-all/raw IPC | 共同及时覆盖变化pp | PDIP timelyEpisodes变化 | FDIP timelyEpisodes变化 | 实际3/4目标行占比 | 最终target引用raw→issue-all |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator/0 | +0.151% | -0.0118 | +2,957 | -3,305 | 4.60% | 1,017→1,125 |
+| kafka.final/2 | -0.486% | -0.0930 | +2,882 | +3,174 | 1.92% | 1,272→1,232 |
+| tpcc2/2 | -0.586% | +0.4494 | +1,322 | -159 | 2.81% | 4,029→4,144 |
+| tomcat.dacapo-new/1 | -0.158% | +0.2192 | +487 | -74 | 1.65% | 1,333→1,394 |
+| ycsb/3 | -0.036% | -0.0137 | -372 | +1,172 | 1.51% | 410→424 |
+| twitter/3 | -0.587% | -0.6701 | -1,552 | -271 | 1.63% | 428→405 |
+| voter/3 | -0.183% | +0.2940 | +3,222 | -970 | 3.06% | 412→427 |
+| smallbank/1 | +0.458% | +0.5394 | +19,035 | -14,129 | 6.22% | 2,848→2,826 |
+| tatp/0 | +0.329% | +0.0962 | +21,129 | -16,306 | 5.23% | 2,444→2,457 |
+| sibench/0 | +0.078% | +0.2533 | +9,409 | -2,168 | 6.18% | 1,277→1,289 |
+| noop/0 | +1.428% | +0.3398 | +9,341 | -8,828 | 6.62% | 3,389→3,475 |
+| GeoMean（仅IPC比值） | +0.035518% | — | — | — | — | — |
+
+当前最有证据支持的解释是：额外槽位大多未实际填满，新增PDIP供应中一部分对应FDIP归属减少，共同及时覆盖只小幅改善，且逐点收益与损失抵消。编码后的存储节省仍可能有硬件价值；本次模型没有将其转换为更多行/更短延迟，不能由IPC接近就判定编码无价值。若进一步拆原因，优先统计lookup加权的实际target数与每个第3/4目标的及时收益，并单独控制range拒绝、训练概率和target替换；本轮未启动这些新消融。

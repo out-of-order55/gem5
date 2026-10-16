@@ -106,3 +106,8 @@ Original launch/manifest paths retain 06_running provenance. Current archived pa
 - `python3 /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/analysis-code/analyze_pdip_encoding_mechanisms.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429`
 
 Detailed Chinese all-point performance/traffic/frontend tables and figures are in unified EXPERIMENT_RESULTS.md. analysis/postprocess-validation.json records validated analysis SHA256s and the compatibility/plot corrections.
+
+
+## Raw buffered incremental-gain inspection
+
+Command: `python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_issueall_vs_raw.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429`. Read-only reanalysis of accepted final ROI stats; outputs analysis/issueall-vs-raw-diagnostics.csv, issueall-vs-raw-validation.json, issueall-vs-raw-diagnostics.png/.pdf. Shared timely episode attribution and live row/target histogram closure passed for all11 pairs; frozen measurement artifacts unchanged. Detailed Chinese per-point reasoning/table is appended in unified EXPERIMENT_RESULTS.md.
