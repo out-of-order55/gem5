@@ -1,0 +1,8 @@
+{
+  "pid": 2367106,
+  "started_at": "2026-10-16T19:27:20.377335+08:00",
+  "command": [
+    "bash",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/launch.sh"
+  ]
+}

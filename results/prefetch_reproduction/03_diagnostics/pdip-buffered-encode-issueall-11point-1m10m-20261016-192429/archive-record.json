@@ -1,0 +1,13 @@
+{
+  "archived_at": "2026-10-16T19:45:30.217755+08:00",
+  "original_root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429",
+  "archived_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429",
+  "completion": "2026-10-16T11:42:37+00:00",
+  "completed": 11,
+  "total": 11,
+  "failures": 0,
+  "retries": 0,
+  "residual_processes": [],
+  "provenance_paths_retained": true,
+  "all_acceptance_gates_passed": true
+}

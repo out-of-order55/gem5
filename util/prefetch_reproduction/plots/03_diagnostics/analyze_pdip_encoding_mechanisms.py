@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--root", type=Path, required=True)
     args = parser.parse_args()
     root = args.root.resolve()
+    issue_all = json.loads((root / "provenance.json").read_text()).get("candidate_issue_all", False)
     sys.path.insert(0, str(root / "code"))
     from run_pdip_buffered_return_matrix import setup, verify
     from analyze_pdip_buffered_return_matrix import PDIP
@@ -102,7 +103,8 @@ def main():
                 row["live_targets"] = sum(map(sum, live))
                 if row["live_targets"] != row["encoded_live_target_references"]:
                     raise ValueError("live references must close to final confidence histogram")
-                row["live_issue_eligible_upper_bound"] = row["live_targets"] - row["live_confidence0_targets"]
+                row["live_issue_eligible_upper_bound"] = (row["live_targets"] if issue_all else
+                                                         row["live_targets"] - row["live_confidence0_targets"])
                 row["live_confidence0_pct"] = 100 * row["live_confidence0_targets"] / row["live_targets"]
                 row["mode1_pct"] = 100 * modes[0] / live_rows
                 row["live_actual_rows3plus"] = int(sum(live[2]) / 3 + sum(live[3]) / 4)
@@ -127,7 +129,7 @@ def main():
         "Overflow is counted before training-sample selection; not successful training attempts lost.",
         "High canonical/low canonical cross-half XOR necessarily overflows, but event addresses are not logged here.",
         "One run per selected point; no statistical significance test."]
-    summary = dict(passed=True, points=11, pdip_instance=PDIP, stats_block="last of two complete blocks",
+    summary = dict(passed=True, points=11, issue_all=issue_all, pdip_instance=PDIP, stats_block="last of two complete blocks",
                    current_pdip_cc_blob=current_blob, captured_build_pdip_cc_blob_prefix=built_blob,
                    current_pdip_cc_matches_captured_build=source_matches, totals=totals,
                    source_stats_sha256=fingerprints, limitations=limitations)
@@ -155,8 +157,9 @@ def main():
     axes[2].set_ylabel("Encoded / raw change (%)")
     axes[2].legend(fontsize=8)
     axes[2].set_xticks(range(11), names, rotation=40, ha="right", fontsize=8)
-    fig.suptitle("Encoding mechanisms | 11 accepted buffered + Return points | 1M + 10M\n"
-                 "Snapshots and measured traffic; no lookup-weighted confidence suppression counter")
+    fig.suptitle("Encoding mechanisms | 11 accepted buffered + Return points | 1M + 10M\n" +
+                 ("Confidence issue gate disabled; zero-confidence targets are eligible" if issue_all else
+                  "Snapshots and measured traffic; no lookup-weighted confidence suppression counter"))
     fig.tight_layout()
     for suffix in ("png", "pdf"):
         fig.savefig(out / f"encoding-mechanisms.{suffix}", dpi=180)

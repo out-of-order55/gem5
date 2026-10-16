@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "rows": 22,
+  "points": 11,
+  "new_tasks": 11,
+  "reused_baselines": 11,
+  "source": "final reset-based ROI blocks",
+  "configured_core": "board.processor.cores1.core",
+  "shared_metric_columns_match_primary_acceptance": [
+    "instructions",
+    "cycles",
+    "accepted",
+    "timelyUseful",
+    "lateUseful",
+    "unused",
+    "trainingEvents",
+    "criticalBlocks",
+    "targetTranslationRequests"
+  ],
+  "actual_pdip_changed_fields": [
+    "target_encoding_issue_all"
+  ],
+  "new_jobs_all_exit_zero": true,
+  "residual_processes": [],
+  "validated_comparison_and_histogram_closures": true
+}

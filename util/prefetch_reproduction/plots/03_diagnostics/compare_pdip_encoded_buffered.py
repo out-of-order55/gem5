@@ -18,6 +18,7 @@ def main():
     from analyze_pdip_buffered_return_matrix import PDIP, objects
     setup(root)
     manifest = verify(root)
+    issue_all = json.loads((root / "provenance.json").read_text()).get("candidate_issue_all", False)
     old = Path(manifest["reused_baseline"]["root"])
     for source in (root, old):
         validation = json.loads((source / "analysis/validation.json").read_text())
@@ -36,7 +37,10 @@ def main():
         configs = [{x["path"]: x for x in objects(json.loads((source / relative / "config.json").read_text()))}[PDIP]
                    for source in (old, root)]
         differences = {k for k in configs[0] if configs[0][k] != configs[1][k]}
-        if differences != {"source_relative_target_encoding", "virtual_targets"}:
+        expected_differences = {"source_relative_target_encoding", "virtual_targets"}
+        if issue_all:
+            expected_differences.add("target_encoding_issue_all")
+        if differences != expected_differences:
             raise ValueError(f"unexpected configured PDIP differences: {differences}")
         paired.append(dict(workload=current["workload"], simpoint=current["simpoint"],
             pdip_ipc=float(current["pdip_ipc"]), raw_buffered_ipc=float(previous["buffered_ipc"]),
@@ -55,7 +59,8 @@ def main():
     (out / "encoding-comparison-validation.json").write_text(json.dumps(dict(
         passed=True, points=11, reference_root=str(old), same_reused_baseline_ipc=True,
         binary_runtime_inputs="verified by frozen baseline reuse manifest",
-        configured_pdip_differences=["source_relative_target_encoding false->true", "virtual_targets true->false"],
+        configured_pdip_differences=["source_relative_target_encoding false->true", "virtual_targets true->false"] +
+            (["target_encoding_issue_all false->true"] if issue_all else []),
         encoded_vs_raw_geomean_pct=100 * (ratio - 1),
         limitation="one run per selected point; not a significance test"), indent=2) + "\n")
     import matplotlib

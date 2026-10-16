@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "formal_failures": 0,
+  "formal_retries": 0,
+  "formal_completed": 11,
+  "postprocess_fix": "Frozen comparison expected an optional details receipt/column missing from older diagnostics; compare common accepted fields directly. Correct missing string concatenation in mechanism plot title. All metric definitions/raw data unchanged; no simulation rerun.",
+  "validated_analysis_files_sha256": {
+    "analysis-code/compare_pdip_issue_all.py": "5578e294fa1bee3f9e17bcf014318b27a398ce82c3db5ba074aab8c63d46529e",
+    "analysis-code/analyze_pdip_encoding_mechanisms.py": "78162cdf5d8ddc0e0316b5fdd5e289179c6f7ba6bbad6b91cf888ba4de5a4a0e"
+  },
+  "original_frozen_code_preserved": true
+}

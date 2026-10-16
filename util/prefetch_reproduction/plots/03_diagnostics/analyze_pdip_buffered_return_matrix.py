@@ -41,7 +41,8 @@ def objects(value):
             yield from objects(child)
 
 
-def read_run(run, arm, common, smoke=False, expected_command=None, candidate_encoded=False):
+def read_run(run, arm, common, smoke=False, expected_command=None, candidate_encoded=False,
+             candidate_issue_all=False):
     from pdip_baseline import EVENT_TRIGGER_BASELINE_PARAMS
     from validate_prefetch_metrics_v2 import COUNTERS, SHARED, check_counts, read_counts
     for name in ("config.json", "command.json", "stats.txt", "gem5.log", "exit-status.json", "process.json", "time.txt"):
@@ -69,7 +70,7 @@ def read_run(run, arm, common, smoke=False, expected_command=None, candidate_enc
     encoded = enabled and candidate_encoded
     expected.update(virtual_targets=not encoded, source_relative_target_encoding=encoded,
                     target_encoding_payload_bits=60, target_encoding_confidence_bits=2,
-                    target_encoding_issue_all=False)
+                    target_encoding_issue_all=encoded and candidate_issue_all)
     for key, value in expected.items():
         require(pdip[key] == value, f"{run}: config {key}={pdip[key]}, expected {value}")
     require(pdip["cpu"] == CORE, f"{run}: wrong PDIP CPU")
@@ -194,6 +195,7 @@ def main():
     root = args.root.resolve()
     common = setup(root)
     candidate_encoded = json.loads((root / "provenance.json").read_text()).get("candidate_encoding", False)
+    candidate_issue_all = json.loads((root / "provenance.json").read_text()).get("candidate_issue_all", False)
     manifest = verify(root)
     out = root / "analysis"
     out.mkdir(exist_ok=True)
@@ -214,7 +216,7 @@ def main():
         run = source / "formal" / job["workload"] / job["arm"] / f"simpoint-{job['sid']}"
         try:
             row = read_run(run, job["arm"], common, expected_command=job["command"],
-                           candidate_encoded=candidate_encoded)
+                           candidate_encoded=candidate_encoded, candidate_issue_all=candidate_issue_all)
             rows.append(dict(workload=job["workload"], simpoint=job["sid"], arm=job["arm"],
                              reused=source != root, source_run=str(run), **row))
         except (ValueError, KeyError, OSError, AssertionError) as error:
@@ -253,6 +255,7 @@ def main():
     summary = dict(completed=22, total=22, geomean_ipc_ratio=ratio,
                    geomean_ipc_change_pct=100 * (ratio - 1),
                    candidate_encoding=candidate_encoded,
+                   candidate_issue_all=candidate_issue_all,
                    limitation="11 fixed points, not a full weighted suite; buffer and Return policy change together" +
                    ("; candidate also uses source-relative target encoding" if candidate_encoded else ""),
                    raw_counter_sums={arm: {k: sum(r[k] for r in rows if r["arm"] == arm)
@@ -272,7 +275,8 @@ def main():
     ax.set_xticks(range(len(names)), names, rotation=45, ha="right", fontsize=8)
     ax.set_ylabel("IPC change vs PDIP base (%)")
     ax.set_title("11 fixed points: 1M warmup + 10M ROI\nPDIP ignores Return; buffered includes Return" +
-                 (" + target encoding" if candidate_encoded else ""))
+                 (" + target encoding" if candidate_encoded else "") +
+                 (" (confidence issue gate disabled)" if candidate_issue_all else ""))
     ax.margins(y=.2)
     fig.tight_layout()
     for suffix in ("png", "pdf"):

@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "points": 11,
+  "reference_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642",
+  "same_reused_baseline_ipc": true,
+  "binary_runtime_inputs": "verified by frozen baseline reuse manifest",
+  "configured_pdip_differences": [
+    "source_relative_target_encoding false->true",
+    "virtual_targets true->false",
+    "target_encoding_issue_all false->true"
+  ],
+  "encoded_vs_raw_geomean_pct": 0.0355179711142517,
+  "limitation": "one run per selected point; not a significance test"
+}

@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "new_jobs": 11,
+  "warmup": 1000000,
+  "measurement": 10000000,
+  "jobs": 16,
+  "inputs": 59,
+  "frozen_runtime_identical": true,
+  "binary_identical": true,
+  "argv_only_added_flag": "--pdip-target-encoding-issue-all",
+  "baseline_reused": 11,
+  "comparison_artifact_sha256s": 120,
+  "syntax_checked": true,
+  "wrapper_preflight_passed": true,
+  "historical_smoke_revalidated": true,
+  "no_new_cpp_or_statistics": true
+}

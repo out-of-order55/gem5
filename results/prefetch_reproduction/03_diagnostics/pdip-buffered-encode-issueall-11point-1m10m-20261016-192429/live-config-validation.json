@@ -1,0 +1,83 @@
+{
+  "passed": true,
+  "checked": 11,
+  "checks": [
+    {
+      "config": "formal/benchbase-tatp/pdip-buffered/simpoint-0/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/benchbase-voter/pdip-buffered/simpoint-3/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/benchbase-noop/pdip-buffered/simpoint-0/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/tomcat.dacapo-new/pdip-buffered/simpoint-1/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/kafka.final/pdip-buffered/simpoint-2/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/benchbase-twitter/pdip-buffered/simpoint-3/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/verilator/pdip-buffered/simpoint-0/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/benchbase-smallbank/pdip-buffered/simpoint-1/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/benchbase-tpcc2.no_security_features/pdip-buffered/simpoint-2/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/benchbase-sibench/pdip-buffered/simpoint-0/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    },
+    {
+      "config": "formal/benchbase-ycsb/pdip-buffered/simpoint-3/config.json",
+      "actual_changed_fields": [
+        "target_encoding_issue_all"
+      ],
+      "issue_all": true
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "command": [
+    "python3",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/code/run_pdip_buffered_return_matrix.py",
+    "--root",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429",
+    "--jobs",
+    "16",
+    "--timeout",
+    "3600"
+  ],
+  "command_shell": "python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/code/run_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429 --jobs 16 --timeout 3600",
+  "ended_at": "2026-10-16T11:42:37+00:00",
+  "exit_code": 0,
+  "expected_runs": 11,
+  "experiment_dir": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429",
+  "interval_seconds": 15.0,
+  "jobs": 16,
+  "marker": "end of SimPoint interval",
+  "pid": 2367112,
+  "progress": {
+    "complete": 11,
+    "discovered": 11,
+    "expected": 11,
+    "failed": 0,
+    "incomplete": 0,
+    "pending": 0,
+    "runs": [
+      {
+        "log_bytes": 5114,
+        "path": "formal/benchbase-noop/pdip-buffered/simpoint-0/gem5.log",
+        "state": "complete",
+        "tail": [
+          "command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/formal/benchbase-noop/pdip-buffered/simpoint-0 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload benchbase-noop --sid 0 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --no-pdip-target-encoding-usefulness-feedback --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-key-mode unified-trigger --pdip-include-returns --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-source-relative-target-encoding --pdip-target-encoding-payload-bits 60 --pdip-target-encoding-confidence-bits 2 --pdip-target-encoding-issue-all --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000",
+          "",
+          "info: Standard input is not a terminal, disabling listeners.",
+          "Starting SimPoint 0: warmup=1000000, measurement=10000000, FDP enabled, PDIP enabled, UDP disabled, D-JOLT disabled, UFTQ disabled, EIP off",
+          "warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'",
+          "src/arch/x86/interrupts.cc:530: hack: Assuming logical destinations are 1 << id.",
+          "end of warmup, starting to simulate SimPoint",
+          "end of SimPoint interval",
+          "Ran SimPoint 0 with weight 0.454918"
+        ]
+      },
+      {
+        "log_bytes": 5120,
+        "path": "formal/benchbase-sibench/pdip-buffered/simpoint-0/gem5.log",
+        "state": "complete",
+        "tail": [
+          "command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/formal/benchbase-sibench/pdip-buffered/simpoint-0 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload benchbase-sibench --sid 0 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --no-pdip-target-encoding-usefulness-feedback --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-key-mode unified-trigger --pdip-include-returns --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-source-relative-target-encoding --pdip-target-encoding-payload-bits 60 --pdip-target-encoding-confidence-bits 2 --pdip-target-encoding-issue-all --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000",
+          "",
+          "info: Standard input is not a terminal, disabling listeners.",
+          "Starting SimPoint 0: warmup=1000000, measurement=10000000, FDP enabled, PDIP enabled, UDP disabled, D-JOLT disabled, UFTQ disabled, EIP off",
+          "warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'",
+          "src/arch/x86/interrupts.cc:530: hack: Assuming logical destinations are 1 << id.",
+          "end of warmup, starting to simulate SimPoint",
+          "end of SimPoint interval",
+          "Ran SimPoint 0 with weight 0.662983"
+        ]
+      },
+      {
+        "log_bytes": 5119,
+        "path": "formal/benchbase-smallbank/pdip-buffered/simpoint-1/gem5.log",
+        "state": "complete",
+        "tail": [
+          "command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/formal/benchbase-smallbank/pdip-buffered/simpoint-1 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload benchbase-smallbank --sid 1 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --no-pdip-target-encoding-usefulness-feedback --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-key-mode unified-trigger --pdip-include-returns --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-source-relative-target-encoding --pdip-target-encoding-payload-bits 60 --pdip-target-encoding-confidence-bits 2 --pdip-target-encoding-issue-all --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000",
+          "",
+          "info: Standard input is not a terminal, disabling listeners.",
+          "Starting SimPoint 1: warmup=1000000, measurement=10000000, FDP enabled, PDIP enabled, UDP disabled, D-JOLT disabled, UFTQ disabled, EIP off",
+          "warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'",
+          "src/arch/x86/interrupts.cc:530: hack: Assuming logical destinations are 1 << id.",
+          "end of warmup, starting to simulate SimPoint",
+          "end of SimPoint interval",
+          "Ran SimPoint 1 with weight 0.1"
+        ]
+      },
+      {
+        "log_bytes": 5114,
+        "path": "formal/benchbase-tatp/pdip-buffered/simpoint-0/gem5.log",
+        "state": "complete",
+        "tail": [
+          "command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/formal/benchbase-tatp/pdip-buffered/simpoint-0 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload benchbase-tatp --sid 0 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --no-pdip-target-encoding-usefulness-feedback --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-key-mode unified-trigger --pdip-include-returns --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-source-relative-target-encoding --pdip-target-encoding-payload-bits 60 --pdip-target-encoding-confidence-bits 2 --pdip-target-encoding-issue-all --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000",
+          "",
+          "info: Standard input is not a terminal, disabling listeners.",
+          "Starting SimPoint 0: warmup=1000000, measurement=10000000, FDP enabled, PDIP enabled, UDP disabled, D-JOLT disabled, UFTQ disabled, EIP off",
+          "warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'",
+          "src/arch/x86/interrupts.cc:530: hack: Assuming logical destinations are 1 << id.",
+          "end of warmup, starting to simulate SimPoint",
+          "end of SimPoint interval",
+          "Ran SimPoint 0 with weight 0.838906"
+        ]
+      },
+      {
+        "log_bytes": 8271,
+        "path": "formal/benchbase-tpcc2.no_security_features/pdip-buffered/simpoint-2/gem5.log",
+        "state": "complete",
+        "tail": [
+          "src/arch/x86/interrupts.cc:530: hack: Assuming logical destinations are 1 << id.",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "end of warmup, starting to simulate SimPoint",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "end of SimPoint interval",
+          "Ran SimPoint 2 with weight 0.548673"
+        ]
+      },
+      {
+        "log_bytes": 5035,
+        "path": "formal/benchbase-twitter/pdip-buffered/simpoint-3/gem5.log",
+        "state": "complete",
+        "tail": [
+          "gem5 executing on devjz-ubt20-s01, pid 2367195",
+          "command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/formal/benchbase-twitter/pdip-buffered/simpoint-3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload benchbase-twitter --sid 3 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --no-pdip-target-encoding-usefulness-feedback --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-key-mode unified-trigger --pdip-include-returns --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-source-relative-target-encoding --pdip-target-encoding-payload-bits 60 --pdip-target-encoding-confidence-bits 2 --pdip-target-encoding-issue-all --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000",
+          "",
+          "info: Standard input is not a terminal, disabling listeners.",
+          "Starting SimPoint 3: warmup=1000000, measurement=10000000, FDP enabled, PDIP enabled, UDP disabled, D-JOLT disabled, UFTQ disabled, EIP off",
+          "warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'",
+          "end of warmup, starting to simulate SimPoint",
+          "end of SimPoint interval",
+          "Ran SimPoint 3 with weight 0.25"
+        ]
+      },
+      {
+        "log_bytes": 5036,
+        "path": "formal/benchbase-voter/pdip-buffered/simpoint-3/gem5.log",
+        "state": "complete",
+        "tail": [
+          "gem5 executing on devjz-ubt20-s01, pid 2367187",
+          "command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/formal/benchbase-voter/pdip-buffered/simpoint-3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload benchbase-voter --sid 3 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --no-pdip-target-encoding-usefulness-feedback --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-key-mode unified-trigger --pdip-include-returns --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-source-relative-target-encoding --pdip-target-encoding-payload-bits 60 --pdip-target-encoding-confidence-bits 2 --pdip-target-encoding-issue-all --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000",
+          "",
+          "info: Standard input is not a terminal, disabling listeners.",
+          "Starting SimPoint 3: warmup=1000000, measurement=10000000, FDP enabled, PDIP enabled, UDP disabled, D-JOLT disabled, UFTQ disabled, EIP off",
+          "warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'",
+          "end of warmup, starting to simulate SimPoint",
+          "end of SimPoint interval",
+          "Ran SimPoint 3 with weight 0.0212766"
+        ]
+      },
+      {
+        "log_bytes": 5033,
+        "path": "formal/benchbase-ycsb/pdip-buffered/simpoint-3/gem5.log",
+        "state": "complete",
+        "tail": [
+          "gem5 executing on devjz-ubt20-s01, pid 2367180",
+          "command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/formal/benchbase-ycsb/pdip-buffered/simpoint-3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload benchbase-ycsb --sid 3 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --no-pdip-target-encoding-usefulness-feedback --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-key-mode unified-trigger --pdip-include-returns --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-source-relative-target-encoding --pdip-target-encoding-payload-bits 60 --pdip-target-encoding-confidence-bits 2 --pdip-target-encoding-issue-all --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000",
+          "",
+          "info: Standard input is not a terminal, disabling listeners.",
+          "Starting SimPoint 3: warmup=1000000, measurement=10000000, FDP enabled, PDIP enabled, UDP disabled, D-JOLT disabled, UFTQ disabled, EIP off",
+          "warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'",
+          "end of warmup, starting to simulate SimPoint",
+          "end of SimPoint interval",
+          "Ran SimPoint 3 with weight 0.221774"
+        ]
+      },
+      {
+        "log_bytes": 5866,
+        "path": "formal/kafka.final/pdip-buffered/simpoint-2/gem5.log",
+        "state": "complete",
+        "tail": [
+          "end of warmup, starting to simulate SimPoint",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "src/arch/x86/interrupts.cc:530: hack: Assuming logical destinations are 1 << id.",
+          "end of SimPoint interval",
+          "Ran SimPoint 2 with weight 0.056"
+        ]
+      },
+      {
+        "log_bytes": 7776,
+        "path": "formal/tomcat.dacapo-new/pdip-buffered/simpoint-1/gem5.log",
+        "state": "complete",
+        "tail": [
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "build/X86/arch/x86/generated/exec-ns.cc.inc:27: warn: instruction 'prefetch_nta' unimplemented",
+          "end of SimPoint interval",
+          "Ran SimPoint 1 with weight 0.016129"
+        ]
+      },
+      {
+        "log_bytes": 4998,
+        "path": "formal/verilator/pdip-buffered/simpoint-0/gem5.log",
+        "state": "complete",
+        "tail": [
+          "gem5 executing on devjz-ubt20-s01, pid 2367182",
+          "command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/formal/verilator/pdip-buffered/simpoint-0 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-issueall-11point-1m10m-20261016-192429/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload verilator --sid 0 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64 --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64 --pdip-table-sets 512 --pdip-table-assoc 8 --pdip-training-probability 25 --no-pdip-target-encoding-usefulness-feedback --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-key-mode unified-trigger --pdip-include-returns --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-source-relative-target-encoding --pdip-target-encoding-payload-bits 60 --pdip-target-encoding-confidence-bits 2 --pdip-target-encoding-issue-all --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000",
+          "",
+          "info: Standard input is not a terminal, disabling listeners.",
+          "Starting SimPoint 0: warmup=1000000, measurement=10000000, FDP enabled, PDIP enabled, UDP disabled, D-JOLT disabled, UFTQ disabled, EIP off",
+          "warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'",
+          "warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'",
+          "end of warmup, starting to simulate SimPoint",
+          "end of SimPoint interval",
+          "Ran SimPoint 0 with weight 0.541833"
+        ]
+      }
+    ]
+  },
+  "schema": 1,
+  "started_at": "2026-10-16T11:27:20+00:00",
+  "state": "complete",
+  "updated_at": "2026-10-16T11:42:37+00:00",
+  "wall_timeout_seconds": 7200.0
+}

@@ -16,6 +16,7 @@ ARMS = ("pdip", "pdip-buffered")
 WARMUP = 1_000_000
 MEASUREMENT = 10_000_000
 CANDIDATE_ENCODING = False
+CANDIDATE_ISSUE_ALL = False
 REUSE_BASELINE_ROOT = None
 
 
@@ -57,15 +58,20 @@ def options(arm):
         encoding = ("--pdip-source-relative-target-encoding",
                     "--pdip-target-encoding-payload-bits", "60",
                     "--pdip-target-encoding-confidence-bits", "2")
+        if CANDIDATE_ISSUE_ALL:
+            encoding += ("--pdip-target-encoding-issue-all",)
     return (*baseline, *diagnostic, "--pdip-include-returns",
             "--pdip-buffered-trigger-training", "--pdip-buffered-trigger-entries", "6",
             "--pdip-buffered-trigger-queue-margin", "10", *encoding)
 
 
 def setup(root):
-    global CANDIDATE_ENCODING, REUSE_BASELINE_ROOT, ARMS
+    global CANDIDATE_ENCODING, CANDIDATE_ISSUE_ALL, REUSE_BASELINE_ROOT, ARMS
     provenance = json.loads((root / "provenance.json").read_text())
     CANDIDATE_ENCODING = provenance.get("candidate_encoding", False)
+    CANDIDATE_ISSUE_ALL = provenance.get("candidate_issue_all", False)
+    if CANDIDATE_ISSUE_ALL and not CANDIDATE_ENCODING:
+        raise ValueError("issue-all ablation requires target encoding")
     REUSE_BASELINE_ROOT = provenance.get("reuse_baseline_root")
     ARMS = ("pdip-buffered",) if REUSE_BASELINE_ROOT else ("pdip", "pdip-buffered")
     runtime = root / "runtime-snapshot"
@@ -118,6 +124,10 @@ def verify(root):
     for expected in manifest["inputs"]:
         if fingerprint(Path(expected["path"])) != expected:
             raise ValueError(f"shared input changed: {expected['path']}")
+    provenance = json.loads((root / "provenance.json").read_text())
+    for path, expected in provenance.get("comparison_files_sha256", {}).items():
+        if sha256(Path(path)) != expected:
+            raise ValueError(f"comparison evidence changed: {path}")
     if manifest.get("reused_baseline"):
         reused = manifest["reused_baseline"]
         verify(Path(reused["root"]))

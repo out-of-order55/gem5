@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "completed": 22,
+  "total": 22,
+  "errors": [],
+  "new_tasks": 11,
+  "reused_baselines": 11,
+  "residual_processes": [],
+  "wrapper_state": "complete",
+  "checked_at": "2026-10-16T19:45:45.733210+08:00",
+  "roi_stats_block": "last of exactly two"
+}
