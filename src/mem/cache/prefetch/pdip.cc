@@ -130,6 +130,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       targetEncodingPayloadBits(p.target_encoding_payload_bits),
       targetEncodingConfidenceBits(p.target_encoding_confidence_bits),
       targetEncodingUsefulnessFeedback(p.target_encoding_usefulness_feedback),
+      targetEncodingIssueAll(p.target_encoding_issue_all),
       rowReplacement(p.row_replacement),
       pdipDebugDb(p.pdip_debug_db),
       callCondMonitorEnabled(p.call_cond_monitor),
@@ -2467,7 +2468,7 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
     selected_targets.reserve(entry->targets.size());
     for (const auto &target : entry->targets)
         selected_targets.push_back(&target);
-    if (sourceRelativeTargetEncoding) {
+    if (sourceRelativeTargetEncoding && !targetEncodingIssueAll) {
         std::stable_sort(selected_targets.begin(), selected_targets.end(),
             [](const Target *left, const Target *right) {
                 return left->confidence > right->confidence;

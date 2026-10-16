@@ -636,6 +636,7 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned targetEncodingPayloadBits;
     const unsigned targetEncodingConfidenceBits;
     const bool targetEncodingUsefulnessFeedback;
+    const bool targetEncodingIssueAll;
     const std::string rowReplacement;
     const std::string pdipDebugDb;
     const bool callCondMonitorEnabled;

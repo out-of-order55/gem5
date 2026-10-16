@@ -421,6 +421,11 @@ parser.add_argument(
     help="Per-target usefulness confidence bits in source-relative PDIP.",
 )
 parser.add_argument(
+    "--pdip-target-encoding-issue-all",
+    action="store_true",
+    help="Issue every stored encoded target, including confidence-zero targets.",
+)
+parser.add_argument(
     "--pdip-target-encoding-usefulness-feedback",
     dest="pdip_target_encoding_usefulness_feedback",
     action="store_true",

@@ -960,6 +960,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     target_encoding_usefulness_feedback = Param.Bool(
         True, "Update encoded target confidence from runtime outcomes"
     )
+    target_encoding_issue_all = Param.Bool(
+        False, "Issue every stored encoded target without confidence gating"
+    )
     row_replacement = Param.String(
         "max-confidence",
         "PDIP row replacement: max-confidence, max-confidence-coverage, sum-confidence, or nru",
