@@ -1,0 +1,33 @@
+{
+  "completed": 22,
+  "total": 22,
+  "geomean_ipc_ratio": 1.0140168604169595,
+  "geomean_ipc_change_pct": 1.4016860416959487,
+  "limitation": "11 fixed points, not a full weighted suite; buffer and Return policy change together",
+  "raw_counter_sums": {
+    "pdip": {
+      "instructions": 110000020,
+      "cycles": 171298371,
+      "accepted": 2245458,
+      "timelyUseful": 1542204,
+      "lateUseful": 165041,
+      "unused": 537944,
+      "pending": 269,
+      "unknown": 0,
+      "trainingEvents": 47141,
+      "criticalBlocks": 191719
+    },
+    "pdip-buffered": {
+      "instructions": 110000016,
+      "cycles": 168581121,
+      "accepted": 2668736,
+      "timelyUseful": 1772411,
+      "lateUseful": 43098,
+      "unused": 852853,
+      "pending": 374,
+      "unknown": 0,
+      "trainingEvents": 37239,
+      "criticalBlocks": 151578
+    }
+  }
+}

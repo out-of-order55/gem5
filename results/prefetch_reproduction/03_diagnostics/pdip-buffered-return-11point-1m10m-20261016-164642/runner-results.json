@@ -1,0 +1,134 @@
+[
+  {
+    "workload": "tomcat.dacapo-new",
+    "sid": 1,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "tomcat.dacapo-new",
+    "sid": 1,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-ycsb",
+    "sid": 3,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-ycsb",
+    "sid": 3,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-voter",
+    "sid": 3,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "kafka.final",
+    "sid": 2,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-voter",
+    "sid": 3,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "kafka.final",
+    "sid": 2,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "verilator",
+    "sid": 0,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "verilator",
+    "sid": 0,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tpcc2.no_security_features",
+    "sid": 2,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tpcc2.no_security_features",
+    "sid": 2,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-noop",
+    "sid": 0,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-noop",
+    "sid": 0,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tatp",
+    "sid": 0,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tatp",
+    "sid": 0,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-smallbank",
+    "sid": 1,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-smallbank",
+    "sid": 1,
+    "arm": "pdip-buffered",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-sibench",
+    "sid": 0,
+    "arm": "pdip",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-sibench",
+    "sid": 0,
+    "arm": "pdip-buffered",
+    "complete": true
+  }
+]

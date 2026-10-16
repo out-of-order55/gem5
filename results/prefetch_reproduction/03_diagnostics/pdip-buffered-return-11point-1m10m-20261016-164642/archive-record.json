@@ -1,0 +1,16 @@
+{
+  "archived_at": "2026-10-16T17:15:38.296363+08:00",
+  "original_root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642",
+  "archived_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642",
+  "completion_gate": {
+    "passed": true,
+    "completed": 22,
+    "total": 22,
+    "errors": [],
+    "residual_processes": [],
+    "wrapper_state": "complete",
+    "checked_at": "2026-10-16T17:12:56.645096+08:00",
+    "roi_stats_block": "last of exactly two"
+  },
+  "provenance_policy": "Original command.json, manifest.json, launch.sh, run-status.json and runtime hashes retained verbatim. Replay analysis with archived --root; launching again requires a new experiment ID."
+}

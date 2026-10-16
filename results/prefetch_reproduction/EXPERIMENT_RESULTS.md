@@ -5275,11 +5275,87 @@ python3 results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-
 
 ## pdip-buffered-return-11point-1m10m-20261016-164642
 
-状态：**已准备、尚未启动，0/22**；最终类别 `03_diagnostics`，当前目录 [EXPERIMENT.md](06_running/pdip-buffered-return-11point-1m10m-20261016-164642/EXPERIMENT.md)。按用户最新确认，沿用固定11点，每臂1M warmup+10M measurement；PDIP base忽略Return，buffered纳入Return。两臂使用同一已验证binary SHA `01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574`、raw VA、PDIP512x8/tag10/25%、BTB8192、L2TLB1536/8、PTWoff；buffer6/margin10；jobs16，单任务3600s，总上限14400s。该对照不是PTW32标准基线注册，性能差距同时包含buffer与Return策略变化。
+状态：**完成并通过验证，22/22；失败0、重试0**，已归档至 `03_diagnostics`。用户启动wrapper，2026-10-16T16:53:36+08:00 开始、2026-10-16T17:09:38+08:00 结束。固定11点，两臂各1M warmup+10M ROI；PDIP base忽略Return，buffered纳入Return。两臂同一SHA binary `01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574`、raw VA、512x8/tag10/25%、BTB8192、L2TLB1536/8、PTWoff；buffer6/margin10；jobs16。全部任务唯一SimPoint完成marker、warmup marker、两完整stats block、exit0；配置、冻结argv/input/hash、MetricsV2/FTQ/FEC闭合通过；无DB、无匹配残留runner/gem5。
 
-- 用户启动（脚本执行完整wrapper，成功后自动验收/分析/PNG/PDF）：`bash /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/launch.sh`。完整22条gem5 argv见同目录manifest.json。
-- 完成监控：`util/prefetch_reproduction/run_experiment.sh status --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642 --follow`。
-- 分析/CSV/绘图：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642`。
-- 统计：`board.processor.cores1.core.commitStats0.numInsts/numCycles`，最终reset后的10M block；`board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.*`与FDIP及wrapper的MetricsV2计数。生命周期含pending/unknown/otherClosed/carry-in，不与warmup求和。
-- 验证：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-return-11point-1m10m-20261016-164642 --smoke-evidence` 已通过已有base-ignore/candidate-include smoke的配置与闭合重验；prepare-only验证22个任务、59个共享输入文件。正式完成需22/22唯一SimPoint marker、两stats block、exit0、全部配置/闭合通过且无残留进程。
-- 计划输出：analysis/per-arm.csv、per-point.csv、summary.json、validation.json、performance.png/pdf（11点+GeoMean）。全22任务通过后才生成性能汇总；当前无新测量值。历史SimPoint权重只保留选择依据，不用于冒充完整加权suite。
+- [实验文档](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/EXPERIMENT.md)、[归档记录](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/archive-record.json)、[验收](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/validation.json)。
+- 原始运行目录已从06_running移至[完整原始输出](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/formal/)；manifest/command.json/launch.sh/run-status保留启动时原路径，未改写provenance。不得在旧launch.sh上复跑，新测量须新ID。
+- 历史完整wrapper命令见EXPERIMENT.md Scope and launch、launch.sh（expected22/jobs16/marker/3600s单任务/14400s总超时）。
+- 当前完成检查/CSV/性能绘图：`python3 /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642`。
+- 诊断CSV/绘图：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_buffered_return_details.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642`。
+- 统计来自 `board.processor.cores1.core.commitStats0.numInsts/numCycles`，最终reset后的10M block；PDIP为 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`。新脚本只读取已有统计，无C++/计数定义变化，无新模拟。静态解析和22臂/11点派生计数、闭合/汇总验证通过。
+
+| Workload/SP | PDIP base IPC | Buffered IPC | IPC变化 | cycles变化 |
+| --- | ---: | ---: | ---: | ---: |
+| verilator/0 | 0.996038 | 0.997979 | +0.195% | -0.194% |
+| kafka.final/2 | 0.548339 | 0.548884 | +0.099% | -0.099% |
+| tpcc2/2 | 0.592076 | 0.596682 | +0.778% | -0.772% |
+| tomcat.dacapo-new/1 | 0.619278 | 0.618480 | -0.129% | +0.129% |
+| ycsb/3 | 0.854132 | 0.861148 | +0.821% | -0.815% |
+| twitter/3 | 0.852541 | 0.859256 | +0.788% | -0.781% |
+| voter/3 | 0.850846 | 0.851748 | +0.106% | -0.106% |
+| smallbank/1 | 0.496823 | 0.515982 | +3.856% | -3.713% |
+| tatp/0 | 0.553888 | 0.561271 | +1.333% | -1.315% |
+| sibench/0 | 0.573208 | 0.581924 | +1.521% | -1.498% |
+| noop/0 | 0.521759 | 0.554278 | +6.232% | -5.867% |
+| GeoMean（11固定点等权） | — | — | +1.402% | — |
+
+GeoMean=1.014016860（+1.401686%），10点提升、1点小幅回退。raw cycles合计171,298,371→168,581,121（−2,717,250，−1.586267%）；raw求和不能代替等权IPC GeoMean。
+
+| Workload/SP | accepted变化 | timely useful变化 | late useful变化 | unused变化 | accuracy base→buf | I-cache等待变化 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator/0 | +2.23% | +9.50% | -70.71% | -21.16% | 83.67%→87.41% | -0.62% |
+| kafka.final/2 | +40.75% | +22.41% | -64.60% | +91.65% | 69.41%→58.41% | +0.71% |
+| tpcc2/2 | +24.13% | -3.74% | -75.75% | +50.80% | 43.81%→31.75% | +0.10% |
+| tomcat.dacapo-new/1 | +33.45% | +10.49% | -93.62% | +103.93% | 70.96%→55.62% | +0.56% |
+| ycsb/3 | +21.33% | +24.56% | -80.66% | +53.44% | 89.58%→86.82% | -1.92% |
+| twitter/3 | +22.63% | +17.31% | -34.99% | +125.10% | 92.68%→86.56% | -1.72% |
+| voter/3 | +19.55% | +19.89% | -71.42% | +55.79% | 89.49%→86.31% | -1.01% |
+| smallbank/1 | +18.79% | +16.42% | -71.71% | +50.70% | 72.10%→64.61% | -5.46% |
+| tatp/0 | +15.69% | +10.09% | -80.04% | +65.86% | 77.37%→67.56% | -2.84% |
+| sibench/0 | +15.55% | +12.20% | -79.49% | +63.61% | 80.02%→71.71% | -2.65% |
+| noop/0 | +21.80% | +21.50% | -68.36% | +51.02% | 67.02%→59.11% | -7.25% |
+
+| 11点原始计数求和或计数比率 | PDIP base | Buffered | 变化 |
+| --- | ---: | ---: | ---: |
+| accepted | 2,245,458 | 2,668,736 | +18.85% |
+| timelyUseful | 1,542,204 | 1,772,411 | +14.93% |
+| lateUseful | 165,041 | 43,098 | -73.89% |
+| unused | 537,944 | 852,853 | +58.54% |
+| trainingEvents | 47,141 | 37,239 | -21.01% |
+| criticalBlocks | 191,719 | 151,578 | -20.94% |
+| targetTranslationRequests | 52,051,995 | 60,295,288 | +15.84% |
+| l1iDemandMisses | 1,660,158 | 1,542,690 | -7.08% |
+| fetchIcacheWaitCycles | 58,378,243 | 56,865,644 | -2.59% |
+| fetchItlbWaitCycles | 2,630,053 | 2,495,886 | -5.10% |
+| decodeIdleCycles | 65,655,090 | 63,978,425 | -2.55% |
+| pdipAccuracyPct | 76.0310% | 68.0288% | -8.0022 pp |
+| pdipUnusedPct | 23.9570% | 31.9572% | +8.0002 pp |
+| combinedTimelyCoveragePct | 73.8092% | 76.0627% | +2.2535 pp |
+
+| Workload/SP | commit→miss median cycles | mean cycles | >1000 samples / total | >1000比例 |
+| --- | ---: | ---: | ---: | ---: |
+| verilator/0 | 129 | 528.48 | 10543/61224 | 17.220% |
+| kafka.final/2 | 43 | 157.57 | 1087/42090 | 2.583% |
+| tpcc2/2 | 67 | 180.98 | 2204/92835 | 2.374% |
+| tomcat.dacapo-new/1 | 42 | 162.31 | 1141/48503 | 2.352% |
+| ycsb/3 | 35 | 47.12 | 13/98578 | 0.013% |
+| twitter/3 | 35 | 45.67 | 50/91638 | 0.055% |
+| voter/3 | 37 | 52.16 | 48/86649 | 0.055% |
+| smallbank/1 | 42 | 60.24 | 25/293992 | 0.009% |
+| tatp/0 | 41 | 61.13 | 378/251394 | 0.150% |
+| sibench/0 | 40 | 52.70 | 86/246756 | 0.035% |
+| noop/0 | 49 | 89.03 | 227/213026 | 0.107% |
+
+收益集中在 Noop、Smallbank：Noop IPC+6.232%，cycles少1,124,426，fetch I-cache等待7,394,196→6,857,776（−7.25%），L1I demand misses239,681→220,732（−7.91%）；Smallbank IPC+3.856%，cycles少747,371，I-cache等待8,141,688→7,696,773（−5.46%），L1I demand misses324,909→297,808（−8.34%）。这些测量与指令供应改善一致，但各等待/空闲周期重叠，不能相加当作严格的cycle归因。两点合计减少1,871,797 cycles，占所有点净减少2,717,250 cycles的68.89%；该占比是raw cycles之和，不是GeoMean贡献拆分。
+
+Tomcat只有−0.129%的小幅回退：accepted45,637→60,901（+33.45%），timelyUseful30,551→33,756，但unused13,238→26,996（+103.93%），accuracy70.96%→55.62%；target translations+65.12%，fetch I-cache等待+0.56%、ITLB等待+3.58%、decode Idle+1.02%。更多预取没有改善此点的等待时间；额外流量、污染或关键路径覆盖差是候选解释，现有计数不足以验证哪项主导。没有多次重复，不能将±0.1%量级当成稳定普遍收益/退化。
+
+TPCC2也不支持“性能提升必定来自更高I-cache覆盖率”：IPC+0.778%，但PDIP及时有用数−3.74%、combined timely coverage−0.404pp、L1I demand misses+1.21%、I-cache等待+0.10%；ITLB等待−9.25%。这是同时发生的供应/翻译时序变化，不能从aggregate统计证明某单一因果链。
+
+总体PDIP accepted+18.85%、timelyUseful+14.93%、lateUseful−73.89%，但unused+58.54%、accuracy76.03%→68.03%。FDIP timelyUseful3,680,760→3,606,174（−2.03%），说明部分PDIP owner收益会伴随原有FDIP供应减少；不能把PDIP全部增量当作系统净增量。FDIP+PDIP combined timely episode coverage（及时供应首次demand episodes /全部首次demand episodes）73.81%→76.06%，实际L1I demand miss计数−7.08%、fetch I-cache等待−2.59%，与净性能改善一致。该coverage不是全部I-cache访问hit rate。PDIP criticalBlocks与trainingEvents都下降约21%，不能据训练数减少判定退化，因为它们与剩余critical miss和25%训练抽样相关，且TPCC/Kafka/Tomcat反而上升。
+
+纳入Return后，YCSB/Twitter/Voter/Smallbank/TATP/Sibench/Noop所选event的median为35–49cycles；但Verilator仍median129、mean528.48cycles，>1000占17.220%，Kafka/TPCC/Tomcat仍约2.35–2.58%。这证明长滞留并未在所有workload消失。该年龄是event commit→miss分配间隔；不能直接据此断定预取cache line在使用前被踢出，unused也未区分提前驱逐和永不需求。
+
+本比较同时改变buffer与Return资格，不能隔离buffer本身或Return本身的贡献。范围仅11个固定点和10M ROI，不作全SimPoint权重suite结论；历史quick-points.csv中的weight仅作选择记录，真实权重以日志/冻结SimPoint输入为准，diagnostic-per-arm.csv已保存actualSimpointWeight，未用于本次等权GeoMean。
+
+[逐点性能CSV](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/per-point.csv)、[逐臂完整计数CSV](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/per-arm.csv)、[诊断逐点CSV](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/diagnostic-per-point.csv)、[诊断逐臂CSV](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/diagnostic-per-arm.csv)、[性能PNG](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/performance.png)/[PDF](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/performance.pdf)、[诊断PNG](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/diagnostics.png)/[PDF](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/diagnostics.pdf)。

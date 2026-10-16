@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "arms": 22,
+  "points": 11,
+  "source": "final ROI blocks after full frozen analyzer acceptance",
+  "derived_ipc_matches_original": true,
+  "raw_sum_and_accepted_closure": true,
+  "script_sha256": "e235aedf9796913f63da280100c3822e3daef72d845bc5168725536ada87862d"
+}
