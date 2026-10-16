@@ -1,0 +1,11 @@
+{
+  "wrapper_exit": 0,
+  "complete": 2,
+  "total": 2,
+  "failures": 0,
+  "retries": 0,
+  "residual_processes": [],
+  "sqlite_files": [],
+  "start": "2026-10-16T07:41:50+00:00",
+  "end": "2026-10-16T07:45:10+00:00"
+}

@@ -262,9 +262,13 @@ class PriorityDirectedPrefetcher : public Base
         ThreadID tid = InvalidThreadID;
         uint64_t branchSeq = 0;
         Tick redirectTick = MaxTick;
+        // The event becomes eligible only after the redirecting branch
+        // commits. Source FTQ lookup timing is diagnostic and is not an
+        // admission requirement for committed resteer training.
+        Tick commitTick = MaxTick;
         Tick lookupTick = MaxTick;
-        // Source branch key. Timing is eligible only if that exact source
-        // FTQ queried this key; missing/mismatched evidence stays unbound.
+        // Source branch key. The associated FTQ query is retained for
+        // diagnostics; committed resteer admission does not depend on it.
         Addr tableKey = MaxAddr;
         bool resteerPath = false;
         bool squashed = false;
@@ -763,6 +767,11 @@ class PriorityDirectedPrefetcher : public Base
     static constexpr size_t RecentFTQWindow = 128;
     std::deque<TimelyTriggerHistory> timelyTriggerHistory;
     BufferedRedirectHistory<BufferedPdipTrigger> bufferedTriggerHistory;
+    // Redirects remain speculative until their branch commits. Keep pending
+    // candidates separate so only committed resteers train PDIP.
+    std::array<std::unordered_map<uint64_t,
+                                 std::shared_ptr<BufferedPdipTrigger>>,
+               o3::MaxThreads> pendingBufferedTriggers;
     std::array<std::shared_ptr<BufferedPdipTrigger>, o3::MaxThreads>
         currentRedirectTriggers;
     // Only instructions on these lines can finalize an FEC.  This keeps the

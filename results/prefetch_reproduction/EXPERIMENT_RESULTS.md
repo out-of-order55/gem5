@@ -5164,3 +5164,56 @@ python3 results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-
 - 验证：分析脚本Python编译通过；真实DB查询通过；不同key/FDIP/demand计数与既有验收CSV逐项一致；第2类严格子集不超过同key总数；4个示例MSHR生命周期闭合；数据库SHA256与前次已验收时间线分析完全一致；8个输出文件非空，PNG已视觉检查。未据此发布IPC收益或五类因果占比。
 - 证据：[分类状态](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/scenario-status.csv)、[逐类计数](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/scenario-counts.csv)、[真实例子](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/examples.csv)、[原始事件](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/example-events.csv)、[查询谓词](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/selection-predicates.json)、[汇总与DB哈希](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/summary.json)、[周期图PNG](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/example-timelines.png)、[周期图PDF](03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-20261015-225302/example-timelines.pdf)。
 - 复现分析/CSV/绘图（在`/data1/GB/gem5`执行）：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_scenario_examples.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902 --out /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-mshr-compact-twitter-1m10m-20261015-213902/analysis/scenario-examples-v1-replay-20261015-225302`。脚本拒绝覆盖已有输出，再次复现须换新out；无需新launch。静态检查：`python3 -m py_compile util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_mshr_scenario_examples.py`。
+
+
+## pdip-buffered-canonical-fec-10m-smoke-20261016-1534
+
+状态：**拒绝并清理无效仿真产物**；类别 `05_smoke_setup`。此轮漏接 request confirmation，已由下述 v2 smoke 替代。输出 [`06_running/pdip-buffered-canonical-fec-10m-smoke-20261016-1534`](06_running/pdip-buffered-canonical-fec-10m-smoke-20261016-1534/EXPERIMENT.md)。范围 benchbase-twitter / SimPoint 3，两臂各 10M short test，无单独 warmup；并发 2，单臂 600s。实际参数及统计验证计划见 EXPERIMENT.md，目标 2/2 exit 0 和 short-test marker；分析只限该 workload。
+
+启动：`sh /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-canonical-fec-10m-smoke-20261016-1534/launch.sh`。检查与绘图命令见实验文档。
+
+
+### 1534 smoke 验证拒绝
+
+`pdip-buffered-canonical-fec-10m-smoke-20261016-1534`：gem5 2/2 正常退出，但 buffered commit confirmation 漏接，finalizedFECs/accepted 为 0，runner 非零退出。结果无效，不纳入任何性能或覆盖率比较。替代：`pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541`；失败记录保留 rejection.json，已确认无残余进程并清理该拒绝版本的 binary/smoke/analysis/input-links；保留拒绝原因与源代码记录。
+
+
+## pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541
+
+状态：**完成并通过验证，2/2**；开始 2026-10-16 15:41:50 +08:00，结束 2026-10-16T15:46:27.395845+08:00，失败/重试 0/0，无残余进程。类别 `05_smoke_setup`；[实验文档](05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/EXPERIMENT.md)、[原始结果](05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/smoke/)、[逐臂 CSV](05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/analysis/metrics.csv)、[验证](05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/analysis/validation.json)、[PNG 图](05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/analysis/comparison.png)、[PDF 图](05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/analysis/comparison.pdf)。
+
+范围：benchbase-twitter SimPoint 3；PDIP/event 与 PDIP/committed buffer，各 10M short test，无独立 warmup；并发 2，600s/臂。两臂同 binary SHA256 `01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574`，PDIP512x8/tag10/train25%、BTB8192、raw-VA、L2TLB1536/8、PTW off。这是匹配此前诊断条件的 smoke，不注册为标准 PTW32 baseline。
+
+| Metric | PDIP | PDIP + committed buffer |
+| --- | ---: | ---: |
+| instructions | 10,000,000 | 10,000,001 |
+| cycles | 12,012,666 | 12,095,466 |
+| ipc | 0.832455 | 0.826756 |
+| finalizedFECs | 38,880 | 44,857 |
+| criticalBlocks | 7,129 | 12,247 |
+| trainingEvents | 1,781 | 3,107 |
+| predictorHits | 1,181,745 | 1,590,739 |
+| targetTranslationRequests | 1,944,803 | 2,568,168 |
+| droppedCacheSnoop | 1,699,501 | 2,379,525 |
+| pfqEnqueued | 198,092 | 156,174 |
+| pfqDequeued | 144,741 | 127,998 |
+| pfqCanceled | 53,351 | 28,175 |
+| duplicateDropped | 35,997 | 29,474 |
+| accepted | 108,744 | 98,524 |
+| timelyUseful | 95,535 | 87,573 |
+| lateUseful | 5,164 | 882 |
+| unused | 8,035 | 10,061 |
+| pending | 10 | 8 |
+
+本次修复：commit 才将 resteer 入 buffer；取消 source lookup eligibility；无 buffer 时 last-taken fallback；保持每次 FTQ insert 的当前 cache-line 查询；两臂共用 canonical miss 关联、commit confirmation 和 finalize；fallback training key 明确取 trigger。训练量已经恢复且超过 PDIP，accepted 的差距缩小到 -9.398%，IPC -0.685%。翻译候选增多但 cache snoop 过滤明显增加，进入 PFQ 的请求反而减少。timelyUseful 减少、unused 增加；只能说明本 workload 的结果，尚不能分解准确周期因果。
+
+统计来自唯一完整 stats block 的 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.*`；IPC 为 `board.processor.cores1.core.commitStats0.numInsts / numCycles`。所有已配置闭合检查通过；注意 bufferedTriggerObserved 是 speculative candidate 观测数，buffered selection 是 refill 分配数，均不等于 committed FEC 训练数。每 FEC 只选一个 trigger，并非同时训练所有历史候选，因此 buffer 不保证最终 predictor 是 baseline 的超集。
+
+复现命令（从 `/data1/GB/gem5` 执行）：
+
+- 历史启动完整 wrapper argv：见实验文档 Scope and launch，以及 `smoke/launch-command.sh`；新运行必须用新时间戳目录。
+- 完成检查：`python3 util/prefetch_reproduction/plots/05_smoke_setup/analyze_pdip_committed_buffer_smoke.py --root /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541 # archive completion and closure checks`。
+- 分析/CSV/绘图：`python3 util/prefetch_reproduction/plots/05_smoke_setup/analyze_pdip_committed_buffer_smoke.py --root /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541`。
+- build/static：`scons build/X86/gem5.fast -j16` 成功，`git diff --check` 和 analyzer py_compile 成功。
+
+未启动正式矩阵；单 workload smoke 不发布 suite GeoMean 或一般性能结论。

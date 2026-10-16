@@ -1,0 +1,10 @@
+{
+  "rejected": true,
+  "reason": "canonical request creation/finalization enabled, but buffered commit confirmation omitted; confirmed remains false, finalizedFECs=0 and accepted=0; smoke validation correctly rejected.",
+  "replacement": "pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541",
+  "gem5_completed": 2,
+  "validated": 0,
+  "runner_exit": 1,
+  "residual": [],
+  "end": "2026-10-16T15:40:30.692599+08:00"
+}

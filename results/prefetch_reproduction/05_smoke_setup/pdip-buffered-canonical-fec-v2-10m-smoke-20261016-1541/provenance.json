@@ -1,0 +1,8 @@
+{
+  "commit": "7628580fade227ba8aafdd1f00bdadde6a3ce017",
+  "branch": "pdip",
+  "sha256": "01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574",
+  "binary": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/binary/gem5.fast",
+  "scope": "benchbase-twitter simpoint-3; 10M short test per arm; no separate warmup",
+  "start": "2026-10-16T15:41:50.171758+08:00"
+}
