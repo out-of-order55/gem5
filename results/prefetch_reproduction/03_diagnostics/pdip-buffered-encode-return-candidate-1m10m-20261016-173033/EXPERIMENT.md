@@ -158,3 +158,8 @@ No new C++ counters/instrumentation. Configured measurement core is board.proces
 编码减少了accepted、翻译请求和unused，但timelyUseful也减少，combined timely episode coverage由76.06%降到75.25%，仍高于PDIP base73.81%。I-cache demand misses与fetch I-cache等待比raw buffered增加；因此节省预取流量没有转化成更高性能。配置/统计证明编码路径被执行，所有confidence feedback计数为0；victim eviction计数只描述编码payload满后的target替换，不能单凭它确定哪个关键target丢失或完整解释性能差距。需要target级证据才能分离编码容量、跨度、替换和关键路径覆盖的具体贡献。
 
 与PDIP base的比较同时含buffer/Return/encoding差异；与先前raw buffered的逐点比较保持相同Return和buffer设置，用于观察新增encoding。仅11固定点、1M+10M，不是全SimPoint加权suite或标准PTW32归一化注册。Baseline实际复用且未重跑，source_run/reused字段明确标记来源；原始命令、binary/runtime/输入及baseline测量证据hash均保留。
+
+
+## Offline mechanism inspection
+
+Validated all 11 encoded/raw buffered pairs using final ROI blocks and captured build-source blob. Command: `python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_encoding_mechanisms.py --root results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`. Passed mutation/target/confidence/live-row closure. Outputs: analysis/encoding-mechanisms.csv, encoding-mechanisms-validation.json, encoding-mechanisms.png/.pdf. No source/build/simulation change. Detailed Chinese reasoning and per-point metrics are in the unified EXPERIMENT_RESULTS.md entry. Confidence issue gates, 11,840 pre-sampling encoding-range rejects, target replacement and 6% saturated-target refresh are separate behavior changes; existing counters do not separate their causal contributions.

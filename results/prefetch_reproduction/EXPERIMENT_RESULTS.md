@@ -5445,3 +5445,60 @@ TPCC2也不支持“性能提升必定来自更高I-cache覆盖率”：IPC+0.77
 编码减少了accepted、翻译请求和unused，但timelyUseful也减少，combined timely episode coverage由76.06%降到75.25%，仍高于PDIP base73.81%。I-cache demand misses与fetch I-cache等待比raw buffered增加；因此节省预取流量没有转化成更高性能。配置/统计证明编码路径被执行，所有confidence feedback计数为0；victim eviction计数只描述编码payload满后的target替换，不能单凭它确定哪个关键target丢失或完整解释性能差距。需要target级证据才能分离编码容量、跨度、替换和关键路径覆盖的具体贡献。
 
 与PDIP base的比较同时含buffer/Return/encoding差异；与先前raw buffered的逐点比较保持相同Return和buffer设置，用于观察新增encoding。仅11固定点、1M+10M，不是全SimPoint加权suite或标准PTW32归一化注册。Baseline实际复用且未重跑，source_run/reused字段明确标记来源；原始命令、binary/runtime/输入及baseline测量证据hash均保留。
+
+
+### 编码后性能回退的机制分析（11/11 已验收点，离线重读最终 ROI）
+
+本节比较 **encoded buffered + Return 与 raw buffered + Return**，两者buffer/Return策略相同；11点IPC GeoMean变化−0.394361%。encoded相对忽略Return的PDIP base仍为+1.001797%。没有新启动gem5、修改C++或改变原始测量。
+
+复现：`python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_encoding_mechanisms.py --root results/prefetch_reproduction/03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`。脚本先核验冻结manifest和两矩阵22/22验收，读取core1/PDIP prefetchers1的最后完整reset ROI块，检查训练mutation/target/confidence与live row闭合。当前pdip.cc Git blob `5d22f6e008067e8e8d05f5e2c0463cad0842bf48` 与构建证据patch的目标blob一致，源码机制与实际binary来源对应。
+
+证据：[逐点机制CSV](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/encoding-mechanisms.csv)、[语义闭合与原始stats SHA256](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/encoding-mechanisms-validation.json)、[容量/confidence/流量图PNG](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/encoding-mechanisms.png)/[PDF](03_diagnostics/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/analysis/encoding-mechanisms.pdf)。图中容量/confidence是最终快照，不作GeoMean；IPC的11点与GeoMean沿用encoding-comparison.csv/PNG。
+
+**源码确认的行为变化：**
+
+1. `pdip.cc:2516–2541`：encoding开启且issue_all=false时，confidence=0的target不发出；按confidence排序后的第3/4个target还需饱和confidence=3。raw没有该筛选。`pdip.cc:2288`：已建立trigger中新插入target的confidence初始化0，后续命中训练/邻接mask训练才增加。比如已学到A后新增B，raw能马上使用B，encoded必须等B再次通过训练；训练概率25%时，该确认可能错过后续需要它的时机。这里的25%是候选训练抽样，不是每次lookup25%，也不能把平均等待直接换成cycles。关闭usefulness feedback只让运行时usefulness增减/失效为0（1818行），不会关闭训练confidence或发出门槛。
+
+2. `pdip.cc:1949–1953`：XOR码宽无法在60bit payload放下一个target时，直接拒绝训练。11点raw `targetAddressOverflows=0`，encoded **11,840**，占encoded criticalBlocks 163,630的7.24%。此计数发生在sample结果判断之前，不能说损失了11,840次原本会成功的抽样训练。payload公式为 `min(4, floor(60/(XOR_width+4mask+2confidence)))`；XOR_width≥55即容量0。常规x86高/低canonical半区之间bit63不同，line地址XOR宽度58，单target需要64bit而放不进60bit，因此跨用户/内核半区的相关性必然被拒绝。该机制由源码证明；本轮无地址级日志，不能把全部11,840次实测拒绝都归因为用户/内核切换。
+
+3. `pdip.cc:2239–2261`：encoded用共同最大XOR码宽决定行容量，满时淘汰最低confidence target；raw固定2个target、满时淘汰最早插入target。两者保留集合不保证包含关系。encoded victim eviction合计11,602次，但raw也有替换且此专属counter为0，不能把11,602直接当成相对raw新增淘汰。最终capacity=1行仅67/14,007=0.48%，所以现有快照不支持“多数行被压成单target”解释；快照也不能排除ROI中短暂容量收缩。
+
+4. `pdip.cc:1932–1944`：encoding还将已知、精确匹配且confidence=3目标的训练抽样从25%降为整数6%。这会改变刷新和抽样序列，意味着本次开关同时改变表示、发出、训练及target替换；不能称为纯表示压缩实验，也不能把训练Events下降全归因于capacity。新目标仍按25%候选抽样。两臂latency相同，targetAddress仅同步XOR还原，没有增加模拟decode cycle的路径。
+
+**快照与测量分别说明什么：**11点最终live target引用求和raw18,859→encoded19,770（+4.83%），但encoded其中3,523个confidence=0（17.82%）不能发出，扣除此门槛后最多16,247个可用，之后第3/4目标门槛可能继续减少。以上是跨11个独立最终快照求和，不是一张表的占用，也不是ROI lookup加权拒绝率。最终实际含3/4个target的行仅671/14,007（4.79%），平均1.411个target/非空行；capacity提升未充分转为可发出的target覆盖。
+
+训练mutation采样中，raw/encoded记录target样本62,397/65,103，其中confidence0样本35,119/18,810；这些样本按训练更新时刻采样且ROI reset，既非cycle占比也非lookup占比。它们验证低confidence状态存在，不能据此量化整段ROI门槛抑制的请求数。
+
+| Workload/SP | IPC encode/raw | PDIP accepted变化 | PDIP timelyUseful变化 | 最终confidence0 target占比 | 编码范围拒绝 | L1I demand miss变化 | fetch I-cache等待变化 |
+
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+
+| verilator/0 | -0.047% | -1.07% | -2.79% | 17.44% | 29 | +2.42% | +0.12% |
+
+| kafka.final/2 | -0.553% | -14.08% | -9.36% | 15.40% | 532 | +0.44% | -0.11% |
+
+| tpcc2/2 | -0.911% | -27.08% | -19.58% | 19.13% | 283 | -0.45% | -0.36% |
+
+| tomcat.dacapo-new/1 | +0.339% | -13.93% | -9.20% | 14.48% | 654 | -0.56% | -0.55% |
+
+| ycsb/3 | -0.253% | -1.59% | -2.41% | 7.40% | 691 | +4.91% | +0.62% |
+
+| twitter/3 | -0.721% | -5.72% | -3.33% | 10.34% | 682 | -0.41% | +1.17% |
+
+| voter/3 | -0.104% | -3.46% | -2.20% | 9.79% | 700 | +4.75% | +0.18% |
+
+| smallbank/1 | -1.034% | -7.09% | -5.04% | 18.96% | 2,641 | +2.41% | +1.21% |
+
+| tatp/0 | -0.085% | -5.67% | -2.45% | 19.75% | 2,036 | +2.91% | +0.45% |
+
+| sibench/0 | -0.362% | -4.16% | -4.03% | 13.22% | 1,889 | +7.19% | +0.45% |
+
+| noop/0 | -0.598% | -7.39% | -5.75% | 20.97% | 1,703 | +1.49% | +1.11% |
+
+| GeoMean（仅IPC比值） | −0.394% | — | — | — | — | — | — |
+
+整体原始计数：candidates60,494,998→53,837,113（−11.01%）；accepted2,668,736→2,488,924（−6.74%），timelyUseful1,772,411→1,696,297（−4.29%），unused852,853→747,700（−12.33%）。准确率68.03%→69.94%，combined timely episode coverage76.0627%→75.2494%，combined demandMissEpisodes1,692,723→1,750,825。L1I demand misses增加45,116，fetch I-cache等待增加265,481cycles，fetch ITLB等待增加72,232cycles；总cycles增加720,338。等待计数不可简单相加归因于总cycles。
+
+**实测结论与因果边界：**encoded整体节省了较多无用流量，同时也减少及时供应，并伴随更多demand miss与等待；这与整体IPC回退一致。Smallbank增加202,394cycles/I-cache等待92,917cycles；Noop增加108,624/76,071，支持关键供应受损的方向。但TPCC2增加154,130cycles时L1I miss反而少426、I-cache等待少19,723，ITLB等待多34,075；这些粗粒度计数无法完整解释其损失。Tomcat即使及时PDIP预取减少9.20%，IPC仍提升0.339%，说明不能用PDIP数量单独判定性能。尚无逐lookup门槛拒绝、目标地址/关键路径对应证据，不能给confidence门槛、地址范围、替换各分配损失比例，也不能据此把buffer滞留认定为本次新增回退原因。
+
+若做最小干预验证，先保持encoding、buffer、Return、payload与替换不变，仅开启`--pdip-target-encoding-issue-all`以移除confidence发出门槛；该消融仍保留地址范围拒绝和6%稳定目标刷新，需要后续独立干预才能拆分这些贡献。本轮只完成离线诊断，未启动该新实验。
