@@ -60,7 +60,7 @@ def verify(root):
     return m
 
 
-def execute(root, action, jobs, common):
+def execute(root, action, jobs, common, arms=ARMS):
     points = list(csv.DictReader((root / 'inputs/quick-points.csv').open()))
     smoke = action in ('smoke', 'smoke-four')
     if smoke:
@@ -70,23 +70,24 @@ def execute(root, action, jobs, common):
     out = root / ('smoke' if smoke else 'formal/results')
     for p in points:
         require(not list((out / p['workload']).rglob('gem5.log')), 'existing simulation output')
+    expected = len(points) * len(arms)
     if action == 'formal':
         ready = json.loads((root / 'smoke-validation/validation.json').read_text())
         require(ready['ready'] and ready['binary_sha256'] == digest(root / 'binary/gem5.fast'), 'validated smoke required')
         for rel, sha in ready['raw_artifacts'].items():
             require(digest(root / rel) == sha, 'smoke evidence changed')
         wrapper = json.loads((root / 'formal/run-status.json').read_text())
-        require(wrapper['state'] in ('starting', 'running') and wrapper['expected_runs'] == 33 and wrapper['jobs'] == jobs,
-                'user-executed 33-run wrapper required')
+        require(wrapper['state'] in ('starting', 'running') and wrapper['expected_runs'] == expected and wrapper['jobs'] == jobs,
+                'user-executed matching wrapper required')
     checkpoint, simpoints = common.prepare_paper_inputs(root / 'input-links', [p['workload'] for p in points], 'simpoint')
     test = 10000000 if smoke else 0
-    tasks = [(p, arm) for p in points for arm in ARMS]
+    tasks = [(p, arm) for p in points for arm in arms]
     commands = [common.command_for_paper(out, p['workload'], arm, checkpoint, simpoints, 512, 8, 8192, 'lru', False,
                 'simpoint', test, 10000000, 100000000, simpoint_id=int(p['sid']), pdip_options=options(arm)) for p, arm in tasks]
     if action == 'dry-run':
-        require(len(commands) == 33, 'wrong matrix size')
+        require(len(commands) == expected, 'wrong matrix size')
         (root / 'dry-run-commands.json').write_text(json.dumps(commands, indent=2) + '\n')
-        print('33 commands; no simulations launched')
+        print(f'{expected} commands; no simulations launched')
         return
     common._stop_event.clear()
     signal.signal(signal.SIGINT, common._stop_all)
@@ -99,7 +100,7 @@ def execute(root, action, jobs, common):
     require(failures == 0, f'{failures} simulation failures')
 
 
-def analyze(root, smoke, out, common):
+def analyze(root, smoke, out, common, arms=ARMS):
     from run_l2_tlb_three_arm import owned_processes
     require(not out.exists(), 'choose a new analysis output')
     require(not owned_processes(root), 'runner/gem5 remains')
@@ -108,8 +109,8 @@ def analyze(root, smoke, out, common):
         points = [p for p in points if p['workload'] in ('benchbase-twitter', 'verilator')]
     else:
         s = json.loads((root / 'formal/run-status.json').read_text())
-        require(s['state'] == 'complete' and s['exit_code'] == 0 and s['progress']['complete'] == 33 and
-                all(s['progress'][k] == 0 for k in ('failed', 'incomplete', 'pending')), '33/33 acceptance required')
+        require(s['state'] == 'complete' and s['exit_code'] == 0 and s['progress']['complete'] == len(points) * len(arms) and
+                all(s['progress'][k] == 0 for k in ('failed', 'incomplete', 'pending')), 'complete selected matrix required')
     # Keep the frozen strict checks; only adapt arm expectations and bounded test length.
     src = (root / 'runtime/util/prefetch_reproduction/plots/03_diagnostics/run_l2_tlb_three_arm.py').read_text()
     begin = src.index('            expected = dict(EVENT_TRIGGER_BASELINE_PARAMS')
@@ -126,9 +127,9 @@ def analyze(root, smoke, out, common):
     ns['DISABLE_PTW_CACHE'] = True
     rows, hashes = [], {}
     source = root / ('smoke' if smoke else 'formal/results')
-    require(len(list(source.glob('*/*/simpoint-*/stats.txt'))) == len(points) * 3, 'wrong run count')
+    require(len(list(source.glob('*/*/simpoint-*/stats.txt'))) == len(points) * len(arms), 'wrong run count')
     for p in points:
-        for arm in ARMS:
+        for arm in arms:
             run = source / p['workload'] / arm / ('simpoint-' + p['sid'])
             row = ns['check_run'](run, arm, 'smoke' if smoke else 'formal', root, common)
             cfg = json.loads((run / 'config.json').read_text())['board']
@@ -165,7 +166,7 @@ def analyze(root, smoke, out, common):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     ratios = []
-    if not smoke:
+    if not smoke and len(arms) > 1:
         for p in points:
             g = {r['arm']: r for r in rows if r['workload'] == p['workload']}
             ratios.append(dict(workload=p['workload'], all_over_gated=g['encoding-all']['ipc'] / g['encoding-gated']['ipc'],
@@ -178,6 +179,10 @@ def analyze(root, smoke, out, common):
     if smoke:
         ax.bar([r['workload'] + '\n' + r['arm'] for r in rows], [r['candidates'] for r in rows])
         ax.set_ylabel('Bounded smoke candidates (validation only)')
+    elif len(arms) == 1:
+        ax.bar([r['workload'] for r in rows], [r['ipc'] for r in rows])
+        ax.tick_params(axis='x', labelrotation=35)
+        ax.set_ylabel('IPC (single arm; no normalized speedup)')
     else:
         for i, k in enumerate(keys):
             ax.bar([j + (i - 1) * .25 for j in range(len(ratios))], [r[k] for r in ratios], .25, label=k)
@@ -186,7 +191,7 @@ def analyze(root, smoke, out, common):
     fig.tight_layout()
     for ext in ('png', 'pdf'):
         fig.savefig(out / ('comparison.' + ext), dpi=160)
-    print(json.dumps(rows if smoke else ratios, indent=2))
+    print(json.dumps(rows if smoke or len(arms) == 1 else ratios, indent=2))
 
 
 def main():
@@ -195,13 +200,17 @@ def main():
     ap.add_argument('--action', choices=('dry-run', 'smoke', 'smoke-four', 'formal', 'validate-smoke', 'analyze'), required=True)
     ap.add_argument('--jobs', type=int, default=32)
     ap.add_argument('--out', type=Path)
+    ap.add_argument('--arm', choices=ARMS, action='append', help='Select formal/dry-run/analysis arms; default all three')
     a = ap.parse_args()
     require(1 <= a.jobs <= 32, 'jobs must be 1..32')
+    arms = tuple(dict.fromkeys(a.arm)) if a.arm else ARMS
+    if a.action in ('smoke', 'smoke-four', 'validate-smoke'):
+        require(arms == ARMS, 'smoke validation requires all three control arms')
     root = a.root.resolve(); verify(root); common = install(root)
     if a.action in ('validate-smoke', 'analyze'):
-        analyze(root, a.action == 'validate-smoke', a.out.resolve() if a.out else root / ('smoke-validation' if a.action == 'validate-smoke' else 'analysis'), common)
+        analyze(root, a.action == 'validate-smoke', a.out.resolve() if a.out else root / ('smoke-validation' if a.action == 'validate-smoke' else 'analysis'), common, arms)
     else:
-        execute(root, a.action, a.jobs, common)
+        execute(root, a.action, a.jobs, common, arms)
 
 
 if __name__ == '__main__':
