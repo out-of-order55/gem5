@@ -41,7 +41,7 @@ def objects(value):
             yield from objects(child)
 
 
-def read_run(run, arm, common, smoke=False, expected_command=None):
+def read_run(run, arm, common, smoke=False, expected_command=None, candidate_encoded=False):
     from pdip_baseline import EVENT_TRIGGER_BASELINE_PARAMS
     from validate_prefetch_metrics_v2 import COUNTERS, SHARED, check_counts, read_counts
     for name in ("config.json", "command.json", "stats.txt", "gem5.log", "exit-status.json", "process.json", "time.txt"):
@@ -66,6 +66,10 @@ def read_run(run, arm, common, smoke=False, expected_command=None):
                     event_trigger_training=not enabled, buffered_trigger_training=enabled,
                     ignore_returns=not enabled, buffered_trigger_entries=6,
                     buffered_trigger_queue_margin=10)
+    encoded = enabled and candidate_encoded
+    expected.update(virtual_targets=not encoded, source_relative_target_encoding=encoded,
+                    target_encoding_payload_bits=60, target_encoding_confidence_bits=2,
+                    target_encoding_issue_all=False)
     for key, value in expected.items():
         require(pdip[key] == value, f"{run}: config {key}={pdip[key]}, expected {value}")
     require(pdip["cpu"] == CORE, f"{run}: wrong PDIP CPU")
@@ -108,6 +112,16 @@ def read_run(run, arm, common, smoke=False, expected_command=None):
     s = blocks[-1]  # final complete reset-based ROI; never sum warmup and ROI
     row = {f: int(s[PDIP + "." + f]) for f in RAW}
     row.update(read_counts(s, PDIP))
+    for field in ("targetEncodingVictimEvictions", "targetEncodingConfidenceIncrements",
+                  "targetEncodingConfidenceDecrements", "targetEncodingConfidenceInvalidations"):
+        row[field] = int(s[PDIP + "." + field])
+        if not encoded or field != "targetEncodingVictimEvictions":
+            require(row[field] == 0, f"{run}: unexpected encoding feedback/eviction {field}")
+    row["encodedLiveRows"] = sum(int(s[PDIP + ".targetEncodingModeEntries::" + label])
+                                 for label in ("Mode1Target", "Mode2Targets", "Mode3Targets", "Mode4Targets"))
+    require(row["encodedLiveRows"] <= 512 * 8, f"{run}: encoded row capacity exceeded")
+    if not encoded:
+        require(row["encodedLiveRows"] == 0, f"{run}: raw targets have encoded rows")
     row["instructions"] = int(s[CORE + ".commitStats0.numInsts"])
     row["cycles"] = int(s[CORE + ".numCycles"])
     require(MEASUREMENT <= row["instructions"] < MEASUREMENT + 100 and row["cycles"] > 0,
@@ -179,23 +193,30 @@ def main():
     args = parser.parse_args()
     root = args.root.resolve()
     common = setup(root)
+    candidate_encoded = json.loads((root / "provenance.json").read_text()).get("candidate_encoding", False)
     manifest = verify(root)
     out = root / "analysis"
     out.mkdir(exist_ok=True)
     if args.smoke_evidence:
         evidence = json.loads((root / "provenance.json").read_text())["smoke_evidence"]
         for arm, directory in evidence.items():
-            read_run(Path(directory), arm, common, smoke=True)
+            read_run(Path(directory), arm, common, smoke=True, candidate_encoded=candidate_encoded)
         (out / "smoke-validation.json").write_text(json.dumps(dict(
             passed=True, evidence=evidence, includes_new_measurements=False), indent=2) + "\n")
         print("Existing base-ignore/buffered-include smoke config and counter gates passed; no matrix launched")
         return 0
     rows, errors = [], []
-    for job in manifest["jobs"]:
-        run = root / "formal" / job["workload"] / job["arm"] / f"simpoint-{job['sid']}"
+    reused = manifest.get("reused_baseline")
+    measurements = [(root, j) for j in manifest["jobs"]]
+    if reused:
+        measurements += [(Path(reused["root"]), j) for j in reused["jobs"]]
+    for source, job in measurements:
+        run = source / "formal" / job["workload"] / job["arm"] / f"simpoint-{job['sid']}"
         try:
-            row = read_run(run, job["arm"], common, expected_command=job["command"])
-            rows.append(dict(workload=job["workload"], simpoint=job["sid"], arm=job["arm"], **row))
+            row = read_run(run, job["arm"], common, expected_command=job["command"],
+                           candidate_encoded=candidate_encoded)
+            rows.append(dict(workload=job["workload"], simpoint=job["sid"], arm=job["arm"],
+                             reused=source != root, source_run=str(run), **row))
         except (ValueError, KeyError, OSError, AssertionError) as error:
             errors.append(dict(run=str(run), error=str(error)))
     residuals = residual_processes(root)
@@ -206,14 +227,17 @@ def main():
     completed_jobs = {(j["workload"], j["sid"], j["arm"]) for j in runner_status if j.get("complete")}
     valid = (len(rows) == 22 and not errors and not residuals and
              status.get("state") == "complete" and status.get("exit_code") == 0 and
-             status.get("expected_runs") == 22 and len(runner_status) == 22 and
+             status.get("expected_runs") == len(manifest["jobs"]) and len(runner_status) == len(manifest["jobs"]) and
              completed_jobs == expected_jobs)
     validation = dict(passed=valid, completed=len(rows), total=22, errors=errors,
+                      new_tasks=len(manifest["jobs"]), reused_baselines=len(reused["jobs"]) if reused else 0,
                       residual_processes=residuals, wrapper_state=status.get("state"),
                       checked_at=datetime.now().astimezone().isoformat(), roi_stats_block="last of exactly two")
     (out / "validation.json").write_text(json.dumps(validation, indent=2) + "\n")
     require(valid, f"matrix gate incomplete/failed: {len(rows)}/22; see {out / 'validation.json'}; no aggregates emitted")
     csv_write(out / "per-arm.csv", rows)
+    point_order = {j["workload"]: i for i, j in enumerate(manifest["jobs"])}
+    rows.sort(key=lambda r: (point_order[r["workload"]], r["arm"]))
     comparisons = []
     for workload in dict.fromkeys(r["workload"] for r in rows):
         by_arm = {r["arm"]: r for r in rows if r["workload"] == workload}
@@ -228,7 +252,9 @@ def main():
     ratio = math.exp(sum(math.log(r["ipc_ratio"]) for r in comparisons) / len(comparisons))
     summary = dict(completed=22, total=22, geomean_ipc_ratio=ratio,
                    geomean_ipc_change_pct=100 * (ratio - 1),
-                   limitation="11 fixed points, not a full weighted suite; buffer and Return policy change together",
+                   candidate_encoding=candidate_encoded,
+                   limitation="11 fixed points, not a full weighted suite; buffer and Return policy change together" +
+                   ("; candidate also uses source-relative target encoding" if candidate_encoded else ""),
                    raw_counter_sums={arm: {k: sum(r[k] for r in rows if r["arm"] == arm)
                        for k in ("instructions", "cycles", "accepted", "timelyUseful", "lateUseful", "unused",
                                  "pending", "unknown", "trainingEvents", "criticalBlocks")}
@@ -245,7 +271,8 @@ def main():
     ax.axhline(0, color="black", linewidth=.7)
     ax.set_xticks(range(len(names)), names, rotation=45, ha="right", fontsize=8)
     ax.set_ylabel("IPC change vs PDIP base (%)")
-    ax.set_title("11 fixed points: 1M warmup + 10M ROI\nPDIP ignores Return; buffered includes Return")
+    ax.set_title("11 fixed points: 1M warmup + 10M ROI\nPDIP ignores Return; buffered includes Return" +
+                 (" + target encoding" if candidate_encoded else ""))
     ax.margins(y=.2)
     fig.tight_layout()
     for suffix in ("png", "pdf"):

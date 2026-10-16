@@ -5359,3 +5359,38 @@ TPCC2也不支持“性能提升必定来自更高I-cache覆盖率”：IPC+0.77
 本比较同时改变buffer与Return资格，不能隔离buffer本身或Return本身的贡献。范围仅11个固定点和10M ROI，不作全SimPoint权重suite结论；历史quick-points.csv中的weight仅作选择记录，真实权重以日志/冻结SimPoint输入为准，diagnostic-per-arm.csv已保存actualSimpointWeight，未用于本次等权GeoMean。
 
 [逐点性能CSV](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/per-point.csv)、[逐臂完整计数CSV](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/per-arm.csv)、[诊断逐点CSV](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/diagnostic-per-point.csv)、[诊断逐臂CSV](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/diagnostic-per-arm.csv)、[性能PNG](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/performance.png)/[PDF](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/performance.pdf)、[诊断PNG](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/diagnostics.png)/[PDF](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/analysis/diagnostics.pdf)。
+
+
+## pdip-buffered-encode-return-smoke-20261016-172421
+
+状态：**组合功能smoke完成，1/1**；已归档[EXPERIMENT.md](05_smoke_setup/pdip-buffered-encode-return-smoke-20261016-172421/EXPERIMENT.md)。Twitter/SP3，10M short test，无独立warmup、jobs1、timeout600s；同一SHA `01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574`。候选buffer6/margin10+Return+source-relative target encoding(payload60/confidence2)，usefulness feedback关闭。
+
+- 历史测试启动：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-smoke-20261016-172421/run_smoke.py`；是短功能smoke，未启动正式矩阵。
+- 验证：actual config及PDIP/FDIP/wrapper MetricsV2、FTQ/FEC、buffer诊断/年龄hist闭合；编码live rows>0且<=4096，confidence increment/decrement/invalidation=0；无SQL。统计来自唯一stats block的测量core1/PDIP prefetchers1。
+- 完成检查：analysis/validation.json；CSV/绘图由run_smoke.py在测试结束后生成analysis/metrics.csv、smoke.png/pdf。单臂功能测试不发布比较或GeoMean。
+
+## pdip-buffered-encode-return-11point-1m10m-20261016-172331
+
+状态：**准备阶段被用户改为candidate-only，未启动0/22**；由下方 pdip-buffered-encode-return-candidate-1m10m-20261016-173033 替代，旧准备目录保留。此前待执行[EXPERIMENT.md](06_running/pdip-buffered-encode-return-11point-1m10m-20261016-172331/EXPERIMENT.md)。固定11点，每臂1M warmup+10M measurement，jobs16，单任务3600s、总14400s；与上轮相同binary/runtime/inputs。PDIP base保持raw VA/event training/忽略Return；candidate为buffer6/margin10+Return+source-relative target encoding(payload60/confidence2)。encoding feedback/issue-all关闭。两臂统一PDIP512x8/tag10/25%、BTB8192、L2TLB1536/8、PTWoff；raw VA flag与encoding flag互斥。
+
+- 用户启动（完整wrapper→22/22验收→CSV/PNG/PDF→诊断）：`bash /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-11point-1m10m-20261016-172331/launch.sh`。完整外层wrapper argv见EXPERIMENT.md，完整22条gem5 argv见manifest.json。
+- 完成监控：`util/prefetch_reproduction/run_experiment.sh status --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-11point-1m10m-20261016-172331 --follow`。
+- 完成检查/分析/CSV/性能图：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-11point-1m10m-20261016-172331/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-11point-1m10m-20261016-172331`。
+- 诊断CSV/图：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-11point-1m10m-20261016-172331/code/analyze_pdip_buffered_return_details.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-11point-1m10m-20261016-172331`。
+- smoke证据重验：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-11point-1m10m-20261016-172331/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-11point-1m10m-20261016-172331 --smoke-evidence`；候选新组合smoke见上一条。准备阶段验证了22条argv、59个输入fingerprints、互斥标志、原22次raw运行的默认兼容性、脚本语法和wrapper预检。
+- 指标：测量core1最终reset后10M block的commitStats0.numInsts/numCycles；PDIP prefetchers1原始计数及FDIP/wrapper MetricsV2；新增分析encoded live rows/encoded victim evictions/feedback counters，未修改C++统计定义。正式须22/22唯一SimPoint marker、两块统计、exit0、全部配置/闭合/manifest通过且无残留进程。
+- 输出：analysis/per-point.csv、per-arm.csv、summary.json、validation.json、performance.png/pdf、diagnostic-per-point.csv及diagnostics.png/pdf；全22任务通过后才生成性能汇总。该比较同时改变buffer/Return/encoding，不能独立归因；不是PTW32标准基线注册，不混用旧base测量。
+
+
+## pdip-buffered-encode-return-candidate-1m10m-20261016-173033
+
+状态：**运行中，已按用户明确授权启动11个candidate任务**；[EXPERIMENT.md](06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/EXPERIMENT.md)。用户明确允许代理启动实验，并要求只跑候选、复用已有baseline；该直接指令覆盖仓库用户启动限制。外层仍使用run_experiment.sh。固定11点，1M warmup+10M ROI，buffered+source-relative encode target(payload60/confidence2)+Return；encoding feedback关闭；其余PDIP512x8/tag10/25%、BTB8192、L2TLB1536/8、PTWoff与上轮匹配；jobs16、单任务3600s、总7200s。
+
+- baseline复用：03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642内11个PDIP base点，忽略Return、raw VA/event training。已核对同一binary SHA、全部runtime文件hash、59个输入fingerprint、固定SID与除artifact路径外的全部模拟argv；另冻结55个base配置/命令/stats/log/exit-status文件SHA。来源完整22/22验收已通过，详见manifest.json与preflight-check.json。
+- 启动/自动分析/绘图：`bash /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/launch.sh`（本次代理执行；已启动时勿重复）。完整wrapper expected11/jobs16/SimPoint marker/timeout见实验文档与launch.sh，11条gem5 argv见manifest.json。
+- 完成监控：`util/prefetch_reproduction/run_experiment.sh status --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033 --follow`。
+- 完成检查/分析/CSV/性能图：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`。
+- 诊断CSV/图：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_details.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033`。
+- smoke证据重验：`python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/code/analyze_pdip_buffered_return_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033 --smoke-evidence` 已PASS。新组合10M短测试1/1，encoded live rows330，victim evictions265，confidence updates/invalidations0，buffer selected94218；[smoke CSV](05_smoke_setup/pdip-buffered-encode-return-smoke-20261016-172421/analysis/metrics.csv)、[验证](05_smoke_setup/pdip-buffered-encode-return-smoke-20261016-172421/analysis/validation.json)、[图](05_smoke_setup/pdip-buffered-encode-return-smoke-20261016-172421/analysis/smoke.png)。只作功能验证。
+- 验收：11/11新任务退出0、唯一SimPoint marker与两stats块、全部实际配置和MetricsV2/FEC/FTQ/encoding计数检查、无残留；加11/11基线证据重新校验，共22 paired observations后才生成GeoMean。已有11基线单独通过不会发布部分aggregate。统计读取core1最终10M ROI及PDIP prefetchers1/FDIP/wrapper；未改C++统计。
+- 输出：per-arm.csv显式记录reused/source_run，per-point.csv列11对IPC/cycles；summary.json、validation.json、performance.png/pdf、diagnostic-per-point.csv、diagnostics.png/pdf。该比较同时改变buffer/Return/encoding，不能分离因果，不注册为PTW32标准baseline。

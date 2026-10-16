@@ -39,8 +39,12 @@ def main():
     original = {(r["workload"], r["arm"]): r for r in
                 csv.DictReader((out / "per-arm.csv").open())}
     rows = []
-    for job in manifest["jobs"]:
-        run = root / "formal" / job["workload"] / job["arm"] / f"simpoint-{job['sid']}"
+    measurements = [(root, j) for j in manifest["jobs"]]
+    if manifest.get("reused_baseline"):
+        reused = manifest["reused_baseline"]
+        measurements += [(Path(reused["root"]), j) for j in reused["jobs"]]
+    for source, job in measurements:
+        run = source / "formal" / job["workload"] / job["arm"] / f"simpoint-{job['sid']}"
         s = common.stats_blocks(run / "stats.txt")[-1]
         old = original[(job["workload"], job["arm"])]
         row = dict(workload=job["workload"], simpoint=job["sid"], arm=job["arm"])
@@ -53,6 +57,9 @@ def main():
             row[field] = int(old[field])
         row["ipc"] = float(old["ipc"])
         row["bufferedLeadMeanCycles"] = float(old["bufferedLeadMeanCycles"])
+        for field in ("encodedLiveRows", "targetEncodingVictimEvictions", "targetEncodingConfidenceIncrements",
+                      "targetEncodingConfidenceDecrements", "targetEncodingConfidenceInvalidations"):
+            row[field] = int(old.get(field, 0))
         row["bufferedLeadOver1000Pct"] = 100 * row["bufferedLeadOver1000"] / row["bufferedLeadSamples"] if row["bufferedLeadSamples"] else 0
         row["pdipAccuracyPct"] = 100 * (row["timelyUseful"] + row["lateUseful"]) / row["accepted"] if row["accepted"] else None
         row["pdipUnusedPct"] = 100 * row["unused"] / row["accepted"] if row["accepted"] else None
@@ -130,7 +137,9 @@ def main():
         ax.set_xticks(x, labels, rotation=55, ha="right", fontsize=7)
         ax.set_title(title)
         ax.margins(y=.25)
-    fig.suptitle("Buffered includes Return vs PDIP base ignoring Return | 11 fixed points | 1M + 10M")
+    encoded = json.loads((root / "provenance.json").read_text()).get("candidate_encoding", False)
+    fig.suptitle("Buffered includes Return" + (" + encoded targets" if encoded else "") +
+                 " vs PDIP base ignoring Return | 11 fixed points | 1M + 10M")
     fig.tight_layout()
     for suffix in ("png", "pdf"):
         fig.savefig(out / f"diagnostics.{suffix}", dpi=180)

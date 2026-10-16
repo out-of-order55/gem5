@@ -15,6 +15,8 @@ import sys
 ARMS = ("pdip", "pdip-buffered")
 WARMUP = 1_000_000
 MEASUREMENT = 10_000_000
+CANDIDATE_ENCODING = False
+REUSE_BASELINE_ROOT = None
 
 
 def sha256(path):
@@ -48,13 +50,24 @@ def options(arm):
     if arm != "pdip-buffered":
         raise ValueError(arm)
     baseline.remove("--pdip-event-trigger-training")
+    encoding = ()
+    if CANDIDATE_ENCODING:
+        # Raw-VA and source-relative encoding are mutually exclusive flags.
+        baseline.remove("--pdip-virtual-targets")
+        encoding = ("--pdip-source-relative-target-encoding",
+                    "--pdip-target-encoding-payload-bits", "60",
+                    "--pdip-target-encoding-confidence-bits", "2")
     return (*baseline, *diagnostic, "--pdip-include-returns",
             "--pdip-buffered-trigger-training", "--pdip-buffered-trigger-entries", "6",
-            "--pdip-buffered-trigger-queue-margin", "10")
+            "--pdip-buffered-trigger-queue-margin", "10", *encoding)
 
 
 def setup(root):
+    global CANDIDATE_ENCODING, REUSE_BASELINE_ROOT, ARMS
     provenance = json.loads((root / "provenance.json").read_text())
+    CANDIDATE_ENCODING = provenance.get("candidate_encoding", False)
+    REUSE_BASELINE_ROOT = provenance.get("reuse_baseline_root")
+    ARMS = ("pdip-buffered",) if REUSE_BASELINE_ROOT else ("pdip", "pdip-buffered")
     runtime = root / "runtime-snapshot"
     os.environ.update(PDIP_REPO_ROOT=provenance["repository"],
                       PDIP_GEM5_BIN=str(root / "binary/gem5.fast"),
@@ -105,7 +118,48 @@ def verify(root):
     for expected in manifest["inputs"]:
         if fingerprint(Path(expected["path"])) != expected:
             raise ValueError(f"shared input changed: {expected['path']}")
+    if manifest.get("reused_baseline"):
+        reused = manifest["reused_baseline"]
+        verify(Path(reused["root"]))
+        for path, expected in reused["files_sha256"].items():
+            if sha256(Path(path)) != expected:
+                raise ValueError(f"reused baseline evidence changed: {path}")
     return manifest
+
+
+def baseline_reuse(root, common, jobs, inputs):
+    """Prove the old base matches the new binary/runtime/input/measurement."""
+    if not REUSE_BASELINE_ROOT:
+        return None
+    source = Path(REUSE_BASELINE_ROOT)
+    original = verify(source)
+    if original["inputs"] != inputs or sha256(source / "binary/gem5.fast") != sha256(root / "binary/gem5.fast"):
+        raise ValueError("baseline binary or workload input fingerprints differ")
+    for relative, expected in original["frozen_sha256"].items():
+        if relative.startswith("runtime-snapshot/") and sha256(root / relative) != expected:
+            raise ValueError(f"baseline runtime differs: {relative}")
+    validation = json.loads((source / "analysis/validation.json").read_text())
+    if not validation["passed"] or validation["completed"] != 22:
+        raise ValueError("baseline source matrix has not passed full acceptance")
+    selected = {(j["workload"], j["sid"]) for j in jobs}
+    baselines = [j for j in original["jobs"] if j["arm"] == "pdip" and (j["workload"], j["sid"]) in selected]
+    if len(baselines) != 11:
+        raise ValueError("baseline reuse requires exactly the eleven requested points")
+    files = {}
+    for job in baselines:
+        command = common.command_for_paper(
+            root / "formal", job["workload"], "pdip", root / "unused-checkpoint-root",
+            root / "unused-simpoint-root", 512, 8, 8192, "lru", False,
+            "simpoint", 0, WARMUP, MEASUREMENT, job["sid"], pdip_options=options("pdip"))
+        # Executable/config contents were checked above; only their artifact
+        # paths and --outdir may change. All simulator arguments must match.
+        if command[3:] != job["command"][3:]:
+            raise ValueError(f"baseline argv semantics differ: {job['workload']}")
+        run = source / "formal" / job["workload"] / "pdip" / f"simpoint-{job['sid']}"
+        for name in ("command.json", "config.json", "stats.txt", "gem5.log", "exit-status.json"):
+            files[str(run / name)] = sha256(run / name)
+    return dict(root=str(source), jobs=baselines, files_sha256=files,
+                matching="binary SHA, all runtime hashes, input fingerprints, selected points and complete simulator argv after artifact paths")
 
 
 def main():
@@ -132,6 +186,7 @@ def main():
         manifest = dict(prepared_at=datetime.now().astimezone().isoformat(),
                         warmup=WARMUP, measurement=MEASUREMENT, jobs=jobs, inputs=inputs,
                         frozen_sha256={str(p.relative_to(root)): sha256(p) for p in artifacts})
+        manifest["reused_baseline"] = baseline_reuse(root, common, jobs, inputs)
         (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         verify(root)
         print(f"Preflight only: {len(jobs)} jobs, {len(inputs)} shared input files verified; no gem5 launched")
@@ -142,8 +197,8 @@ def main():
     # Require the user-started outer wrapper; subprocess sessions are managed
     # by common._run_paper_job and its SIGINT/SIGTERM cleanup handlers.
     status = json.loads((root / "run-status.json").read_text())
-    if status.get("state") not in ("starting", "running") or status.get("expected_runs") != 22:
-        raise ValueError("run through run_experiment.sh with --expected-runs 22")
+    if status.get("state") not in ("starting", "running") or status.get("expected_runs") != len(jobs):
+        raise ValueError(f"run through run_experiment.sh with --expected-runs {len(jobs)}")
     if list((root / "formal").glob("*/**/gem5.log")):
         raise ValueError("refusing to overwrite/reuse an existing measurement; create a new experiment")
     common._stop_event.clear()
@@ -163,7 +218,7 @@ def main():
         for future in as_completed([executor.submit(run, job) for job in jobs]):
             results.append(future.result())
     (root / "runner-results.json").write_text(json.dumps(results, indent=2) + "\n")
-    return 0 if len(results) == 22 and all(r["complete"] for r in results) else 1
+    return 0 if len(results) == len(jobs) and all(r["complete"] for r in results) else 1
 
 
 if __name__ == "__main__":

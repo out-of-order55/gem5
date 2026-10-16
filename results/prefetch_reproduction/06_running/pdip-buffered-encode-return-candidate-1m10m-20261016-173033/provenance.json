@@ -1,0 +1,27 @@
+{
+  "repository": "/data1/GB/gem5",
+  "branch": "pdip",
+  "commit": "06c6716735b23153324b16adb9f1fdfce9e4435a",
+  "prepared_at": "2026-10-16T17:30:33.385926+08:00",
+  "sha256": "01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574",
+  "binary": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-buffered-encode-return-candidate-1m10m-20261016-173033/binary/gem5.fast",
+  "binary_origin": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/binary/gem5.fast",
+  "binary_build_source": "7628580fade227ba8aafdd1f00bdadde6a3ce017 plus captured source-pdip.patch, built before eefd7400a4; Python Return path from validated smoke",
+  "checkpoint_root": "/data2/cpu_workload/gem5/server_workload",
+  "scope": "11 candidate points only, 1M warmup + 10M ROI; reuse 11 previously accepted matching PDIP base points",
+  "base_returns": "ignored",
+  "buffered_returns": "included",
+  "normalization": "matched diagnostic PDIP base; raw VA, L2TLB1536/8, PTW off; not a standard PTW32 baseline registry version",
+  "candidate_encoding": true,
+  "encoding_payload_bits": 60,
+  "encoding_confidence_bits": 2,
+  "encoding_usefulness_feedback": false,
+  "previous_matrix": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642",
+  "smoke_evidence": {
+    "pdip": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/smoke/benchbase-twitter/pdip/simpoint-3",
+    "pdip-buffered": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-buffered-encode-return-smoke-20261016-172421/smoke/benchbase-twitter/pdip-buffered/simpoint-3"
+  },
+  "combination_smoke": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-buffered-encode-return-smoke-20261016-172421",
+  "reuse_baseline_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642",
+  "launch_authorization": "User explicitly authorized agent-side launch and candidate-only execution; this overrides repository user-start-only rule for this run"
+}

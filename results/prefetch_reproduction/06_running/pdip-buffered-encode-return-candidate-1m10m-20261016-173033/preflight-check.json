@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "new_jobs": 11,
+  "reused_baselines": 11,
+  "baseline_evidence_files_hashed": 55,
+  "baseline_reuse": "binary SHA, all runtime hashes, input fingerprints, selected points and complete simulator argv after artifact paths",
+  "shared_inputs": 59,
+  "smoke": "PASS fresh 10M encoded+buffered+Return and same-binary base replay",
+  "python_syntax": "PASS",
+  "wrapper_document": "PASS",
+  "argv": "PASS encoded candidate only 1M+10M",
+  "incomplete_gate": "PASS: 11 reused base alone cannot emit aggregate",
+  "formal_launch_authorized_by_user": true
+}
