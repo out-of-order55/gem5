@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "authored_diff_check": "passed",
+  "frozen_artifact_exclusions": [
+    ":(exclude)results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/source/**",
+    ":(exclude)results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/runtime-snapshot/**",
+    ":(exclude)results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/feature-only.patch"
+  ],
+  "reason": "Source patch context lines and preexisting snapshot EOF whitespace are preserved byte-for-byte; frozen manifest verified after archive; no source rewrite."
+}

@@ -1,0 +1,23 @@
+	Command being timed: "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/formal/benchbase-smallbank/buf/simpoint-1 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload benchbase-smallbank --sid 1 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java --pdip-table-sets 512 --pdip-table-assoc 8 --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-training-probability 25 --pdip-key-mode unified-trigger --pdip-include-returns --no-pdip-target-encoding-usefulness-feedback --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-virtual-targets --pdip-repeat-trigger-filter --fdip-repeat-trigger-filter --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000"
+	User time (seconds): 845.12
+	System time (seconds): 5.95
+	Percent of CPU this job got: 96%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 14:41.13
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 4011876
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1088119
+	Voluntary context switches: 5891
+	Involuntary context switches: 83876
+	Swaps: 0
+	File system inputs: 484800
+	File system outputs: 12824
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

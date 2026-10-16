@@ -1,0 +1,86 @@
+[verilator/buf] START
+[kafka.final/buf] START
+[verilator/encode] START
+[kafka.final/encode] START
+[ver[2026-10-16T13:20:56+00:00] state=running complete=0/33 discovered=33 incomplete=33 failed=0 pending=33
+[2026-10-16T13:21:11+00:00] state=running complete=0/33 discovered=33 incomplete=33 failed=0 pending=33
+[2026-10-16T13:21:26+00:00] state=running complete=0/33 discovered=33 incomplete=33 failed=0 pending=33
+[2026-10-16T13:21:41+00:00] state=running complete=0/33 discovered=33 incomplete=33 failed=0 pending=33
+[2026-10-16T13:21:57+00:00] state=running complete=0/33 discovered=33 incomplete=33 failed=0 pending=33
+[2026-10-16T13:22:12+00:00] state=running complete=0/33 discovered=33 incomplete=33 failed=0 pending=33
+[2026-10-16T13:22:27+00:00] state=running complete=0/33 discovered=33 incomplete=33 failed=0 pending=33
+[2026-10-16T13:22:42+00:00] state=running complete=0/33 discovered=33 incomplete=33 failed=0 pending=33
+[2026-10-16T13:22:57+00:00] state=running complete=0/33 discovered=33 incomplete=33 failed=0 pending=33
+[2026-10-16T13:23:12+00:00] state=running complete[tomcat.dacapo-new/buf] DONE
+[tomcat.dacapo-new/buf-encode] DONE
+[benchbase-twitter/buf] DONE
+[tomcat.dacapo-new/encode] DONE
+[benchbase-twitter/buf-encode] DONE
+[benchbase-twitter/encode] DONE
+[benchbase-ycsb/buf-encode] DONE
+[benchbase-voter/buf-encode] DONE
+[benchbase-ycsb/buf] DONE
+[benchbase-ycsb/encode] DONE
+[benchbase-voter/buf] DONE
+[benchbase-voter/encode] DONE
+[kafka.final/buf-encode] DONE
+[kafka.final/buf] DONE
+[kafka.final/encode] DONE
+[verilator/buf-encode] DONE
+[verilator/encode] DONE
+[verilator/buf] DONE
+[benchbase-tpcc2.no_security_features/encode] DONE
+[benchbase-tpcc2.no_security_features/buf] DONE
+[benchbase-tpcc2.no_security_features/buf-encode] DONE
+[benchbase-noop/encode] DONE
+[benchbase-noop/buf-encode] DONE
+[benchbase-noop/buf] DONE
+[benchbase-tatp/buf] DONE
+[benchbase-tatp/encode] DONE
+[benchbase-tatp/buf-encode] DONE
+[benchbase-sibench/buf-encode] DONE
+[benchbase-sibench/encode] DONE
+[benchbase-sibench/buf] DONE
+[benchbase-smallbank/encode] DONE
+[benchbase-smallbank/buf-encode] DONE
+[benchbase-smallbank/buf] DONE
+vered=33 incomplete=15 failed=0 pending=15
+[2026-10-16T13:25:57+00:00] state=running complete=20/33 discovered=33 incomplete=13 failed=0 pending=13
+[2026-10-16T13:26:12+00:00] state=running complete=21/33 discovered=33 incomplete=12 failed=0 pending=12
+[2026-10-16T13:26:27+00:00] state=running complete=21/33 discovered=33 incomplete=12 failed=0 pending=12
+[2026-10-16T13:26:42+00:00] state=running complete=21/33 discovered=33 incomplete=12 failed=0 pending=12
+[2026-10-16T13:26:57+00:00] state=running complete=21/33 discovered=33 incomplete=12 failed=0 pending=12
+[2026-10-16T13:27:12+00:00] state=running complete=23/33 discovered=33 incomplete=10 failed=0 pending=10
+[2026-10-16T13:27:27+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:27:42+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:27:57+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:28:12+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:28:27+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:28:42+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:28:57+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:29:12+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:29:27+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:29:43+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:29:58+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:30:13+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:30:28+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:30:43+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:30:58+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:31:13+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:31:28+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:31:43+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:31:58+00:00] state=running complete=24/33 discovered=33 incomplete=9 failed=0 pending=9
+[2026-10-16T13:32:13+00:00] state=running complete=26/33 discovered=33 incomplete=7 failed=0 pending=7
+[2026-10-16T13:32:28+00:00] state=running complete=27/33 discovered=33 incomplete=6 failed=0 pending=6
+[2026-10-16T13:32:43+00:00] state=running complete=27/33 discovered=33 incomplete=6 failed=0 pending=6
+[2026-10-16T13:32:58+00:00] state=running complete=27/33 discovered=33 incomplete=6 failed=0 pending=6
+[2026-10-16T13:33:13+00:00] state=running complete=27/33 discovered=33 incomplete=6 failed=0 pending=6
+[2026-10-16T13:33:28+00:00] state=running complete=30/33 discovered=33 incomplete=3 failed=0 pending=3
+[2026-10-16T13:33:43+00:00] state=running complete=30/33 discovered=33 incomplete=3 failed=0 pending=3
+[2026-10-16T13:33:58+00:00] state=running complete=30/33 discovered=33 incomplete=3 failed=0 pending=3
+[2026-10-16T13:34:13+00:00] state=running complete=30/33 discovered=33 incomplete=3 failed=0 pending=3
+[2026-10-16T13:34:28+00:00] state=running complete=30/33 discovered=33 incomplete=3 failed=0 pending=3
+[2026-10-16T13:34:43+00:00] state=running complete=30/33 discovered=33 incomplete=3 failed=0 pending=3
+[2026-10-16T13:34:58+00:00] state=running complete=30/33 discovered=33 incomplete=3 failed=0 pending=3
+[2026-10-16T13:35:13+00:00] state=running complete=31/33 discovered=33 incomplete=2 failed=0 pending=2
+[2026-10-16T13:35:28+00:00] state=complete complete=33/33 discovered=33 incomplete=0 failed=0 pending=0

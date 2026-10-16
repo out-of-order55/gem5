@@ -1,0 +1,17 @@
+{
+  "branch": "pdip",
+  "commit": "964255f40b8426043b2f3d7c9da80e6abbc568bf",
+  "start": "2026-10-16T21:09:17.044740+08:00",
+  "files": [
+    "src/mem/cache/prefetch/fdp.hh",
+    "src/mem/cache/prefetch/fdp.cc",
+    "src/mem/cache/prefetch/pdip.hh",
+    "src/mem/cache/prefetch/pdip.cc",
+    "src/mem/cache/prefetch/Prefetcher.py",
+    "src/mem/cache/prefetch/SConscript",
+    "gem5-configs/util/arguments.py",
+    "gem5-configs/util/cache_configs.py",
+    "gem5-configs/svr-simpoint-run-x86.py",
+    "results/prefetch_reproduction/EXPERIMENT_RESULTS.md"
+  ]
+}

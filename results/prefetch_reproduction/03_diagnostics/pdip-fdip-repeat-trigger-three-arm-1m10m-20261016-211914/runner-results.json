@@ -1,0 +1,200 @@
+[
+  {
+    "workload": "tomcat.dacapo-new",
+    "sid": 1,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "tomcat.dacapo-new",
+    "sid": 1,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "tomcat.dacapo-new",
+    "sid": 1,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-ycsb",
+    "sid": 3,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-voter",
+    "sid": 3,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-ycsb",
+    "sid": 3,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-ycsb",
+    "sid": 3,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-voter",
+    "sid": 3,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-voter",
+    "sid": 3,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "kafka.final",
+    "sid": 2,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "kafka.final",
+    "sid": 2,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "kafka.final",
+    "sid": 2,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "verilator",
+    "sid": 0,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "verilator",
+    "sid": 0,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "verilator",
+    "sid": 0,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tpcc2.no_security_features",
+    "sid": 2,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tpcc2.no_security_features",
+    "sid": 2,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tpcc2.no_security_features",
+    "sid": 2,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-noop",
+    "sid": 0,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-noop",
+    "sid": 0,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-noop",
+    "sid": 0,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tatp",
+    "sid": 0,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tatp",
+    "sid": 0,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-tatp",
+    "sid": 0,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-sibench",
+    "sid": 0,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-sibench",
+    "sid": 0,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-sibench",
+    "sid": 0,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-smallbank",
+    "sid": 1,
+    "arm": "encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-smallbank",
+    "sid": 1,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-smallbank",
+    "sid": 1,
+    "arm": "buf",
+    "complete": true
+  }
+]

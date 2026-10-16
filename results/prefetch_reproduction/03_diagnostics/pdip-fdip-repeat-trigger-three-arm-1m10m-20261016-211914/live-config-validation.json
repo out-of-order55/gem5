@@ -1,0 +1,237 @@
+{
+  "passed": true,
+  "configurations": 33,
+  "records": [
+    {
+      "run": "formal/benchbase-noop/buf/simpoint-0",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-noop/buf-encode/simpoint-0",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-noop/encode/simpoint-0",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-sibench/buf/simpoint-0",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-sibench/buf-encode/simpoint-0",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-sibench/encode/simpoint-0",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-smallbank/buf/simpoint-1",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-smallbank/buf-encode/simpoint-1",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-smallbank/encode/simpoint-1",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-tatp/buf/simpoint-0",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-tatp/buf-encode/simpoint-0",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-tatp/encode/simpoint-0",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-tpcc2.no_security_features/buf/simpoint-2",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-tpcc2.no_security_features/buf-encode/simpoint-2",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-tpcc2.no_security_features/encode/simpoint-2",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-twitter/buf/simpoint-3",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-twitter/buf-encode/simpoint-3",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-twitter/encode/simpoint-3",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-voter/buf/simpoint-3",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-voter/buf-encode/simpoint-3",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-voter/encode/simpoint-3",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-ycsb/buf/simpoint-3",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-ycsb/buf-encode/simpoint-3",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/benchbase-ycsb/encode/simpoint-3",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/kafka.final/buf/simpoint-2",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/kafka.final/buf-encode/simpoint-2",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/kafka.final/encode/simpoint-2",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/tomcat.dacapo-new/buf/simpoint-1",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/tomcat.dacapo-new/buf-encode/simpoint-1",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/tomcat.dacapo-new/encode/simpoint-1",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/verilator/buf/simpoint-0",
+      "arm": "buf",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/verilator/buf-encode/simpoint-0",
+      "arm": "buf-encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    },
+    {
+      "run": "formal/verilator/encode/simpoint-0",
+      "arm": "encode",
+      "pdip_filter": true,
+      "fdip_filter": true,
+      "include_returns": true
+    }
+  ]
+}

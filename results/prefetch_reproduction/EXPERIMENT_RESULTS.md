@@ -5627,3 +5627,66 @@ Noop+2.039%、Smallbank+1.507%改善较明显；Tomcat−0.495%、Voter−0.079%
 | GeoMean（仅IPC比值） | +0.035518% | — | — | — | — | — |
 
 当前最有证据支持的解释是：额外槽位大多未实际填满，新增PDIP供应中一部分对应FDIP归属减少，共同及时覆盖只小幅改善，且逐点收益与损失抵消。编码后的存储节省仍可能有硬件价值；本次模型没有将其转换为更多行/更短延迟，不能由IPC接近就判定编码无价值。若进一步拆原因，优先统计lookup加权的实际target数与每个第3/4目标的及时收益，并单独控制range拒绝、训练概率和target替换；本轮未启动这些新消融。
+
+## 2026-10-16: 可配置PDIP/FDIP最近发出trigger-line过滤，三组1M+10M
+
+实验`pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914`，类别03_diagnostics，**完成33/33，失败0、超时0、重试0、残留进程0**；正式运行2026-10-16 21:20:41–21:35:28 +08:00。用户明确授权agent直接运行、并发33。固定11点×buf/encode/buf-encode，1M warmup+10M ROI；三组纳入Return、PDIP/FDIP过滤均开启，编码issue-all。仅encode组为event-trigger训练，两组buf为committed buffer6/margin10。通用配置PDIP512×8/tag10/train25%、BTB8192、L2TLB1536/8、PTW cache off，无SQL/FEC/ideal/victim BTB；不是标准PTW32 baseline。
+
+实现已提交`c3d3757200d2ec6fdba7135e5804fb365a26c227`。新增`--pdip-repeat-trigger-filter`和`--fdip-repeat-trigger-filter`，默认均关闭。每路、每线程分别记录最近真正getPacket发出的虚拟line；后续相同line跳过候选生成，其他line发出替换，FetchSquash清空。PDIP比较FTQ实际查询line，训练buf不充当查询line；一次允许查询的全部target仍可发出。FDIP按每条候选line判断，跨line FTQ分别处理。squash epoch阻止旧队列请求发出时重新恢复记录。空闲周期及stats reset不清除记录；getPacket发出不保证cache接受，未增加硬件模拟延迟。
+
+构建通过，3/3单测、Twitter/SP3四组1M短测4/4通过。33正式运行均完成唯一`end of SimPoint interval`标记，实际config、两段stats及最终10M ROI正确，所有filter/epoch/FTQ/FEC/metricsV2闭合通过。disabled smoke两路新增六项计数全零；enabled suppress/update/flush非零。新统计来源core1 L1I prefetchers0=FDIP、prefetchers1=PDIP；IPC来自`board.processor.cores1.core`。二进制SHA256=`a0d2402e5a6f02550652d56f3f77d22b13430459c4ed4263916f5874f4711c7f`，配置、命令、输入指纹及脏源码快照已冻结。归档后完整离线验收再次通过。
+
+证据：[实验与命令](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/EXPERIMENT.md)、[wrapper完成状态](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/formal/run-status.json)、[正式验收及原始证据SHA](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/validation.json)、[进程验收](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/completion-process-validation.json)、[smoke验收](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/smoke-validation.json)、[逐臂33行CSV](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/per-arm.csv)、[逐点11行CSV](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/per-point.csv)、[求和计数与比例](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/pooled.json)、[PNG](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/comparison.png)/[PDF](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/comparison.pdf)。
+
+以下IPC相对**本轮开启过滤的buf**。准确率=(timelyUseful+lateUseful)/accepted；共同及时覆盖=FDIP+PDIP timelyEpisodes/shared demandEpisodes。比例分别从原始分子分母计算，不平均逐点百分数。
+
+| Workload/SP | buf IPC | encode IPC变化 | buf+encode IPC变化 | PDIP准确率 buf/encode/组合 % | 共同及时覆盖 buf/encode/组合 % |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| verilator/0 | 1.001457 | -0.598% | -0.025% | 86.983 / 81.330 / 86.331 | 92.093 / 91.744 / 92.020 |
+| kafka.final/2 | 0.548664 | -11.740% | -0.419% | 57.838 / 70.084 / 57.702 | 75.306 / 74.196 / 75.011 |
+| tpcc2/2 | 0.594766 | +0.949% | -0.136% | 33.513 / 43.444 / 32.239 | 64.141 / 64.204 / 64.229 |
+| tomcat.dacapo-new/1 | 0.618034 | +0.028% | +0.228% | 56.533 / 71.984 / 53.957 | 73.290 / 73.214 / 72.999 |
+| ycsb/3 | 0.862239 | -0.597% | -0.223% | 85.283 / 88.086 / 86.409 | 78.484 / 76.629 / 77.906 |
+| twitter/3 | 0.855930 | -0.437% | +0.213% | 85.984 / 90.503 / 85.172 | 78.582 / 77.764 / 79.279 |
+| voter/3 | 0.852476 | +0.285% | -0.086% | 87.624 / 89.424 / 86.803 | 80.152 / 79.703 / 80.954 |
+| smallbank/1 | 0.516740 | -3.477% | +0.403% | 64.820 / 70.729 / 63.669 | 71.942 / 67.639 / 72.402 |
+| tatp/0 | 0.561093 | -0.729% | +0.396% | 67.463 / 76.063 / 68.011 | 73.843 / 70.735 / 74.326 |
+| sibench/0 | 0.582356 | -1.170% | -0.144% | 71.396 / 77.612 / 71.289 | 74.783 / 72.459 / 74.589 |
+| noop/0 | 0.557257 | -5.697% | +0.748% | 59.247 / 65.633 / 58.626 | 65.579 / 62.574 / 66.208 |
+| GeoMean（仅IPC比值） | 1.000000x参照 | -2.174299% | +0.086308% | — | — |
+
+| Workload/SP | PDIP过滤率 buf/encode/组合 % | FDIP过滤率 buf/encode/组合 % |
+| --- | ---: | ---: |
+| verilator/0 | 0.042 / 0.098 / 0.049 | 1.208 / 1.199 / 1.211 |
+| kafka.final/2 | 0.315 / 0.202 / 0.707 | 0.467 / 0.778 / 0.969 |
+| tpcc2/2 | 0.253 / 0.179 / 0.269 | 0.434 / 0.432 / 0.429 |
+| tomcat.dacapo-new/1 | 0.397 / 0.299 / 0.459 | 0.563 / 0.632 / 0.875 |
+| ycsb/3 | 0.501 / 0.281 / 0.498 | 1.105 / 1.060 / 1.094 |
+| twitter/3 | 0.607 / 0.298 / 0.647 | 1.020 / 1.090 / 0.987 |
+| voter/3 | 0.406 / 0.290 / 0.443 | 1.017 / 1.079 / 1.007 |
+| smallbank/1 | 0.659 / 0.586 / 0.728 | 0.797 / 0.857 / 0.811 |
+| tatp/0 | 0.632 / 0.584 / 0.654 | 0.855 / 0.898 / 0.822 |
+| sibench/0 | 0.694 / 0.534 / 0.675 | 0.946 / 0.970 / 0.888 |
+| noop/0 | 0.496 / 0.370 / 0.462 | 0.592 / 0.617 / 0.558 |
+| 原始计数求和后的过滤率 | 0.479 / 0.370 / 0.524 | 0.831 / 0.879 / 0.865 |
+
+**三组共同开启过滤时，buf+encode与buf整体接近，encode(event)明显落后。** IPC GeoMean分别0%、−2.174299%、+0.086308%；buf+encode为5点上升、6点下降，每点单次不能宣称0.086%是稳定收益。encode为3点上升、8点下降，Kafka−11.740%、Noop−5.697%、Smallbank−3.477%较明显；该比较同时包含训练trigger与encoding的变化，不能将其全归因于encoding或新过滤。
+
+原始分子分母求和后，PDIP准确率buf/encode/组合=68.165945/74.681325/67.580690%，共同及时覆盖=75.888243/73.767971/76.095170%。encode准确率较高但及时供应减少：PDIP timelyUseful1,774,556→1,598,248，合计timelyEpisodes5,371,297→5,233,991；共同覆盖降低2.120272pp，与性能下降相容，不能将准确率提高等同于性能提高。buf+encode的PDIP timelyUseful为1,848,186，较buf增加4.149%，但共同timelyEpisodes仅到5,384,495（+0.246%）、覆盖增加0.206927pp；新增PDIP计数没有等比例变成共同及时覆盖。逐点全部指标及原始分母见CSV；这些计数不构成逐事件因果匹配。
+
+新增过滤本身已生效：三组PDIP suppressed/checks分别651,372/135,946,298、504,412/136,171,812、710,140/135,540,205；FDIP为1,687,210/203,076,760、1,789,942/203,615,987、1,754,526/202,875,822。所观察的过滤比例均不足1%，其中FDIP按candidate line而PDIP按FTQ查询计数，不能直接比较为相同机会。**本轮没有11点filter-off对照，不能据此给出过滤器独立speedup**，也不与历史不同SHA的base/buf拼接归一化。单次短ROI诊断，未做显著性、完整SimPoint权重或硬件PPA评估。
+
+从`/data1/GB/gem5`执行（完成目录禁止覆盖；新的测量须新ID）：
+
+```sh
+# 原始可复制launch argv，包含wrapper、33并发、11点三臂、3600秒/job与7200秒总上限
+cat results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/formal/launch-command.sh
+# 归档后的完整完成检查（wrapper status仅支持06_running）
+python3 results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/code/run_repeat_trigger_matrix.py analyze --root results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914
+# 全部验收、CSV和PNG/PDF重生成
+python3 results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/code/run_repeat_trigger_matrix.py analyze --root results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914
+# 汇总原始计数、比例及逐点表
+python3 util/prefetch_reproduction/plots/03_diagnostics/summarize_repeat_trigger_matrix.py --root results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914
+```
+
+拒绝的前置尝试`pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-210917`：四个短测均在配置启动阶段失败，新CLI位于parse_args之后；无测量数据。已修复顺序，由本实验替代；确认进程退出后删除旧拒绝目录。C++统计与binary未变。

@@ -1,0 +1,128 @@
+{
+  "passed": true,
+  "validated": 24,
+  "expected": 33,
+  "runs": [
+    {
+      "workload": "verilator",
+      "sid": 0,
+      "arm": "buf"
+    },
+    {
+      "workload": "verilator",
+      "sid": 0,
+      "arm": "encode"
+    },
+    {
+      "workload": "verilator",
+      "sid": 0,
+      "arm": "buf-encode"
+    },
+    {
+      "workload": "kafka.final",
+      "sid": 2,
+      "arm": "buf"
+    },
+    {
+      "workload": "kafka.final",
+      "sid": 2,
+      "arm": "encode"
+    },
+    {
+      "workload": "kafka.final",
+      "sid": 2,
+      "arm": "buf-encode"
+    },
+    {
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "arm": "buf"
+    },
+    {
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "arm": "encode"
+    },
+    {
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "arm": "buf-encode"
+    },
+    {
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "arm": "buf"
+    },
+    {
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "arm": "encode"
+    },
+    {
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "arm": "buf-encode"
+    },
+    {
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "arm": "buf"
+    },
+    {
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "arm": "encode"
+    },
+    {
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "arm": "buf-encode"
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "arm": "buf"
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "arm": "encode"
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "arm": "buf-encode"
+    },
+    {
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "arm": "buf"
+    },
+    {
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "arm": "encode"
+    },
+    {
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "arm": "buf-encode"
+    },
+    {
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "arm": "buf"
+    },
+    {
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "arm": "encode"
+    },
+    {
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "arm": "buf-encode"
+    }
+  ],
+  "aggregate_published": false
+}

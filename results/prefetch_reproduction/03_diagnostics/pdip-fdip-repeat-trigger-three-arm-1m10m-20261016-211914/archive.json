@@ -1,0 +1,8 @@
+{
+  "archived_at": "2026-10-16T13:39:18.748829+00:00",
+  "original_root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914",
+  "archived_root": "/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914",
+  "completed": 33,
+  "expected": 33,
+  "reason": "all completion/configuration/statistics/process gates passed; preserve original argv and frozen inputs unchanged"
+}

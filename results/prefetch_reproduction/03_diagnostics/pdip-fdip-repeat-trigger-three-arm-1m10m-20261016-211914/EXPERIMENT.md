@@ -3,11 +3,11 @@
 ## Identity and timing
 
 - Experiment ID: pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914
-- Status: ready
+- Status: complete (33/33 accepted; smoke4/4)
 - Purpose: 实现并验证可配置的PDIP/FDIP最近发出trigger-line重复过滤；完成buf、encode、buf+encode三组固定11点。
 - Hypothesis or question: 短循环重复FTQ line可能产生冗余候选及翻译。按真正getPacket发出记录最近line，后续相同line停止生成候选，FetchSquash清空；收益及代价待测。
 - Start time (ISO 8601 with timezone): 2026-10-16T21:18:25.963299+08:00
-- End time (ISO 8601 with timezone): pending completion
+- End time (ISO 8601 with timezone): 2026-10-16T21:35:28+08:00 (wrapper completion)
 - Replacement experiment, if rejected: none
 
 ## Source and binary
@@ -83,13 +83,24 @@
 
 ## Final result
 
-- Final status: smoke4/4 accepted; formal ready
-- Completed/total: 0/33 formal; 4/4 smoke
-- Failed or retried workloads: none
-- Evidence links: build.log, manifest.json, provenance.json, source/source.patch; pending smoke and formal evidence
-- Interpretation: pending accepted measurements
-- Causal/performance claims and limits: implementation tests passed; no performance claim yet
+- Final status: complete; formal started 2026-10-16T21:20:41+08:00 and ended 2026-10-16T21:35:28+08:00; acceptance checked after exit
+- Completed/total: 33/33 formal; 4/4 smoke; unit tests3/3
+- Failed or retried workloads: 0 failures, 0 timeouts, 0 retries; residual runner/wrapper/gem5 processes0 (completion-process-validation.json)
+- Evidence links: build.log, manifest.json, provenance.json, source/source.patch, smoke-validation.json, unit-validation.json, analysis/validation.json, completion-process-validation.json, formal/run-status.json
+- Interpretation: IPC GeoMean relative to current filtered buf: encode -2.174299%, buf-encode +0.086308%. PDIP pooled accuracy buf/encode/combined=68.165945/74.681325/67.580690%; combined timely coverage=75.888243/73.767971/76.095170%. All per-point metrics in analysis/per-arm.csv and per-point.csv; plots comparison.png/.pdf.
+- Causal/performance claims and limits: Three filtered strategies compared with identical binary and frozen inputs. No full-matrix filter-off control; do not infer isolated filter speedup or compare against historical different-SHA baseline. Single diagnostic sample per point; no significance claim.
 
 ## Rejected predecessor
 
 pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-210917: four config startup failures, CLI registered after parse_args; no measurements. All processes exited; replacement uses corrected runtime, same C++ binary. Old rejected artifacts deleted after replacement record.
+
+- Verified implementation commit: `c3d3757200d2ec6fdba7135e5804fb365a26c227`; intended feature delta only, unrelated staged entries preserved (index-preservation-validation.json).
+
+## Archive and offline reproduction
+
+- Final category/path: `/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914`. Archived after all33 acceptance and zero residual processes. Original absolute paths in manifest/command/log/provenance remain unchanged execution evidence.
+- Current frozen binary path: `/data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/binary/gem5.fast` (same SHA256).
+- The launch command above and formal/launch-command.sh record the exact original launch; existing outputs must never be overwritten. A fresh measurement requires a new timestamped directory and regenerated manifest.
+- Current completion check: `python3 /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/code/run_repeat_trigger_matrix.py analyze --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914`. Wrapper status is limited to active06_running paths; the offline validator checks all archived logs, configs, exits and stats.
+- Current full offline acceptance, CSV and PNG/PDF reproduction: `python3 /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/code/run_repeat_trigger_matrix.py analyze --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914`.
+- Current pooled counter/rate and per-point table reproduction: `python3 util/prefetch_reproduction/plots/03_diagnostics/summarize_repeat_trigger_matrix.py --root /data1/GB/gem5/results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914`.

@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "completed": 33,
+  "frozen_manifest_verified": true,
+  "raw_evidence_count": 231,
+  "binary_sha256": "a0d2402e5a6f02550652d56f3f77d22b13430459c4ed4263916f5874f4711c7f",
+  "offline_acceptance_after_move": "passed",
+  "summary_reproduction": "passed",
+  "plot_visual_review": "passed",
+  "archived_status_note": "outer wrapper status only supports 06_running; use offline acceptance for archived outputs"
+}

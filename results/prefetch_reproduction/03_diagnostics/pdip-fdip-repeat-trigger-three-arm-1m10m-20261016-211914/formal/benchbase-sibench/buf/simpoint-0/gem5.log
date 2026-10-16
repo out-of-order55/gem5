@@ -1,0 +1,43 @@
+Global frequency set at 1000000000000 ticks per second
+src/mem/dram_interface.cc:690: warn: DRAM device capacity (8192 Mbytes) does not match the address range assigned (4096 Mbytes)
+src/sim/kernel_workload.cc:46: info: kernel located at: /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:24] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:40] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:24] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:40] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:24] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:40] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:64] into equal-sized buckets. Rounding up.
+src/dev/serial/terminal.cc:174: warn: Sockets disabled, not accepting terminal connections
+src/dev/intel_8254_timer.cc:128: warn: Reading current count from inactive timer.
+src/base/remote_gdb.cc:418: warn: Sockets disabled, not accepting gdb connections
+src/sim/globals.cc:91: warn: **********************************************************
+src/sim/globals.cc:92: warn: !!! Checkpoint is missing the following version tags:
+src/sim/globals.cc:96: warn:   x86-legacy-float-aliases
+src/sim/globals.cc:100: warn: You might experience some issues when restoring and should run the checkpoint upgrader (util/cpt_upgrader.py) on your checkpoint
+src/sim/globals.cc:103: warn: **********************************************************
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version 25.1.0.1
+gem5 compiled Oct 16 2026 21:13:16
+gem5 started Oct 16 2026 21:20:42
+gem5 executing on devjz-ubt20-s01, pid 3491569
+command line: /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/binary/gem5.fast --outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/formal/benchbase-sibench/buf/simpoint-0 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/runtime-snapshot/gem5-configs/svr-simpoint-run-x86.py --workload benchbase-sibench --sid 0 --kernel /data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel --disk /data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img --checkpoint-dir /data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java --simpoint-dir /data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java --pdip-table-sets 512 --pdip-table-assoc 8 --disable-ptw-cache --l2-tlb-entries 1536 --l2-tlb-latency 8 --pdip-training-probability 25 --pdip-key-mode unified-trigger --pdip-include-returns --no-pdip-target-encoding-usefulness-feedback --pdip-buffered-trigger-training --pdip-buffered-trigger-entries 6 --pdip-buffered-trigger-queue-margin 10 --pdip-virtual-targets --pdip-repeat-trigger-filter --fdip-repeat-trigger-filter --btb-entries 8192 --l2-rp lru --pdip --warmup-insts 1000000 --measurement-insts 10000000
+
+info: Standard input is not a terminal, disabling listeners.
+Starting SimPoint 0: warmup=1000000, measurement=10000000, FDP enabled, PDIP enabled, UDP disabled, D-JOLT disabled, UFTQ disabled, EIP off
+warn: board.cache_hierarchy.l1icaches0.prefetcher adopting orphan SimObject param 'prefetchers'
+warn: board.cache_hierarchy.l1icaches1.prefetcher adopting orphan SimObject param 'prefetchers'
+warn: board.cache_hierarchy.l1icaches2.prefetcher adopting orphan SimObject param 'prefetchers'
+warn: board.workload.acpi_description_table_pointer.rsdt adopting orphan SimObject param 'entries'
+src/arch/x86/interrupts.cc:530: hack: Assuming logical destinations are 1 << id.
+end of warmup, starting to simulate SimPoint
+end of SimPoint interval
+Ran SimPoint 0 with weight 0.662983

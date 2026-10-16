@@ -1,0 +1,26 @@
+[
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "arm": "buf",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "arm": "buf-encode",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "arm": "buf-off",
+    "complete": true
+  },
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "arm": "encode",
+    "complete": true
+  }
+]
