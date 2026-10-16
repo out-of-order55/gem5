@@ -1,0 +1,7 @@
+{
+  "requested_at": "2026-10-16T13:55:52.621865+00:00",
+  "reason": "User explicitly requests direct comparison against existing PDIP base; stop unnecessary supplementary baseline.",
+  "signal": "SIGINT",
+  "wrapper_pid": 4127733,
+  "exclude_from_comparison": true
+}

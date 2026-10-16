@@ -5690,3 +5690,102 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/summarize_repeat_trigger
 ```
 
 拒绝的前置尝试`pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-210917`：四个短测均在配置启动阶段失败，新CLI位于parse_args之后；无测量数据。已修复顺序，由本实验替代；确认进程退出后删除旧拒绝目录。C++统计与binary未变。
+
+## 2026-10-16: 三组repeat过滤直接对比已有PDIP base逐点分析
+
+状态：**离线分析完成，已有11个PDIP base+33个候选全部重新验收44/44**。按用户明确要求直接复用已有PDIP数据，不新增测量；base为FDIP+PDIP event-trigger/raw VA、忽略Return，buf/encoding/重复过滤关闭；三候选纳入Return并开启PDIP/FDIP重复过滤，encode为issue-all。11固定点、1M+10M、输入fingerprints完全一致。base来自[03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642](03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642/EXPERIMENT.md)，binary SHA01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574；候选SHAa0d2402e5a6f02550652d56f3f77d22b13430459c4ed4263916f5874f4711c7f。**用户指定的跨版本现有数据对比，不用于隔离过滤器/Return/编码的独立因果收益，也不注册为新的同二进制baseline。**
+
+刚补跑的同二进制baseline已按用户纠正停止：7/11完成，4/11取消，全部相关进程退出；整批补充数据排除于本次对比。取消记录保留于[EXPERIMENT.md](06_running/pdip-repeat-trigger-vs-pdip-base-1m10m-20261016-214920/EXPERIMENT.md)与[进程验收](06_running/pdip-repeat-trigger-vs-pdip-base-1m10m-20261016-214920/cancellation-validation.json)，不删除已有有效数据。
+
+证据：[44行逐臂诊断CSV](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/pdip-reference/workload-diagnostics.csv)、[原始stats/config/argv/退出文件SHA及输入一致性](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/pdip-reference/workload-diagnostics-validation.json)、[原始计数求和与比例](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/pdip-reference/pooled-pdip.json)、[PNG](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/pdip-reference/comparison-pdip.png)/[PDF](03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/pdip-reference/comparison-pdip.pdf)。全用core1最终完整reset ROI；两段stats、exit0、唯一结束标记、actual config、FEC/metricsV2/共享episode闭合逐个重查，未使用被取消补跑任务。
+
+| Workload/SP | PDIP IPC | buf/PDIP | encode/PDIP | buf+encode/PDIP |
+| --- | ---: | ---: | ---: | ---: |
+| verilator/0 | 0.996038 | +0.544% | -0.057% | +0.519% |
+| kafka.final/2 | 0.548339 | +0.059% | -11.688% | -0.360% |
+| tpcc2/2 | 0.592076 | +0.454% | +1.407% | +0.317% |
+| tomcat.dacapo-new/1 | 0.619278 | -0.201% | -0.173% | +0.026% |
+| ycsb/3 | 0.854132 | +0.949% | +0.346% | +0.724% |
+| twitter/3 | 0.852541 | +0.397% | -0.041% | +0.611% |
+| voter/3 | 0.850846 | +0.192% | +0.477% | +0.105% |
+| smallbank/1 | 0.496823 | +4.009% | +0.392% | +4.428% |
+| tatp/0 | 0.553888 | +1.301% | +0.562% | +1.702% |
+| sibench/0 | 0.573208 | +1.596% | +0.407% | +1.450% |
+| noop/0 | 0.521759 | +6.803% | +0.719% | +7.602% |
+| GeoMean | 1x参照 | +1.444421% | -0.761284% | +1.531976% |
+
+| Workload/SP | 准确率 PDIP/buf/encode/组合 % | 共同及时覆盖 PDIP/buf/encode/组合 % |
+| --- | ---: | ---: |
+| verilator/0 | 83.668 / 86.983 / 81.330 / 86.331 | 91.799 / 92.093 / 91.744 / 92.020 |
+| kafka.final/2 | 69.405 / 57.838 / 70.084 / 57.702 | 74.082 / 75.306 / 74.196 / 75.011 |
+| tpcc2/2 | 43.813 / 33.513 / 43.444 / 32.239 | 64.443 / 64.141 / 64.204 / 64.229 |
+| tomcat.dacapo-new/1 | 70.962 / 56.533 / 71.984 / 53.957 | 72.240 / 73.290 / 73.214 / 72.999 |
+| ycsb/3 | 89.575 / 85.283 / 88.086 / 86.409 | 77.307 / 78.484 / 76.629 / 77.906 |
+| twitter/3 | 92.680 / 85.984 / 90.503 / 85.172 | 78.529 / 78.582 / 77.764 / 79.279 |
+| voter/3 | 89.495 / 87.624 / 89.424 / 86.803 | 78.763 / 80.152 / 79.703 / 80.954 |
+| smallbank/1 | 72.098 / 64.820 / 70.729 / 63.669 | 68.252 / 71.942 / 67.639 / 72.402 |
+| tatp/0 | 77.374 / 67.463 / 76.063 / 68.011 | 71.053 / 73.843 / 70.735 / 74.326 |
+| sibench/0 | 80.023 / 71.396 / 77.612 / 71.289 | 71.826 / 74.783 / 72.459 / 74.589 |
+| noop/0 | 67.020 / 59.247 / 65.633 / 58.626 | 62.379 / 65.579 / 62.574 / 66.208 |
+
+| Workload/SP/arm | 覆盖变化pp | PDIP及时预取变化 | 无用预取变化 | L1I miss变化 | I-cache等待变化 | ITLB等待变化 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| verilator/0/buf | +0.294 | +10.91% | -16.84% | -4.78% | -0.95% | -7.06% |
+| verilator/0/encode | -0.054 | +8.18% | +27.50% | +0.37% | +0.04% | -9.75% |
+| verilator/0/buf-encode | +0.221 | +20.99% | -4.34% | -3.71% | -0.95% | -12.35% |
+| kafka.final/2/buf | +1.224 | +17.65% | +87.55% | -4.20% | +0.62% | -2.40% |
+| kafka.final/2/encode | +0.114 | +16.62% | +13.49% | +1.90% | +1.44% | -5.87% |
+| kafka.final/2/buf-encode | +0.929 | +18.48% | +90.77% | -1.79% | +0.95% | -7.88% |
+| tpcc2/2/buf | -0.302 | -6.75% | +34.74% | -0.14% | -0.38% | -12.86% |
+| tpcc2/2/encode | -0.239 | +0.55% | +2.25% | -0.81% | -1.55% | -1.12% |
+| tpcc2/2/buf-encode | -0.214 | +2.44% | +57.52% | +2.30% | +0.40% | -11.96% |
+| tomcat.dacapo-new/1/buf | +1.050 | +12.86% | +101.63% | -1.52% | +0.59% | +1.54% |
+| tomcat.dacapo-new/1/encode | +0.974 | -0.00% | -4.96% | -3.81% | +0.69% | -2.61% |
+| tomcat.dacapo-new/1/buf-encode | +0.759 | +8.25% | +116.03% | -1.40% | +0.37% | +6.02% |
+| ycsb/3/buf | +1.177 | +19.81% | +68.83% | -5.94% | -1.85% | -1.93% |
+| ycsb/3/encode | -0.678 | +0.58% | +20.87% | +4.00% | -0.87% | +1.52% |
+| ycsb/3/buf-encode | +0.599 | +23.82% | +59.37% | -2.23% | -1.72% | +1.13% |
+| twitter/3/buf | +0.053 | +19.18% | +140.09% | +2.00% | -1.09% | -3.25% |
+| twitter/3/encode | -0.766 | +5.57% | +44.01% | +5.91% | +0.15% | -6.06% |
+| twitter/3/buf-encode | +0.750 | +19.71% | +154.96% | -0.87% | -1.06% | -0.34% |
+| voter/3/buf | +1.389 | +22.36% | +41.03% | -8.04% | -1.16% | -2.70% |
+| voter/3/encode | +0.940 | +12.98% | +12.19% | -6.59% | -0.97% | +1.26% |
+| voter/3/buf-encode | +2.191 | +28.26% | +59.48% | -10.03% | -1.57% | +3.00% |
+| smallbank/1/buf | +3.690 | +18.51% | +52.15% | -8.52% | -5.69% | +10.59% |
+| smallbank/1/encode | -0.613 | +3.76% | +13.89% | +2.73% | -0.58% | +10.68% |
+| smallbank/1/buf-encode | +4.150 | +22.02% | +64.91% | -11.24% | -6.24% | +22.38% |
+| tatp/0/buf | +2.790 | +11.17% | +68.54% | -7.05% | -2.36% | +3.38% |
+| tatp/0/encode | -0.318 | +1.16% | +10.59% | +0.42% | -0.96% | +3.84% |
+| tatp/0/buf-encode | +3.273 | +17.28% | +73.79% | -9.17% | -3.23% | +12.85% |
+| sibench/0/buf | +2.957 | +10.03% | +63.46% | -10.05% | -2.50% | -10.01% |
+| sibench/0/encode | +0.633 | +2.13% | +19.56% | -2.71% | -0.40% | -4.15% |
+| sibench/0/buf-encode | +2.763 | +14.88% | +71.76% | -9.13% | -2.93% | -12.12% |
+| noop/0/buf | +3.200 | +21.29% | +49.82% | -7.83% | -7.16% | -2.97% |
+| noop/0/encode | +0.195 | +4.40% | +12.49% | -1.54% | -1.35% | +6.46% |
+| noop/0/buf-encode | +3.829 | +29.02% | +64.08% | -8.91% | -8.10% | -3.09% |
+
+准确率=(PDIP及时+迟到useful)/accepted；共同及时覆盖=(FDIP+PDIP timelyEpisodes)/shared demandEpisodes。11点分子分母求和后，PDIP/base、buf、encode、组合准确率76.031037/68.165945/74.681325/67.580690%，共同及时覆盖73.809158/75.888243/73.767971/76.095170%。GeoMean仅用于IPC比值，未对准确率或覆盖率取几何平均。
+
+逐点解读（均相对已有PDIP；以下是计数支持的方向，不是独立消融因果证明）：
+
+1. **Verilator**：buf+0.544%、组合+0.519%；原共同覆盖已91.799%，新增空间较小。buf覆盖+0.294pp、I-cache等待−0.95%；组合PDIP timelyUseful增加20.99%，但共同覆盖仅+0.221pp，未比buf再增加整体收益。encode覆盖−0.054pp、IPC−0.057%，近似持平。
+2. **Kafka**：encode−11.688%是主要异常；共同覆盖反而+0.114pp，不能用覆盖下降解释。总cycles增加2,413,635，I-cache等待只增加59,262、ITLB等待减少17,666；rename Blocked增加2,518,486、decode Blocked增加2,361,286，冲突load计数+53.79%、ROBFullEvents+285.50%。主要增量体现在后端阻塞，尚无事件轨迹证明预取如何触发，且这些计数互相重叠不可相加。buf接近持平；组合−0.360%伴随I-cache等待+0.95%、unused+90.77%，并非覆盖增加就必然加速。
+3. **TPCC2**：encode+1.407%最佳，I-cache等待−1.55%、commit分支误预测−1.09%；即使共同覆盖−0.239pp仍加速，表明覆盖比例不能表达关键miss时序。buf/组合仅+0.454/+0.317%；组合unused+57.52%，I-cache等待反而+0.40%，部分同时伴随ITLB等待−11.96%。不能用单一计数解释净周期。
+4. **Tomcat**：buf−0.201%、encode−0.173%、组合+0.026%，幅度很小。共同覆盖均增加0.759–1.050pp，但I-cache等待均上升0.37–0.69%。两组buf unused超过翻倍；覆盖提升没有直接改善关键等待，单次结果不宜判定稳定胜负。
+5. **YCSB**：buf+0.949%最佳，覆盖+1.177pp、L1I miss−5.94%、I-cache等待−1.85%；组合+0.724%，覆盖改善较buf少，且ITLB等待相对PDIP从buf的−1.93%变为+1.13%。encode仅+0.346%，共同覆盖反而−0.678pp，I-cache等待仍减少0.87%，说明时序/需求构成也有影响。
+6. **Twitter**：组合+0.611%最佳，覆盖+0.750pp、I-cache等待−1.06%；buf+0.397%，覆盖仅+0.053pp。encode−0.041%接近持平，覆盖−0.766pp、I-cache等待+0.15%，方向相容。PDIP own timely计数不能替代两路共同覆盖。
+7. **Voter**：encode+0.477%最佳；组合共同覆盖增加最多（+2.191pp）、L1I miss−10.03%，IPC却仅+0.105%。组合decode Blocked增加50,538cycles、ITLB等待增加1,995cycles，是收益受限的上下文，不能把两者加成性能损失或认定仅由encoding引起。
+8. **Smallbank**：buf+4.009%、组合+4.428%，收益明显。组合覆盖68.252%→72.402%，L1I miss−11.24%、I-cache等待减少507,917cycles；ITLB等待增加42,835cycles（+22.38%）。前端供应改善方向清楚，但准确率降至63.669%，体现更多流量换取及时覆盖，而非靠准确率提高。
+9. **TATP**：buf+1.301%、组合+1.702%；组合覆盖+3.273pp，L1I miss−9.17%、I-cache等待减少226,626cycles，同时ITLB等待增加39,309cycles。encode仅+0.562%，未取得两组buf的共同覆盖增量。
+10. **Sibench**：buf+1.596%、组合+1.450%，buf略好。组合相对PDIP仍有覆盖+2.763pp、I-cache等待−2.93%、ITLB等待−12.12%的改善；但覆盖比buf低0.194pp，decode Blocked比buf多25,550cycles。该轻微回退不能仅由L1I miss或等待总数完整分解。
+11. **Noop**：buf+6.803%、组合+7.602%，是最大收益点。组合覆盖62.379%→66.208%，PDIP timelyUseful+29.02%、I-cache等待−8.10%，总cycles减少1,354,136。准确率却67.020%→58.626%、unused+64.08%；本点更充分及时供应比单独降低无用率更有利。encode只有+0.719%，共同覆盖仅+0.195pp。
+
+本轮数值上组合GeoMean最高，但与buf仅差0.086%（组间比较），不据单次运行宣称稳定优势。Noop/Smallbank贡献主要收益，Kafka的event+encode是主要回退点。当前仍不能区分filter、Return纳入、trigger策略与编码训练/替换变化的独立贡献；硬件PPA与重复显著性未测。
+
+从`/data1/GB/gem5`重放全部44验收、CSV、PNG/PDF：
+
+```sh
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_repeat_trigger_workloads.py --candidate-root results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914 --baseline-root results/prefetch_reproduction/03_diagnostics/pdip-buffered-return-11point-1m10m-20261016-164642 --out results/prefetch_reproduction/03_diagnostics/pdip-fdip-repeat-trigger-three-arm-1m10m-20261016-211914/analysis/pdip-reference
+```
+
+此步骤仅离线分析完整数据，启动命令不适用；现有结果及冻结命令不改写。
