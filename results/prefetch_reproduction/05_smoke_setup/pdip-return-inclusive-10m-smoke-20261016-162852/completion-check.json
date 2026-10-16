@@ -1,0 +1,15 @@
+{
+  "completed": 2,
+  "total": 2,
+  "failures": 0,
+  "retries": 0,
+  "residual_processes": [],
+  "sqlite_files": 0,
+  "config_difference_from_old": {
+    "ignore_returns": [
+      true,
+      false
+    ]
+  },
+  "end": "2026-10-16T16:33:00+08:00"
+}

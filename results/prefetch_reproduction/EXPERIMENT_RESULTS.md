@@ -5217,3 +5217,57 @@ python3 results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-ptw8-restart-
 - build/static：`scons build/X86/gem5.fast -j16` 成功，`git diff --check` 和 analyzer py_compile 成功。
 
 未启动正式矩阵；单 workload smoke 不发布 suite GeoMean 或一般性能结论。
+
+
+## pdip-return-inclusive-10m-smoke-20261016-162852
+
+状态：**完成并通过验证，2/2**；类别 `05_smoke_setup`。按用户要求纳入 Return：新增 `--pdip-include-returns`，贯通 runner/config/hierarchy 到现有 `ignore_returns=false`，同时作用于 event、buffered committed resteer 和 last-taken。保留历史默认和结果以冻结旧基线。Twitter/SP3，两臂各10M、无独立warmup、jobs2、timeout600s；复用同SHA binary，其他配置与1541 smoke匹配。
+
+- 实验文档：[pdip-return-inclusive-10m-smoke-20261016-162852](05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852/EXPERIMENT.md)。
+- 启动：`util/prefetch_reproduction/run_experiment.sh run --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-return-inclusive-10m-smoke-20261016-162852/smoke --expected-runs 2 --jobs 2 --marker "end of short instruction test" --interval 10 --wall-timeout 1800 -- python3 /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-return-inclusive-10m-smoke-20261016-162852/run_smoke.py`。
+- 完成检查：`util/prefetch_reproduction/run_experiment.sh status --out /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-return-inclusive-10m-smoke-20261016-162852/smoke`。
+- 分析/CSV/PNG/PDF：`python3 util/prefetch_reproduction/plots/05_smoke_setup/analyze_pdip_committed_buffer_smoke.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-return-inclusive-10m-smoke-20261016-162852 --include-returns`。
+- 验证：actual config ignore_returns=false，两臂 Return context FEC>0，bufferedRedirectIgnored=0，候选分类/selection/accepted/translation/PFQ闭合；只报告单工作负载 smoke 结果。
+
+
+## Validated completion
+
+- End time: 2026-10-16T16:33:00+08:00. Complete 2/2, failures0, simulation retries0; wrapper and gem5 exit0, exactly one short-test marker per arm and one complete stats block. No DB or matching residual runner/gem5 process.
+- Initial wrapper invocation rejected before gem5 launch because the preflight completion-marker label lacked the exact required field name. Corrected the document and launched; no rejected simulation artifacts or mixed measurements.
+- py_compile (five changed Python files), gem5 config --help, runner --dry-run argument propagation, diff check and analyzer all passed. No C++ change/new statistics; reused the same frozen binary deliberately.
+- Actual measurement PDIP differs from matching historical arm only by ignore_returns true to false. Both new arms validate false, positive Return context FECs, bufferedRedirectIgnored=0, and all documented lifecycle/classification/selection/sample closures.
+
+| Twitter/SP3/10M metric | PDIP incl Return | Buffered incl Return |
+| --- | ---: | ---: |
+| instructions | 10000007 | 10000001 |
+| cycles | 12017794 | 11933584 |
+| IPC | 0.8321000509744134 | 0.837971308535642 |
+| Return context FECs (FTQ metadata) | 21619 | 22538 |
+| ignored Return redirects | 0 | 0 |
+| redirect candidates before commit | 0 | 363876 |
+| squashed candidates | 0 | 55850 |
+| refill assignments | 0 | 95007 |
+| finalizedFECs | 42347 | 34127 |
+| criticalBlocks | 6475 | 4295 |
+| trainingEvents | 1599 | 1060 |
+| accepted | 117344 | 133536 |
+| timelyUseful | 97540 | 112324 |
+| lateUseful | 8236 | 3466 |
+| unused evicted | 11560 | 17727 |
+| targetTranslationRequests | 1977299 | 2760705 |
+| droppedCacheSnoop | 1726938 | 2497812 |
+| PFQ enqueued | 200828 | 236788 |
+
+| Buffered age metric, same workload/binary | Return excluded (1541 smoke) | Return included |
+| --- | ---: | ---: |
+| median cycles | 156 | 35 |
+| mean cycles | 472.9887069911037 | 51.438925552854 |
+| assignments | 98468 | 95007 |
+| over1000 count | 13849 | 165 |
+| over1000 fraction | 0.1406446764431084 | 0.0017367141368530739 |
+
+新两臂 buffered/PDIP IPC = 1.007055951（+0.705595%）；cycles减少84,210（约0.701%）。历史不含Return时对应比值约0.993155。Return纳入后年龄长尾显著缩短，支持此前ignore_returns使更新稀疏的诊断。注意同时改变resteer和last-taken资格；没有拆分二者的贡献。unused从历史buffered的10,061增至17,727，不能宣称早期驱逐问题已消除或以年龄缩短解释全部性能变化。仅为Twitter/SP3的10M短测，无独立warmup，无suite结论或可复用基线注册。
+
+历史默认保留以冻结现有baseline；当前及后续本对照显式使用 --pdip-include-returns。
+
+原始输出：`/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852/smoke`；[逐臂CSV](05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852/analysis/metrics.csv)、[验证](05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852/analysis/validation.json)、[PNG](05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852/analysis/comparison.png)、[PDF](05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852/analysis/comparison.pdf)。当前完成检查/分析/绘图命令：`python3 util/prefetch_reproduction/plots/05_smoke_setup/analyze_pdip_committed_buffer_smoke.py --root /data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-return-inclusive-10m-smoke-20261016-162852 --include-returns`。

@@ -62,7 +62,7 @@ def stats(path):
     return blocks[0]
 
 
-def analyze(root):
+def analyze(root, include_returns=False):
     out = root / "analysis"
     out.mkdir(exist_ok=True)
     rows = []
@@ -79,6 +79,7 @@ def analyze(root):
         for key, value in dict(enabled=True, monitor_only=False,
                                event_trigger_training=not enabled,
                                buffered_trigger_training=enabled,
+                               ignore_returns=not include_returns,
                                virtual_targets=True, tag_bits=10,
                                training_probability=25,
                                pdip_key_mode="unified-trigger",
@@ -99,6 +100,29 @@ def analyze(root):
         s = stats(run / "stats.txt")
         row = dict(workload="benchbase-twitter", simpoint=3, arm=arm)
         row.update({f: int(s[PDIP + f]) for f in FIELDS})
+        row["returnContextFecs"] = int(
+            s[PDIP + "fecEventsByTriggerBranchType::Return"])
+        if include_returns:
+            assert row["returnContextFecs"] > 0, (arm, "return context missing")
+            assert row["bufferedRedirectIgnored"] == 0
+        lead = {int(k.rsplit("::", 1)[1]): int(v) for k, v in s.items()
+                if k.startswith(PDIP + "bufferedTriggerLeadCycles::")
+                and k.rsplit("::", 1)[1].isdigit()}
+        samples = sum(lead.values())
+        assert samples == row["bufferedTriggerSelected"]
+        row["bufferedLeadSamples"] = samples
+        row["bufferedLeadMeanCycles"] = (
+            sum(age * count for age, count in lead.items()) / samples
+            if samples else 0)
+        row["bufferedLeadOver1000"] = sum(
+            count for age, count in lead.items() if age > 1000)
+        cumulative = 0
+        row["bufferedLeadMedianCycles"] = 0
+        for age, count in sorted(lead.items()):
+            cumulative += count
+            if cumulative * 2 >= samples:
+                row["bufferedLeadMedianCycles"] = age
+                break
         for f in V2_FIELDS:
             row[f] = int(s[PDIP + "prefetchMetricsV2." + f])
         row["instructions"] = int(s[CORE + "commitStats0.numInsts"])
@@ -131,6 +155,7 @@ def analyze(root):
     provenance = json.loads((root / "provenance.json").read_text())
     assert hashlib.sha256((root / "binary/gem5.fast").read_bytes()).hexdigest() == provenance["sha256"]
     validation = dict(passed=True, completed=2, total=2, stats_blocks_per_run=1,
+                      include_returns=include_returns,
                       configured_pdip=PDIP[:-1], configured_core=CORE[:-1],
                       binary_sha256=provenance["sha256"], arms=rows)
     (out / "validation.json").write_text(json.dumps(validation, indent=2) + "\n")
@@ -160,4 +185,7 @@ def analyze(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    analyze(parser.parse_args().root.resolve())
+    parser.add_argument("--include-returns", action="store_true",
+                        help="Require return-inclusive configuration and activity.")
+    args = parser.parse_args()
+    analyze(args.root.resolve(), include_returns=args.include_returns)

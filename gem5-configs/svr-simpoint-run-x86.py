@@ -205,6 +205,7 @@ board = X86Board(
         pdip_trigger_position=args.pdip_trigger_position,
         pdip_key_mode=args.pdip_key_mode,
         pdip_event_trigger_training=args.pdip_event_trigger_training,
+        pdip_include_returns=args.pdip_include_returns,
         pdip_targets_per_entry=args.pdip_targets_per_entry,
         pdip_timely_trigger=args.pdip_timely_trigger,
         pdip_timely_trigger_history_entries=(

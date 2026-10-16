@@ -321,6 +321,13 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-include-returns",
+    action="store_true",
+    help="Include return branches in PDIP redirect and committed last-taken "
+         "triggers, including committed buffered resteers.",
+)
+
+parser.add_argument(
     "--pdip-event-trigger-training",
     action="store_true",
     help="Train on an applied redirect or last committed taken branch line; "

@@ -1,0 +1,9 @@
+{
+  "commit": "eefd7400a4fd029749d5116b8dece0d2af25eb44",
+  "branch": "pdip",
+  "sha256": "01cfefce35b8c1bdd36129c12bc1a90d1430c10cadf1ac2bb54980eed2900574",
+  "binary": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-return-inclusive-10m-smoke-20261016-162852/binary/gem5.fast",
+  "scope": "benchbase-twitter simpoint-3; two 10M short tests; no separate warmup; returns included in both arms",
+  "start": "2026-10-16T16:28:52.767026+08:00",
+  "binary_origin": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/pdip-buffered-canonical-fec-v2-10m-smoke-20261016-1541/provenance.json"
+}

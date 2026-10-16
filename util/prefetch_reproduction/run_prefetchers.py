@@ -262,6 +262,9 @@ def main() -> int:
     parser.add_argument("--pdip-profile", choices=tuple(PDIP_PROFILES),
                         default="baseline",
                         help="PDIP table/training ablation profile.")
+    parser.add_argument("--pdip-include-returns", action="store_true",
+                        help="Include returns in PDIP event, buffered and "
+                             "committed last-taken triggers.")
     parser.add_argument("--pdip-buffered-trigger-queue-margin", type=int, default=10,
                         help="PQ margin in cycles for the buffered-trigger profile.")
     parser.add_argument(
@@ -308,6 +311,8 @@ def main() -> int:
         parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
     pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
+    if args.pdip_include_returns:
+        pdip_options = (*pdip_options, "--pdip-include-returns")
     if args.ptw_cache_size is not None:
         # Replace the profile's capacity rather than emitting duplicate flags.
         options = list(pdip_options)

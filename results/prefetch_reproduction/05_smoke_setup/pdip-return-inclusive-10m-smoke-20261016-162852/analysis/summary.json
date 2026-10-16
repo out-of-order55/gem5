@@ -1,0 +1,39 @@
+{
+  "ready": true,
+  "arms": [
+    {
+      "arm": "pdip",
+      "workload": "benchbase-twitter",
+      "simpoint": 3,
+      "instructions": 10000007,
+      "cycles": 12017794,
+      "ipc": 0.8321000509744134,
+      "accepted": 117344,
+      "acceptedRefills": 117344,
+      "outstandingInflight": 0,
+      "translationStarted": 1977299,
+      "queueIssued": 146811,
+      "timelyUseful": 97540,
+      "lateUseful": 8236,
+      "bufferedTriggerSelected": 0
+    },
+    {
+      "arm": "pdip-buffered",
+      "workload": "benchbase-twitter",
+      "simpoint": 3,
+      "instructions": 10000001,
+      "cycles": 11933584,
+      "ipc": 0.837971308535642,
+      "accepted": 133536,
+      "acceptedRefills": 133536,
+      "outstandingInflight": 0,
+      "translationStarted": 2760705,
+      "queueIssued": 173797,
+      "timelyUseful": 112324,
+      "lateUseful": 3466,
+      "bufferedTriggerSelected": 95007
+    }
+  ],
+  "accepted_ratio_buffered_over_pdip": 1.1379874556858467,
+  "queue_issued_ratio_buffered_over_pdip": 1.1838145643037647
+}

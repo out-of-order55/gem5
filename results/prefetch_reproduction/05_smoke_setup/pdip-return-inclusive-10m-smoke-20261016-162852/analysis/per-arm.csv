@@ -1,0 +1,3 @@
+arm,workload,simpoint,instructions,cycles,ipc,accepted,acceptedRefills,outstandingInflight,translationStarted,queueIssued,timelyUseful,lateUseful,bufferedTriggerSelected
+pdip,benchbase-twitter,3,10000007,12017794,0.8321000509744134,117344,117344,0,1977299,146811,97540,8236,0
+pdip-buffered,benchbase-twitter,3,10000001,11933584,0.837971308535642,133536,133536,0,2760705,173797,112324,3466,95007
