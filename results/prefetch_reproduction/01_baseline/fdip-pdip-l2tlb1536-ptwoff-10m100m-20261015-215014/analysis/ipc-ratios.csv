@@ -1,0 +1,13 @@
+workload,pdip_over_fdip
+verilator,1.0163187557626547
+kafka.final,0.9732034344606555
+benchbase-tpcc2.no_security_features,1.0375429552251518
+tomcat.dacapo-new,1.0101862808474005
+benchbase-ycsb,1.0311614648893417
+benchbase-twitter,1.0356499079658734
+benchbase-voter,1.0288807046726234
+benchbase-smallbank,1.1188602881764655
+benchbase-tatp,1.077775534085114
+benchbase-sibench,1.0687817774063288
+benchbase-noop,1.182390538139317
+GeoMean,1.05141150191187

@@ -42,6 +42,16 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
 
 ## Unified PDIP baseline
 
+- Default measured references (user-selected 2026-10-17): unless the user says
+  otherwise, compare against the FDIP and PDIP pair at
+  `results/prefetch_reproduction/01_baseline/latest-fdip-pdip/`, using
+  `baseline-fdip.csv` and `baseline-pdip.csv`. The version is
+  `fdip-pdip-l2tlb1536-ptwoff-10m100m-20261015-215014`: 11 fixed points,
+  10M warmup / 100M measurement, L2 TLB 1536/8 cycles, PTW cache off;
+  PDIP uses event-trigger/raw-VA, ignores Return, and disables buffering,
+  encoding and repeat filtering. Registry: `01_baseline/registry/latest.json`.
+  This selects the default comparison data; preserve historical definitions
+  and disclose binary/configuration differences in cross-version comparisons.
 - The common baseline for all subsequent experiments is FDIP+PDIP with
   `pdip_key_mode=unified-trigger` (T0): lookup uses the current FTQ start/end
   line; v3 training uses the event snapshot frozen at downstream FTQ insertion.

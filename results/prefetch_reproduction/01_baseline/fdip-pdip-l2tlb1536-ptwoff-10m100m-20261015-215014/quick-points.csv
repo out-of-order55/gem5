@@ -1,0 +1,12 @@
+workload,sid
+verilator,0
+kafka.final,2
+benchbase-tpcc2.no_security_features,2
+tomcat.dacapo-new,1
+benchbase-ycsb,3
+benchbase-twitter,3
+benchbase-voter,3
+benchbase-smallbank,1
+benchbase-tatp,0
+benchbase-sibench,0
+benchbase-noop,0
