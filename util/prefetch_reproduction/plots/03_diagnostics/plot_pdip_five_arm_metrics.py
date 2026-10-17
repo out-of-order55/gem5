@@ -25,6 +25,7 @@ METRICS = (
     ("accuracy_pct", "Prefetch accuracy", "Accuracy (%)", "accuracy", "Pooled"),
     ("timely_rate_pct", "Prefetch timeliness", "Timely useful / all useful (%)", "timeliness", "Pooled"),
 )
+COVERAGE = ("coverage_pct", "Timely demand-episode coverage", "Timely episodes / demand episodes (%)", "coverage", "Pooled")
 
 
 def write_csv(path, rows):
@@ -68,8 +69,10 @@ def main():
     parser.add_argument("--feature-root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--rate-aggregate", choices=("pooled", "geomean"), default="pooled")
+    parser.add_argument("--coverage-only", action="store_true")
     a = parser.parse_args()
-    metrics = tuple(m[:4] + ("GeoMean",) for m in METRICS) if a.rate_aggregate == "geomean" else METRICS
+    selected_metrics = (COVERAGE,) if a.coverage_only else METRICS
+    metrics = tuple(m[:4] + ("GeoMean",) for m in selected_metrics) if a.rate_aggregate == "geomean" else selected_metrics
     baseline, feature = a.baseline_root.resolve(), a.feature_root.resolve()
     verify_archive(baseline)
     feature_hash = accepted(feature, True)
@@ -112,6 +115,7 @@ def main():
                     check_counts(counts, block, c["path"])
                 assert all(total[k] == sum(c[k] for c in child_counts) for k in COUNTERS if k not in SHARED)
                 assert all(c[k] == total[k] for c in child_counts for k in SHARED)
+                assert total["demandEpisodes"] == total["timelyEpisodes"] + total["demandMissEpisodes"] + total["demandUnknownEpisodes"]
             s = blocks[-1]
             counts = read_counts(s, PF)
             inst, cycles = (int(s[CORE + k]) for k in (".commitStats0.numInsts", ".numCycles"))
@@ -128,6 +132,15 @@ def main():
                 accepted=accepted_count, timelyUseful=t, lateUseful=late,
                 unused=counts["unused"], otherClosed=counts["otherClosed"], unknown=counts["unknown"], pending=counts["pending"],
                 accuracy_pct=100 * (t + late) / accepted_count, timely_rate_pct=100 * t / (t + late)))
+            row = rows[-1]
+            for k in ("timelyEpisodes", "demandEpisodes", "demandMissEpisodes", "demandUnknownEpisodes"):
+                row[k] = counts[k]
+            for owner in ("fdip", "pdip"):
+                matching = [c for c in children if (c["type"] == "FetchDirectedPrefetcher") == (owner == "fdip")]
+                assert len(matching) <= 1
+                row[owner + "_timelyEpisodes"] = read_counts(s, matching[0]["path"])["timelyEpisodes"] if matching else 0
+                row[owner + "_coverage_pct"] = 100 * row[owner + "_timelyEpisodes"] / counts["demandEpisodes"]
+            row["coverage_pct"] = 100 * counts["timelyEpisodes"] / counts["demandEpisodes"]
     assert len(rows) == 55
     # The completed sources must have no simulator or runner processes left.
     for path in Path("/proc").glob("[0-9]*/cmdline"):
@@ -140,14 +153,17 @@ def main():
     summary = []
     for arm in ARMS:
         group = [r for r in rows if r["arm"] == arm]
-        sums = {k: sum(r[k] for r in group) for k in ("accepted", "timelyUseful", "lateUseful")}
+        sums = {k: sum(r[k] for r in group) for k in ("accepted", "timelyUseful", "lateUseful", "timelyEpisodes", "demandEpisodes", "demandMissEpisodes", "demandUnknownEpisodes", "fdip_timelyEpisodes", "pdip_timelyEpisodes")}
         summary.append(dict(arm=arm,
             ipc_speedup_vs_fdip=math.exp(sum(math.log(r["ipc_speedup_vs_fdip"]) for r in group) / 11),
             ipc_speedup_vs_pdip=math.exp(sum(math.log(r["ipc_speedup_vs_pdip"]) for r in group) / 11),
             accuracy_pct=100 * (sums["timelyUseful"] + sums["lateUseful"]) / sums["accepted"],
             timely_rate_pct=100 * sums["timelyUseful"] / (sums["timelyUseful"] + sums["lateUseful"]), **sums))
+        for key in ("coverage_pct", "fdip_coverage_pct", "pdip_coverage_pct"):
+            numerator = "timelyEpisodes" if key == "coverage_pct" else key.split("_")[0] + "_timelyEpisodes"
+            summary[-1][key if key == "coverage_pct" else "pooled_" + key] = 100 * sums[numerator] / sums["demandEpisodes"]
         if a.rate_aggregate == "geomean":
-            for key in ("accuracy_pct", "timely_rate_pct"):
+            for key in ("accuracy_pct", "timely_rate_pct", "coverage_pct"):
                 summary[-1]["pooled_" + key] = summary[-1][key]
                 values = [r[key] for r in group]
                 assert all(v > 0 for v in values), "Geometric mean requires positive rates"
@@ -157,6 +173,8 @@ def main():
     write_csv(a.out / "summary.csv", summary)
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "pdf.fonttype": 42})
     note = "10M warmup + 100M ROI | accuracy/timeliness: all FDIP + PDIP prefetches | cross-version comparison"
+    if a.coverage_only:
+        note = "10M warmup + 100M ROI | timely coverage: FDIP + PDIP / shared demand episodes | cross-version comparison"
     if a.rate_aggregate == "geomean":
         note += " | GeoMean: equal weight across 11 workload ratios"
     for metric in metrics:
@@ -172,7 +190,8 @@ def main():
         for ext in ("png", "pdf"):
             fig.savefig(a.out / (metric[3] + "." + ext), dpi=180)
         plt.close(fig)
-    fig, axes = plt.subplots(3, 1, figsize=(19, 15))
+    fig, axes = plt.subplots(len(metrics), 1, figsize=(19, 5 * len(metrics)))
+    axes = np.atleast_1d(axes)
     for ax, metric in zip(axes, metrics):
         panel(ax, metric, rows, summary, workloads)
     handles, labels = axes[0].get_legend_handles_labels()
@@ -187,6 +206,7 @@ def main():
         binary_sha256={"baseline": archive["binary_sha256"], "features": feature_hash},
         statistics_object=PF + ".prefetchMetricsV2", selected_block="last complete block, after warmup reset",
         definitions={"accuracy": "(timelyUseful+lateUseful)/accepted", "timelyRate": "timelyUseful/(timelyUseful+lateUseful)",
+            "timelyCoverage": "timelyEpisodes/demandEpisodes; includes timely carry-in episodes, excludes ordinary repeat hits; owner coverage uses shared denominator",
             "ipc_speedup": "core1 committed instructions / cycles, normalized to archived FDIP",
             "aggregate": "Equal-weight geometric mean of 11 workload ratios for all panels" if a.rate_aggregate == "geomean" else "IPC ratio geometric mean; accuracy/timeliness pooled raw counts"},
         checks="archive and source hashes; 55 unique completions; 10M+100M; actual core1 owners; V2 lifecycle/formula and child-sum closures in both stats blocks; baseline CSV IPC equality",
@@ -195,7 +215,7 @@ def main():
         outputs_sha256={p.name: sha(p) for p in a.out.iterdir() if p.is_file() and p.name != "validation.json"})
     (a.out / "validation.json").write_text(json.dumps(validation, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
-    print("PASS: 55/55; IPC, accuracy, timely-rate figures and CSVs generated")
+    print("PASS: 55/55; selected metric figures and CSVs generated")
 
 
 if __name__ == "__main__":
