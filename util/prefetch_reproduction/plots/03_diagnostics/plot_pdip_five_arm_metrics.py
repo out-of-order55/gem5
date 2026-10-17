@@ -67,7 +67,9 @@ def main():
     parser.add_argument("--baseline-root", type=Path, required=True)
     parser.add_argument("--feature-root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--rate-aggregate", choices=("pooled", "geomean"), default="pooled")
     a = parser.parse_args()
+    metrics = tuple(m[:4] + ("GeoMean",) for m in METRICS) if a.rate_aggregate == "geomean" else METRICS
     baseline, feature = a.baseline_root.resolve(), a.feature_root.resolve()
     verify_archive(baseline)
     feature_hash = accepted(feature, True)
@@ -144,12 +146,20 @@ def main():
             ipc_speedup_vs_pdip=math.exp(sum(math.log(r["ipc_speedup_vs_pdip"]) for r in group) / 11),
             accuracy_pct=100 * (sums["timelyUseful"] + sums["lateUseful"]) / sums["accepted"],
             timely_rate_pct=100 * sums["timelyUseful"] / (sums["timelyUseful"] + sums["lateUseful"]), **sums))
+        if a.rate_aggregate == "geomean":
+            for key in ("accuracy_pct", "timely_rate_pct"):
+                summary[-1]["pooled_" + key] = summary[-1][key]
+                values = [r[key] for r in group]
+                assert all(v > 0 for v in values), "Geometric mean requires positive rates"
+                summary[-1][key] = math.exp(sum(math.log(v) for v in values) / len(values))
     a.out.mkdir(parents=True, exist_ok=True)
     write_csv(a.out / "per-workload.csv", rows)
     write_csv(a.out / "summary.csv", summary)
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "pdf.fonttype": 42})
     note = "10M warmup + 100M ROI | accuracy/timeliness: all FDIP + PDIP prefetches | cross-version comparison"
-    for metric in METRICS:
+    if a.rate_aggregate == "geomean":
+        note += " | GeoMean: equal weight across 11 workload ratios"
+    for metric in metrics:
         wide = [dict(workload=w, **{arm: next(r[metric[0]] for r in rows if r["workload"] == w and r["arm"] == arm) for arm in ARMS}) for w in workloads]
         wide.append(dict(workload=metric[4], **{r["arm"]: r[metric[0]] for r in summary}))
         write_csv(a.out / (metric[3] + ".csv"), wide)
@@ -163,7 +173,7 @@ def main():
             fig.savefig(a.out / (metric[3] + "." + ext), dpi=180)
         plt.close(fig)
     fig, axes = plt.subplots(3, 1, figsize=(19, 15))
-    for ax, metric in zip(axes, METRICS):
+    for ax, metric in zip(axes, metrics):
         panel(ax, metric, rows, summary, workloads)
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=5, frameon=False, bbox_to_anchor=(.5, .995))
@@ -178,7 +188,7 @@ def main():
         statistics_object=PF + ".prefetchMetricsV2", selected_block="last complete block, after warmup reset",
         definitions={"accuracy": "(timelyUseful+lateUseful)/accepted", "timelyRate": "timelyUseful/(timelyUseful+lateUseful)",
             "ipc_speedup": "core1 committed instructions / cycles, normalized to archived FDIP",
-            "aggregate": "IPC ratio geometric mean; accuracy/timeliness pooled raw counts"},
+            "aggregate": "Equal-weight geometric mean of 11 workload ratios for all panels" if a.rate_aggregate == "geomean" else "IPC ratio geometric mean; accuracy/timeliness pooled raw counts"},
         checks="archive and source hashes; 55 unique completions; 10M+100M; actual core1 owners; V2 lifecycle/formula and child-sum closures in both stats blocks; baseline CSV IPC equality",
         limits="Base and feature binaries differ; feature arms include Return and both repeat filters. Single point per workload; external inputs paths matched but not rehashed.",
         evidence_sha256=evidence,
