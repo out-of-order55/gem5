@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "epoch": 2,
+  "fecs": 1858,
+  "configured_instance": "system.cpu.icache.prefetcher.prefetchers1",
+  "metadata": {
+    "schema": "1",
+    "history_stage": "commit_only; sampled_before_FTQ_exit_update",
+    "global": "DJOLT_FIFO_RETCNT_23bit_current_signature_no_distance_queue",
+    "local": "last_N_cond_PC_direction_tokens_since_call_or_return",
+    "call": "freeze_combine_global_after_call_and_rolling_cond_path_at_call; no_return_restore",
+    "scope": "observed_correct_path_FEC_associations; not_prediction_accuracy",
+    "call_length": "7",
+    "cond_length": "16",
+    "clock_period": "1000"
+  },
+  "db_sha256": "b1e66cac26f1f248f7e12fa55f2e19a0df1853e7b6f4dab51598a5241e59b53b",
+  "db_inputs_sha256": {
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/reset/phr.sqlite": "b1e66cac26f1f248f7e12fa55f2e19a0df1853e7b6f4dab51598a5241e59b53b",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/reset/phr.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "stats_sha256": "34a388bb9b4b333589fcfd76de92a48f2a65b6f274041545000d4fc18b1f5191",
+  "checks": "SQLite integrity; DB counters/FEC rows; final stats FEC count and stall-cycle closure; exact callback temporal order; raw/collapsed call-key equality",
+  "limitations": "Commit-only DJOLT-style current signature, not fetch-stage DJOLT or TAGE PHR; FEC-only association purity is not full-query precision; no bounded-table capacity replay; warmup call history is not checkpoint-restored; no performance claim."
+}

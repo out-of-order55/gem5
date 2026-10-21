@@ -1,0 +1,4 @@
+workload,mode,fecs,valid,missing_snapshot,epoch_boundary,query_after_miss,invalid_history,excluded,unique_lines,adjacent_pairs,adjacent_same,adjacent_same_pct,adjacent_raw_same_pct,adjacent_index9_same_pct,adjacent_index9_tag10_same_pct,learned_before_query,learned_before_query_pct,roi_learned_before_query,roi_learned_before_query_pct,modal_key_mass_pct,fec_target_purity_pct,signatures,signatures_multiple_raw_keys,query_lead_median_cycles,query_lead_p90_cycles,anchor_lead_median_cycles,query_hides_measured_refill_pct
+verilator-fs-smoke,djolt,431,418,13,0,0,0,13,418,0,0,,,,,0,0.0,0,0.0,100.0,3.588516746411483,15,0,224.0,976.0,4686.0,90.19138755980862
+verilator-fs-smoke,global-cond,431,418,13,0,0,0,13,418,0,0,,,,,0,0.0,0,0.0,100.0,17.464114832535884,73,0,224.0,976.0,311.0,90.19138755980862
+verilator-fs-smoke,call-frozen,431,418,13,0,0,0,13,418,0,0,,,,,0,0.0,0,0.0,100.0,2.8708133971291865,12,0,224.0,976.0,4734.0,90.19138755980862

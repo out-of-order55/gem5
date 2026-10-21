@@ -29,6 +29,15 @@ MEASUREMENT_CORE = 1
 
 requires(isa_required=ISA.X86)
 
+if args.phr_stability_db:
+    if not (args.pdip or args.pdip_monitor_only or args.fec_monitor):
+        raise ValueError("--phr-stability-db requires a PDIP or FEC monitor instance")
+    if args.fec_monitor and (args.pdip or args.pdip_monitor_only):
+        raise ValueError("PHR collection requires one observer per core; do not combine PDIP and --fec-monitor")
+    if not (1 <= args.phr_call_history_length <= 64 and
+            1 <= args.phr_cond_history_length <= 256):
+        raise ValueError("PHR history bounds: calls 1..64, conditional path 1..256")
+
 if args.workload not in workloads:
     raise ValueError(f"Unknown server workload: {args.workload}")
 if args.sid is None:

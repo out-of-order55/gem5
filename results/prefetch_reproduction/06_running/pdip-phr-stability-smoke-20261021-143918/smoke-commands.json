@@ -1,0 +1,51 @@
+[
+  {
+    "arm": "off",
+    "argv": [
+      "timeout",
+      "--foreground",
+      "120s",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/binary/gem5.fast",
+      "--outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/off",
+      "util/prefetch_reproduction/plots/05_smoke_setup/phr_stability_smoke.py",
+      "--binary",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/binary/nested-calls"
+    ],
+    "evidence": "off-launcher.log",
+    "record": "reconstructed exactly from executed smoke setup and configured outputs; captured after completion"
+  },
+  {
+    "arm": "on",
+    "argv": [
+      "timeout",
+      "--foreground",
+      "120s",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/binary/gem5.fast",
+      "--outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/on",
+      "util/prefetch_reproduction/plots/05_smoke_setup/phr_stability_smoke.py",
+      "--binary",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/binary/nested-calls",
+      "--observe"
+    ],
+    "evidence": "on-launcher.log",
+    "record": "reconstructed exactly from executed smoke setup and configured outputs; captured after completion"
+  },
+  {
+    "arm": "reset",
+    "argv": [
+      "timeout",
+      "--foreground",
+      "120s",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/binary/gem5.fast",
+      "--outdir=/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/reset",
+      "util/prefetch_reproduction/plots/05_smoke_setup/phr_stability_smoke.py",
+      "--binary",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-phr-stability-smoke-20261021-143918/binary/nested-calls",
+      "--observe",
+      "--reset-tick",
+      "1000000"
+    ],
+    "evidence": "reset-launcher.log",
+    "record": "reconstructed exactly from executed smoke setup and configured outputs; captured after completion"
+  }
+]

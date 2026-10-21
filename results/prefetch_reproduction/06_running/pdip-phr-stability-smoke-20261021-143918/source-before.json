@@ -1,0 +1,14 @@
+{
+  "commit": "380adab43c1cca2ff839b6a4f10abd6b1238beff",
+  "branch": "pdip",
+  "time": "2026-10-21T14:39:18.861482+08:00",
+  "files": [
+    "src/mem/cache/prefetch/pdip.cc",
+    "src/mem/cache/prefetch/pdip.hh",
+    "src/mem/cache/prefetch/Prefetcher.py",
+    "src/mem/cache/prefetch/SConscript",
+    "gem5-configs/util/arguments.py",
+    "gem5-configs/util/cache_configs.py",
+    "results/prefetch_reproduction/EXPERIMENT_RESULTS.md"
+  ]
+}

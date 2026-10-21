@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "smoke_runs": 1,
+  "stats_instructions": [
+    "10000",
+    "50002"
+  ],
+  "core1_epochs": [
+    [
+      1,
+      103
+    ],
+    [
+      2,
+      431
+    ]
+  ],
+  "configured_instance": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+  "closure": "all core DB integrity; core1 warmup/ROI FEC count and stall cycles equal stats",
+  "nonzero_modes": 3,
+  "ended_at": "2026-10-21T07:00:22.799374+00:00",
+  "residual_gem5": [],
+  "full_actual_config_validation": true
+}

@@ -375,6 +375,12 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                             self._fec_btb_entries
                         )
                     pdip = PriorityDirectedPrefetcher(
+                        phr_stability_db=(
+                            f"{args.phr_stability_db}.core{i}.sqlite"
+                            if getattr(args, "phr_stability_db", "") else ""
+                        ),
+                        phr_call_history_length=getattr(args, "phr_call_history_length", 7),
+                        phr_cond_history_length=getattr(args, "phr_cond_history_length", 16),
                         repeat_trigger_filter=self._pdip_repeat_trigger_filter,
                         # Legacy targets are physical; raw VA and encoded VA
                         # layouts translate asynchronously before packet creation.
@@ -451,6 +457,14 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         cpu=cpu.core,
                         monitor_only=True,
                         call_cond_monitor=getattr(args, "call_cond_monitor", False),
+                        event_trigger_training=bool(getattr(args, "phr_stability_db", "")),
+                        pdip_key_mode="unified-trigger",
+                        phr_stability_db=(
+                            f"{args.phr_stability_db}.core{i}.sqlite"
+                            if getattr(args, "phr_stability_db", "") else ""
+                        ),
+                        phr_call_history_length=getattr(args, "phr_call_history_length", 7),
+                        phr_cond_history_length=getattr(args, "phr_cond_history_length", 16),
                         pdip_debug_db=(
                             f"{args.pdip_debug_db}.core{i}"
                             if args.pdip_debug_db else ""
@@ -477,6 +491,14 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     use_virtual_addresses=False,
                     cpu=cpu.core,
                     monitor_only=True,
+                    event_trigger_training=bool(getattr(args, "phr_stability_db", "")),
+                    pdip_key_mode="unified-trigger",
+                    phr_stability_db=(
+                        f"{args.phr_stability_db}.core{i}.sqlite"
+                        if getattr(args, "phr_stability_db", "") else ""
+                    ),
+                    phr_call_history_length=getattr(args, "phr_call_history_length", 7),
+                    phr_cond_history_length=getattr(args, "phr_cond_history_length", 16),
                     pdip_debug_db=(
                         f"{args.pdip_debug_db}.core{i}"
                         if args.pdip_debug_db else ""

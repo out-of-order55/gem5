@@ -30,6 +30,7 @@
 #include "mem/cache/prefetch/pdip_v1.hh"
 #include "mem/cache/prefetch/pdip_request_lifecycle.hh"
 #include "mem/cache/prefetch/pdip_buffered_trigger.hh"
+#include "mem/cache/prefetch/phr_stability_monitor.hh"
 
 struct sqlite3;
 
@@ -296,6 +297,7 @@ class PriorityDirectedPrefetcher : public Base
     std::unordered_map<Addr, ResidencyEvidence> coarseLineHistory;
     std::unique_ptr<FecLineMonitor> lineMonitor;
     std::unique_ptr<CallCondMonitor> callCondMonitor;
+    std::unique_ptr<PhrStabilityMonitor> phrStabilityMonitor;
     std::array<RedirectEvidence, o3::MaxThreads> coarseRedirects;
     struct FTQState;
     CoarseEvidence snapshotCoarseEvidence(const RequestPtr &req,
@@ -396,6 +398,7 @@ class PriorityDirectedPrefetcher : public Base
         bool resteerPath = false;
     };
     struct FTQState {
+        PhrStabilityMonitor::Snapshot phrSnapshot;
         // In debug mode a single-miss snapshot lives on the actual Request.
         // These weak links only invalidate context when its FTQ is squashed.
         bool requestOwned = false;

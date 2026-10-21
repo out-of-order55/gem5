@@ -148,6 +148,13 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
       stats(this)
 {
+    if (!p.phr_stability_db.empty()) {
+        fatal_if(!eventTriggerTraining && !bufferedTriggerTraining,
+                 "PHR monitor requires canonical event/buffered request lifecycle");
+        phrStabilityMonitor = std::make_unique<PhrStabilityMonitor>(
+            p.phr_stability_db, p.phr_call_history_length,
+            p.phr_cond_history_length, clockPeriod());
+    }
     if (fecBloomFilter) {
         for (size_t bank = 0; bank < FecBloomBankCount; ++bank)
             fecBloomBanks[bank].assign(FecBloomBankBits[bank], 0);
@@ -1061,6 +1068,8 @@ void
 PriorityDirectedPrefetcher::resetStats()
 {
     Base::resetStats();
+    if (phrStabilityMonitor)
+        phrStabilityMonitor->reset(curTick());
     requestStatsEpoch = curTick();
     requestLifecycle.reset();
     if (callCondMonitor)
@@ -1159,6 +1168,8 @@ void
 PriorityDirectedPrefetcher::preDumpStats()
 {
     Base::preDumpStats();
+    if (phrStabilityMonitor)
+        phrStabilityMonitor->dump();
     flushPassiveFecEvents();
     if (callCondMonitor)
         callCondMonitor->dump();
@@ -2682,6 +2693,8 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     const Addr lookup = useTriggerPosition ? ft->endAddress() :
         blockAddress(branch_lookup ? ft->endAddress() : ft->startAddress());
     FTQState state;
+    if (phrStabilityMonitor)
+        state.phrSnapshot = phrStabilityMonitor->query(tid, curTick());
     state.ftn = ft->ftNum();
     state.start = start;
     state.end = end;
@@ -2932,6 +2945,11 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         if (fecLineGapStatsFinalizedFecs > stats.finalizedFECs.value())
             fecLineGapHistory.clear();
         stats.finalizedFECs++;
+        if (phrStabilityMonitor)
+            phrStabilityMonitor->fec(state.phrSnapshot, state.tid, state.ftn,
+                blockAddress(miss.address), miss.pc, miss.missTick,
+                miss.refillTick, curTick(), miss.decodeStallCycles,
+                miss.decodeStallCycles > highCostCycles, miss.backendStalled);
         stats.fecDecodeStallCycles += miss.decodeStallCycles;
         miss.coarse.lineRequest = miss.request;
         const auto cause = static_cast<size_t>(state.cause);
@@ -3276,6 +3294,7 @@ PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
     if (state != ftqs.end()) {
         for (const auto &weak : state->second.requestContexts) {
             if (auto context = weak.lock()) {
+                context->phrSnapshot.id = 0;
                 context->trigger = context->triggerPaddr = MaxAddr;
                 context->cause = TriggerCause::NoControlFlow;
                 context->btbMissDistance = NoBtbMissDistance;
@@ -4452,6 +4471,8 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
 {
     if (!enabled || !inst)
         return;
+    if (phrStabilityMonitor)
+        phrStabilityMonitor->commit(inst, curTick());
     if (callCondMonitor)
         callCondMonitor->commit(inst);
     if (lineMonitor) {

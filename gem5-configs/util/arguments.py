@@ -448,6 +448,12 @@ parser.add_argument(
 
 parser.add_argument("--call-cond-monitor", action="store_true",
                     help="Observe call first-taken conditional targets without issuing prefetches.")
+parser.add_argument("--phr-stability-db", default="",
+                    help="Three-mode PHR stability SQLite prefix; appends .coreN.sqlite")
+parser.add_argument("--phr-call-history-length", type=int, default=7,
+                    help="Observation DJOLT FIFO_RETCNT call history length")
+parser.add_argument("--phr-cond-history-length", type=int, default=16,
+                    help="Observation conditional PC+direction path length")
 
 parser.add_argument("--mshr-trace-db", default="",
                     help="L1I provenance SQLite prefix; appends .coreN.sqlite")

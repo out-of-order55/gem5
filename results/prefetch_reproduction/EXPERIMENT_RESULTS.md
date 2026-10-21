@@ -5846,3 +5846,29 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_five_arm_accurac
 ```
 
 <!-- five-arm-unused-20261021-1311:end -->
+
+## 2026-10-21：三种 PHR trigger 稳定性采集（1M+10M，固定11点）
+
+<!-- pdip-phr-stability-11point-1m10m-20261021-150400:start -->
+状态 `2026-10-21T07:06:47.834881+00:00`：**已准备，正式采集0/11，尚未启动**。按用户选择，同一次执行同时观察 DJOLT global、global+cond path、call-frozen 三种23-bit历史；固定11点、1M warmup/10M ROI；并行上限16，实际最多11任务。基础预取策略为PDIP event/rawVA（ignore Return，BUF/ENCODE/repeat关闭），观察器独立记录已提交的Return。
+<!-- pdip-phr-stability-11point-1m10m-20261021-150400:end -->
+
+类别：诊断 `03_diagnostics`；未完成目录 [`pdip-phr-stability-11point-1m10m-20261021-150400`](06_running/pdip-phr-stability-11point-1m10m-20261021-150400/)。功能PDIP trigger尚未替换。实际更新在commit，FTQ insert冻结；不是TAGE内部PHR，也不声称完整复现D-JOLT的fetch更新阶段/延迟队列。global的FIFO_RETCNT折叠方式与现有D-JOLT一致（call FIFO7）；local为最近call/return以来最多16条conditional PC+direction；call-frozen在call时冻结global更新后的值与滚动cond path快照，到下次call前不被return更新。
+
+验证独立完成：构建PASS，C++历史2/2、分析重放2/2；[定向smoke](06_running/pdip-phr-stability-smoke-20261021-143918/EXPERIMENT.md)3/3通过，2220项off/on功能计数精确相同；[全系统smoke](06_running/pdip-phr-fs-smoke-20261021-145809/EXPERIMENT.md)1/1通过，verilator:0预热10000/ROI50002指令，core1两个epoch的FEC数及stall cycles与DB闭合，3个core DB integrity=ok，无残留gem5。正式输入预检PASS11条命令、26个冻结文件、59个外部输入身份；wrapper前置文档检查PASS。原始DB和binary保留本地，SHA256见各artifact-SHA256SUMS及formal manifest。编译包含原先dirty源代码，完整源差异已冻结，不能把历史baseline当作同binary性能对照。
+
+每个workload输出三种历史的同行相邻重复率、查询之前已训练的(key,target)关联率、每行distinct/top1/top4/entropy、FEC-only目标集中度、查询提前量；missing/跨epoch/无有效历史分别报告。core1实例为`board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1`，以最终stats block对照`phr.core1.sqlite`；验证每个epoch FEC事件和周期闭合。相邻同行稳定性是观察值；无限容量且所有FEC均训练的关联重放不等于真实PDIP命中，FEC目标集中度不等于预取准确率；不报告IPC收益/GeoMean。正式11/11未完成前不发布聚合或因果结论。
+
+产物：[冻结manifest](06_running/pdip-phr-stability-11point-1m10m-20261021-150400/manifest.json)、[正式EXPERIMENT.md](06_running/pdip-phr-stability-11point-1m10m-20261021-150400/formal/EXPERIMENT.md)、[启动脚本](06_running/pdip-phr-stability-11point-1m10m-20261021-150400/launch.sh)、[定向CSV](06_running/pdip-phr-stability-smoke-20261021-143918/analysis/on/summary.csv)、[定向PNG](06_running/pdip-phr-stability-smoke-20261021-143918/analysis/on/stability.png)、[全系统smoke CSV](06_running/pdip-phr-fs-smoke-20261021-145809/analysis/summary.csv)、[全系统smoke PNG](06_running/pdip-phr-fs-smoke-20261021-145809/analysis/stability.png)。smoke图仅用于验证采集与分析，并非正式稳定性结论。
+
+从 `/data1/GB/gem5` 执行（正式实验依据AGENTS.md必须由用户启动；launch.sh内部以run_experiment.sh run为最外层）：
+
+```bash
+bash results/prefetch_reproduction/06_running/pdip-phr-stability-11point-1m10m-20261021-150400/launch.sh
+bash util/prefetch_reproduction/run_experiment.sh status --out results/prefetch_reproduction/06_running/pdip-phr-stability-11point-1m10m-20261021-150400/formal --follow
+python3 results/prefetch_reproduction/06_running/pdip-phr-stability-11point-1m10m-20261021-150400/runtime/run_phr_stability.py --root results/prefetch_reproduction/06_running/pdip-phr-stability-11point-1m10m-20261021-150400 --action analyze
+```
+
+最后一条先验收11/11 marker/exit0/实际config/两段指令数/DB闭合/残留进程，再生成`analysis/summary.csv`（33行）及`stability.png/pdf`；runner完成后也自动执行。每个job timeout24000秒、外层28800秒，无覆盖输出和隐式重试。
+
+准备记录：首次prepare输出`pdip-phr-stability-11point-1m10m-20261021-150135`在输入检查阶段发现归档command.json的展示名与实际执行名不同，未启动任何gem5；已拒绝并删除该空准备目录。当前命令从归档gem5.log的真实argv恢复canonical名称，11点及SimPoint不变，保留两类源记录的SHA256。

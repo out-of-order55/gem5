@@ -1,0 +1,1168 @@
+diff --git a/gem5-configs/svr-simpoint-run-x86.py b/gem5-configs/svr-simpoint-run-x86.py
+index 0a8647b932..20ff02e429 100644
+--- a/gem5-configs/svr-simpoint-run-x86.py
++++ b/gem5-configs/svr-simpoint-run-x86.py
+@@ -29,12 +29,27 @@ MEASUREMENT_CORE = 1
+ 
+ requires(isa_required=ISA.X86)
+ 
++if args.phr_stability_db:
++    if not (args.pdip or args.pdip_monitor_only or args.fec_monitor):
++        raise ValueError("--phr-stability-db requires a PDIP or FEC monitor instance")
++    if args.fec_monitor and (args.pdip or args.pdip_monitor_only):
++        raise ValueError("PHR collection requires one observer per core; do not combine PDIP and --fec-monitor")
++    if not (1 <= args.phr_call_history_length <= 64 and
++            1 <= args.phr_cond_history_length <= 256):
++        raise ValueError("PHR history bounds: calls 1..64, conditional path 1..256")
++
+ if args.workload not in workloads:
+     raise ValueError(f"Unknown server workload: {args.workload}")
+ if args.sid is None:
+     raise ValueError("--sid is required")
+ if args.crft_physical_requests and not args.crft:
+     raise ValueError("--crft-physical-requests requires --crft")
++if args.pdip_debug_mode == "branch-events" and (
++        not args.pdip or not args.pdip_debug_db or args.fec_monitor):
++    raise ValueError(
++        "--pdip-debug-mode branch-events requires --pdip and --pdip-debug-db "
++        "and excludes --fec-monitor"
++    )
+ if args.test_insts and (args.warmup_insts or args.measurement_insts):
+     raise ValueError(
+         "--test-insts cannot be combined with --warmup-insts or "
+@@ -239,6 +254,7 @@ board = X86Board(
+         pdip_target_encoding_issue_all=args.pdip_target_encoding_issue_all,
+         pdip_row_replacement=args.pdip_row_replacement,
+         pdip_debug_db=args.pdip_debug_db,
++        pdip_debug_mode=args.pdip_debug_mode,
+         pdip_training_probability=args.pdip_training_probability,
+         pdip_fec_filter_confirmation=args.pdip_fec_filter_confirmation,
+         pdip_fec_filter_entries=args.pdip_fec_filter_entries,
+diff --git a/gem5-configs/util/arguments.py b/gem5-configs/util/arguments.py
+index ff63da0a68..342270955a 100644
+--- a/gem5-configs/util/arguments.py
++++ b/gem5-configs/util/arguments.py
+@@ -46,7 +46,7 @@ parser.add_argument(
+ 
+ parser.add_argument(
+     "--ptw-cache-size",
+-    choices=("8KiB", "32KiB", "256KiB"),
++    choices=("2KiB", "8KiB", "32KiB", "256KiB"),
+     default="8KiB",
+     help=("Per-core page-table data cache shared by instruction/data walkers. "
+           "32KiB holds the raw data of 4096 8-byte entries; "
+@@ -448,9 +448,18 @@ parser.add_argument(
+ 
+ parser.add_argument("--call-cond-monitor", action="store_true",
+                     help="Observe call first-taken conditional targets without issuing prefetches.")
++parser.add_argument("--phr-stability-db", default="",
++                    help="Three-mode PHR stability SQLite prefix; appends .coreN.sqlite")
++parser.add_argument("--phr-call-history-length", type=int, default=7,
++                    help="Observation DJOLT FIFO_RETCNT call history length")
++parser.add_argument("--phr-cond-history-length", type=int, default=16,
++                    help="Observation conditional PC+direction path length")
+ 
+ parser.add_argument("--mshr-trace-db", default="",
+                     help="L1I provenance SQLite prefix; appends .coreN.sqlite")
++parser.add_argument("--mshr-trace-mode", choices=("full", "pdip-mshr"),
++                    default="full",
++                    help="Full trace or PDIP MSHR hits plus all owner lifetimes.")
+ 
+ parser.add_argument(
+     "--pdip-debug-db",
+@@ -459,6 +468,14 @@ parser.add_argument(
+     help="SQLite database for full PDIP target-dictionary debug tracing.",
+ )
+ 
++parser.add_argument(
++    "--pdip-debug-mode",
++    choices=("full", "branch-events"),
++    default="full",
++    help=("PDIP SQLite trace schema: full keeps the existing diagnostic tables; "
++          "branch-events records only committed PDIP-filled-line branch events."),
++)
++
+ parser.add_argument(
+     "--pdip-training-probability",
+     type=int,
+diff --git a/gem5-configs/util/cache_configs.py b/gem5-configs/util/cache_configs.py
+index 2dbbb1b741..f2b7424a68 100644
+--- a/gem5-configs/util/cache_configs.py
++++ b/gem5-configs/util/cache_configs.py
+@@ -161,6 +161,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+         pdip_target_encoding_issue_all=False,
+         pdip_row_replacement="max-confidence",
+         pdip_debug_db="",
++        pdip_debug_mode="full",
+         pdip_training_probability=25,
+         pdip_fec_filter_confirmation=False,
+         pdip_fec_filter_entries=1024,
+@@ -226,6 +227,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+         self._pdip_target_encoding_issue_all = pdip_target_encoding_issue_all
+         self._pdip_row_replacement = pdip_row_replacement
+         self._pdip_debug_db = pdip_debug_db
++        self._pdip_debug_mode = pdip_debug_mode
+         self._pdip_training_probability = pdip_training_probability
+         self._pdip_fec_filter_confirmation = pdip_fec_filter_confirmation
+         self._pdip_fec_filter_entries = pdip_fec_filter_entries
+@@ -259,6 +261,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+         if args.mshr_trace_db:
+             for i, cache in enumerate(self.l1icaches):
+                 cache.mshr_trace_db = f"{args.mshr_trace_db}.core{i}.sqlite"
++                cache.mshr_trace_mode = args.mshr_trace_mode
+         if self._eip_entries:
+             # EIP's paper configuration has ten real L1I MSHRs.  Its timing
+             # metadata follows those MSHRs; it is not an extra pre-issue gate.
+@@ -375,6 +378,12 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+                             self._fec_btb_entries
+                         )
+                     pdip = PriorityDirectedPrefetcher(
++                        phr_stability_db=(
++                            f"{args.phr_stability_db}.core{i}.sqlite"
++                            if getattr(args, "phr_stability_db", "") else ""
++                        ),
++                        phr_call_history_length=getattr(args, "phr_call_history_length", 7),
++                        phr_cond_history_length=getattr(args, "phr_cond_history_length", 16),
+                         repeat_trigger_filter=self._pdip_repeat_trigger_filter,
+                         # Legacy targets are physical; raw VA and encoded VA
+                         # layouts translate asynchronously before packet creation.
+@@ -437,6 +446,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+                             f"{self._pdip_debug_db}.core{i}"
+                             if self._pdip_debug_db else ""
+                         ),
++                        pdip_debug_mode=self._pdip_debug_mode,
+                         training_probability=self._pdip_training_probability,
+                         fec_filter_confirmation=self._pdip_fec_filter_confirmation,
+                         fec_filter_entries=self._pdip_fec_filter_entries,
+@@ -451,6 +461,14 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+                         cpu=cpu.core,
+                         monitor_only=True,
+                         call_cond_monitor=getattr(args, "call_cond_monitor", False),
++                        event_trigger_training=bool(getattr(args, "phr_stability_db", "")),
++                        pdip_key_mode="unified-trigger",
++                        phr_stability_db=(
++                            f"{args.phr_stability_db}.core{i}.sqlite"
++                            if getattr(args, "phr_stability_db", "") else ""
++                        ),
++                        phr_call_history_length=getattr(args, "phr_call_history_length", 7),
++                        phr_cond_history_length=getattr(args, "phr_cond_history_length", 16),
+                         pdip_debug_db=(
+                             f"{args.pdip_debug_db}.core{i}"
+                             if args.pdip_debug_db else ""
+@@ -477,6 +495,14 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
+                     use_virtual_addresses=False,
+                     cpu=cpu.core,
+                     monitor_only=True,
++                    event_trigger_training=bool(getattr(args, "phr_stability_db", "")),
++                    pdip_key_mode="unified-trigger",
++                    phr_stability_db=(
++                        f"{args.phr_stability_db}.core{i}.sqlite"
++                        if getattr(args, "phr_stability_db", "") else ""
++                    ),
++                    phr_call_history_length=getattr(args, "phr_call_history_length", 7),
++                    phr_cond_history_length=getattr(args, "phr_cond_history_length", 16),
+                     pdip_debug_db=(
+                         f"{args.pdip_debug_db}.core{i}"
+                         if args.pdip_debug_db else ""
+diff --git a/src/arch/x86/tlb.cc b/src/arch/x86/tlb.cc
+index f43d65cd14..883368b1da 100644
+--- a/src/arch/x86/tlb.cc
++++ b/src/arch/x86/tlb.cc
+@@ -54,6 +54,7 @@
+ #include "mem/packet_access.hh"
+ #include "mem/page_table.hh"
+ #include "mem/request.hh"
++#include "mem/fec_translation_evidence.hh"
+ #include "sim/full_system.hh"
+ #include "sim/process.hh"
+ #include "sim/pseudo_inst.hh"
+@@ -139,6 +140,7 @@ TLB::evictLRU()
+             lru = i;
+     }
+ 
++    capacityVictims[{tlb[lru].vaddr, tlb[lru].logBytes}] = curTick();
+     assert(tlb[lru].trieHandle);
+     trie.remove(tlb[lru].trieHandle);
+     tlb[lru].trieHandle = NULL;
+@@ -173,6 +175,7 @@ TLB::insert(Addr vpn, const TlbEntry &entry, uint64_t pcid, bool fill_lower)
+     *newEntry = entry;
+     newEntry->lruSeq = nextSeq();
+     newEntry->vaddr = vpn;
++    capacityVictims.erase({vpn, entry.logBytes});
+     if (FullSystem) {
+         newEntry->trieHandle =
+         trie.insert(vpn, TlbEntryTrie::MaxBits-entry.logBytes, newEntry);
+@@ -207,6 +210,7 @@ TLB::lookup(Addr va, bool update_lru)
+ void
+ TLB::flushAll()
+ {
++    capacityVictims.clear();
+     DPRINTF(TLB, "Invalidating all entries.\n");
+     for (unsigned i = 0; i < size; i++) {
+         if (tlb[i].trieHandle) {
+@@ -228,6 +232,7 @@ TLB::flushNonGlobal()
+ {
+     if (lower)
+         lower->flushNonGlobal();
++    capacityVictims.clear();
+     DPRINTF(TLB, "Invalidating all non global entries.\n");
+     for (unsigned i = 0; i < size; i++) {
+         if (tlb[i].trieHandle && !tlb[i].global) {
+@@ -243,6 +248,7 @@ TLB::demapPage(Addr va, uint64_t asn)
+ {
+     if (lower)
+         lower->demapPage(va, asn);
++    capacityVictims.clear();
+     // INVLPG's callers do not pass the current PCID. Conservatively invalidate
+     // this VA in every PCID, including large-page and global translations.
+     for (auto &entry : tlb) {
+@@ -505,6 +511,26 @@ TLB::translate(const RequestPtr &req,
+ 
+             pageAlignedVaddr = concAddrPcid(pageAlignedVaddr, pcid);
+             TlbEntry *entry = lookup(pageAlignedVaddr);
++            if (mode == BaseMMU::Execute && req->isInstFetch() &&
++                !req->isPrefetch()) {
++                auto evidence = req->getExtension<FecTranslationEvidence>();
++                if (evidence && !evidence->observed) {
++                    evidence->observed = true;
++                    evidence->hit = entry != nullptr;
++                    evidence->pageWalk = !entry && !lower && FullSystem;
++                    if (!entry) {
++                        for (unsigned bits : {12U, 21U, 22U, 30U}) {
++                            const Addr base = concAddrPcid(
++                                vaddr & ~mask(bits), pcid);
++                            auto victim = capacityVictims.find({base, bits});
++                            if (victim != capacityVictims.end()) {
++                                evidence->capacityEviction = victim->second;
++                                break;
++                            }
++                        }
++                    }
++                }
++            }
+ 
+             if (count_access) switch (mode) {
+                 case BaseMMU::Read:
+@@ -568,6 +594,12 @@ TLB::translate(const RequestPtr &req,
+                         return NoFault;
+                     }
+                     entry = lookupL2(pageAlignedVaddr, mode);
++                    if (!entry) {
++                        auto evidence =
++                            req->getExtension<FecTranslationEvidence>();
++                        if (evidence)
++                            evidence->pageWalk = FullSystem;
++                    }
+                 }
+                 if (!entry && FullSystem) {
+                     fatal_if(!walker, "%s has no walker for a TLB miss", name());
+diff --git a/src/arch/x86/tlb.hh b/src/arch/x86/tlb.hh
+index c1a319259a..ea1f8c80f6 100644
+--- a/src/arch/x86/tlb.hh
++++ b/src/arch/x86/tlb.hh
+@@ -42,6 +42,8 @@
+ #include <vector>
+ 
+ #include "arch/generic/tlb.hh"
++#include <map>
++
+ #include "arch/x86/pagetable.hh"
+ #include "base/trie.hh"
+ #include "mem/request.hh"
+@@ -114,6 +116,9 @@ namespace X86ISA
+ 
+         TlbEntryTrie trie;
+         uint64_t lruSeq;
++        // Capacity-removal tombstones keyed by page base plus PCID and size.
++        // Flush/demap clears them conservatively; checkpoint history is unknown.
++        std::map<std::pair<Addr, unsigned>, Tick> capacityVictims;
+ 
+         AddrRange m5opRange;
+ 
+diff --git a/src/cpu/o3/cpu.hh b/src/cpu/o3/cpu.hh
+index 2a7d3ff5ce..8a6de06a04 100644
+--- a/src/cpu/o3/cpu.hh
++++ b/src/cpu/o3/cpu.hh
+@@ -201,6 +201,11 @@ class CPU : public BaseCPU
+         return fetch.icacheStallRequest(tid);
+     }
+ 
++    RequestPtr itlbStallRequest(ThreadID tid) const
++    {
++        return fetch.itlbStallRequest(tid);
++    }
++
+     ProbePointArg<PacketPtr> *ppInstAccessComplete;
+     ProbePointArg<std::pair<DynInstPtr, PacketPtr> > *ppDataAccessComplete;
+     ProbePointArg<RequestPtr> *ppDecodeIcacheStall;
+diff --git a/src/cpu/o3/decode.cc b/src/cpu/o3/decode.cc
+index 6e6e855cac..83e2da7bc5 100644
+--- a/src/cpu/o3/decode.cc
++++ b/src/cpu/o3/decode.cc
+@@ -49,6 +49,7 @@
+ #include "debug/Activity.hh"
+ #include "debug/Decode.hh"
+ #include "params/BaseO3CPU.hh"
++#include "mem/fec_translation_evidence.hh"
+ #include "sim/full_system.hh"
+ 
+ // clang complains about std::set being overloaded with Packet::set if
+@@ -582,6 +583,12 @@ Decode::tick()
+             insts[tid].empty()) {
+             if (const auto req = cpu->icacheStallRequest(tid))
+                 cpu->ppDecodeIcacheStall->notify(req);
++            if (const auto req = cpu->itlbStallRequest(tid)) {
++                if (auto evidence = req->getExtension<FecTranslationEvidence>()) {
++                    if (evidence->decodeStallCycles++ == 0)
++                        evidence->firstDecodeStall = curTick();
++                }
++            }
+         }
+     }
+ 
+diff --git a/src/cpu/o3/dyn_inst.hh b/src/cpu/o3/dyn_inst.hh
+index 59ae869b59..2a7d5c7045 100644
+--- a/src/cpu/o3/dyn_inst.hh
++++ b/src/cpu/o3/dyn_inst.hh
+@@ -125,6 +125,10 @@ class DynInst : public ExecContext, public RefCounted
+     /** The sequence number of the instruction. */
+     InstSeqNum seqNum = 0;
+ 
++    // Byte sources captured during fetch, including straddling macroops.
++    std::array<RequestPtr, 2> fecFetchRequests{};
++    uint64_t fecFetchMacroId = 0;
++
+     // Observation-only identity of the PDIP-filled instruction-cache
+     // residency which supplied this dynamic instruction.  These fields are
+     // populated at Fetch and deliberately remain on the DynInst after the
+diff --git a/src/cpu/o3/fetch.cc b/src/cpu/o3/fetch.cc
+index ae8071cbf0..2851933274 100644
+--- a/src/cpu/o3/fetch.cc
++++ b/src/cpu/o3/fetch.cc
+@@ -41,6 +41,9 @@
+  */
+ 
+ #include "cpu/o3/fetch.hh"
++#include "mem/fec_translation_evidence.hh"
++#include "mem/fec_line_evidence.hh"
++#include <cstring>
+ 
+ #include <algorithm>
+ #include <cstring>
+@@ -312,6 +315,9 @@ Fetch::clearStates(ThreadID tid)
+     fetchBufferPC[tid] = 0;
+     fetchBufferValid[tid] = false;
+     fetchQueue[tid].clear();
++    fecFetchBufferReq[tid].reset();
++    fecInstructionReqs[tid] = {};
++    fecMacroId[tid] = 0;
+ 
+     // TODO not sure what to do with priorityList for now
+     // priorityList.push_back(tid);
+@@ -377,6 +383,9 @@ Fetch::processCacheCompletion(PacketPtr pkt)
+ 
+     memcpy(fetchBuffer[tid], pkt->getConstPtr<uint8_t>(), fetchBufferSize);
+     fetchBufferValid[tid] = true;
++    fecFetchBufferReq[tid] = pkt->req;
++    if (auto e = pkt->req->getExtension<FecLineEvidence>())
++        e->response = curTick();
+ 
+     // Wake up the CPU (if it went to sleep and was waiting on
+     // this completion event).
+@@ -568,6 +577,19 @@ Fetch::fetchCacheLine(Addr vaddr, ThreadID tid, Addr pc)
+         Request::INST_FETCH, cpu->instRequestorId(), pc,
+         cpu->thread[tid]->contextId());
+ 
++    auto evidence = std::make_shared<FecTranslationEvidence>();
++    evidence->start = curTick();
++    mem_req->setExtension(evidence);
++    auto line_evidence = std::make_shared<FecLineEvidence>();
++    line_evidence->requestId = ++fecNextRequestId;
++    line_evidence->created = curTick();
++    if (decoupledFrontEnd) {
++        if (auto head = ftq->readHead(tid)) {
++            line_evidence->ftqId = head->ftNum();
++            line_evidence->hasFtq = true;
++        }
++    }
++    mem_req->setExtension(line_evidence);
+     mem_req->taskId(cpu->taskId());
+ 
+     memReq[tid] = mem_req;
+@@ -600,6 +622,11 @@ Fetch::finishTranslation(const Fault &fault, const RequestPtr &mem_req)
+     }
+ 
+ 
++    if (auto evidence = mem_req->getExtension<FecTranslationEvidence>()) {
++        evidence->end = curTick();
++        evidence->pageFault = fault != NoFault && std::strcmp(fault->name(), "Page-Fault") == 0;
++    }
++
+     // If translation was successful, attempt to read the icache block.
+     if (fault == NoFault) {
+         // Check that we're not going off into random memory
+@@ -727,6 +754,8 @@ Fetch::doSquash(const PCStateBase &new_pc, const DynInstPtr squashInst,
+     else
+         macroop[tid] = NULL;
+     decoder[tid]->reset();
++    fecInstructionReqs[tid] = {};
++    fecMacroId[tid] = 0;
+ 
+     // Clear the icache miss if it's outstanding.
+     if (fetchStatus[tid] == IcacheWaitResponse) {
+@@ -1036,6 +1065,12 @@ Fetch::buildInst(ThreadID tid, StaticInstPtr staticInst,
+     DynInstPtr instruction = new (arrays) DynInst(
+             arrays, staticInst, curMacroop, this_pc, next_pc, seq, cpu);
+     instruction->setTid(tid);
++    if (!fecMacroId[tid])
++        fecMacroId[tid] = ++fecNextMacroId;
++    instruction->fecFetchMacroId = fecMacroId[tid];
++    instruction->fecFetchRequests = fecInstructionReqs[tid];
++    if (!instruction->fecFetchRequests[0] && fetchBufferValid[tid])
++        instruction->fecFetchRequests[0] = fecFetchBufferReq[tid];
+ 
+     instruction->setThreadState(cpu->thread[tid]);
+ 
+@@ -1248,6 +1283,14 @@ Fetch::fetch(bool &status_change)
+ 
+             memcpy(dec_ptr->moreBytesPtr(),
+                     fetchBuffer[tid] + blkOffset * instSize, instSize);
++            const auto &source_req = fecFetchBufferReq[tid];
++            auto &byte_reqs = fecInstructionReqs[tid];
++            if (!byte_reqs[0]) {
++                byte_reqs[0] = source_req;
++            } else if (byte_reqs[0] != source_req && byte_reqs[1] != source_req) {
++                fatal_if(byte_reqs[1], "FEC line monitor requires at most two byte sources per instruction");
++                byte_reqs[1] = source_req;
++            }
+             decoder[tid]->moreBytes(this_pc, fetchAddr);
+ 
+             if (dec_ptr->needMoreBytes()) {
+@@ -1336,6 +1379,8 @@ Fetch::fetch(bool &status_change)
+                 blkOffset = (fetchAddr - fetchBufferPC[tid]) / instSize;
+                 pcOffset = 0;
+                 curMacroop = NULL;
++                fecInstructionReqs[tid] = {};
++                fecMacroId[tid] = 0;
+             }
+ 
+             // Check if the PC exceed the fetch target.
+diff --git a/src/cpu/o3/fetch.hh b/src/cpu/o3/fetch.hh
+index da98b9e90b..33bd2325b0 100644
+--- a/src/cpu/o3/fetch.hh
++++ b/src/cpu/o3/fetch.hh
+@@ -226,6 +226,11 @@ class Fetch
+     }
+ 
+ 
++    RequestPtr itlbStallRequest(ThreadID tid) const
++    {
++        return fetchStatus[tid] == ItlbWait ? memReq[tid] : nullptr;
++    }
++
+     /** Registers probes. */
+     void regProbePoints();
+ 
+@@ -520,6 +525,12 @@ class Fetch
+     /** Whether or not the fetch buffer data is valid. */
+     bool fetchBufferValid[MaxThreads];
+ 
++    RequestPtr fecFetchBufferReq[MaxThreads];
++    std::array<RequestPtr, 2> fecInstructionReqs[MaxThreads];
++    uint64_t fecMacroId[MaxThreads]{};
++    uint64_t fecNextMacroId = 0;
++    uint64_t fecNextRequestId = 0;
++
+     /** Size of instructions. */
+     int instSize;
+ 
+diff --git a/src/mem/cache/Cache.py b/src/mem/cache/Cache.py
+index 4339b895a6..8780c9a9b7 100644
+--- a/src/mem/cache/Cache.py
++++ b/src/mem/cache/Cache.py
+@@ -99,6 +99,9 @@ class BaseCache(ClockedObject):
+     )
+ 
+     mshr_trace_db = Param.String("", "Optional SQLite request/MSHR provenance DB")
++    mshr_trace_mode = Param.String(
++        "full", "MSHR trace scope: full or pdip-mshr (PDIP hits plus lifetimes)"
++    )
+ 
+     mshrs = Param.Unsigned("Number of MSHRs (max outstanding requests)")
+     demand_mshr_reserve = Param.Unsigned(1, "MSHRs reserved for demand access")
+diff --git a/src/mem/cache/base.cc b/src/mem/cache/base.cc
+index 7d087f097d..4a5a10fefa 100644
+--- a/src/mem/cache/base.cc
++++ b/src/mem/cache/base.cc
+@@ -118,7 +118,8 @@ BaseCache::BaseCache(const BaseCacheParams &p, unsigned blk_size)
+       stats(*this)
+ {
+     if (!p.mshr_trace_db.empty()) {
+-        mshrTrace = std::make_unique<MshrTrace>(p.mshr_trace_db, name(), system);
++        mshrTrace = std::make_unique<MshrTrace>(
++            p.mshr_trace_db, name(), system, p.mshr_trace_mode);
+         registerExitCallback([this] { mshrTrace->close(); });
+     }
+ 
+@@ -647,7 +648,7 @@ BaseCache::recvTimingResp(PacketPtr pkt)
+             writeAllocator->allocate() : mshr->allocOnFill();
+         blk = handleFill(pkt, blk, writebacks, allocate);
+         assert(blk != nullptr);
+-        ppFill->notify(CacheAccessProbeArg(pkt, accessor));
++        ppFill->notify(CacheAccessProbeArg(pkt, accessor, mshr));
+     }
+ 
+     // Don't want to promote the Locked RMW Read until
+@@ -720,7 +721,6 @@ BaseCache::recvTimingResp(PacketPtr pkt)
+     delete pkt;
+ }
+ 
+-
+ void
+ BaseCache::observePrefetchMetricsResponse(const MSHR::TargetList &targets,
+                                          PacketPtr pkt, CacheBlk *blk,
+@@ -754,6 +754,7 @@ BaseCache::observePrefetchMetricsResponse(const MSHR::TargetList &targets,
+     }
+ }
+ 
++
+ Tick
+ BaseCache::recvAtomic(PacketPtr pkt)
+ {
+@@ -892,7 +893,7 @@ BaseCache::functionalAccess(PacketPtr pkt, bool from_cpu_side)
+ 
+ void
+ BaseCache::updateBlockData(CacheBlk *blk, const PacketPtr cpkt,
+-    bool has_old_data)
++    bool has_old_data, bool eviction)
+ {
+     CacheDataUpdateProbeArg data_update(
+         regenerateBlkAddr(blk), blk->isSecure(),
+@@ -904,6 +905,8 @@ BaseCache::updateBlockData(CacheBlk *blk, const PacketPtr cpkt,
+         }
+     }
+ 
++    data_update.eviction = eviction;
++
+     // Actually perform the data update
+     if (cpkt) {
+         cpkt->writeDataToBlock(blk->data, blkSize);
+@@ -1071,6 +1074,7 @@ BaseCache::getNextQueueEntry()
+                 // schedule the send
+                 prefetcher->metricsV2Admission(pkt, true,
+                     prefetch::RequestMetricsV2::Drop::Cache);
++                prefetcher->notifyPrefetchIssued(pkt);
+                 return allocateMissBuffer(pkt, curTick(), false);
+             }
+         }
+@@ -1829,7 +1833,7 @@ BaseCache::invalidateBlock(CacheBlk *blk, bool eviction)
+     }
+ 
+     // Notify that the data contents for this address are no longer present
+-    updateBlockData(blk, nullptr, blk->isValid());
++    updateBlockData(blk, nullptr, blk->isValid(), eviction);
+ 
+     // If handling a block present in the Tags, let it do its invalidation
+     // process, which will update stats and invalidate the block itself
+diff --git a/src/mem/cache/base.hh b/src/mem/cache/base.hh
+index 74428bc9c7..eba19d3928 100644
+--- a/src/mem/cache/base.hh
++++ b/src/mem/cache/base.hh
+@@ -637,7 +637,7 @@ class BaseCache : public ClockedObject
+      * @param has_old_data Whether this block had data previously.
+      */
+     void updateBlockData(CacheBlk *blk, const PacketPtr cpkt,
+-        bool has_old_data);
++        bool has_old_data, bool eviction = false);
+ 
+     /**
+      * Handle doing the Compare and Swap function for SPARC.
+diff --git a/src/mem/cache/cache_probe_arg.hh b/src/mem/cache/cache_probe_arg.hh
+index c959a03323..0e2758dc97 100644
+--- a/src/mem/cache/cache_probe_arg.hh
++++ b/src/mem/cache/cache_probe_arg.hh
+@@ -44,6 +44,8 @@
+ namespace gem5
+ {
+ 
++class MSHR;
++
+ /**
+  * Provides generic cache lookup functions. A cache may provide
+  * a CacheAccessor object to other components that need to perform
+@@ -92,9 +94,12 @@ class CacheAccessProbeArg
+     PacketPtr pkt;
+     /** Accessor for the cache */
+     CacheAccessor &cache;
++    /** MSHR serving a fill, if this is a cache fill probe */
++    MSHR *mshr;
+ 
+-    CacheAccessProbeArg(PacketPtr _pkt, CacheAccessor &_cache)
+-        :pkt(_pkt), cache(_cache)
++    CacheAccessProbeArg(PacketPtr _pkt, CacheAccessor &_cache,
++                        MSHR *_mshr = nullptr)
++        :pkt(_pkt), cache(_cache), mshr(_mshr)
+     {
+     }
+ };
+@@ -118,7 +123,9 @@ struct CacheDataUpdateProbeArg
+     std::vector<uint64_t> newData;
+     /** Set if the update is from a prefetch or evicting a prefetched
+     *  block that was never used. */
+-    bool hwPrefetched;
++    bool hwPrefetched = false;
++    /** True only for an explicit replacement/eviction, not a snoop. */
++    bool eviction = false;
+     /** Accessor for the cache */
+     CacheAccessor &accessor;
+ 
+diff --git a/src/mem/cache/mshr.cc b/src/mem/cache/mshr.cc
+index 240fb1530d..5ab431b225 100644
+--- a/src/mem/cache/mshr.cc
++++ b/src/mem/cache/mshr.cc
+@@ -592,6 +592,35 @@ MSHR::extractServiceableTargets(PacketPtr pkt)
+     return ready_targets;
+ }
+ 
++std::vector<PacketPtr>
++MSHR::getServiceableTargetPackets(const PacketPtr pkt) const
++{
++    std::vector<PacketPtr> ready_packets;
++
++    if (pkt->cmd == MemCmd::ReadRespWithInvalidate) {
++        auto it = targets.begin();
++        if (it == targets.end())
++            return ready_packets;
++
++        ready_packets.push_back(it->pkt);
++        if (it->pkt->cmd == MemCmd::LockedRMWReadReq)
++            return ready_packets;
++
++        for (++it; it != targets.end(); ++it) {
++            if (it->source != Target::FromCPU)
++                ready_packets.push_back(it->pkt);
++        }
++        return ready_packets;
++    }
++
++    for (auto it = targets.begin(); it != targets.end(); ++it) {
++        ready_packets.push_back(it->pkt);
++        if (it->pkt->cmd == MemCmd::LockedRMWReadReq)
++            break;
++    }
++    return ready_packets;
++}
++
+ bool
+ MSHR::promoteDeferredTargets()
+ {
+diff --git a/src/mem/cache/mshr.hh b/src/mem/cache/mshr.hh
+index c885c1efd7..bfa1fbc30a 100644
+--- a/src/mem/cache/mshr.hh
++++ b/src/mem/cache/mshr.hh
+@@ -466,6 +466,13 @@ class MSHR : public QueueEntry, public Printable
+      */
+     TargetList extractServiceableTargets(PacketPtr pkt);
+ 
++    /**
++     * Return the packets that extractServiceableTargets() would service for
++     * the supplied response without changing the MSHR target lists.
++     */
++    std::vector<PacketPtr> getServiceableTargetPackets(
++        const PacketPtr pkt) const;
++
+     /**
+      * Returns true if there are targets left.
+      * @return true if there are targets
+diff --git a/src/mem/cache/mshr_trace.cc b/src/mem/cache/mshr_trace.cc
+index 62622439f5..def41dfab5 100644
+--- a/src/mem/cache/mshr_trace.cc
++++ b/src/mem/cache/mshr_trace.cc
+@@ -50,8 +50,11 @@ void MshrTrace::step(sqlite3_stmt *stmt)
+ }
+ 
+ MshrTrace::MshrTrace(const std::string &path, const std::string &cache,
+-                     System *sys) : system(sys)
++                     System *sys, const std::string &mode)
++    : system(sys), pdipOnly(mode == "pdip-mshr")
+ {
++    fatal_if(mode != "full" && mode != "pdip-mshr",
++             "Unknown MSHR trace mode %s", mode);
+     fatal_if(std::filesystem::exists(path),
+              "MSHR trace refuses to overwrite existing database %s", path);
+     fatal_if(sqlite3_open(path.c_str(), &db) != SQLITE_OK,
+@@ -94,7 +97,13 @@ MshrTrace::MshrTrace(const std::string &path, const std::string &cache,
+         "JOIN requests r ON r.id=e.request JOIN requests o ON o.id=a.owner "
+         "WHERE e.kind='mshr_hit';"
+         "BEGIN IMMEDIATE;");
+-    auto *meta = prepare("INSERT INTO metadata VALUES(2,?);");
++    // Keep the historical full schema unchanged. Compact traces explicitly
++    // declare omitted observations so absence is never interpreted as zero.
++    if (pdipOnly)
++        sql("ALTER TABLE metadata ADD COLUMN trace_mode TEXT;");
++    auto *meta = prepare(pdipOnly ?
++        "INSERT INTO metadata VALUES(3,?,'pdip-mshr');" :
++        "INSERT INTO metadata VALUES(2,?);");
+     sqlite3_bind_text(meta, 1, cache.c_str(), -1, SQLITE_TRANSIENT);
+     step(meta);
+     sqlite3_finalize(meta);
+@@ -197,11 +206,21 @@ void MshrTrace::hit(const char *stage, const RequestPtr &req, MSHR *m)
+ {
+     fatal_if(m->trace != this || !m->traceAllocation,
+              "MSHR hit has no allocation identity");
++    if (pdipOnly) {
++        const auto info = req->getExtension<MshrRequestTrace>();
++        if (!info || info->origin != "pdip")
++            return;
++    }
+     event("mshr_hit",stage,request(req),m->traceAllocation);
+ }
+ 
+ void MshrTrace::cacheHit(const char *stage, const RequestPtr &req)
+-{ event("cache_hit",stage,request(req),0); }
++{
++    // Filter before request(): ordinary cache hits must not materialize
++    // request/key-context rows in the compact diagnostic.
++    if (!pdipOnly)
++        event("cache_hit",stage,request(req),0);
++}
+ 
+ void MshrTrace::retire(MSHR *m)
+ {
+diff --git a/src/mem/cache/mshr_trace.hh b/src/mem/cache/mshr_trace.hh
+index df8034d3b4..babb027560 100644
+--- a/src/mem/cache/mshr_trace.hh
++++ b/src/mem/cache/mshr_trace.hh
+@@ -46,7 +46,8 @@ struct MshrRequestTrace : Extension<Request, MshrRequestTrace>
+ class MshrTrace
+ {
+   public:
+-    MshrTrace(const std::string &path, const std::string &cache, System *sys);
++    MshrTrace(const std::string &path, const std::string &cache, System *sys,
++              const std::string &mode = "full");
+     ~MshrTrace();
+     void allocate(MSHR *mshr, const RequestPtr &req);
+     void merge(MSHR *mshr, const RequestPtr &req);
+@@ -69,6 +70,7 @@ class MshrTrace
+     sqlite3_stmt *pdipContextStmt = nullptr;
+     uint64_t nextAllocation = 0, epoch = 0, buffered = 0;
+     System *system;
++    const bool pdipOnly;
+ };
+ }
+ #endif
+diff --git a/src/mem/cache/prefetch/Prefetcher.py b/src/mem/cache/prefetch/Prefetcher.py
+index 3197db0552..ef618044b1 100644
+--- a/src/mem/cache/prefetch/Prefetcher.py
++++ b/src/mem/cache/prefetch/Prefetcher.py
+@@ -971,9 +971,17 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
+         "PDIP row replacement: max-confidence, max-confidence-coverage, sum-confidence, or nru",
+     )
+     call_cond_monitor = Param.Bool(False, "Observe call first-taken conditional alt-path misses")
++    phr_stability_db = Param.String(
++        "", "Observation-only three-mode PHR/FEC stability SQLite database"
++    )
++    phr_call_history_length = Param.Unsigned(7, "DJOLT FIFO_RETCNT call history length")
++    phr_cond_history_length = Param.Unsigned(16, "Conditional PC+direction path length")
+     pdip_debug_db = Param.String(
+         "", "SQLite database for full PDIP target-dictionary debug tracing"
+     )
++    pdip_debug_mode = Param.String(
++        "full", "PDIP SQLite schema mode: full or branch-events"
++    )
+     training_probability = Param.Percent(25, "Probability of learning a target")
+     fec_filter_confirmation = Param.Bool(
+         False, "Require a second FEC observation before allocating a predictor entry"
+diff --git a/src/mem/cache/prefetch/SConscript b/src/mem/cache/prefetch/SConscript
+index 96a44dc3b6..b339d95005 100644
+--- a/src/mem/cache/prefetch/SConscript
++++ b/src/mem/cache/prefetch/SConscript
+@@ -69,7 +69,11 @@ Source('stride.cc')
+ Source('tagged.cc')
+ Source('fdp.cc')
+ Source('pdip.cc')
++Source('phr_stability_monitor.cc')
++GTest('phr_stability_history.test', 'phr_stability_history.test.cc')
+ GTest('pdip_buffered_trigger.test', 'pdip_buffered_trigger.test.cc')
++GTest('pdip_target_encoding.test', 'pdip_target_encoding.test.cc')
++Source('fec_line_monitor.cc')
+ Source('call_cond_monitor.cc')
+ Source('call_region_footprint_table.cc')
+ Source('call_region_prefetcher.cc')
+diff --git a/src/mem/cache/prefetch/pdip.cc b/src/mem/cache/prefetch/pdip.cc
+index 5ff15a5b88..f290574732 100644
+--- a/src/mem/cache/prefetch/pdip.cc
++++ b/src/mem/cache/prefetch/pdip.cc
+@@ -26,6 +26,7 @@
+ #include "mem/cache/prefetch/fec_line_monitor.hh"
+ #include "mem/cache/prefetch/call_cond_monitor.hh"
+ #include "mem/cache/prefetch/pdip_buffered_trigger.hh"
++#include "mem/cache/prefetch/pdip_target_encoding.hh"
+ #include "params/PriorityDirectedPrefetcher.hh"
+ 
+ namespace gem5
+@@ -133,6 +134,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
+       targetEncodingIssueAll(p.target_encoding_issue_all),
+       rowReplacement(p.row_replacement),
+       pdipDebugDb(p.pdip_debug_db),
++      branchEventsOnly(p.pdip_debug_mode == "branch-events"),
+       callCondMonitorEnabled(p.call_cond_monitor),
+       trainingProbability(p.training_probability),
+       fecFilterConfirmation(p.fec_filter_confirmation),
+@@ -148,6 +150,13 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
+       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
+       stats(this)
+ {
++    if (!p.phr_stability_db.empty()) {
++        fatal_if(!eventTriggerTraining && !bufferedTriggerTraining,
++                 "PHR monitor requires canonical event/buffered request lifecycle");
++        phrStabilityMonitor = std::make_unique<PhrStabilityMonitor>(
++            p.phr_stability_db, p.phr_call_history_length,
++            p.phr_cond_history_length, clockPeriod());
++    }
+     if (fecBloomFilter) {
+         for (size_t bank = 0; bank < FecBloomBankCount; ++bank)
+             fecBloomBanks[bank].assign(FecBloomBankBits[bank], 0);
+@@ -179,6 +188,11 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
+              "PDIP target_address_bits must be in [1, 63]");
+     fatal_if(targetMaskBits == 0 || targetMaskBits > 63,
+              "PDIP target_mask_bits must be in [1, 63]");
++    fatal_if(p.pdip_debug_mode != "full" &&
++             p.pdip_debug_mode != "branch-events",
++             "PDIP pdip_debug_mode must be full or branch-events");
++    fatal_if(branchEventsOnly && callCondMonitorEnabled,
++             "PDIP branch-events debug mode cannot enable call-cond tracing");
+     fatal_if(targetDictionaryEnabled &&
+              (targetDictionaryEntries == 0 || targetDictionaryAssoc == 0),
+              "PDIP V1 target dictionary dimensions must be non-zero");
+@@ -265,7 +279,7 @@ void
+ PriorityDirectedPrefetcher::debugCallFrameOpen(ThreadID tid,
+                                                 const CallFrame &frame)
+ {
+-    if (!debugDb || !monitorOnly)
++    if (!debugDb || branchEventsOnly || !monitorOnly)
+         return;
+     char *sql = sqlite3_mprintf(
+         "INSERT INTO passive_call_frames(frame_id,thread_id,parent_frame_id,"
+@@ -285,7 +299,7 @@ PriorityDirectedPrefetcher::debugCallFrameClose(
+     Tick return_tick, uint64_t return_commit_inst,
+     uint64_t inclusive_instructions, uint64_t exclusive_instructions)
+ {
+-    if (!debugDb || !monitorOnly)
++    if (!debugDb || branchEventsOnly || !monitorOnly)
+         return;
+     char *sql = sqlite3_mprintf(
+         "UPDATE passive_call_frames SET return_inst_pc=%lld,"
+@@ -454,6 +468,27 @@ PriorityDirectedPrefetcher::initDebugDb()
+         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+     fatal_if(rc != SQLITE_OK, "Cannot open PDIP debug database %s: %s",
+              pdipDebugDb.c_str(), debugDb ? sqlite3_errmsg(debugDb) : "unknown");
++    const char *branch_schema =
++        "PRAGMA journal_mode=WAL;"
++        "PRAGMA synchronous=OFF;"
++        "CREATE TABLE IF NOT EXISTS pdip_prefetch_branch_events("
++        "id INTEGER PRIMARY KEY, residency_id INTEGER NOT NULL,"
++        "tid INTEGER NOT NULL, seq_num INTEGER NOT NULL,"
++        "branch_pc INTEGER NOT NULL, physical_line INTEGER NOT NULL,"
++        "target_offset INTEGER NOT NULL, branch_type TEXT NOT NULL,"
++        "predicted_taken INTEGER NOT NULL, actual_taken INTEGER NOT NULL,"
++        "mispredict INTEGER NOT NULL, mispredict_cause TEXT NOT NULL,"
++        "fetch_tick INTEGER NOT NULL, fill_tick INTEGER NOT NULL,"
++        "mispredict_tick INTEGER NOT NULL, commit_tick INTEGER NOT NULL,"
++        "lifecycle TEXT NOT NULL);";
++    char *error = nullptr;
++    fatal_if(sqlite3_exec(debugDb, branch_schema, nullptr, nullptr, &error) !=
++                 SQLITE_OK,
++             "Cannot create PDIP branch-event schema: %s",
++             error ? error : "unknown");
++    sqlite3_free(error);
++    if (branchEventsOnly)
++        return;
+     const char *schema =
+         "PRAGMA journal_mode=WAL;"
+         "PRAGMA synchronous=OFF;"
+@@ -552,16 +587,6 @@ PriorityDirectedPrefetcher::initDebugDb()
+         "inclusive_instructions INTEGER NOT NULL DEFAULT -1,"
+         "exclusive_instructions INTEGER NOT NULL DEFAULT -1,"
+         "matched INTEGER NOT NULL DEFAULT 0);"
+-        "CREATE TABLE IF NOT EXISTS pdip_prefetch_branch_events("
+-        "id INTEGER PRIMARY KEY, residency_id INTEGER NOT NULL,"
+-        "tid INTEGER NOT NULL, seq_num INTEGER NOT NULL,"
+-        "branch_pc INTEGER NOT NULL, physical_line INTEGER NOT NULL,"
+-        "target_offset INTEGER NOT NULL, branch_type TEXT NOT NULL,"
+-        "predicted_taken INTEGER NOT NULL, actual_taken INTEGER NOT NULL,"
+-        "mispredict INTEGER NOT NULL, mispredict_cause TEXT NOT NULL,"
+-        "fetch_tick INTEGER NOT NULL, fill_tick INTEGER NOT NULL,"
+-        "mispredict_tick INTEGER NOT NULL, commit_tick INTEGER NOT NULL,"
+-        "lifecycle TEXT NOT NULL);"
+         "CREATE TABLE IF NOT EXISTS active_lifecycle_events("
+         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, action TEXT,"
+         "trigger_addr INTEGER, target_addr INTEGER, target_physical_line INTEGER,"
+@@ -573,7 +598,7 @@ PriorityDirectedPrefetcher::initDebugDb()
+         "live_target_count INTEGER, duplicate_target_reference_count INTEGER,"
+         "row_occupancy INTEGER, useful INTEGER, late INTEGER, unused INTEGER,"
+         "timely INTEGER);";
+-    char *error = nullptr;
++    error = nullptr;
+     fatal_if(sqlite3_exec(debugDb, schema, nullptr, nullptr, &error) != SQLITE_OK,
+              "Cannot create PDIP debug schema: %s", error ? error : "unknown");
+     sqlite3_free(error);
+@@ -728,7 +753,7 @@ PriorityDirectedPrefetcher::debugDictionaryEvent(
+     const char *event, Addr address, unsigned set, int hit, int allocated,
+     uint32_t target_id)
+ {
+-    if (!debugDb || !targetDictionary)
++    if (!debugDb || branchEventsOnly || !targetDictionary)
+         return;
+     sqlite3_exec(debugDb, "BEGIN;", nullptr, nullptr, nullptr);
+     char *sql = sqlite3_mprintf(
+@@ -755,7 +780,7 @@ PriorityDirectedPrefetcher::debugRefEvent(const char *action, Addr trigger,
+                                            Addr target, unsigned old_refs,
+                                            unsigned new_refs)
+ {
+-    if (!debugDb)
++    if (!debugDb || branchEventsOnly)
+         return;
+     char *sql = sqlite3_mprintf(
+         "INSERT INTO target_ref_events VALUES(NULL,%llu,%llu,%llu,%llu,'%q',%u,%u);",
+@@ -769,7 +794,7 @@ PriorityDirectedPrefetcher::debugRefEvent(const char *action, Addr trigger,
+ void
+ PriorityDirectedPrefetcher::debugTriggerEvent(const char *action, Addr trigger)
+ {
+-    if (!debugDb)
++    if (!debugDb || branchEventsOnly)
+         return;
+     char *sql = sqlite3_mprintf(
+         "INSERT INTO trigger_events VALUES(NULL,%llu,%llu,%llu,'%q');",
+@@ -787,7 +812,7 @@ PriorityDirectedPrefetcher::debugActiveLifecycleEvent(
+     bool reuse, bool reinsert, int useful, int late, int unused, int timely,
+     Tick firstLookupTick)
+ {
+-    if (!debugDb || monitorOnly)
++    if (!debugDb || branchEventsOnly || monitorOnly)
+         return;
+ 
+     const FecCorrelation correlation{trigger,
+@@ -870,7 +895,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
+     int64_t call_to_finalize_instructions, int64_t call_to_finalize_cycles,
+     const CoarseEvidence &coarse)
+ {
+-    if (!debugDb)
++    if (!debugDb || branchEventsOnly)
+         return;
+     static constexpr std::array<const char *,
+         static_cast<size_t>(TriggerCause::NumCauses)> names = {
+@@ -929,7 +954,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
+ void
+ PriorityDirectedPrefetcher::flushPassiveFecEvents()
+ {
+-    if (!debugDb)
++    if (!debugDb || branchEventsOnly)
+         return;
+     static constexpr std::array<const char *,
+         static_cast<size_t>(TriggerCause::NumCauses)> names = {
+@@ -1061,20 +1086,26 @@ void
+ PriorityDirectedPrefetcher::resetStats()
+ {
+     Base::resetStats();
++    if (phrStabilityMonitor)
++        phrStabilityMonitor->reset(curTick());
+     requestStatsEpoch = curTick();
+     requestLifecycle.reset();
+     if (callCondMonitor)
+         callCondMonitor->reset();
+     if (lineMonitor)
+         lineMonitor->reset();
+-    if (debugDb)
++    if (debugDb && branchEventsOnly) {
++        sqlite3_exec(debugDb, "DELETE FROM pdip_prefetch_branch_events;",
++                     nullptr, nullptr, nullptr);
++    } else if (debugDb) {
+         sqlite3_exec(debugDb,
+                      "DELETE FROM passive_fec_events;"
+                      "DELETE FROM key_semantics_events;"
+                      "DELETE FROM passive_call_frames;"
+                      "DELETE FROM pdip_prefetch_branch_events;",
+                      nullptr, nullptr, nullptr);
+-    if (!monitorOnly && debugDb)
++    }
++    if (!monitorOnly && !branchEventsOnly && debugDb)
+         sqlite3_exec(debugDb, "DELETE FROM active_lifecycle_events;",
+                      nullptr, nullptr, nullptr);
+     passiveTargetHistory.clear();
+@@ -1159,6 +1190,8 @@ void
+ PriorityDirectedPrefetcher::preDumpStats()
+ {
+     Base::preDumpStats();
++    if (phrStabilityMonitor)
++        phrStabilityMonitor->dump();
+     flushPassiveFecEvents();
+     if (callCondMonitor)
+         callCondMonitor->dump();
+@@ -1328,6 +1361,8 @@ PriorityDirectedPrefetcher::preDumpStats()
+                 if (!entry.valid || entry.targets.empty())
+                     continue;
+                 const unsigned capacity = targetCapacity(entry.targetEncodingBits);
++                panic_if(capacity == 0 || entry.targets.size() > capacity,
++                         "PDIP live encoded row exceeds its payload");
+                 stats.targetEncodingModeEntries[capacity - 1]++;
+                 const size_t count = std::min<size_t>(entry.targets.size(), 4);
+                 for (const auto &target : entry.targets) {
+@@ -1778,9 +1813,8 @@ PriorityDirectedPrefetcher::targetEncodingWidth(Addr source, Addr target) const
+ unsigned
+ PriorityDirectedPrefetcher::targetCapacity(unsigned code_bits) const
+ {
+-    const unsigned bits_per_target = code_bits + targetMaskBits +
+-        targetEncodingConfidenceBits;
+-    return std::clamp(targetEncodingPayloadBits / bits_per_target, 1U, 4U);
++    return encodedTargetCapacity(targetEncodingPayloadBits, code_bits,
++                                 targetMaskBits, targetEncodingConfidenceBits);
+ }
+ 
+ uint8_t
+@@ -1864,6 +1898,18 @@ PriorityDirectedPrefetcher::recomputeTargetEncodingWidth(Entry &entry)
+     setTargetEncodingWidth(entry, code_bits);
+ }
+ 
++void
++PriorityDirectedPrefetcher::enforceTargetEncodingCapacity(Entry &entry)
++{
++    if (!sourceRelativeTargetEncoding)
++        return;
++    stats.targetEncodingVictimEvictions += pruneEncodedTargets(entry.targets,
++        targetEncodingPayloadBits, targetMaskBits, targetEncodingConfidenceBits);
++    recomputeTargetEncodingWidth(entry);
++    panic_if(entry.targets.size() > targetCapacity(entry.targetEncodingBits),
++             "PDIP encoded targets exceed the configured payload");
++}
++
+ void
+ PriorityDirectedPrefetcher::releaseTarget(Target &target, Addr trigger)
+ {
+@@ -1912,6 +1958,11 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
+         *sampled = selected;
+     if (blockAddress(trigger) == target)
+         return false;
++    if (sourceRelativeTargetEncoding &&
++        targetCapacity(targetEncodingWidth(trigger, target)) == 0) {
++        stats.targetAddressOverflows++;
++        return false;
++    }
+     recordCorrelationObservation(trigger, target);
+     debugActiveLifecycleEvent("train_candidate", trigger, target,
+                              targetPhysicalLine, selected, false);
+@@ -2181,6 +2232,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
+                                                    known.confidence + 1);
+             entry->eventCount++;
+             stats.trainingEvents++;
++            enforceTargetEncodingCapacity(*entry);
+             recordGlobalTargetState(*entry);
+             debugActiveLifecycleEvent("target_update", trigger, target,
+                                      targetPhysicalLine, true, true, false,
+@@ -2202,6 +2254,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
+             targetEncodingWidth(trigger, target));
+         setTargetEncodingWidth(*entry, code_bits);
+         const unsigned capacity = targetCapacity(code_bits);
++        panic_if(capacity == 0, "PDIP cannot encode the selected target");
+         while (entry->targets.size() >= capacity) {
+             const auto victim = std::min_element(entry->targets.begin(),
+                 entry->targets.end(), [](const Target &left, const Target &right) {
+@@ -2248,6 +2301,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
+         entry->targets.size() != 0;
+     new_target.confidence = established_trigger ? 0 : 1;
+     entry->targets.push_back(new_target);
++    enforceTargetEncodingCapacity(*entry);
+     entry->eventCount++;
+     stats.trainingEvents++;
+     recordGlobalTargetState(*entry);
+@@ -2682,6 +2736,8 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
+     const Addr lookup = useTriggerPosition ? ft->endAddress() :
+         blockAddress(branch_lookup ? ft->endAddress() : ft->startAddress());
+     FTQState state;
++    if (phrStabilityMonitor)
++        state.phrSnapshot = phrStabilityMonitor->query(tid, curTick());
+     state.ftn = ft->ftNum();
+     state.start = start;
+     state.end = end;
+@@ -2932,6 +2988,11 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
+         if (fecLineGapStatsFinalizedFecs > stats.finalizedFECs.value())
+             fecLineGapHistory.clear();
+         stats.finalizedFECs++;
++        if (phrStabilityMonitor)
++            phrStabilityMonitor->fec(state.phrSnapshot, state.tid, state.ftn,
++                blockAddress(miss.address), miss.pc, miss.missTick,
++                miss.refillTick, curTick(), miss.decodeStallCycles,
++                miss.decodeStallCycles > highCostCycles, miss.backendStalled);
+         stats.fecDecodeStallCycles += miss.decodeStallCycles;
+         miss.coarse.lineRequest = miss.request;
+         const auto cause = static_cast<size_t>(state.cause);
+@@ -3276,6 +3337,7 @@ PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
+     if (state != ftqs.end()) {
+         for (const auto &weak : state->second.requestContexts) {
+             if (auto context = weak.lock()) {
++                context->phrSnapshot.id = 0;
+                 context->trigger = context->triggerPaddr = MaxAddr;
+                 context->cause = TriggerCause::NoControlFlow;
+                 context->btbMissDistance = NoBtbMissDistance;
+@@ -4452,6 +4514,8 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
+ {
+     if (!enabled || !inst)
+         return;
++    if (phrStabilityMonitor)
++        phrStabilityMonitor->commit(inst, curTick());
+     if (callCondMonitor)
+         callCondMonitor->commit(inst);
+     if (lineMonitor) {
+@@ -5363,7 +5427,7 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
+       ADD_STAT(lastTakenTriggers, statistics::units::Count::get(),
+                "FEC blocks trained from a last-taken trigger"),
+       ADD_STAT(targetAddressOverflows, statistics::units::Count::get(),
+-               "FEC targets outside the configured physical-address width"),
++               "FEC targets outside the PA width or VA encoding payload"),
+       ADD_STAT(criticalBlocks, statistics::units::Count::get(), "Trained FEC blocks"),
+       ADD_STAT(trainingEvents, statistics::units::Count::get(), "Predictor updates"),
+       ADD_STAT(predictorHits, statistics::units::Count::get(), "Predictor hits"),
+diff --git a/src/mem/cache/prefetch/pdip.hh b/src/mem/cache/prefetch/pdip.hh
+index 21b6a42697..81e8ddc6c6 100644
+--- a/src/mem/cache/prefetch/pdip.hh
++++ b/src/mem/cache/prefetch/pdip.hh
+@@ -30,6 +30,7 @@
+ #include "mem/cache/prefetch/pdip_v1.hh"
+ #include "mem/cache/prefetch/pdip_request_lifecycle.hh"
+ #include "mem/cache/prefetch/pdip_buffered_trigger.hh"
++#include "mem/cache/prefetch/phr_stability_monitor.hh"
+ 
+ struct sqlite3;
+ 
+@@ -296,6 +297,7 @@ class PriorityDirectedPrefetcher : public Base
+     std::unordered_map<Addr, ResidencyEvidence> coarseLineHistory;
+     std::unique_ptr<FecLineMonitor> lineMonitor;
+     std::unique_ptr<CallCondMonitor> callCondMonitor;
++    std::unique_ptr<PhrStabilityMonitor> phrStabilityMonitor;
+     std::array<RedirectEvidence, o3::MaxThreads> coarseRedirects;
+     struct FTQState;
+     CoarseEvidence snapshotCoarseEvidence(const RequestPtr &req,
+@@ -396,6 +398,7 @@ class PriorityDirectedPrefetcher : public Base
+         bool resteerPath = false;
+     };
+     struct FTQState {
++        PhrStabilityMonitor::Snapshot phrSnapshot;
+         // In debug mode a single-miss snapshot lives on the actual Request.
+         // These weak links only invalidate context when its FTQ is squashed.
+         bool requestOwned = false;
+@@ -550,6 +553,7 @@ class PriorityDirectedPrefetcher : public Base
+     unsigned targetCapacity(unsigned code_bits) const;
+     uint8_t maxTargetConfidence() const;
+     void updateTargetConfidence(const FecCorrelation &correlation, int delta);
++    void enforceTargetEncodingCapacity(Entry &entry);
+     void recordGlobalTargetState(const Entry &entry);
+     void setTargetEncodingWidth(Entry &entry, unsigned code_bits);
+     void recomputeTargetEncodingWidth(Entry &entry);
+@@ -646,6 +650,7 @@ class PriorityDirectedPrefetcher : public Base
+     const bool targetEncodingIssueAll;
+     const std::string rowReplacement;
+     const std::string pdipDebugDb;
++    const bool branchEventsOnly;
+     const bool callCondMonitorEnabled;
+     const unsigned trainingProbability;
+     const bool fecFilterConfirmation;
