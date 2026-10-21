@@ -5,6 +5,7 @@ import csv
 import json
 import math
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from compare_pdip_five_arms import CORE, PF, accepted, sha, stats
@@ -21,6 +22,9 @@ def derived(r):
     r["useful"] = r["timelyUseful"] + r["lateUseful"]
     r["accuracy_pct"] = 100 * r["useful"] / r["accepted"]
     r["timely_rate_pct"] = 100 * r["timelyUseful"] / r["useful"]
+    r["unused_rate_pct"] = 100 * r["unused"] / r["accepted"]
+    r["other_unresolved_rate_pct"] = 100 * (r["otherClosed"] + r["unknown"] + r["pending"]) / r["accepted"]
+    assert math.isclose(r["accuracy_pct"] + r["unused_rate_pct"] + r["other_unresolved_rate_pct"], 100, abs_tol=1e-10)
     return r
 
 
@@ -33,15 +37,18 @@ def main():
     verify(a.baseline_root)
     accepted(a.feature_root, True)
     points = list(csv.DictReader((a.baseline_root / "baseline-pdip.csv").open()))
+    assert len(points) == len({(p["workload"], p["sid"]) for p in points}) == 11
     rows, evidence, contexts = [], {}, []
     for point in points:
         for arm in ARMS:
             root = a.baseline_root if arm in ("fdip", "pdip") else a.feature_root
             run = root / "formal" / point["workload"] / arm / ("simpoint-" + point["sid"])
             s = stats(run / "stats.txt")
+            assert 100_000_000 <= int(s[CORE + ".commitStats0.numInsts"]) < 100_000_100
             evidence[str((run / "stats.txt").resolve())] = sha(run / "stats.txt")
             assert (run / "gem5.log").read_text().count("end of SimPoint interval") == 1
             cfg = json.loads((run / "config.json").read_text())
+            evidence[str((run / "config.json").resolve())] = sha(run / "config.json")
             children = cfg["board"]["cache_hierarchy"]["l1icaches"][1]["prefetcher"]["prefetchers"]
             owners = [("all", PF)] + [("fdip" if c["type"] == "FetchDirectedPrefetcher" else "pdip", c["path"]) for c in children]
             group = []
@@ -74,6 +81,7 @@ def main():
         for arm in ("buf", "encode", "buf-encode"):
             base, new = g["pdip", "all"], g[arm, "all"]
             d = dict(workload=w, arm=arm, accuracy_delta_pp=new["accuracy_pct"] - base["accuracy_pct"],
+                unused_delta_pp=new["unused_rate_pct"] - base["unused_rate_pct"],
                 accepted_change_pct=100 * (new["accepted"] / base["accepted"] - 1),
                 useful_change_pct=100 * (new["useful"] / base["useful"] - 1))
             for owner in ("fdip", "pdip"):
@@ -88,6 +96,40 @@ def main():
     a.out.mkdir(parents=True, exist_ok=True)
     for name, values in (("per-owner", rows), ("pooled", summary), ("mechanism-counters", contexts), ("comparison-vs-pdip", comparisons)):
         write_csv(a.out / (name + ".csv"), values)
+    all_rows = [r for r in rows if r["owner"] == "all"]
+    assert len(all_rows) == 55
+    write_csv(a.out / "unused-rate.csv", all_rows)
+    wide = [dict(workload=p["workload"], **{arm: next(r["unused_rate_pct"] for r in all_rows
+        if r["workload"] == p["workload"] and r["arm"] == arm) for arm in ARMS}) for p in points]
+    wide.append(dict(workload="Pooled", **{arm: next(r["unused_rate_pct"] for r in summary
+        if r["arm"] == arm and r["owner"] == "all") for arm in ARMS}))
+    write_csv(a.out / "unused-wide.csv", wide)
+    fig, axes = plt.subplots(2, 1, figsize=(16, 9), layout="constrained")
+    names = dict(zip(ARMS, ("FDIP", "PDIP", "PDIP+BUF", "PDIP+ENCODE", "PDIP+BUF+ENCODE")))
+    colors = dict(zip(ARMS, ("#777777", "#0072B2", "#009E73", "#E69F00", "#CC79A7")))
+    labels = [p["workload"].removeprefix("benchbase-").split(".")[0] for p in points] + ["Pooled"]
+    x = np.arange(len(labels))
+    for ax, owner, arms in ((axes[0], "all", ARMS), (axes[1], "pdip", ARMS[1:])):
+        width = .8 / len(arms)
+        for i, arm in enumerate(arms):
+            values = [next(r["unused_rate_pct"] for r in rows if r["workload"] == p["workload"]
+                and r["owner"] == owner and r["arm"] == arm) for p in points]
+            values.append(next(r["unused_rate_pct"] for r in summary if r["owner"] == owner and r["arm"] == arm))
+            bars = ax.bar(x + (i - (len(arms) - 1) / 2) * width, values, width,
+                color=colors[arm], label=names[arm])
+            ax.bar_label(bars, labels=[f"{v:.1f}" for v in values], padding=2, fontsize=6.5, rotation=90)
+        ax.set_xticks(x, labels, rotation=25, ha="right")
+        ax.set_ylim(0, ax.get_ylim()[1] + 8)
+        ax.set_ylabel("Unused / accepted (%)")
+        ax.set_title("Combined FDIP+PDIP owners" if owner == "all" else "PDIP owner only")
+        ax.axvline(10.5, color="black", linewidth=.7, linestyle="--")
+        ax.grid(axis="y", alpha=.2)
+        ax.set_axisbelow(True)
+        ax.legend(ncols=len(arms), fontsize=9)
+    fig.suptitle("10M warmup + 100M ROI; Pooled = sum(unused) / sum(accepted)\nCross-version descriptive comparison")
+    for ext in ("png", "pdf"):
+        fig.savefig(a.out / ("unused-rate." + ext), dpi=170)
+    plt.close(fig)
     fig, axes = plt.subplots(2, 1, figsize=(15, 8), layout="constrained")
     x = np.arange(11)
     labels = [p["workload"].removeprefix("benchbase-").split(".")[0] for p in points]
@@ -108,8 +150,11 @@ def main():
     for ext in ("png", "pdf"):
         fig.savefig(a.out / ("accuracy-diagnosis." + ext), dpi=160)
     plt.close(fig)
-    (a.out / "validation.json").write_text(json.dumps(dict(passed=True, runs=55, owner_rows=len(rows), evidence_sha256=evidence,
-        checks="archived baseline/source acceptance and hashes; final stats; owner lifecycle and sums; exact mix/accuracy decomposition",
+    artifacts = {p.name: sha(p) for p in a.out.iterdir() if p.suffix in (".csv", ".png", ".pdf")}
+    (a.out / "validation.json").write_text(json.dumps(dict(passed=True, runs=55, owner_rows=len(rows), combined_rows=len(all_rows),
+        checked_at=datetime.now(timezone.utc).isoformat(), evidence_sha256=evidence, output_sha256=artifacts,
+        unused_definition="unused / accepted; unused closes an unused accepted line on cache eviction; pooled sums raw counts",
+        checks="archived baseline/source acceptance and hashes; final ROI stats; owner lifecycle and sums; accuracy+unused+other/unresolved=100%; exact mix/accuracy decomposition",
         limitations="Different baseline binary/Return/filter settings; no request-by-request counterfactual or unused lead-time trace; marginal net changes are not incremental request accuracy"), indent=2) + "\n")
     print(json.dumps(summary, indent=2))
 

@@ -5789,3 +5789,60 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_repeat_trigger_w
 ```
 
 此步骤仅离线分析完整数据，启动命令不适用；现有结果及冻结命令不改写。
+
+<!-- five-arm-unused-20261021-1311:begin -->
+
+## 2026-10-21：五配置 unused 率与归属分解
+
+状态：离线分析完成，55/55 原始 run 复核；无新模拟、无统计代码或配置修改。分析于 2026-10-21 13:11 +08:00 开始，完成时间保留在产物 validation.json 的 checked_at。沿用用户指定的 `01_baseline/latest-fdip-pdip/` FDIP/PDIP 归档与三 feature 组，固定 11 点，10M warmup + 100M ROI；源归档哈希、feature 验收、完成标记及最终 ROI 块均通过。
+
+口径：`unused_rate = unused / accepted`。配置合计取 `board.cache_hierarchy.l1icaches1.prefetcher.prefetchMetricsV2`，owner 分解按实际 config.json 的 FDIP/PDIP 子对象读取。`metrics_v2.hh:211-225` 在 line eviction 时将尚未结算的预取记为 unused；已及时/迟到有用的记录不会再次计入（finish 的 finished guard）。因此 unused 是未使用即被替换的 accepted 预取，不包含队列取消、cache/MSHR 重复拒绝；invalidated/noFill/error、unknown、ROI 末尾 pending 另列。不是 `unused/candidates`，也不等于严格的 `100%-accuracy`。
+
+逐 workload 配置合计 unused 率（%）；Pooled 先加原始计数再相除，不是各点比例的平均或 GeoMean：
+
+| workload | FDIP | PDIP | PDIP+BUF | PDIP+ENCODE | PDIP+BUF+ENCODE |
+|---|---:|---:|---:|---:|---:|
+| verilator | 6.092 | 6.389 | 6.228 | 6.819 | 6.657 |
+| kafka | 33.425 | 34.902 | 38.912 | 38.920 | 40.315 |
+| tpcc2 | 45.973 | 49.940 | 52.890 | 52.993 | 54.748 |
+| tomcat | 34.665 | 37.933 | 41.126 | 38.708 | 41.771 |
+| ycsb | 31.611 | 30.897 | 31.400 | 31.736 | 31.481 |
+| twitter | 27.665 | 26.484 | 28.130 | 27.413 | 27.618 |
+| voter | 31.963 | 31.613 | 31.849 | 31.761 | 32.598 |
+| smallbank | 47.811 | 46.608 | 48.373 | 47.411 | 48.912 |
+| tatp | 45.145 | 44.839 | 45.989 | 44.319 | 46.759 |
+| sibench | 38.667 | 38.264 | 38.540 | 38.766 | 39.108 |
+| noop | 58.893 | 56.232 | 55.892 | 56.670 | 56.414 |
+| Pooled | 39.324 | 38.854 | 39.862 | 39.503 | 40.526 |
+
+各 owner Pooled（分母分别为本 owner 的 accepted，不能相加）：
+
+| 配置 | FDIP owner unused率 | PDIP owner unused率 |
+|---|---:|---:|
+| FDIP | 39.324% | 不适用 |
+| PDIP | 44.552% | 24.727% |
+| PDIP+BUF | 43.771% | 31.964% |
+| PDIP+ENCODE | 44.999% | 27.140% |
+| PDIP+BUF+ENCODE | 44.037% | 34.168% |
+
+PDIP->组合合计 unused 率 +1.671pp、unused 数量 +3,211,668，其中 PDIP owner +5,861,146、FDIP owner -2,649,478。PDIP owner accepted 从 30,934,817 到 39,541,166（+27.821%），useful 从 23,285,147 到 26,030,108（+11.788%），unused 从 7,649,275 到 13,510,421（+76.624%）。所以不能用合计仅 +1.671pp 掩盖 PDIP 自身 +9.441pp；owner 份额变化会稀释合计变化。每个 workload 的 PDIP owner unused 率在三 feature 组均高于 PDIP base，详见 per-owner.csv 和图下半部。
+
+机制解释与界限：
+
+- BUF 选择 committed resteer 的训练 key，按历史 miss-to-refill+margin 筛选足够早的事件（冻结 pdip.cc:2871-2904），不验证未来每次命中该 trigger 都会到达历史 target。更早的 trigger 与 target 之间可能存在更多控制流分歧；这是可能降低路径选择性的机制，并非已有逐请求因果证据。训练合并 target/mask（2155 起）、查询逐 target/mask 发出（2523-2569），历史 target 的集合不保证本次路径都执行。
+- 仅 BUF 的 PDIP owner accepted +17.670%，useful +6.357%，unused +3,985,765；这与“更多提前覆盖，同时增加低收益供给”相符。PDIP owner 及时率从 90.294% 到 97.484% 只考察已 useful 的请求，不能拿它证明 unused 请求没有过早。
+- ENCODE 还改变可存 target 数及容量不足时的替换（冻结 pdip.cc:2240-2257），本轮 issue-all 跳过 confidence 发出门槛（2527），usefulness feedback 关闭（1819）。BUF->组合 PDIP accepted 36,401,001->39,541,166，unused 11,635,040->13,510,421；说明实际供给扩大，并非仅地址表示变化。没有 confidence-gated 同配置对照，不能单独量化 issue-all 的贡献。
+- unused 只证明 tracked demand 使用前发生 eviction，不能区分从未走到 target、太早填入后被踢、替换压力。缺少 unused 请求的 issue/fill/eviction/下一次 demand 配对，不能据此断言主要由 cache 污染或提前量过大造成。已有 useful 请求的提前量不能代表 unused 样本。
+- 全部 unknown=0，合计 otherClosed+pending 仅占 accepted 的 0.014%-0.021%；不是 ROI 末尾 pending 堆积解释。baseline 与 feature binary、Return 和重复过滤策略不同，本次是指定历史数据的描述性比较，不隔离 buf/encode 的单一因果效应。
+
+验证：55 行配置合计、154 行 owner 数据，逐行 `accepted=T+L+unused+otherClosed+unknown+pending`，Multi-child 原始计数闭合，`accuracy+unused_rate+other_unresolved_rate=100%`；已独立重算每项 unused/accepted、owner Pooled 求和与输出 SHA256。PNG 已目视检查。
+
+产物：[PNG](06_running/pdip-buf-encode-three-arm-10m100m-20261016-224533/analysis/five-arm-unused-20261021-1311/unused-rate.png)、[PDF](06_running/pdip-buf-encode-three-arm-10m100m-20261016-224533/analysis/five-arm-unused-20261021-1311/unused-rate.pdf)、[逐点宽表 CSV](06_running/pdip-buf-encode-three-arm-10m100m-20261016-224533/analysis/five-arm-unused-20261021-1311/unused-wide.csv)、[逐点原始计数 CSV](06_running/pdip-buf-encode-three-arm-10m100m-20261016-224533/analysis/five-arm-unused-20261021-1311/unused-rate.csv)、[所有 owner CSV](06_running/pdip-buf-encode-three-arm-10m100m-20261016-224533/analysis/five-arm-unused-20261021-1311/per-owner.csv)、[Pooled CSV](06_running/pdip-buf-encode-three-arm-10m100m-20261016-224533/analysis/five-arm-unused-20261021-1311/pooled.csv)、[验收及哈希](06_running/pdip-buf-encode-three-arm-10m100m-20261016-224533/analysis/five-arm-unused-20261021-1311/validation.json)。
+
+启动不适用：仅复核已完成数据。完成核查、CSV 和 PNG/PDF 生成命令（从 /data1/GB/gem5）：
+
+```bash
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_five_arm_accuracy.py --baseline-root results/prefetch_reproduction/01_baseline/latest-fdip-pdip --feature-root results/prefetch_reproduction/06_running/pdip-buf-encode-three-arm-10m100m-20261016-224533 --out results/prefetch_reproduction/06_running/pdip-buf-encode-three-arm-10m100m-20261016-224533/analysis/five-arm-unused-20261021-1311
+```
+
+<!-- five-arm-unused-20261021-1311:end -->
