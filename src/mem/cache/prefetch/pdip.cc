@@ -1064,10 +1064,25 @@ PriorityDirectedPrefetcher::flushPassiveFecEvents()
     passiveFecEvents.clear();
 }
 
+PriorityDirectedPrefetcher::EntryMeasurementPtr
+PriorityDirectedPrefetcher::createEntryMeasurement()
+{
+    auto measurement = std::make_shared<EntryMeasurement>();
+    measurement->statsEpoch = tableEntryStatsEpoch;
+    return measurement;
+}
+
 void
 PriorityDirectedPrefetcher::resetStats()
 {
     Base::resetStats();
+    ++tableEntryStatsEpoch;
+    for (auto &set : table) {
+        for (auto &entry : set) {
+            if (entry.valid)
+                entry.measurement = createEntryMeasurement();
+        }
+    }
     if (phrStabilityMonitor)
         phrStabilityMonitor->reset(curTick());
     requestStatsEpoch = curTick();
@@ -1175,6 +1190,31 @@ PriorityDirectedPrefetcher::preDumpStats()
         callCondMonitor->dump();
     if (lineMonitor)
         lineMonitor->dump();
+    uint64_t resident_entries = 0;
+    uint64_t resident_used_entries = 0;
+    uint64_t resident_demand_used_gt3 = 0;
+    uint64_t resident_timely_useful_gt3 = 0;
+    for (const auto &set : table) {
+        for (const auto &entry : set) {
+            if (!entry.valid)
+                continue;
+            ++resident_entries;
+            if (!entry.measurement ||
+                entry.measurement->statsEpoch != tableEntryStatsEpoch)
+                continue;
+            if (entry.measurement->used)
+                ++resident_used_entries;
+            if (entry.measurement->demandUsedPrefetches > 3)
+                ++resident_demand_used_gt3;
+            if (entry.measurement->timelyUsefulPrefetches > 3)
+                ++resident_timely_useful_gt3;
+        }
+    }
+    stats.tableEntryCapacityAtDump = uint64_t(tableSets) * tableAssoc;
+    stats.tableEntriesResidentAtDump = resident_entries;
+    stats.tableEntriesUsedAtDump = resident_used_entries;
+    stats.tableEntriesDemandUsedGt3AtDump = resident_demand_used_gt3;
+    stats.tableEntriesTimelyUsefulGt3AtDump = resident_timely_useful_gt3;
     const auto requests = requestLifecycle.snapshot();
     stats.pdipQueueIssued = requests.issued;
     stats.pdipAccepted = requests.accepted;
@@ -2074,6 +2114,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
         entry->triggerPosition = triggerPosition(trigger);
         entry->nru = false;
         entry->eventCount = 0;
+        entry->measurement = createEntryMeasurement();
         clearTargets(*entry);
         stats.tableInsertions++;
         insertionShadow[trigger] = fecEpochIndex;
@@ -2272,7 +2313,8 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
 bool
 PriorityDirectedPrefetcher::enqueue(
     Addr address, Addr trigger, Addr origin_target, ThreadID tid,
-    o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token)
+    o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token,
+    const EntryMeasurementPtr &entry_measurement)
 {
     if (virtualTargets) {
         if (std::any_of(translationq.begin(), translationq.end(),
@@ -2292,7 +2334,7 @@ PriorityDirectedPrefetcher::enqueue(
             state->cause == TriggerCause::BtbTargetMiss;
         translationq.emplace_back(*this, address, trigger, origin_target,
                                   tid, ftn, target_offset, btb_miss_trigger,
-                                  window_token);
+                                  window_token, entry_measurement);
         metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
         metricsV2Begin(translationq.back().req, true);
         stats.targetTranslationRequests++;
@@ -2315,7 +2357,8 @@ PriorityDirectedPrefetcher::enqueue(
     auto trace_physical_drop = [&] {
         if (cache && cache->mshrTraceEnabled()) {
             PrefetchRequest observed(*this, address, trigger, origin_target,
-                tid, ftn, target_offset, false, window_token);
+                tid, ftn, target_offset, false, window_token,
+                entry_measurement);
             observed.req->setPaddr(address);
             cache->prefetchSnoop(observed.req, "physical_snoop");
         }
@@ -2347,7 +2390,7 @@ PriorityDirectedPrefetcher::enqueue(
         state->cause == TriggerCause::BtbTargetMiss;
     pfq.emplace_back(*this, address, trigger, origin_target, tid, ftn,
                      target_offset,
-                     btb_miss_trigger, window_token);
+                     btb_miss_trigger, window_token, entry_measurement);
     metricsV2Candidate(RequestMetricsV2::Candidate::Physical);
     metricsV2Begin(pfq.back().req, false);
     metricsV2Queued(pfq.back().req);
@@ -2461,6 +2504,14 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         stats.predictorMisses++;
         return;
     }
+    if (!entry->measurement ||
+        entry->measurement->statsEpoch != tableEntryStatsEpoch)
+        entry->measurement = createEntryMeasurement();
+    if (!entry->measurement->used) {
+        entry->measurement->used = true;
+        stats.tableEntryGenerationsUsed++;
+    }
+    const auto entry_measurement = entry->measurement;
     const auto first_lookup = activeFirstLookupTick.find(trigger);
     const bool first_lookup_seen = first_lookup != activeFirstLookupTick.end();
     if (!first_lookup_seen) {
@@ -2521,7 +2572,7 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         selectIdealFecLine(tid, address, 0);
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,
-                    window_pending ? window_token : 0))
+                    window_pending ? window_token : 0, entry_measurement))
             window_pending = false;
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
             if (target->mask & (Addr(1) << bit)) {
@@ -2531,7 +2582,8 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
                 if (enqueue(address + (bit + 1) * blkSize,
                             trigger, address, tid, ftn,
                             static_cast<uint8_t>(bit + 1),
-                            window_pending ? window_token : 0))
+                            window_pending ? window_token : 0,
+                            entry_measurement))
                     window_pending = false;
             }
         }
@@ -3950,6 +4002,16 @@ PriorityDirectedPrefetcher::recordRequestOutcomes(
         if (!event.measured)
             continue;
         using Outcome = RequestLifecycle::Outcome;
+        const auto &measurement = event.info.entryMeasurement;
+        if (measurement && measurement->statsEpoch == tableEntryStatsEpoch &&
+            (event.outcome == Outcome::Timely ||
+             event.outcome == Outcome::Late)) {
+            if (++measurement->demandUsedPrefetches == 4)
+                stats.tableEntryGenerationsDemandUsedGt3++;
+            if (event.outcome == Outcome::Timely &&
+                ++measurement->timelyUsefulPrefetches == 4)
+                stats.tableEntryGenerationsTimelyUsefulGt3++;
+        }
         if (event.outcome == Outcome::Timely) {
             recordCorrelationOutcome(event.info.correlation, 0);
             updateTargetConfidence(event.info.correlation, 1);
@@ -4763,6 +4825,7 @@ PriorityDirectedPrefetcher::getPacket()
     const uint64_t window_token = pfq.front().windowToken;
     const bool btb_miss_trigger = pfq.front().btbMissTrigger;
     const FecCorrelation correlation = pfq.front().correlation;
+    const auto entry_measurement = pfq.front().entryMeasurement;
     pfq.pop_front();
     PrefetchedLineInfo info;
     info.request = packet->req;
@@ -4770,6 +4833,7 @@ PriorityDirectedPrefetcher::getPacket()
     info.targetOffset = target_offset;
     info.btbMissTrigger = btb_miss_trigger;
     info.correlation = correlation;
+    info.entryMeasurement = entry_measurement;
     if (window_token) {
         const Addr line = blockAddress(packet->getAddr());
         pdipWindowTokensByLine[line].push_back(window_token);
@@ -4808,10 +4872,12 @@ PriorityDirectedPrefetcher::notifyPrefetchDropped(const PacketPtr &pkt)
 PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     PriorityDirectedPrefetcher &_owner, Addr _addr, Addr _trigger,
     Addr _origin_target, ThreadID _tid, o3::FTSeqNum _ftn,
-    uint8_t _target_offset, bool _btb_miss_trigger, uint64_t _window_token)
+    uint8_t _target_offset, bool _btb_miss_trigger, uint64_t _window_token,
+    EntryMeasurementPtr _entry_measurement)
     : owner(_owner), addr(_addr), correlation{_trigger, _origin_target},
       tid(_tid), ftn(_ftn),
       targetOffset(_target_offset), btbMissTrigger(_btb_miss_trigger),
+      entryMeasurement(_entry_measurement),
       windowToken(_window_token),
       repeatTriggerLine(_owner.ftqs.at(_ftn).branchExitLookup ?
           _owner.ftqs.at(_ftn).end : _owner.ftqs.at(_ftn).start),
@@ -5029,6 +5095,26 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(ftqInsertions, statistics::units::Count::get(), "FTQ insertions"),
       ADD_STAT(ftqRemovals, statistics::units::Count::get(), "FTQ removals"),
       ADD_STAT(tableLookups, statistics::units::Count::get(), "PDIP table lookups"),
+      ADD_STAT(tableEntryGenerationsUsed, statistics::units::Count::get(),
+               "Distinct table-entry generations hit during this stats interval"),
+      ADD_STAT(tableEntryGenerationsDemandUsedGt3,
+               statistics::units::Count::get(),
+               "Entry generations with more than three demand-used prefetches, including late uses"),
+      ADD_STAT(tableEntryGenerationsTimelyUsefulGt3,
+               statistics::units::Count::get(),
+               "Entry generations with more than three timely useful prefetches"),
+      ADD_STAT(tableEntryCapacityAtDump, statistics::units::Count::get(),
+               "Configured PDIP table capacity at stats dump"),
+      ADD_STAT(tableEntriesResidentAtDump, statistics::units::Count::get(),
+               "Valid PDIP table entries at stats dump"),
+      ADD_STAT(tableEntriesUsedAtDump, statistics::units::Count::get(),
+               "Resident PDIP entries hit during this stats interval"),
+      ADD_STAT(tableEntriesDemandUsedGt3AtDump,
+               statistics::units::Count::get(),
+               "Resident entries with more than three demand-used prefetches, including late uses"),
+      ADD_STAT(tableEntriesTimelyUsefulGt3AtDump,
+               statistics::units::Count::get(),
+               "Resident entries with more than three timely useful prefetches"),
       ADD_STAT(branchBlockLookups, statistics::units::Count::get(),
                "PDIP lookups keyed by a BTB branch block"),
       ADD_STAT(nipLookups, statistics::units::Count::get(),

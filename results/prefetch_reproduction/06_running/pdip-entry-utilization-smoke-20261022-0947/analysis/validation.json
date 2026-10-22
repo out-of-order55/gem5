@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "configured_instance": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+  "configured_table_sets": 512,
+  "configured_table_assoc": 8,
+  "stats_block": "single/final short-test block",
+  "completion_marker": "end of short instruction test",
+  "values": {
+    "tableEntryGenerationsUsed": 639,
+    "tableEntryGenerationsDemandUsedGt3": 508,
+    "tableEntryGenerationsTimelyUsefulGt3": 494,
+    "tableEntryCapacityAtDump": 4096,
+    "tableEntriesResidentAtDump": 654,
+    "tableEntriesUsedAtDump": 639,
+    "tableEntriesDemandUsedGt3AtDump": 508,
+    "tableEntriesTimelyUsefulGt3AtDump": 494,
+    "predictorHits": 245278,
+    "tableInsertions": 654,
+    "admissionTimelyUsefulPrefetches": 14381,
+    "admissionLatePrefetches": 915
+  },
+  "derived": {
+    "resident_used_fraction_of_capacity": 0.156006,
+    "resident_entry_use_fraction": 0.977064
+  }
+}

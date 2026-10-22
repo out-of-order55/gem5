@@ -175,6 +175,13 @@ class PriorityDirectedPrefetcher : public Base
         // following line, as in the four-bit mask in the PDIP paper.
         uint64_t mask = 0;
     };
+    struct EntryMeasurement {
+        uint64_t statsEpoch = 0;
+        bool used = false;
+        uint64_t demandUsedPrefetches = 0;
+        uint64_t timelyUsefulPrefetches = 0;
+    };
+    using EntryMeasurementPtr = std::shared_ptr<EntryMeasurement>;
     struct Entry {
         bool valid = false;
         Addr trigger = 0;
@@ -187,6 +194,7 @@ class PriorityDirectedPrefetcher : public Base
         // Common source-relative code width for every destination in this
         // entry. Zero denotes the legacy direct-address layout.
         uint8_t targetEncodingBits = 0;
+        EntryMeasurementPtr measurement;
         std::vector<Target> targets;
     };
     struct ReplacementVictim {
@@ -444,7 +452,8 @@ class PriorityDirectedPrefetcher : public Base
         PrefetchRequest(PriorityDirectedPrefetcher &owner, Addr addr,
                         Addr trigger, Addr originTarget, ThreadID requestTid,
                         o3::FTSeqNum ftn, uint8_t targetOffset,
-                        bool btbMissTrigger, uint64_t windowToken);
+                        bool btbMissTrigger, uint64_t windowToken,
+                        EntryMeasurementPtr entryMeasurement);
         PriorityDirectedPrefetcher &owner;
         const Addr addr;
         const FecCorrelation correlation;
@@ -452,6 +461,7 @@ class PriorityDirectedPrefetcher : public Base
         const o3::FTSeqNum ftn;
         const uint8_t targetOffset;
         const bool btbMissTrigger;
+        const EntryMeasurementPtr entryMeasurement;
         uint64_t windowToken;
         const Addr repeatTriggerLine;
         const uint64_t repeatTriggerEpoch;
@@ -527,7 +537,9 @@ class PriorityDirectedPrefetcher : public Base
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
     bool enqueue(Addr address, Addr trigger, Addr originTarget, ThreadID tid,
                  o3::FTSeqNum ftn, uint8_t targetOffset,
-                 uint64_t windowToken);
+                 uint64_t windowToken,
+                 const EntryMeasurementPtr &entryMeasurement);
+    EntryMeasurementPtr createEntryMeasurement();
     void closePdipWindow(uint64_t windowToken);
     void closePdipLineWindows(Addr line);
     bool train(Addr trigger, Addr target, bool *sampled = nullptr,
@@ -832,6 +844,7 @@ class PriorityDirectedPrefetcher : public Base
         bool lateSeen = false;
         bool countOutcomes = true;
         FecCorrelation correlation;
+        EntryMeasurementPtr entryMeasurement;
     };
     // Resident L1I lines filled by this PDIP instance. Entries are removed
     // on eviction. The trigger bit preserves whether the request was issued
@@ -841,6 +854,7 @@ class PriorityDirectedPrefetcher : public Base
     uint64_t nextPdipResidencyId = 1;
     using RequestLifecycle = PdipRequestLifecycle<PrefetchedLineInfo>;
     RequestLifecycle requestLifecycle;
+    uint64_t tableEntryStatsEpoch = 1;
     void recordRequestOutcomes(const std::vector<RequestLifecycle::Event> &events);
     std::unordered_map<Addr, std::vector<uint64_t>> pdipWindowTokensByLine;
     std::unordered_map<const Request *, std::pair<Addr, uint64_t>>
@@ -903,6 +917,14 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar ftqInsertions;
         statistics::Scalar ftqRemovals;
         statistics::Scalar tableLookups;
+        statistics::Scalar tableEntryGenerationsUsed;
+        statistics::Scalar tableEntryGenerationsDemandUsedGt3;
+        statistics::Scalar tableEntryGenerationsTimelyUsefulGt3;
+        statistics::Scalar tableEntryCapacityAtDump;
+        statistics::Scalar tableEntriesResidentAtDump;
+        statistics::Scalar tableEntriesUsedAtDump;
+        statistics::Scalar tableEntriesDemandUsedGt3AtDump;
+        statistics::Scalar tableEntriesTimelyUsefulGt3AtDump;
         statistics::Scalar branchBlockLookups;
         statistics::Scalar nipLookups;
         statistics::Scalar tableInsertions;
