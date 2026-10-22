@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "expected_runs": 11,
+  "completed_runs": 11,
+  "capacity": 4096,
+  "totals": {
+    "tableEntryGenerationsUsed": 25635,
+    "tableEntryGenerationsDemandUsedGt3": 18129,
+    "tableEntryGenerationsTimelyUsefulGt3": 17731,
+    "tableInsertions": 15338,
+    "tableReplacements": 6793,
+    "admissionTimelyUsefulPrefetches": 19922341,
+    "admissionLatePrefetches": 1482429
+  },
+  "max_resident_fraction": 0.99560546875,
+  "min_resident_fraction": 0.10986328125,
+  "max_workload_resident": "benchbase-tpcc2.no_security_features",
+  "max_workload_replacements": "benchbase-tpcc2.no_security_features",
+  "limitations": [
+    "generation counters include replaced entries and are not unique physical slots",
+    "resident counters are an end-of-ROI snapshot, not time-average occupancy",
+    "TimelyUsefulGt3 follows the request-lifecycle resident-hit definition; strict readiness-aware V2 timing is reported separately where available",
+    "no per-set history was recorded, so global occupancy cannot justify a capacity reduction"
+  ]
+}
