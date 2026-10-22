@@ -87,7 +87,7 @@ python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_pdip_entry_utili
   --root results/prefetch_reproduction/03_diagnostics/pdip-entry-utilization-11point-10m100m-20261022-1024
 ```
 
-- Output files: `analysis/validation.json`, `analysis/per-workload.csv`, `analysis/summary.json`, `analysis/REPORT.md`, `analysis/entry-utilization.png`, and `analysis/entry-utilization.pdf`.
+- Output files: `analysis/validation.json`, `analysis/per-workload.csv`, `analysis/summary.json`, `analysis/REPORT.md`, `analysis/entry-utilization.png`, `analysis/entry-utilization.pdf`, `analysis/entry-utilization-geomean.png`, and `analysis/entry-utilization-geomean.pdf`.
 - Normalization and GeoMean rule: not applicable to raw entry and event counts.
 - Known limitations and `unknown_or_overlap` cases: cumulative entry generations can exceed 4096 because a table slot can be replaced and used again; use the resident-at-dump counters for an end-of-interval slot snapshot. The lifecycle Timely class includes resident demand hits without the stricter Metrics V2 `whenReady` test. The run does not record the union of physical `(set, way)` slots ever used or time-average occupancy.
 

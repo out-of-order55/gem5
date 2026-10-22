@@ -255,6 +255,65 @@ def write_plot(rows, out):
     plt.close(fig)
 
 
+def geometric_mean(values):
+    return math.exp(sum(math.log(value) for value in values) / len(values))
+
+
+def write_focused_plot(rows, out):
+    """Plot only final resident occupancy and resident Demand>3 occupancy."""
+    labels = [r["workload"].replace("benchbase-", "") for r in rows]
+    resident = [r["resident_fraction"] * 100 for r in rows]
+    demand_gt3 = [r["resident_demand_gt3_fraction"] * 100 for r in rows]
+    resident_gm = geometric_mean(resident)
+    demand_gt3_gm = geometric_mean(demand_gt3)
+    labels.append("GeoMean")
+    resident.append(resident_gm)
+    demand_gt3.append(demand_gt3_gm)
+    x = list(range(len(labels)))
+    width = 0.36
+    fig, ax = plt.subplots(figsize=(15, 7.5))
+    bars_resident = ax.bar(
+        [i - width / 2 for i in x], resident, width,
+        label="final resident occupancy", color="#4c78a8",
+    )
+    bars_demand = ax.bar(
+        [i + width / 2 for i in x], demand_gt3, width,
+        label="final Demand>=4 occupancy", color="#f58518",
+    )
+    for i, (bar, value, row) in enumerate(zip(bars_resident, resident, rows + [None])):
+        count = round(value * 4096 / 100) if row is None else row["tableEntriesResidentAtDump"]
+        ax.text(bar.get_x() + bar.get_width() / 2, value + 1.2,
+                f"{count}\n{value:.1f}%", ha="center", va="bottom", fontsize=7)
+    for i, (bar, value, row) in enumerate(zip(bars_demand, demand_gt3, rows + [None])):
+        count = round(value * 4096 / 100) if row is None else row["tableEntriesDemandUsedGt3AtDump"]
+        ax.text(bar.get_x() + bar.get_width() / 2, value + 1.2,
+                f"{count}\n{value:.1f}%", ha="center", va="bottom", fontsize=7)
+    ax.set_ylabel("share of PDIP 4096-entry capacity (%)")
+    ax.set_title("PDIP ROI final resident and Demand>=4 entry utilization")
+    ax.set_ylim(0, max(resident + demand_gt3) + 13)
+    ax.set_xticks(x, labels, rotation=35, ha="right")
+    ax.grid(axis="y", alpha=0.25)
+    ax.set_axisbelow(True)
+    ax.legend(ncol=2)
+    ax.text(0.01, 0.99,
+            "labels: entry count / capacity share; GeoMean: geometric mean across 11 workloads",
+            transform=ax.transAxes, ha="left", va="top", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out / "entry-utilization-geomean.png", dpi=180)
+    fig.savefig(out / "entry-utilization-geomean.pdf")
+    plt.close(fig)
+    return {
+        "resident_fraction_geomean": resident_gm / 100,
+        "resident_demand_gt3_fraction_geomean": demand_gt3_gm / 100,
+        "resident_count_geomean": geometric_mean(
+            [r["tableEntriesResidentAtDump"] for r in rows]
+        ),
+        "resident_demand_gt3_count_geomean": geometric_mean(
+            [r["tableEntriesDemandUsedGt3AtDump"] for r in rows]
+        ),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, required=True)
@@ -344,6 +403,8 @@ def main():
     }
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
     write_plot(rows, out)
+    summary["focused_plot_geomean"] = write_focused_plot(rows, out)
+    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps({"passed": True, "out": str(out), "rows": len(rows)}, ensure_ascii=False))
 
 

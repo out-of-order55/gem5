@@ -30,6 +30,8 @@
 
 按最初问题的全表分母 4096，ROI 末「用过」及「正确预取超过 3 次」的比例为：
 
+精简图（每个 workload 和 GeoMean，仅保留这两个指标）：[PNG](entry-utilization-geomean.png) / [PDF](entry-utilization-geomean.pdf)。柱顶同时标出表项数和占 4096 的比例。
+
 | workload | 用过/4096 | Demand>3/4096 | lifecycle Timely>3/4096 |
 | --- | ---: | ---: | ---: |
 | verilator | 37.7% | 34.4% | 33.5% |
