@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "end_time": "2026-10-23T12:52:14.679005+00:00",
+  "metadata_cases": 29,
+  "feedback_cases": 5,
+  "fs_completed": 4,
+  "fs_total": 4,
+  "failures": 0,
+  "retries": 0,
+  "timeouts": 0,
+  "residual_processes": [],
+  "statistics_validation": true,
+  "limits": "1M instruction correctness only; no 1M+10M performance result; feedback identity remains deferred"
+}

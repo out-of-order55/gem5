@@ -278,7 +278,47 @@ int main() {
         p.restoreMetadata(c,{},false,[](const P::Entry &){});
         require(p.virtualStats.lookupDropped==1 && !p.metadataPending.count(c),
                 "speculative read stole deferred-update capacity");
-        check(p,"deferred_updates_have_priority_over_new_speculative_keys");
+        check(p,"full_pending_queue_rejects_new_lookup_and_preserves_training");
+    }
+    {
+        P p;unsigned applied=0,received=0;p.allocationBlocked=true;
+        p.restoreMetadata(a,[&]{++applied;},false,{},true);
+        p.serviceMetadata();p.backing.completeMisses();
+        require(p.metadataRetries.size()==1 && p.metadataPending.empty(),"missing blocked training");
+        p.restoreMetadata(b,{},false,[&](const P::Entry &e){require(e.payload==24,"lost admitted lookup");++received;});
+        require(p.metadataPending.count(b) && p.virtualStats.lookupDropped==0,
+                "training retry blocked lookup despite free capacity");
+        p.serviceMetadata();p.backing.complete(record(24));
+        require(received==1 && applied==0 && p.metadataRetries.size()==1 && !p.rows.count(b),
+                "lookup blocked by local allocation or training lost");
+        p.allocationBlocked=false;p.serviceMetadata();
+        require(applied==1 && p.metadataRetries.empty(),"training did not resume exactly once");
+        check(p,"blocked_training_allows_lookup_in_free_pending_slot");
+    }
+    {
+        P p;unsigned received=0;
+        p.deferMetadataUpdate({b,[]{},true});
+        for(unsigned i=0;i<63;++i){auto k=a;k.source+=64*i;p.restoreMetadata(k,{});}
+        p.restoreMetadata(b,{},false,[&](const P::Entry &){++received;});
+        require(p.metadataPending.size()==64 && p.metadataPending.count(b) &&
+                p.virtualStats.lookupDropped==0,"last free read slot was denied");
+        auto c=b;c.source+=64;
+        p.restoreMetadata(c,{},false,[](const P::Entry &){});
+        require(p.metadataPending.size()==64 && !p.metadataPending.count(c) &&
+                p.virtualStats.lookupDropped==1 && p.metadataRetries.size()==1,
+                "read limit or deferred update not preserved");
+        check(p,"retry_backlog_uses_last_free_slot_but_keeps_64_key_bound");
+    }
+    {
+        P p;unsigned received=0;
+        for(unsigned i=0;i<64;++i){auto k=a;k.source+=64*i;p.restoreMetadata(k,{});}
+        p.deferMetadataUpdate({b,[]{},true});
+        p.restoreMetadata(a,{},false,[&](const P::Entry &){++received;});
+        require(p.metadataPending.at(a).lookups.size()==1 && p.virtualStats.lookupDropped==0,
+                "same-key merge rejected at full capacity");
+        p.serviceMetadata();p.backing.complete(record(18));
+        require(received==1,"merged lookup response missing");
+        check(p,"full_queue_with_retry_still_allows_same_key_lookup_merge");
     }
   } catch(const std::exception &error) {
     std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;

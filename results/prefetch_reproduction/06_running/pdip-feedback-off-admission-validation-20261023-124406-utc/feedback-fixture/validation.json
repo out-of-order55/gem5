@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "compile_exit": 0,
+  "command": [
+    "/usr/bin/g++",
+    "-std=c++17",
+    "-O1",
+    "-g",
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    "-Isrc",
+    "-Iinclude",
+    "-Ibuild/X86",
+    "-Iext",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-feedback-off-admission-validation-20261023-124406-utc/feedback-fixture/feedback-disabled.cc",
+    "-o",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-feedback-off-admission-validation-20261023-124406-utc/feedback-fixture/feedback-disabled"
+  ],
+  "source_sha256": {
+    "src/mem/cache/prefetch/pdip.cc": "1cea2649a3d7ef52f23a26f609e07252c116b95daedaaca001b3445c41bfe53c",
+    "gem5-configs/util/cache_configs.py": "f8b73adbf9345beb6d655574561c17d9409dd3148f407175ade039b9ac297d16"
+  },
+  "limits": "Production constructor expression, Python configuration expression and confidence-update body; stub lookup/restore; no CPU timing. A restore attempt throws.",
+  "test_exit": 0
+}

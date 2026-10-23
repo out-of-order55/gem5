@@ -1,0 +1,5 @@
+workload,arm,negativeHits,lookupDropped,retryAtReset,retryEnqueued,retryDequeued,retryAtDump,fillRequests,earlyHits,targetEncodingConfidenceIncrements,targetEncodingConfidenceDecrements,targetEncodingConfidenceInvalidations,staleFeedback
+benchbase-smallbank,pdip,0,0,0,0,0,0,0,0,11119,1546,402,0
+benchbase-smallbank,virtual-pdip,1229212,2784,0,0,0,0,0,0,0,0,0,0
+benchbase-noop,pdip,0,0,0,0,0,0,0,0,3170,738,383,0
+benchbase-noop,virtual-pdip,1162264,2570,0,8,8,0,0,0,0,0,0,0

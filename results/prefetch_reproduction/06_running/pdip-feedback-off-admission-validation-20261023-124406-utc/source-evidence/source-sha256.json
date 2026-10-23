@@ -1,0 +1,8 @@
+{
+  "src/mem/cache/prefetch/pdip.cc": "1cea2649a3d7ef52f23a26f609e07252c116b95daedaaca001b3445c41bfe53c",
+  "src/mem/cache/prefetch/pdip_virtual.cc": "04e1dce86f71e543b7774d1732ad7662c0c237f692587d347348bd52102500a4",
+  "gem5-configs/util/cache_configs.py": "f8b73adbf9345beb6d655574561c17d9409dd3148f407175ade039b9ac297d16",
+  "src/mem/cache/prefetch/pdip.hh": "f499161b04c9a1ca104efc67325908703456101552fdb16abb11ce23ad4feeff",
+  "src/mem/cache/pdip_metadata.cc": "5886a2a9824eb29124d6a0e847ade7bb811b0fcfb074a39ab91528066be1a796",
+  "src/mem/cache/pdip_metadata.hh": "fe90e6671bf8def9f2de3bb6dbda07afc8bdb6a9c601564b72801ebe8524f627"
+}

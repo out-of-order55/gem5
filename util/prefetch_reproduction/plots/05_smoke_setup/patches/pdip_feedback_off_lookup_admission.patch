@@ -1,0 +1,42 @@
+--- a/src/mem/cache/prefetch/pdip.cc
++++ b/src/mem/cache/prefetch/pdip.cc
+@@ -134,7 +134,10 @@
+       sourceRelativeTargetEncoding(p.source_relative_target_encoding),
+       targetEncodingPayloadBits(p.target_encoding_payload_bits),
+       targetEncodingConfidenceBits(p.target_encoding_confidence_bits),
+-      targetEncodingUsefulnessFeedback(p.target_encoding_usefulness_feedback),
++      // L2-only snapshots have no stable feedback generation yet. Keep
++      // outcome feedback disabled for virtualization until that is modeled.
++      targetEncodingUsefulnessFeedback(p.target_encoding_usefulness_feedback &&
++                                       !p.source_virtualization),
+       targetEncodingIssueAll(p.target_encoding_issue_all),
+       rowReplacement(p.row_replacement),
+       pdipDebugDb(p.pdip_debug_db),
+--- a/src/mem/cache/prefetch/pdip_virtual.cc
++++ b/src/mem/cache/prefetch/pdip_virtual.cc
+@@ -314,13 +314,8 @@
+             deliverMetadataUpdate({key, std::move(callback), allocate_on_miss}, true);
+         return;
+     }
+-    // Do not let a new speculative key take the next freed read slot while
+-    // selected updates are waiting for admission. Existing keys may merge.
+-    if (!callback && !metadataRetries.empty() && !metadataPending.count(key)) {
+-        virtualStats.requestFull++;
+-        if (lookup) virtualStats.lookupDropped++;
+-        return;
+-    }
++    // Retries run first in serviceMetadata. Admit lookups into remaining
++    // capacity even when an update is waiting for local allocation.
+     if (!metadataPending.count(key) && metadataPending.size() >= 64) {
+         virtualStats.requestFull++;
+         if (lookup) virtualStats.lookupDropped++;
+--- a/gem5-configs/util/cache_configs.py
++++ b/gem5-configs/util/cache_configs.py
+@@ -451,6 +451,7 @@
+                         ),
+                         target_encoding_usefulness_feedback=(
+                             self._pdip_target_encoding_usefulness_feedback
++                            and not self._pdip_source_virtualization
+                         ),
+                         source_virtualization=self._pdip_source_virtualization,
+                         local_entries=self._pdip_local_entries,

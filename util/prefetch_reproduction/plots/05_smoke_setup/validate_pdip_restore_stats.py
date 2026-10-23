@@ -13,6 +13,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--expect-no-refill", action="store_true",
                         help="Require instruction fills to perform no metadata promotion")
+    parser.add_argument("--expect-virtual-feedback-disabled", action="store_true",
+                        help="Require virtual confidence feedback off in config and stats")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[4]
     sys.path.insert(0, str(repo/"util/prefetch_reproduction/plots/03_diagnostics"))
@@ -42,7 +44,18 @@ def main():
         require(values["lookupDropped"]<=stats[prefix+"requestFull"],"lookup rejection bound")
         require(stats[prefix+"pendingAtDump"]<=64,"hardware read queue over capacity")
         virtual = pf["source_virtualization"]
-        require(values["negativeHits"]>0 if virtual else not any(values.values()),
+        if args.expect_virtual_feedback_disabled:
+            require(pf["target_encoding_usefulness_feedback"] == (not virtual),
+                    "wrong effective confidence feedback configuration")
+            for name in ["targetEncodingConfidenceIncrements",
+                         "targetEncodingConfidenceDecrements",
+                         "targetEncodingConfidenceInvalidations"]:
+                values[name] = int(stats[pf["path"]+"."+name])
+                if virtual:
+                    require(values[name] == 0, "virtual feedback still active: "+name)
+            values["staleFeedback"] = int(stats[prefix+"staleFeedback"])
+            require(values["staleFeedback"] == 0, "unexpected stale feedback")
+        require(values["negativeHits"]>0 if virtual else not any(values[n] for n in names),
                 "negative-hit path unexercised or baseline changed")
         rows.append(dict(workload=test["workload"],arm=test["arm"],**values))
     out.mkdir(parents=True,exist_ok=False)
@@ -51,6 +64,7 @@ def main():
         writer.writeheader();writer.writerows(rows)
     report = {"passed":True,"tests":rows,
               "expect_no_refill":args.expect_no_refill,
+              "expect_virtual_feedback_disabled":args.expect_virtual_feedback_disabled,
               "closure":"retryAtReset + retryEnqueued = retryDequeued + retryAtDump",
               "counter_semantics":"enqueue/dequeue attempts; retries can enqueue repeatedly; not unique training events",
               "stats_block":"last complete core1 correctness-test block; no performance ROI"}
