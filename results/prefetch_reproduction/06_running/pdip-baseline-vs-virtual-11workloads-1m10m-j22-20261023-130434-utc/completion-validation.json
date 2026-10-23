@@ -1,0 +1,14 @@
+{
+  "accepted": 22,
+  "total": 22,
+  "started_at": "2026-10-23T13:10:11+00:00",
+  "ended_at": "2026-10-23T13:26:42+00:00",
+  "analysis_at": "2026-10-23T13:41:56.412299+00:00",
+  "failures": 0,
+  "retries": 0,
+  "timeouts": 0,
+  "residual_processes": [],
+  "databases": 0,
+  "binary_sha256": "a93da8c65d2d069e094c26db8384d019a9fa2ba48084edfa1188053c3aba60a6",
+  "geomean": 0.9918501437418166
+}

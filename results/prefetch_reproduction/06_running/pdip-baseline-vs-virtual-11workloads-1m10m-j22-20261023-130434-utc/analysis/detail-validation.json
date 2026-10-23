@@ -1,0 +1,52 @@
+{
+  "accepted": 22,
+  "aggregate": {
+    "pdip": {
+      "l1i_misses": 1646787.0,
+      "l2_inst_misses": 37399.0,
+      "l2_data_misses": 382336.0,
+      "icache_stall_cycles": 58322542.0,
+      "pdip_accepted": 2210984.0,
+      "pdip_timelyUseful": 1513615.0,
+      "pdip_lateUseful": 160891.0,
+      "all_accepted": 10997266.0,
+      "all_timelyUseful": 5251699.0
+    },
+    "virtual-pdip": {
+      "l1i_misses": 1641317.0,
+      "l2_inst_misses": 41433.0,
+      "l2_data_misses": 392147.0,
+      "icache_stall_cycles": 58798740.0,
+      "pdip_accepted": 1771536.0,
+      "pdip_timelyUseful": 1262153.0,
+      "pdip_lateUseful": 38127.0,
+      "all_accepted": 10909080.0,
+      "all_timelyUseful": 5253836.0
+    }
+  },
+  "metadata_totals": {
+    "reads": 17086808.0,
+    "hits": 4388932.0,
+    "misses": 12697876.0,
+    "writes": 18096.0,
+    "evictions": 75.0,
+    "normalPriorityWaits": 25547733.0,
+    "directResponses": 116031302.0,
+    "directHits": 9725216.0,
+    "directSquashed": 3556637.0,
+    "directIssued": 6168579.0,
+    "directPackets": 801108.0,
+    "directFills": 433988.0,
+    "negativeHits": 85429294.0,
+    "lookupDropped": 126278.0,
+    "fallbacks": 116157536.0,
+    "retryEnqueued": 180.0,
+    "retryDequeued": 180.0,
+    "retryAtDump": 0.0,
+    "localReplacements": 18096.0,
+    "restoreTicks": 316775516000.0,
+    "restores": 4388934.0,
+    "restoreMisses": 12697872.0
+  },
+  "limits": "Last complete ROI, core1. Metadata latency has ROI boundary effects. normalPriorityWaits counts arbitration deferrals, not CPU stalls. directIssued counts callbacks, not packets; directFills are not useful fills. Accuracy=(timely+late)/accepted; pending remains in denominator. This is a joint configuration comparison."
+}
