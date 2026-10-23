@@ -1,0 +1,20 @@
+{
+  "manifest.json": "dd2838dc136684e3a9f7d07f52668ba39817ba1a8ff4eee6d7ff9b0705c3c403",
+  "scope.json": "eb49f37f6a159429a94ced471dc402f2417b9e2ff894d574cc12ae213979c5bf",
+  "start-comparison.sh": "19e98a547cbfdf89dacd6900f4b892b987fd79ef2464b972d25d8aeb9863a19b",
+  "validation/external-inputs.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+  "configuration/svr-simpoint-run-x86.py": "40a71d886d0e9335dbfc237d5b4cf46b56dade6c062d9ff415ed0632162c205a",
+  "configuration/pdip-legacy-restore-x86.py": "94ae9960a19cf03354edd4926b4dcfb5ff79638ada4104c178d8eb36b5f2fa65",
+  "configuration/util/cpu_configs.py": "1d0a183846626ba8de05b12daffbaf4fa72c1dca38055fee80ecdfd7c84c23e8",
+  "configuration/util/cache_configs.py": "f8b73adbf9345beb6d655574561c17d9409dd3148f407175ade039b9ac297d16",
+  "configuration/util/workloads.py": "0795a1c6cea8e605dc10a345042a450aeb1e7b40ff5c40320e32ce58e5f3a7d8",
+  "configuration/util/arguments_spec.py": "50fba87c2288f2c310cafbf6c2f471164995fe284e233cf2ee62b4122fdc7ed5",
+  "configuration/util/arguments.py": "60a53677f724304b0c9199b5fb51c2124d1e91024b16470506e00c59d5d51ffb",
+  "configuration/util/specbms.py": "4cf9ce15091f8f254a4143618059123c2710e6880e9621a42473e91a2eebb8dc",
+  "configuration/util/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "runtime/analyze_pdip_baseline_virtual.py": "dade3ded951048b8dfc8e1e631833b43b2f245ff244907c668d4da6f8ce2fa51",
+  "runtime/run_pdip_virtual_matrix.py": "5d27144ed3c431c6cfaaa538177c12031edc2aff7b8e73e4c7d3ba0d6379d689",
+  "runtime/analyze_pdip_virtual_pair.py": "eed443986417a85f2927a3ccdc2ad38087db5c0eed1d4a8341e35228dc1ea7ee",
+  "runtime/pdip_baseline.py": "f493fa20d31ab1c92489a65a8c90529177ccdab36363fdc7bc9cb6bbb2f1ff9c",
+  "runtime/run_experiment.py": "12477a389e20ac4a90716e18c72d101c2bf2806790ee4ac356dca7253257e395"
+}

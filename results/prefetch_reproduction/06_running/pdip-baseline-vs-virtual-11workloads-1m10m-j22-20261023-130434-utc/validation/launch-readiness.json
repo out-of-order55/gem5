@@ -1,0 +1,8 @@
+{
+  "ready": true,
+  "repo": "/data1/GB/gem5",
+  "binary_sha256": "a93da8c65d2d069e094c26db8384d019a9fa2ba48084edfa1188053c3aba60a6",
+  "reason": "Exact baseline/current-virtual config checks and four 1M correctness tests passed; formal launch by user only",
+  "smoke": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-baseline-config-smoke-20261023-130434-utc/fs-smoke/validation.json",
+  "prepared_at": "2026-10-23T13:07:48.074658+00:00"
+}

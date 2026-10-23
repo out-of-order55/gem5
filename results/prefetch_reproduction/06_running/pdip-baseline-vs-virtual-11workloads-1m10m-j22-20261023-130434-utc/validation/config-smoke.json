@@ -1,0 +1,38 @@
+{
+  "passed": true,
+  "tests": [
+    {
+      "workload": "benchbase-noop",
+      "arm": "pdip",
+      "buffered": false,
+      "encoding": false,
+      "feedback": false
+    },
+    {
+      "workload": "benchbase-noop",
+      "arm": "virtual-pdip",
+      "buffered": true,
+      "encoding": true,
+      "feedback": false
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "arm": "pdip",
+      "buffered": false,
+      "encoding": false,
+      "feedback": false
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "arm": "virtual-pdip",
+      "buffered": true,
+      "encoding": true,
+      "feedback": false
+    }
+  ],
+  "completed": 4,
+  "total": 4,
+  "formal_launched": false,
+  "end_time": "2026-10-23T13:07:48.074658+00:00",
+  "limitations": "1M correctness tests only; no performance claim; wrapper must be executed by user"
+}
