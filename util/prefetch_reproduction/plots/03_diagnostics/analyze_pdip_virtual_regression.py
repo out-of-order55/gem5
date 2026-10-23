@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read accepted 22-run results; diagnose virtualization without rerunning gem5."""
+"""Read an accepted matched matrix; diagnose virtualization without rerunning gem5."""
 
 import argparse
 import csv
@@ -73,8 +73,10 @@ def main():
     root = args.root.resolve()
     out = args.out or root / "analysis/regression"
     accepted = json.loads((root / "analysis/validation.json").read_text())
-    require(accepted["accepted"] == accepted["total"] == 22, "matrix not accepted")
     manifest = json.loads((root / "manifest.json").read_text())
+    expected_pairs = len(manifest["workloads"])
+    expected_runs = 2 * expected_pairs
+    require(accepted["accepted"] == accepted["total"] == expected_runs, "matrix not accepted")
     speedups = {row["workload"]: row for row in accepted["performance"]}
     rows, pairs = [], {}
     for entry in manifest["runs"]:
@@ -106,7 +108,7 @@ def main():
         row["metadata_restore_mean_cycles"] = row["metadata_restore_ticks"] / clock / completions if completions else 0
         rows.append(row)
         pairs.setdefault(row["workload"], {})[row["arm"]] = row
-    require(len(rows) == 22 and len(pairs) == 11, "wrong scope")
+    require(len(rows) == expected_runs and len(pairs) == expected_pairs, "wrong scope")
     changes = []
     for workload, pair in pairs.items():
         require(set(pair) == {"pdip", "virtual-pdip"}, "unpaired workload")
@@ -121,7 +123,7 @@ def main():
     write_csv(out / "changes.csv", changes)
     (out / "definitions.json").write_text(json.dumps(dict(
         stats_block="last complete block; target core1; 1M warmup + 10M ROI",
-        source_stats=METRICS, gates="22 accepted runs; markers; read closure; L2 requestor closure; Multi/PDIP outcome closure",
+        source_stats=METRICS, gates=f"{expected_runs} accepted runs; markers; read closure; L2 requestor closure; Multi/PDIP outcome closure",
         limits=["Association and source-path diagnosis, not causal attribution by ablation.",
                 "L2 demandMisses includes FDIP/PDIP requests; requestors are listed separately.",
                 "Absent L2 requestor vector subnames are zero; sum checked against vector total.",
