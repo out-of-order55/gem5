@@ -1,0 +1,57 @@
+--- a/src/mem/cache/prefetch/pdip.cc
++++ b/src/mem/cache/prefetch/pdip.cc
+@@ -1965,8 +1965,6 @@
+     }
+     if (!entry)
+         return;
+-    if (sourceVirtualization)
+-        entry->dirty = true;
+     const auto target = std::find_if(entry->targets.begin(), entry->targets.end(),
+         [this, entry, &correlation](const Target &candidate) {
+             return targetAddress(*entry, candidate, correlation.trigger) ==
+@@ -1974,15 +1972,21 @@
+         });
+     if (target == entry->targets.end())
+         return;
++    const auto old_confidence = target->confidence;
+     if (delta > 0) {
+         target->confidence = std::min<unsigned>(maxTargetConfidence(),
+                                                  target->confidence + delta);
++        if (sourceVirtualization && target->confidence != old_confidence)
++            entry->dirty = true;
+         stats.targetEncodingConfidenceIncrements++;
+         recordGlobalTargetState(*entry);
+     } else if (delta < 0) {
+         const unsigned decrement = static_cast<unsigned>(-delta);
+         target->confidence = target->confidence > decrement ?
+             target->confidence - decrement : 0;
++        if (sourceVirtualization &&
++            (target->confidence != old_confidence || target->confidence == 0))
++            entry->dirty = true;
+         stats.targetEncodingConfidenceDecrements++;
+         if (target->confidence == 0) {
+             entry->targets.erase(target);
+--- a/src/mem/cache/prefetch/pdip_virtual.cc
++++ b/src/mem/cache/prefetch/pdip_virtual.cc
+@@ -164,11 +164,20 @@
+         virtualStats.requestFull++;
+         return nullptr;
+     }
++    if (victim->valid && !victim->nru) {
++        // No NRU candidate remains in the preferred residency class. Start
++        // its next round only now; resetting on every insertion repeatedly
++        // selects the first two ways and strands older rows in the others.
++        for (auto &entry : set) {
++            if (replaceable(entry) && entry.valid &&
++                entry.sourceResident == victim->sourceResident)
++                entry.nru = true;
++        }
++    }
+     if (victim->valid) {
+         virtualStats.localReplacements++;
+         writebackMetadata(*victim);
+     }
+-    for (auto &entry : set) entry.nru = true;
+     *victim = Entry{};
+     victim->valid = true;
+     victim->trigger = key.source;

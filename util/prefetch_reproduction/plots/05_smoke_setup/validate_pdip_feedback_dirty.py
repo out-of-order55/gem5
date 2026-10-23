@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce unchanged-payload dirtying using production confidence/packing methods."""
+"""Check confidence payload changes and dirty state with production methods."""
 
 import argparse
 import hashlib
@@ -25,19 +25,42 @@ int main() {
         entry.measurement->generation = entry.generation;
         p.feedbackEntry = &entry;
         std::puts("case,payload_changed,dirty");
-        for (bool absent : {false, true}) {
-            entry.dirty = false;
+        unsigned checks = 0;
+        for (unsigned test = 0; test < 9; ++test) {
+            const bool absent = test == 1;
+            const bool initially_dirty = test == 7;
+            const bool stale = test == 8;
+            const int delta = test == 2 ? 0 :
+                (test == 4 || test == 5 || test == 6 ? -1 : 1);
+            const unsigned initial_confidence = test == 3 || test == 4 ? 2 :
+                (test == 5 ? 1 : (test == 6 ? 0 : 3));
+            entry.targets.clear();
+            entry.targetEncodingBits = 8;
+            entry.targets.push_back({7, 0, uint8_t(initial_confidence)});
+            entry.dirty = initially_dirty;
             const auto before = p.packMetadata(entry);
             P::FecCorrelation correlation{entry.metadataKey.source,
                 absent ? 0x900000 : p.targetAddress(entry, entry.targets[0],
                                                    entry.metadataKey.source)};
-            p.updateTargetConfidence(correlation, 1, entry.measurement);
+            auto measurement = std::make_shared<P::Measurement>(*entry.measurement);
+            if (stale) --measurement->generation;
+            p.updateTargetConfidence(correlation, delta, measurement);
             const bool changed = p.packMetadata(entry).bytes != before.bytes;
-            if (changed || !entry.dirty || entry.targets[0].confidence != 3)
+            const bool expected_change = test >= 3 && test <= 6;
+            if (changed != expected_change || entry.dirty != (expected_change || initially_dirty) ||
+                ((test == 5 || test == 6) && !entry.targets.empty()) ||
+                (test == 3 && entry.targets[0].confidence != 3) ||
+                (test == 4 && entry.targets[0].confidence != 1))
                 throw std::runtime_error("unexpected dirty trace");
-            std::printf("%s,%u,%u\n", absent ? "absent_target" : "saturated_confidence",
+            const char *names[] = {"saturated_confidence", "absent_target", "zero_delta",
+                "increment", "decrement", "invalidate_one", "invalidate_zero",
+                "preserve_dirty", "stale_generation"};
+            std::printf("%s,%u,%u\n", names[test],
                         unsigned(changed), unsigned(entry.dirty));
+            ++checks;
         }
+        if (p.virtualStats.staleFeedback != 1 || checks != 9)
+            throw std::runtime_error("feedback closure");
     } catch (const std::exception &e) {
         std::fprintf(stderr, "FAIL %s\n", e.what());
         return 1;

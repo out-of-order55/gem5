@@ -45,12 +45,14 @@ class PriorityDirectedPrefetcher {
     struct { unsigned localReplacements = 0, requestFull = 0; } virtualStats;
     unsigned setIndex(Addr) { return 0; } // all inputs deliberately alias one set
     Addr tag(Addr source) { return source >> 6; }
-    void writebackMetadata(Entry &) {} // rows are clean; no backing capacity effects
+    unsigned writebackCalls = 0;
+    void writebackMetadata(Entry &e) {
+        if (e.dirty) { ++writebackCalls; metadataWritebacks[e.metadataKey] = 1; }
+    }
     std::shared_ptr<Measurement> createEntryMeasurement() {
         return std::make_shared<Measurement>();
     }
     Entry *allocateMetadata(const PdipMetadataKey &);
-    Entry *allocateReference(const PdipMetadataKey &);
     Entry *findMetadata(const PdipMetadataKey &);
 };
 }
@@ -60,11 +62,12 @@ MAIN = r'''
 using P = gem5::prefetch::PriorityDirectedPrefetcher;
 using gem5::PdipMetadataKey;
 PdipMetadataKey key(unsigned n) { return {uint64_t(n + 1) * 4096, 0, 0, false}; }
-void audit(bool reference, bool resident) {
+void require(bool value) { if (!value) throw std::runtime_error("policy invariant"); }
+void audit(bool resident) {
     P p;
     auto allocate = [&](const PdipMetadataKey &k) {
         if (resident) p.metadataResidencies[k] = 1;
-        return reference ? p.allocateReference(k) : p.allocateMetadata(k);
+        return p.allocateMetadata(k);
     };
     for (unsigned i = 0; i < 8; ++i) allocate(key(i));
     unsigned hits = 0;
@@ -81,21 +84,73 @@ void audit(bool reference, bool resident) {
     }
     unsigned cold = 0;
     for (auto &entry : p.table[0]) cold += entry.metadataKey.source <= key(7).source;
-    if ((!reference && (hits != 0 || cold != 6 || victim_ways.size() != 64)) ||
-        (reference && (hits != 60 || cold != 4 || victim_ways.size() != 4)))
+    if (hits != 60 || cold != 4 || victim_ways != std::vector<unsigned>({0, 1, 2, 3}))
         throw std::runtime_error("unexpected replacement trace");
-    std::printf("%s,%u,64,%u,%u,%u,", reference ? "reference" : "production",
+    std::printf("%s,%u,64,%u,%u,%u,", "production",
                 unsigned(resident), hits, unsigned(victim_ways.size()), cold);
     for (auto way : victim_ways) std::printf("%u", way);
     std::puts("");
+}
+P full() {
+    P p;
+    for (unsigned i = 0; i < 8; ++i) {
+        auto *e = p.allocateMetadata(key(i));
+        e->sourceResident = true;
+        e->nru = false;
+    }
+    return p;
+}
+void edges() {
+    // Invalid allocation cannot reset the recent bits of valid rows.
+    P invalid;
+    invalid.allocateMetadata(key(0));
+    invalid.allocateMetadata(key(1));
+    require(!invalid.table[0][0].nru && !invalid.table[0][1].nru);
+    // NRU in the preferred (nonresident) class wins; the other class is intact.
+    P mixed = full();
+    mixed.table[0][2].sourceResident = false;
+    mixed.table[0][3].sourceResident = false;
+    mixed.table[0][3].nru = true;
+    require(mixed.allocateMetadata(key(20)) == &mixed.table[0][3]);
+    require(!mixed.table[0][2].nru && !mixed.table[0][0].nru);
+    // Exhausted preferred class resets only itself and rotates its ways.
+    P round = full();
+    round.table[0][2].sourceResident = false;
+    round.table[0][3].sourceResident = false;
+    round.table[0][7].nru = true;
+    require(round.allocateMetadata(key(20)) == &round.table[0][2]);
+    require(round.table[0][3].nru && !round.table[0][0].nru && round.table[0][7].nru);
+    require(round.allocateMetadata(key(21)) == &round.table[0][3]);
+    // A full writeback queue excludes dirty rows without a queued copy.
+    P blocked = full();
+    for (unsigned i = 0; i < 64; ++i) blocked.metadataWritebacks[key(100 + i)] = 1;
+    for (auto &e : blocked.table[0]) e.dirty = true;
+    const auto generation = blocked.metadataGeneration;
+    require(blocked.allocateMetadata(key(20)) == nullptr);
+    require(blocked.virtualStats.requestFull == 1 && blocked.writebackCalls == 0 &&
+            blocked.metadataGeneration == generation);
+    for (auto &e : blocked.table[0]) require(!e.nru && e.dirty);
+    // Clean resident beats unwriteable nonresident, without touching blocked rows.
+    blocked.table[0][0].sourceResident = false;
+    blocked.table[0][4].dirty = false;
+    require(blocked.allocateMetadata(key(20)) == &blocked.table[0][4]);
+    require(!blocked.table[0][0].nru && blocked.table[0][0].dirty);
+    // An already queued dirty key can still be replaced at the queue limit.
+    P queued = full();
+    for (auto &e : queued.table[0]) e.dirty = true;
+    queued.metadataWritebacks[key(5)] = 1;
+    for (unsigned i = 0; i < 63; ++i) queued.metadataWritebacks[key(100 + i)] = 1;
+    require(queued.allocateMetadata(key(20)) == &queued.table[0][5]);
+    require(queued.writebackCalls == 1 && queued.metadataWritebacks.size() == 64);
+    std::fprintf(stderr, "PASS edge_cases=6 invalid,mixed_residency,class_round,blocked_all,clean_escape,queued_key\n");
 }
 int main() {
     try {
         std::puts("policy,source_resident,accesses,hits,misses,cold_rows_retained,victim_ways");
         for (bool resident : {false, true}) {
-            audit(false, resident);
-            audit(true, resident);
+            audit(resident);
         }
+        edges();
     } catch (const std::exception &e) {
         std::fprintf(stderr, "FAIL %s\n", e.what());
         return 1;
@@ -114,20 +169,11 @@ def main():
     source = source_path.read_text()
     allocate = function(source, "PriorityDirectedPrefetcher::allocateMetadata")
     find = function(source, "PriorityDirectedPrefetcher::findMetadata")
-    reset = "for (auto &entry : set) entry.nru = true;"
-    if allocate.count(reset) != 1:
-        raise ValueError("production replacement reset changed; re-audit fixture")
-    # Diagnostic reference only. All candidates have the same residency in
-    # this trace. A complete fix must handle residency and writeback eligibility.
-    reference = allocate.replace("::allocateMetadata", "::allocateReference", 1).replace(
-        reset, "if (std::none_of(set.begin(), set.end(), "
-        "[](const Entry &e) { return e.nru; })) { " + reset + " }")
     args.out.mkdir(parents=True, exist_ok=False)
     cpp = args.out / "replacement.cc"
     cpp.write_text(PREFIX + "\nnamespace gem5::prefetch {\n" +
                    "PriorityDirectedPrefetcher::Entry *\n" + allocate + "\n" +
-                   "PriorityDirectedPrefetcher::Entry *\n" + find + "\n" +
-                   "PriorityDirectedPrefetcher::Entry *\n" + reference + "\n}\n" + MAIN)
+                   "PriorityDirectedPrefetcher::Entry *\n" + find + "\n}\n" + MAIN)
     binary = (args.out / "replacement").resolve()
     command = [args.cxx, "-std=c++17", "-O1", "-g", "-fsanitize=address,undefined",
                "-fno-omit-frame-pointer", "-Isrc", "-Iinclude", "-Ibuild/X86", "-Iext",
@@ -136,7 +182,7 @@ def main():
     (args.out / "build.log").write_text(build.stdout + build.stderr)
     result = dict(compile_exit=build.returncode, command=command, passed=False,
                   production_sha256=hashlib.sha256(source_path.read_bytes()).hexdigest(),
-                  limits="Actual allocation/find bodies; clean rows; all candidates have identical residency; no gem5 timing or IPC validation.")
+                  limits="Actual allocation/find bodies; stub indexing/writeback/measurement; mixed residency and queue limits tested; no gem5 timing or IPC validation.")
     if build.returncode == 0:
         run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=30)
         (args.out / "test.log").write_text(run.stdout + run.stderr)
