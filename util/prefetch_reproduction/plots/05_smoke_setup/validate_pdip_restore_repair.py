@@ -43,16 +43,18 @@ int main() {
         require(req->snapshot->key==b && req->snapshot->directLookup,
                 "target identity/direct provenance not preserved");
         p.sourceMetadataFill(req,pb);
-        require(p.metadataResidencies.at(b)==pb && p.metadataPending.count(b) &&
-                !p.metadataResidencies.count(a),"fill restored wrong source");
-        check(p,"target_B_fill_registers_and_restores_B");
+        require(p.metadataResidencies.at(b)==pb && p.metadataPending.empty() &&
+                !p.rows.count(b) && !p.metadataResidencies.count(a),
+                "fill promoted metadata into local table");
+        check(p,"target_B_fill_tracks_residency_without_metadata_refill");
     }
     {
         P p; p.backing.live.insert(pb); p.rows[a]=P::Entry{};
         p.sourceMetadataFill(p.snapshot(a.source,b.source,nullptr),pb);
-        require(!p.rows.at(a).sourceResident && p.metadataResidencies.at(b)==pb,
-                "fallback falsely protected A");
-        check(p,"fallback_snapshot_does_not_protect_A");
+        require(!p.rows.at(a).sourceResident && p.metadataResidencies.at(b)==pb &&
+                p.metadataPending.empty() && !p.rows.count(b),
+                "fill changed local metadata state");
+        check(p,"fill_does_not_protect_or_refill_local_metadata");
     }
     {
         P p; p.backing.live.insert(pb); p.backing.live.insert(pc);
@@ -61,7 +63,8 @@ int main() {
         p.sourceMetadataFill(p.snapshot(a.source,0xc000,&state),pc);
         auto c=b; c.source=0xc000;
         require(p.metadataResidencies.at(b)==pb && p.metadataResidencies.at(c)==pc &&
-                p.metadataResidencies.size()==2,"targets overwrote one residency");
+                p.metadataResidencies.size()==2 && p.metadataPending.empty() &&
+                p.rows.empty(),"fill allocated or overwrote local metadata");
         check(p,"different_targets_keep_separate_residencies");
     }
     {
@@ -193,6 +196,81 @@ int main() {
         check(p,"feedback_miss_does_not_allocate_training_row");
     }
     {
+        P p; unsigned received=0;
+        p.restoreMetadata(a,{},false,[&](const P::Entry &e){
+            require(e.payload==23 && !p.rows.count(a),"lookup installed local row");++received;
+        });
+        p.serviceMetadata();p.backing.complete(record(23));
+        require(received==1 && p.allocationCalls==0 && p.rows.empty(),
+                "L2 lookup allocated local metadata");
+        check(p,"L2_lookup_hit_decodes_without_local_allocation");
+    }
+    {
+        P p; unsigned received=0;p.allocationBlocked=true;
+        auto *untouched=&p.rows[b];untouched->valid=true;untouched->dirty=true;untouched->payload=37;
+        p.restoreMetadata(a,{},false,[&](const P::Entry &e){require(e.payload==19,"lost direct target");++received;});
+        p.serviceMetadata();p.backing.complete(record(19));
+        require(received==1 && p.allocationCalls==0 && p.rows.size()==1 &&
+                p.rows.at(b).payload==37 && p.rows.at(b).dirty && p.metadataWritebacks.empty(),
+                "lookup replaced or wrote back dirty local row");
+        check(p,"blocked_local_table_does_not_block_or_replace_for_lookup");
+    }
+    {
+        P p;unsigned received=0;p.metadataWritebacks[a].record=record(41);
+        p.restoreMetadata(a,{},false,[&](const P::Entry &e){require(e.payload==41,"lost bypass record");++received;});
+        require(received==1 && p.allocationCalls==0 && p.rows.empty() &&
+                p.metadataWritebacks.count(a) && p.virtualStats.writebackBypasses==1,
+                "writeback lookup promoted metadata");
+        check(p,"writeback_bypass_lookup_has_no_local_allocation");
+    }
+    {
+        P p;unsigned received=0,trained=0;
+        p.restoreMetadata(a,{},false,[&](const P::Entry &e){require(e.payload==27,"merged lookup lost record");++received;});
+        p.restoreMetadata(a,[&]{require(p.rows.at(a).payload==27,"training lost restored history");
+            p.rows.at(a).payload=28;p.rows.at(a).dirty=true;++trained;},false,{},true);
+        p.serviceMetadata();p.backing.complete(record(27));
+        require(received==1 && trained==1 && p.allocationCalls==1 && p.rows.at(a).payload==28,
+                "merged training did not retain update semantics");
+        check(p,"merged_lookup_and_training_installs_only_for_update");
+    }
+    {
+        P p;unsigned received=0,trained=0;p.allocationBlocked=true;
+        p.restoreMetadata(a,{},false,[&](const P::Entry &e){require(e.payload==21,"blocked merged lookup lost record");++received;});
+        p.restoreMetadata(a,[&]{require(p.rows.at(a).payload==21,"retry lost history");++trained;},false,{},true);
+        p.serviceMetadata();p.backing.complete(record(21));
+        require(received==1 && trained==0 && p.metadataRetries.size()==1,
+                "allocation backpressure blocked lookup or lost update");
+        p.allocationBlocked=false;p.serviceMetadata();p.backing.complete(record(21));
+        require(trained==1 && p.metadataRetries.empty(),"merged update retry failed");
+        check(p,"merged_lookup_delivered_while_training_allocation_retries");
+    }
+    {
+        P p;unsigned received=0;
+        p.restoreMetadata(a,{},false,[&](const P::Entry &e){require(e.payload==33,"new local copy not preferred");++received;});
+        p.serviceMetadata();auto *e=p.allocateMetadata(a);e->payload=33;e->dirty=true;
+        p.backing.complete(record(9));
+        require(received==1 && p.allocationCalls==1 && p.rows.at(a).payload==33 && p.rows.at(a).dirty,
+                "old read overwrote newer local copy");
+        check(p,"lookup_response_preserves_newer_local_update");
+    }
+    {
+        P p;unsigned received=0;
+        p.restoreMetadata(a,{},false,[&](const P::Entry &e){require(e.payload==45,"latest writeback not preferred");++received;});
+        p.serviceMetadata();p.metadataWritebacks[a].record=record(45);p.backing.complete(record(8));
+        require(received==1 && p.allocationCalls==0 && p.rows.empty(),
+                "late writeback lookup allocated row");
+        check(p,"lookup_response_bypasses_newer_write_without_refill");
+    }
+    {
+        P p;p.backing.live.insert(pb);auto *e=p.allocateMetadata(b);e->payload=12;
+        const auto calls=p.allocationCalls;P::FTQState state{a,false};
+        p.sourceMetadataFill(p.snapshot(a.source,b.source,&state),pb);
+        require(p.rows.at(b).sourceResident && p.rows.at(b).payload==12 &&
+                p.allocationCalls==calls && p.metadataPending.empty(),
+                "fill changed existing row other than residency");
+        check(p,"fill_updates_existing_residency_without_metadata_read");
+    }
+    {
         P p;unsigned applied=0;
         for(unsigned i=0;i<64;++i){auto k=a;k.source+=64*i;p.restoreMetadata(k,{});}
         p.restoreMetadata(b,[&]{++applied;},false,{},true);
@@ -231,13 +309,13 @@ def main():
     prefix = prefix.replace("unsigned reconfigurations=0;", "unsigned reconfigurations=0, negativeHits=0, lookupDropped=0, dirtyEvictions=0;")
     prefix = prefix.replace("uint64_t tick=1;", """uint64_t tick=1, metadataMissEpoch=0, metadataMissAge=0, metadataWriteVersion=0;
     uint64_t metadataRetryStart=0, metadataRetryAdds=0, metadataRetryTakes=0;
-    bool allocationBlocked=false;
+    bool allocationBlocked=false; unsigned allocationCalls=0;
     std::deque<MetadataUpdate> metadataRetries;
     std::map<PdipMetadataKey,uint64_t> metadataMisses;""")
     prefix = prefix.replace("void completeMisses() {", "void complete(PdipMetadataResult result) {")
     prefix = prefix.replace("callback({});", "callback(result);")
     prefix = prefix.replace("    }\n};\nclass Priority", "    }\n    void completeMisses() { complete({}); }\n};\nclass Priority")
-    prefix = prefix.replace("return &rows[key];", """if(allocationBlocked) return nullptr;
+    prefix = prefix.replace("return &rows[key];", """++allocationCalls; if(allocationBlocked) return nullptr;
         invalidateMetadataMiss(key); auto &e=rows[key]; e.valid=true;e.metadataKey=key;return &e;""")
     prefix = prefix.replace("void unpackMetadata(Entry &, const PdipMetadataRecord &) {}", """void unpackMetadata(Entry &e, const PdipMetadataRecord &r) { e.payload=r.getBits(18,6); }
     PdipMetadataRecord packMetadata(const Entry &e) {PdipMetadataRecord r;r.putBits(18,6,e.payload);return r;}

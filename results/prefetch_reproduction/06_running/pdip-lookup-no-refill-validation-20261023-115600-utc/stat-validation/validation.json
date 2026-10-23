@@ -1,0 +1,57 @@
+{
+  "passed": true,
+  "tests": [
+    {
+      "workload": "benchbase-smallbank",
+      "arm": "pdip",
+      "negativeHits": 0,
+      "lookupDropped": 0,
+      "retryAtReset": 0,
+      "retryEnqueued": 0,
+      "retryDequeued": 0,
+      "retryAtDump": 0,
+      "fillRequests": 0,
+      "earlyHits": 0
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "arm": "virtual-pdip",
+      "negativeHits": 1223621,
+      "lookupDropped": 2722,
+      "retryAtReset": 0,
+      "retryEnqueued": 11,
+      "retryDequeued": 11,
+      "retryAtDump": 0,
+      "fillRequests": 0,
+      "earlyHits": 0
+    },
+    {
+      "workload": "benchbase-noop",
+      "arm": "pdip",
+      "negativeHits": 0,
+      "lookupDropped": 0,
+      "retryAtReset": 0,
+      "retryEnqueued": 0,
+      "retryDequeued": 0,
+      "retryAtDump": 0,
+      "fillRequests": 0,
+      "earlyHits": 0
+    },
+    {
+      "workload": "benchbase-noop",
+      "arm": "virtual-pdip",
+      "negativeHits": 1126239,
+      "lookupDropped": 2552,
+      "retryAtReset": 0,
+      "retryEnqueued": 7,
+      "retryDequeued": 7,
+      "retryAtDump": 0,
+      "fillRequests": 0,
+      "earlyHits": 0
+    }
+  ],
+  "expect_no_refill": true,
+  "closure": "retryAtReset + retryEnqueued = retryDequeued + retryAtDump",
+  "counter_semantics": "enqueue/dequeue attempts; retries can enqueue repeatedly; not unique training events",
+  "stats_block": "last complete core1 correctness-test block; no performance ROI"
+}

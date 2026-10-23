@@ -1,0 +1,59 @@
+--- a/src/mem/cache/prefetch/pdip_virtual.cc
++++ b/src/mem/cache/prefetch/pdip_virtual.cc
+@@ -285,7 +285,9 @@
+         decoded.metadataKey = key;
+         decoded.trigger = key.source;
+         unpackMetadata(decoded, record);
+-        auto *entry = allocateMetadata(key);
++        // A lookup consumes this snapshot directly. Only an update needs
++        // a writable local row; lookup hits must not replace local metadata.
++        auto *entry = callback ? allocateMetadata(key) : nullptr;
+         if (entry) {
+             unpackMetadata(*entry, record);
+             entry->sourceResident = metadataResidencies.count(key);
+@@ -364,15 +366,14 @@
+     }
+     auto key = snapshot->key;
+     key.source = blockAddress(key.source);
+-    const bool inserted = metadataResidencies.insert_or_assign(
+-        key, blockAddress(physical)).second;
++    metadataResidencies.insert_or_assign(key, blockAddress(physical));
+     if (auto *entry = findMetadata(key)) {
+         entry->sourceResident = true;
+         return;
+     }
+-    if (!inserted) return;
+-    virtualStats.fillRequests++;
+-    restoreMetadata(key, {}, true);
++    // Instruction residency does not promote L2 metadata into the local
++    // table. Future lookups consume L2 records directly; training installs
++    // a writable row when required.
+ }
+
+ void
+@@ -419,7 +420,6 @@
+                 panic_if(it == metadataPending.end(), "Lost PDIP restore");
+                 auto callbacks = std::move(it->second.callbacks);
+                 auto lookups = std::move(it->second.lookups);
+-                const bool fill = it->second.fill;
+                 const auto miss_epoch = it->second.missEpoch;
+                 virtualStats.restoreTicks += curTick() - it->second.started;
+                 metadataPending.erase(it);
+@@ -429,14 +429,15 @@
+                     if (auto w = metadataWritebacks.find(key);
+                         w != metadataWritebacks.end())
+                         result = w->second.record;
+-                    if (result) {
++                    // Lookup-only hits stay in L2. A merged update may
++                    // install the record for its existing training path.
++                    if (result && !callbacks.empty()) {
+                         auto *entry = allocateMetadata(key);
+                         if (entry) {
+                             entry->metadataKey = key;
+                             entry->trigger = key.source;
+                             unpackMetadata(*entry, *result);
+                             entry->sourceResident = metadataResidencies.count(key);
+-                            entry->fillRestored = fill;
+                         }
+                     }
+                 }

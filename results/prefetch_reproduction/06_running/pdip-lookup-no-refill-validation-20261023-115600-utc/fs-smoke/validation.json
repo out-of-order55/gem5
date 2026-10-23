@@ -1,0 +1,67 @@
+{
+  "passed": true,
+  "tests": [
+    {
+      "workload": "benchbase-smallbank",
+      "arm": "pdip",
+      "instructions": 1000000.0,
+      "local_capacity": 4096.0,
+      "directResponses": 0.0,
+      "directHits": 0.0,
+      "directMisses": 0.0,
+      "directSquashed": 0.0,
+      "directContextChanged": 0.0,
+      "directIssued": 0.0,
+      "directWithoutFtq": 0.0,
+      "directPackets": 0.0,
+      "directFills": 0.0
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "arm": "virtual-pdip",
+      "instructions": 1000001.0,
+      "local_capacity": 512.0,
+      "directResponses": 1765593.0,
+      "directHits": 79850.0,
+      "directMisses": 1685743.0,
+      "directSquashed": 32856.0,
+      "directContextChanged": 0.0,
+      "directIssued": 46994.0,
+      "directWithoutFtq": 0.0,
+      "directPackets": 3625.0,
+      "directFills": 2136.0
+    },
+    {
+      "workload": "benchbase-noop",
+      "arm": "pdip",
+      "instructions": 1000002.0,
+      "local_capacity": 4096.0,
+      "directResponses": 0.0,
+      "directHits": 0.0,
+      "directMisses": 0.0,
+      "directSquashed": 0.0,
+      "directContextChanged": 0.0,
+      "directIssued": 0.0,
+      "directWithoutFtq": 0.0,
+      "directPackets": 0.0,
+      "directFills": 0.0
+    },
+    {
+      "workload": "benchbase-noop",
+      "arm": "virtual-pdip",
+      "instructions": 1000002.0,
+      "local_capacity": 512.0,
+      "directResponses": 1524760.0,
+      "directHits": 79912.0,
+      "directMisses": 1444848.0,
+      "directSquashed": 21199.0,
+      "directContextChanged": 0.0,
+      "directIssued": 58713.0,
+      "directWithoutFtq": 0.0,
+      "directPackets": 1534.0,
+      "directFills": 926.0
+    }
+  ],
+  "binary_sha256": "d9acf5e48050adc7e422e962f36c5aa9d9d112e3221e6d637c93a615d060a8a6",
+  "limits": "1,000,000 instruction correctness test; no warmup/reset/ROI/performance claim. Direct fills can include in-flight boundary effects."
+}

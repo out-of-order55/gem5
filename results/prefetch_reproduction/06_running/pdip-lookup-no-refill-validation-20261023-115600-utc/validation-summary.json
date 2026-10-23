@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "completed": 4,
+  "total": 4,
+  "failed": 0,
+  "retried": 0,
+  "timed_out": 0,
+  "fixture_cases": 26,
+  "binary_sha256": "d9acf5e48050adc7e422e962f36c5aa9d9d112e3221e6d637c93a615d060a8a6",
+  "source_hashes_match_fixture": true,
+  "no_residual_processes": true,
+  "sqlite": "not produced",
+  "end_time": "2026-10-23T12:25:20.706872+00:00",
+  "scope": "Lookup-only metadata hits do not install local rows. Training/feedback callbacks retain local installation. Build, ASan/UBSan and four 1M-instruction FS correctness tests only."
+}

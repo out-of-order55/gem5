@@ -11,6 +11,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True, help="FS smoke root")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--expect-no-refill", action="store_true",
+                        help="Require instruction fills to perform no metadata promotion")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[4]
     sys.path.insert(0, str(repo/"util/prefetch_reproduction/plots/03_diagnostics"))
@@ -30,6 +32,10 @@ def main():
         stats = stats_blocks(run/"stats.txt")[-1]
         prefix = pf["path"]+".virtualMetadata."
         values = {name:int(stats[prefix+name]) for name in names}
+        if args.expect_no_refill:
+            for name in ["fillRequests", "earlyHits"]:
+                values[name] = int(stats[prefix+name])
+                require(values[name] == 0, "instruction fill promoted metadata: "+name)
         require(all(v>=0 for v in values.values()),"negative counter")
         require(values["retryAtReset"]+values["retryEnqueued"] ==
                 values["retryDequeued"]+values["retryAtDump"],"retry lifecycle not closed")
@@ -44,6 +50,7 @@ def main():
         writer = csv.DictWriter(handle,fieldnames=list(rows[0]),lineterminator="\n")
         writer.writeheader();writer.writerows(rows)
     report = {"passed":True,"tests":rows,
+              "expect_no_refill":args.expect_no_refill,
               "closure":"retryAtReset + retryEnqueued = retryDequeued + retryAtDump",
               "counter_semantics":"enqueue/dequeue attempts; retries can enqueue repeatedly; not unique training events",
               "stats_block":"last complete core1 correctness-test block; no performance ROI"}
