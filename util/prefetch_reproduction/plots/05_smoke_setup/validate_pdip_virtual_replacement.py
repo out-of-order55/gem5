@@ -46,6 +46,7 @@ class PriorityDirectedPrefetcher {
     unsigned setIndex(Addr) { return 0; } // all inputs deliberately alias one set
     Addr tag(Addr source) { return source >> 6; }
     unsigned writebackCalls = 0;
+    void invalidateMetadataMiss(const PdipMetadataKey &) {} // separate coherence fixture
     void writebackMetadata(Entry &e) {
         if (e.dirty) { ++writebackCalls; metadataWritebacks[e.metadataKey] = 1; }
     }

@@ -1,0 +1,5 @@
+workload,arm,negativeHits,lookupDropped,retryAtReset,retryEnqueued,retryDequeued,retryAtDump
+benchbase-smallbank,pdip,0,0,0,0,0,0
+benchbase-smallbank,virtual-pdip,1277258,3628,0,0,0,0
+benchbase-noop,pdip,0,0,0,0,0,0
+benchbase-noop,virtual-pdip,1204173,2908,0,7,7,0

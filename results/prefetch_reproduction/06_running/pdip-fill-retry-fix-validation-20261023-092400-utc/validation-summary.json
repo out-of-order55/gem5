@@ -1,0 +1,20 @@
+{
+  "passed": true,
+  "completed": 4,
+  "total": 4,
+  "failed": 0,
+  "retried": 0,
+  "timed_out": 0,
+  "fixture_cases": 18,
+  "binary_sha256": "56047c152afa91d29597f940c46e45f7b2de21bce4c72c482c32241d2bf10b74",
+  "source_hashes_match_freeze": true,
+  "source_hashes_match_fixture": true,
+  "no_residual_processes": true,
+  "sqlite": "not produced",
+  "end_time": "2026-10-23T09:39:25.993818+00:00",
+  "scope": "Build, sanitized actual-method regressions and four 1M-instruction FS correctness tests. No formal performance measurement.",
+  "modeling_limits": [
+    "Replay FIFO has no explicit capacity limit; at most64 retry attempts/cycle and64 pending read keys",
+    "Negative sidecar has256 keys, not charged to original metadata SRAM budget"
+  ]
+}

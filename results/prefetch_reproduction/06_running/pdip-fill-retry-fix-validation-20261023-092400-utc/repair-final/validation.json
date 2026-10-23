@@ -1,0 +1,47 @@
+{
+  "compile_command": [
+    "/usr/bin/g++",
+    "-std=c++17",
+    "-O1",
+    "-g",
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    "-Isrc",
+    "-Iinclude",
+    "-Ibuild/X86",
+    "-Iext",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fill-retry-fix-validation-20261023-092400-utc/repair-final/repair-fixture.cc",
+    "-o",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fill-retry-fix-validation-20261023-092400-utc/repair-final/repair-fixture"
+  ],
+  "compile_exit": 0,
+  "passed": true,
+  "source_sha256": {
+    "src/mem/cache/prefetch/pdip.cc": "6a20776ba8a3a93bb2e4ea547221c037b48c4d5bd0ccf5c9b91923d434255ad5",
+    "src/mem/cache/prefetch/pdip_virtual.cc": "5560ce2c788d0835147020633fe3dc63b1810f062fc129a0af1030bcb8b7241a",
+    "src/mem/cache/prefetch/pdip.hh": "f499161b04c9a1ca104efc67325908703456101552fdb16abb11ce23ad4feeff",
+    "src/mem/cache/pdip_metadata.hh": "fe90e6671bf8def9f2de3bb6dbda07afc8bdb6a9c601564b72801ebe8524f627"
+  },
+  "test_exit": 0,
+  "cases": [
+    "target_B_fill_registers_and_restores_B,1",
+    "fallback_snapshot_does_not_protect_A,1",
+    "different_targets_keep_separate_residencies,1",
+    "missing_snapshot_control,1",
+    "64_key_limit_retries_training_exactly_once,1",
+    "64_waiter_limit_retries_training_after_negative_response,1",
+    "local_allocation_backpressure_keeps_training,1",
+    "writeback_bypass_backpressure_preserves_record,1",
+    "L2_hit_allocation_backpressure_preserves_record,1",
+    "repeated_absence_uses_negative_cache,1",
+    "negative_hit_training_allocates_and_invalidates,1",
+    "production_writeback_invalidates_negative,1",
+    "old_read_miss_cannot_hide_completed_new_write,1",
+    "negative_cache_is_bounded_to_256_keys,1",
+    "disabled_updates_resume_without_resampling,1",
+    "reconfiguration_clears_negatives_and_keeps_updates,1",
+    "feedback_miss_does_not_allocate_training_row,1",
+    "deferred_updates_have_priority_over_new_speculative_keys,1"
+  ],
+  "end_time": "2026-10-23T09:29:30.964482+00:00"
+}
