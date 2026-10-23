@@ -1,0 +1,3 @@
+workload,sid,metadata_reads,metadata_hits,metadata_misses,metadata_miss_percent,mixed_request_full,restore_mean_cycles,base_pdip_timely,virtual_pdip_timely,pdip_timely_change_percent
+benchbase-noop,0,6299612,132864,6166748,97.89091772636156,231341,43.77825786040723,111976,97297,-13.109059084089447
+benchbase-smallbank,1,7340650,239267,7101383,96.74052025365602,326416,46.041028819674565,258486,213133,-17.545631098009174

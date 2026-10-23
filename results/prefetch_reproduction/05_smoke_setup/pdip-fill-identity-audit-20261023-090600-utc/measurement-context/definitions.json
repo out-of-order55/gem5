@@ -1,0 +1,13 @@
+{
+  "measurement": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-nru-dirty-fixed-noop-smallbank-1m10m-20261023-082900-utc",
+  "source": "analysis/regression/counters.csv",
+  "stats_block": "last complete ROI block selected by original analyzer",
+  "metadata_instance": "board.cache_hierarchy.l2caches1.pdipMetadata",
+  "request_full_instance": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.virtualMetadata.requestFull",
+  "limitations": [
+    "requestFull is not a training-drop count",
+    "metadata reads are not DRAM requests",
+    "no IPC causality quantified",
+    "no cross-workload aggregation"
+  ]
+}

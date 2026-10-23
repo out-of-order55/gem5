@@ -1,0 +1,40 @@
+{
+  "source_sha256": {
+    "src/mem/cache/prefetch/pdip.cc": "8f55c854d87d8adbd2c1c88e1278237bad434850699cc4a516c4db313b6204a7",
+    "src/mem/cache/prefetch/pdip_virtual.cc": "85e67e9a7b756f8dd0851f1ca3a279f953f4e77ba6a3b3e395e307ee9a2fa2e8",
+    "src/mem/cache/pdip_metadata.hh": "fe90e6671bf8def9f2de3bb6dbda07afc8bdb6a9c601564b72801ebe8524f627"
+  },
+  "matches_measured_sources": true,
+  "constructor_fragment": "    auto source = std::make_shared<PdipSourceAddress>();\n    source->directLookup = source_state && source_state->metadataDirect;\n    if (const auto *state = source_state ? source_state :\n        _owner.findFTQByNum(ftn, tid))\n        source->key = state->metadataKey;\n    else\n        source->key = _owner.metadataKey(_trigger, tid);\n    source->key.source = _owner.blockAddress(source->key.source);\n    req->setExtension(source);\n",
+  "compile_command": [
+    "/usr/bin/g++",
+    "-std=c++17",
+    "-O1",
+    "-g",
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    "-Isrc",
+    "-Iinclude",
+    "-Ibuild/X86",
+    "-Iext",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fill-identity-audit-20261023-090600-utc/fixture/fill-identity-fixture.cc",
+    "-o",
+    "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-fill-identity-audit-20261023-090600-utc/fixture/fill-identity-fixture"
+  ],
+  "compile_exit": 0,
+  "passed": true,
+  "scope": "identity and admission, not timing or IPC",
+  "test_exit": 0,
+  "checks": [
+    "target_B_fill_registers_and_restores_A,1",
+    "fallback_snapshot_falsely_protects_existing_A,1",
+    "second_target_C_overwrites_A_residency,1",
+    "actual_B_identity_registers_and_restores_B,1",
+    "missing_snapshot_is_ignored,1",
+    "full_key_queue_drops_training_without_retry,1",
+    "64_lookup_waiters_drop_same_key_training,1",
+    "admitted_training_runs_even_on_L2_miss,1",
+    "repeated_negative_key_issues_another_L2_read,1"
+  ],
+  "end_time": "2026-10-23T09:05:10.814988+00:00"
+}
