@@ -38,7 +38,7 @@ def main():
                  ("python" in line.split(None, 2)[1] and "runtime/run_pdip_virtual_matrix.py" in line))]
     require(not residual, "runner/gem5 processes remain")
     require({log.parent.resolve() for log in root.rglob("gem5.log")} ==
-            {Path(entry["run_output"]) for entry in manifest["runs"]}, "unexpected run scope")
+            {Path(entry["run_output"]).resolve() for entry in manifest["runs"]}, "unexpected run scope")
     pairs, metadata, configs = {}, [], {}
     expected_by_arm = manifest["expected_pdip_by_arm"]
     for entry in manifest["runs"]:
