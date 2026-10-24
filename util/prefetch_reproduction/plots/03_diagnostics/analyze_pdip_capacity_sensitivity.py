@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -24,15 +25,18 @@ REQUESTORS = {
 }
 
 
-def read_roi(directory, arm):
+def read_roi(directory, arm, provenance=None):
     validate_config(directory / "config.json", arm)
     if (directory / "gem5.log").read_text().count("end of SimPoint interval") != 1:
         raise ValueError(f"missing unique completion marker: {directory}")
     exit_record = json.loads((directory / "exit.json").read_text())
     if exit_record["exit_code"] != 0 or not exit_record["complete"] or exit_record["timed_out"]:
         raise ValueError(f"failed run: {directory}")
+    stats_path = directory / "stats.txt"
+    raw = stats_path.read_bytes()
+    text = raw.decode()
     blocks = re.split(r"^-+ Begin Simulation Statistics -+\s*$",
-                      (directory / "stats.txt").read_text(), flags=re.MULTILINE)
+                      text, flags=re.MULTILINE)
     if len(blocks) < 2 or not re.search(
         r"^-+ End Simulation Statistics\s+-+\s*$", blocks[-1], re.MULTILINE
     ):
@@ -42,6 +46,12 @@ def read_roi(directory, arm):
         fields = line.split()
         if len(fields) > 1 and not line.startswith("-"):
             stats[fields[0]] = float(fields[1])
+    all_lines = text.splitlines()
+    begin = max(i for i, line in enumerate(all_lines)
+                if re.match(r"^-+ Begin Simulation Statistics -+\s*$", line))
+    source_lines = {line.split()[0]: i + 1
+                    for i, line in enumerate(all_lines[begin + 1:], begin + 1)
+                    if len(line.split()) > 1 and not line.startswith("-")}
     result = {
         "ipc": stats[CPU + "ipc"],
         "cycles": stats[CPU + "numCycles"],
@@ -58,6 +68,22 @@ def read_roi(directory, arm):
     accepted = "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.prefetchMetricsV2.accepted"
     if stats[accepted] != 0:
         raise ValueError(f"PDIP issue in monitor-only control: {directory}")
+    tags = L2 + "tags."
+    used = stats[tags + "tagsInUse"]
+    capacity = 16384 - expected / 64
+    fdip_origin = stats[tags + "occupancies::" + REQUESTORS["fdip"]]
+    occupancy_sum = sum(value for name, value in stats.items()
+                        if name.startswith(tags + "occupancies::"))
+    if abs(occupancy_sum - used) > 0.0001 or not 0 <= used <= capacity:
+        raise ValueError(f"occupancy closure failed: {directory}")
+    result.update({
+        "ordinary_capacity_lines": capacity,
+        "l2_time_avg_valid_lines": used,
+        "l2_time_avg_free_lines": capacity - used,
+        "l2_effective_utilization_pct": 100 * used / capacity,
+        "l2_fdip_origin_valid_lines": fdip_origin,
+        "l2_fdip_origin_share_pct": 100 * fdip_origin / used,
+    })
     for kind, requestor in REQUESTORS.items():
         for metric, stat in (("accesses", "demandAccesses"),
                              ("misses", "demandMisses"),
@@ -71,6 +97,24 @@ def read_roi(directory, arm):
         result[kind + "_miss_rate_pct"] = 100 * rate
     if not all(math.isfinite(value) for value in result.values()):
         raise ValueError(f"nonfinite metric: {directory}")
+    if provenance is not None:
+        selected = {
+            CPU + "ipc", CPU + "numCycles", CPU + "fetchStats0.icacheStallCycles",
+            L2 + "blockedCycles::no_mshrs", accepted, tags + "tagsInUse",
+        }
+        selected.update(name for name in stats if name.startswith((
+            L2 + "pdipMetadata.", tags + "occupancies::", tags + "avgOccs::")))
+        selected.update(L2 + metric + "::" + requestor
+                        for requestor in REQUESTORS.values()
+                        for metric in ("demandAccesses", "demandMisses", "demandMissRate",
+                                       "demandMshrMisses", "demandAvgMissLatency"))
+        digest = hashlib.sha256(raw).hexdigest()
+        for name in sorted(selected):
+            provenance.append({
+                "file": str(stats_path), "line": source_lines[name],
+                "stat": name, "value": stats[name],
+                "final_block_begin_line": begin + 1, "stats_sha256": digest,
+            })
     return result
 
 
@@ -83,9 +127,16 @@ def main():
     manifest = json.loads((root / "manifest.json").read_text())
     if not accepted["passed"] or accepted["completed"] != len(manifest["runs"]):
         raise ValueError("original capacity experiment must pass acceptance first")
-    runs = {(run["workload"], str(run["sid"]), run["arm"]):
-            read_roi(Path(run["run_output"]), run["arm"])
-            for run in manifest["runs"]}
+    runs, evidence = {}, []
+    for run in manifest["runs"]:
+        records = []
+        identity = {"workload": run["workload"], "sid": str(run["sid"]),
+                    "arm": run["arm"]}
+        key = (identity["workload"], identity["sid"], identity["arm"])
+        if key in runs:
+            raise ValueError(f"duplicate run: {key}")
+        runs[key] = read_roi(Path(run["run_output"]), run["arm"], records)
+        evidence.extend(dict(identity, **record) for record in records)
     rows = []
     for point in manifest["workloads"]:
         workload, sid = point["workload"], str(point["sid"])
@@ -104,6 +155,10 @@ def main():
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+    with (output / "capacity-evidence.csv").open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(evidence[0]))
+        writer.writeheader()
+        writer.writerows(evidence)
     names = [row["workload"].replace("benchbase-", "") for row in rows]
     positions = list(range(len(rows)))
     figure, axes = plt.subplots(3, 1, figsize=(13, 10))
@@ -132,7 +187,27 @@ def main():
     for extension in ("png", "pdf"):
         figure.savefig(output / ("capacity-sensitivity." + extension), dpi=160)
     plt.close(figure)
+    figure, axes = plt.subplots(2, 1, figsize=(13, 8))
+    for axis, metric, title in (
+        (axes[0], "l2_effective_utilization_pct", "Ordinary L2 occupancy / usable lines"),
+        (axes[1], "l2_fdip_origin_share_pct", "FDIP-origin mean lines / all mean resident lines"),
+    ):
+        for shift, suffix, label in ((-.19, "off", "No reservation"),
+                                     (.19, "reserved", "40 KiB reserved")):
+            axis.bar([x + shift for x in positions],
+                     [row[metric + "_" + suffix] for row in rows], .38, label=label)
+        axis.set_xticks(positions, names, rotation=35, ha="right")
+        axis.set_ylabel("Occupancy ratio (%)")
+        axis.set_ylim(0, 105)
+        axis.set_title(title)
+        axis.legend(frameon=False)
+        axis.grid(axis="y", alpha=.25)
+    figure.tight_layout()
+    for extension in ("png", "pdf"):
+        figure.savefig(output / ("capacity-occupancy." + extension), dpi=160)
+    plt.close(figure)
     print(json.dumps({"pairs": len(rows), "ipc_ratio_geomean": geomean,
+                      "evidence_rows": len(evidence),
                       "csv": str(output / "capacity-sensitivity.csv")}, indent=2))
 
 
