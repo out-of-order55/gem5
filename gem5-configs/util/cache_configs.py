@@ -26,6 +26,7 @@ This file contains utilities to create a chache hierarchy
 
 from gem5.isas import ISA
 from util.arguments import args
+from util.l2_replacement import make_drrip
 
 from m5.objects import (
     MultiPrefetcher,
@@ -485,6 +486,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             for i in range(board.get_processor().get_num_cores())
         ]
         for l2 in self.l2caches:
+            if args.l2_rp == "drrip":
+                l2.replacement_policy = make_drrip(l2)
             if args.l2_rp == "emissary":
                 l2.replacement_policy = EmissaryLRURP(
                     protected_ways=args.emissary_protected_ways

@@ -475,7 +475,7 @@ parser.add_argument(
 
 parser.add_argument(
     "--l2-rp",
-    choices=["lru", "emissary"],
+    choices=["lru", "emissary", "drrip"],
     default="lru",
     help="L2 replacement policy.",
 )

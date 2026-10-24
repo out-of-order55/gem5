@@ -112,8 +112,10 @@ Dueling::getVictim(const ReplacementCandidates& candidates) const
     // This function assumes that all candidates are either part of the same
     // sampled set, or are not samples.
     // @todo This should be improved at some point.
-    panic_if(candidates.size() != params().team_size, "We currently only "
-        "support team sizes that match the number of replacement candidates");
+    // Reservation/partitioning may filter ways from a physical set. Sampling
+    // identities belong to entries and must not be recomputed for the subset.
+    panic_if(candidates.empty() || candidates.size() > params().team_size,
+        "Replacement candidates must be a nonempty subset of one team");
 
     // The team with the most misses loses
     bool winner = !duelingMonitor.getWinner();
@@ -149,10 +151,12 @@ Dueling::getVictim(const ReplacementCandidates& candidates) const
         // As of now we assume that all candidates are either part of
         // the same sampled team, or are not samples.
         bool candidate_team;
-        panic_if(
-            duelingMonitor.isSample(dueler_repl_data.get(), candidate_team) &&
-            (team != candidate_team),
-            "Not all sampled candidates belong to the same team");
+        const bool candidate_is_sample =
+            duelingMonitor.isSample(dueler_repl_data.get(), candidate_team);
+        panic_if(candidate->getSet() != candidates[0]->getSet() ||
+            candidate_is_sample != is_sample ||
+            (is_sample && team != candidate_team),
+            "Replacement candidates must belong to the same set and team");
 
         // Copy the original entry's data, re-routing its replacement data
         // to the selected one
