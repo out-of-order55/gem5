@@ -46,9 +46,16 @@ def main():
         if identity(Path(entry["path"])) != entry["identity"]:
             raise ValueError("external input changed: " + entry["path"])
     tasks = manifest["runs"]
-    expected_runs = 2 * len(manifest["workloads"])
-    if len(tasks) != expected_runs or len({entry["run_output"] for entry in tasks}) != expected_runs:
-        raise ValueError("expected two distinct outputs per workload")
+    arms = manifest.get("arms", ["pdip", "virtual-pdip"])
+    if not arms or len(arms) != len(set(arms)):
+        raise ValueError("expected distinct, nonempty experiment arms")
+    expected_keys = {(entry["workload"], str(entry["sid"]), arm)
+                     for entry in manifest["workloads"] for arm in arms}
+    actual_keys = {(entry["workload"], str(entry["sid"]), entry["arm"]) for entry in tasks}
+    expected_runs = len(expected_keys)
+    if (len(tasks) != expected_runs or actual_keys != expected_keys or
+            len({entry["run_output"] for entry in tasks}) != expected_runs):
+        raise ValueError("run scope differs from declared workload/SID/arm cross product")
     if any(Path(entry["run_output"]).exists() for entry in tasks):
         raise ValueError("refusing to overwrite existing output")
     if args.dry_run:
