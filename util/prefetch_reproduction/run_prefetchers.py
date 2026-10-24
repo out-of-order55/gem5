@@ -24,17 +24,11 @@ CONFIGS = (
     "d-jolt", "eip", "udp",
 )
 EXTRA_CONFIGS = ("pure-d-jolt",)
-FEC_BTB_CONFIG = "pdip-fec-btb"
 
 PDIP_PROFILES = {
     "baseline": EVENT_TRIGGER_BASELINE_PROFILE,
     "raw-va-ftq-v2": RAW_VA_BASELINE_PROFILE,
     "physical-targets-legacy": BASELINE_PROFILE,
-    "timely-trigger": (
-        512,
-        8,
-        ("--pdip-training-probability", "25", "--pdip-timely-trigger"),
-    ),
     "buffered-trigger": (
         512,
         8,
@@ -114,31 +108,6 @@ PDIP_PROFILES = {
          "--pdip-target-encoding-confidence-bits", "2",
          "--pdip-row-replacement", "max-confidence-coverage"),
     ),
-    "target-dictionary-v1": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-v1",
-         "--pdip-target-dictionary-entries", "2048",
-         "--pdip-target-dictionary-assoc", "4"),
-    ),
-    "target-dictionary-xor-index": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-v1",
-         "--pdip-target-dictionary-entries", "2048",
-         "--pdip-target-dictionary-assoc", "4",
-         "--pdip-target-dictionary-xor-index"),
-    ),
-    "target-dictionary-8way": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-v1",
-         "--pdip-target-dictionary-entries", "2048",
-         "--pdip-target-dictionary-assoc", "8"),
-    ),
     "position-explicit-1target": (
         512,
         8,
@@ -147,36 +116,11 @@ PDIP_PROFILES = {
          "--pdip-targets-per-entry", "1"),
     ),
     "deterministic": (512, 8, ("--pdip-training-probability", "100")),
-    "confirmed": (512, 8, ("--pdip-training-probability", "100",
-                             "--pdip-fec-filter-confirmation")),
-    "compact": (256, 4, ("--pdip-training-probability", "100",
-                          "--pdip-fec-filter-confirmation")),
     "compact-capacity-only": (256, 4, ("--pdip-training-probability", "25")),
-    "compact-bloom": (256, 4, ("--pdip-training-probability", "100",
-                                "--pdip-fec-filter-confirmation",
-                                "--pdip-fec-bloom-filter")),
     "capacity-512": (64, 8, ("--pdip-training-probability", "25")),
     "capacity-1024": (128, 8, ("--pdip-training-probability", "25")),
     "capacity-1536": (192, 8, ("--pdip-training-probability", "25")),
     "capacity-2048": (256, 8, ("--pdip-training-probability", "25")),
-    "capacity-bloom-512": (64, 8, ("--pdip-training-probability", "100",
-                                    "--pdip-fec-filter-confirmation",
-                                    "--pdip-fec-bloom-filter")),
-    "capacity-bloom-1024": (128, 8, ("--pdip-training-probability", "100",
-                                      "--pdip-fec-filter-confirmation",
-                                      "--pdip-fec-bloom-filter")),
-    "capacity-bloom-1536": (192, 8, ("--pdip-training-probability", "100",
-                                      "--pdip-fec-filter-confirmation",
-                                      "--pdip-fec-bloom-filter")),
-    "capacity-bloom-2048": (256, 8, ("--pdip-training-probability", "100",
-                                      "--pdip-fec-filter-confirmation",
-                                      "--pdip-fec-bloom-filter")),
-    "tiered-bloom-2048": (256, 8, ("--pdip-training-probability", "100",
-                                    "--pdip-fec-filter-confirmation",
-                                    "--pdip-fec-bloom-filter")),
-    "tiered-bloom-4096": (512, 8, ("--pdip-training-probability", "100",
-                                     "--pdip-fec-filter-confirmation",
-                                     "--pdip-fec-bloom-filter")),
 }
 
 
@@ -217,7 +161,7 @@ def main() -> int:
     parser.add_argument("--checkpoint-kind", choices=CHECKPOINT_KINDS,
                         default="simpoint")
     parser.add_argument("--config", action="append",
-                        choices=(*CONFIGS, *EXTRA_CONFIGS, "udp-uftq", FEC_BTB_CONFIG),
+                        choices=(*CONFIGS, *EXTRA_CONFIGS, "udp-uftq"),
                         help="Configuration to run; repeat for a subset.")
     parser.add_argument("--workload", action="append", choices=RUNNER_WORKLOADS)
     parser.add_argument(
@@ -241,21 +185,6 @@ def main() -> int:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--fec-monitor", action="store_true",
                         help="Enable the monitor-only FEC stall counter.")
-    parser.add_argument(
-        "--fec-btb", action="store_true",
-        help=("Run PDIP with the separate FEC-BTB. Results are written under "
-              "pdip-fec-btb/ so baseline PDIP results are preserved."),
-    )
-    parser.add_argument(
-        "--fec-btb-entries", type=int, default=512,
-        help="FEC-BTB entries; must be four times a power of two (default: 512).",
-    )
-    parser.add_argument(
-        "--fec-btb-branch-policy",
-        choices=("all-direct", "direct-uncond-call", "optimized", "all-candidate"),
-        default="all-direct",
-        help="FEC-BTB insertion policy (default: all-direct).",
-    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--call-cond-monitor", action="store_true",
                         help="Observe call first-taken conditional targets without issuing requests.")
@@ -275,8 +204,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--pdip-key-mode",
-        choices=("baseline", "unified-trigger", "t0c-context", "t1a-context",
-                 "t1b-context", "t1-context", "t2-context", "t3-context"),
+        choices=("baseline", "unified-trigger"),
         default=BASELINE_KEY,
         help="PDIP key; default T0 uses the same FTQ trigger for lookup/training.",
     )
@@ -284,7 +212,7 @@ def main() -> int:
                         help="Record per-core L1I request/MSHR provenance per SimPoint.")
     parser.add_argument(
         "--pdip-debug-db", action="store_true",
-        help="Write full PDIP target-dictionary SQLite trace per SimPoint.",
+        help="Write full PDIP lifecycle SQLite trace per SimPoint.",
     )
     parser.add_argument("--max-weight-only", action="store_true")
     parser.add_argument(
@@ -300,10 +228,6 @@ def main() -> int:
             or args.test_insts < 0
             or args.measurement_insts < 1):
         parser.error("jobs, BTB entries, warmup, and measurement must be positive; timeout must be non-negative")
-    if (args.fec_btb_entries < 4 or args.fec_btb_entries % 4
-            or ((args.fec_btb_entries // 4)
-                & (args.fec_btb_entries // 4 - 1))):
-        parser.error("--fec-btb-entries must be four times a power of two")
     if args.victim_btb_entries and (args.victim_btb_entries < 4 or
             args.victim_btb_entries % 4 or
             ((args.victim_btb_entries // 4) &
@@ -338,8 +262,6 @@ def main() -> int:
         pdip_options = (*pdip_options, "--mshr-trace-db=@MSHR_DB@")
     if args.pdip_debug_db:
         pdip_options = (*pdip_options, "--pdip-debug-db=@RUN_OUTPUT@")
-    if args.fec_btb:
-        configs = [FEC_BTB_CONFIG if config == "pdip" else config for config in configs]
     workloads = args.workload
     if args.non_paper:
         if workloads:
@@ -366,8 +288,6 @@ def main() -> int:
         checkpoint_kind=args.checkpoint_kind,
         test_insts=args.test_insts,
         fec_monitor=args.fec_monitor,
-        fec_btb_entries=(args.fec_btb_entries if FEC_BTB_CONFIG in configs else None),
-        fec_btb_branch_policy=args.fec_btb_branch_policy,
         warmup_insts=args.warmup_insts,
         measurement_insts=args.measurement_insts,
         simpoint_selection=simpoint_selection,

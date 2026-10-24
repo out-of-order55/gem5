@@ -1,0 +1,105 @@
+{
+  "working_source_matches_accepted_snapshots": {
+    "util/prefetch_reproduction/run_prefetchers.py": true,
+    "util/prefetch_reproduction/plots/05_smoke_setup/analyze_pdip_cleanup_smoke.py": true,
+    "gem5-configs/svr-simpoint-run-x86.py": true,
+    "gem5-configs/util/cache_configs.py": true,
+    "gem5-configs/util/arguments.py": true,
+    "src/mem/cache/prefetch/Prefetcher.py": true,
+    "src/mem/cache/prefetch/pdip.hh": true,
+    "src/mem/cache/prefetch/pdip.cc": true
+  },
+  "accepted_runtime_checks": [
+    {
+      "stage": "stage1",
+      "source": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-cleanup-smoke-20261023-224939",
+      "passed": true,
+      "rows": [
+        {
+          "mode": "buffered",
+          "compared": 782,
+          "differences": 0,
+          "training": 259,
+          "issued": 7944
+        },
+        {
+          "mode": "event",
+          "compared": 769,
+          "differences": 0,
+          "training": 258,
+          "issued": 7944
+        },
+        {
+          "mode": "encoded",
+          "compared": 782,
+          "differences": 0,
+          "training": 259,
+          "issued": 7944
+        },
+        {
+          "mode": "virtualized",
+          "compared": 782,
+          "differences": 0,
+          "training": 259,
+          "issued": 7942
+        }
+      ]
+    },
+    {
+      "stage": "stage2",
+      "source": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-cleanup2-smoke-20261023-231921",
+      "passed": true,
+      "rows": [
+        {
+          "mode": "buffered",
+          "compared": 714,
+          "differences": 0,
+          "training": 259,
+          "issued": 7944
+        },
+        {
+          "mode": "event",
+          "compared": 701,
+          "differences": 0,
+          "training": 258,
+          "issued": 7944
+        },
+        {
+          "mode": "encoded",
+          "compared": 714,
+          "differences": 0,
+          "training": 259,
+          "issued": 7944
+        },
+        {
+          "mode": "virtualized",
+          "compared": 714,
+          "differences": 0,
+          "training": 259,
+          "issued": 7942
+        }
+      ]
+    }
+  ],
+  "isolated_build_with_explicit_dependency_overlay": true,
+  "pristine_HEAD_independently_buildable": false,
+  "pristine_HEAD_limitation": "Committed sources reference untracked FEC diagnostics, MSHR probe helpers and DynInst evidence fields.",
+  "isolated_smoke_accepted": false,
+  "isolated_smoke_rejection": "All three jobs exited normally but trainingEvents/issued were zero because HEAD lacks preexisting Fetch/runtime evidence wiring. Not used as correctness evidence; rejected outputs removed.",
+  "syntax_checks_passed": true,
+  "runner_help_passed": true,
+  "example_help_passed": true,
+  "no_formal_experiment_launched": true,
+  "unrelated_source_excluded": true,
+  "candidate_source_sha256": {
+    "src/mem/cache/prefetch/pdip.cc": "8972376f31000c9aca23f90ae368f8e245571628141992c4857402a35b3929a7",
+    "src/mem/cache/prefetch/pdip.hh": "36fdbbaa40e0885f7679cf4ee60c02800ac159869c4c16fed79400b925aa279e",
+    "src/mem/cache/prefetch/Prefetcher.py": "33f6e5dbd1f24120a20490f213b7d1c893586b5c65ecc4747af28d0edb3253f4",
+    "src/mem/cache/prefetch/SConscript": "1f3a900591907233f098144651470e43d796c37c10bea8de2694eaddb7d25d75",
+    "gem5-configs/util/arguments.py": "a6f3b604f03ffa8d32baea19ed4f7c539e974102f2e988ebe8911aa084b7f715",
+    "gem5-configs/util/cache_configs.py": "b766e8e7754adf12be48b626b5ecb3deb05e4a0da62a0317de2d74b75e4f1a27",
+    "gem5-configs/svr-simpoint-run-x86.py": "d7d172092f227af755f8e63f37dd612a1f2109697c4d4ab80355aff6a7eff363",
+    "util/prefetch_reproduction/run_prefetchers.py": "d18254f54be2b65efaf3e4fcb9e8cc13ab6532540b4ae7789c337539d287bf51",
+    "configs/example/gem5_library/fdp-hello.py": "09ecef733520bed878fa3d328002149e1a42c8392762c22f000bb2139993a3ba"
+  }
+}

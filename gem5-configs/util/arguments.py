@@ -307,10 +307,9 @@ parser.add_argument(
 
 parser.add_argument(
     "--pdip-key-mode",
-    choices=["baseline", "unified-trigger", "t0c-context", "t1a-context",
-             "t1b-context", "t1-context", "t2-context", "t3-context"],
+    choices=["baseline", "unified-trigger"],
     default="unified-trigger",
-    help="PDIP key; default T0 uses the same FTQ trigger for lookup/training.",
+    help="PDIP address key: baseline or unified-trigger.",
 )
 
 parser.add_argument(
@@ -335,20 +334,6 @@ parser.add_argument(
 )
 
 parser.add_argument(
-    "--pdip-timely-trigger",
-    action="store_true",
-    help=("Train bare PDIP using the latest FTQ lookup whose lead covers the "
-          "measured FEC demand miss-to-refill latency."),
-)
-
-parser.add_argument(
-    "--pdip-timely-trigger-history-entries",
-    type=int,
-    default=64,
-    help="Same-thread FTQ lookup history entries retained for timely PDIP.",
-)
-
-parser.add_argument(
     "--pdip-buffered-trigger-training",
     action="store_true",
     help="Lookup/train PDIP from a bounded history of applied branch redirects.",
@@ -366,40 +351,6 @@ parser.add_argument(
     type=int,
     default=10,
     help="PQ allowance in cycles added to this miss's measured refill latency.",
-)
-
-parser.add_argument(
-    "--pdip-buffered-trigger-service-latency",
-    type=int,
-    default=40,
-    help=("Legacy compatibility value; buffered trigger selection uses the "
-          "current miss's measured refill latency."),
-)
-
-parser.add_argument(
-    "--pdip-v1",
-    action="store_true",
-    help="Use the shared-target dictionary implemented in pdip_v1.cc.",
-)
-
-parser.add_argument(
-    "--pdip-target-dictionary-entries",
-    type=int,
-    default=2048,
-    help="Number of entries in the PDIP V1 target dictionary.",
-)
-
-parser.add_argument(
-    "--pdip-target-dictionary-assoc",
-    type=int,
-    default=4,
-    help="Associativity of the PDIP V1 target dictionary.",
-)
-
-parser.add_argument(
-    "--pdip-target-dictionary-xor-index",
-    action="store_true",
-    help="Mix higher target-line bits into the PDIP V1 dictionary set index.",
 )
 
 parser.add_argument(
@@ -462,7 +413,7 @@ parser.add_argument(
     "--pdip-debug-db",
     type=str,
     default="",
-    help="SQLite database for full PDIP target-dictionary debug tracing.",
+    help="SQLite database for full PDIP lifecycle debug tracing.",
 )
 
 parser.add_argument(
@@ -481,23 +432,7 @@ parser.add_argument(
     help="PDIP full-set row replacement policy; max-confidence-coverage preserves coverage among equally strong rows.",
 )
 
-parser.add_argument(
-    "--pdip-fec-filter-confirmation",
-    action="store_true",
-    help="Require a second FEC observation before PDIP table allocation.",
-)
 
-parser.add_argument(
-    "--pdip-fec-filter-entries",
-    type=int,
-    default=1024,
-    help="Maximum pending first-observation PDIP FEC correlations.",
-)
-parser.add_argument(
-    "--pdip-fec-bloom-filter",
-    action="store_true",
-    help="Use a counting Bloom filter for PDIP FEC confirmation.",
-)
 
 parser.add_argument(
     "--btb-entries",

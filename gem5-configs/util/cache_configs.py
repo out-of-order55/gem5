@@ -143,16 +143,9 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_event_trigger_training=False,
         pdip_include_returns=False,
         pdip_targets_per_entry=2,
-        pdip_timely_trigger=False,
-        pdip_timely_trigger_history_entries=64,
         pdip_buffered_trigger_training=False,
         pdip_buffered_trigger_entries=6,
         pdip_buffered_trigger_queue_margin=10,
-        pdip_buffered_trigger_service_latency=40,
-        pdip_v1=False,
-        pdip_target_dictionary_entries=2048,
-        pdip_target_dictionary_assoc=4,
-        pdip_target_dictionary_xor_index=False,
         pdip_virtual_targets=False,
         pdip_source_relative_target_encoding=False,
         pdip_target_encoding_payload_bits=60,
@@ -162,9 +155,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_row_replacement="max-confidence",
         pdip_debug_db="",
         pdip_training_probability=25,
-        pdip_fec_filter_confirmation=False,
-        pdip_fec_filter_entries=1024,
-        pdip_fec_bloom_filter=False,
         fec_btb=False,
         fec_btb_entries=512,
         fec_btb_branch_policy="all-direct",
@@ -192,26 +182,17 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_table_sets = pdip_table_sets
         self._pdip_table_assoc = pdip_table_assoc
         self._pdip_trigger_position = pdip_trigger_position
+        if pdip and fec_btb:
+            raise ValueError("PDIP FEC-BTB support has been removed")
         self._pdip_key_mode = pdip_key_mode
         self._pdip_event_trigger_training = pdip_event_trigger_training
         self._pdip_include_returns = pdip_include_returns
         self._fdip_repeat_trigger_filter = fdip_repeat_trigger_filter
         self._pdip_repeat_trigger_filter = pdip_repeat_trigger_filter
         self._pdip_targets_per_entry = pdip_targets_per_entry
-        self._pdip_timely_trigger = pdip_timely_trigger
-        self._pdip_timely_trigger_history_entries = (
-            pdip_timely_trigger_history_entries
-        )
         self._pdip_buffered_trigger_training = pdip_buffered_trigger_training
         self._pdip_buffered_trigger_entries = pdip_buffered_trigger_entries
         self._pdip_buffered_trigger_queue_margin = pdip_buffered_trigger_queue_margin
-        self._pdip_buffered_trigger_service_latency = (
-            pdip_buffered_trigger_service_latency
-        )
-        self._pdip_v1 = pdip_v1
-        self._pdip_target_dictionary_entries = pdip_target_dictionary_entries
-        self._pdip_target_dictionary_assoc = pdip_target_dictionary_assoc
-        self._pdip_target_dictionary_xor_index = pdip_target_dictionary_xor_index
         self._pdip_virtual_targets = pdip_virtual_targets
         self._pdip_source_relative_target_encoding = (
             pdip_source_relative_target_encoding
@@ -227,9 +208,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_row_replacement = pdip_row_replacement
         self._pdip_debug_db = pdip_debug_db
         self._pdip_training_probability = pdip_training_probability
-        self._pdip_fec_filter_confirmation = pdip_fec_filter_confirmation
-        self._pdip_fec_filter_entries = pdip_fec_filter_entries
-        self._pdip_fec_bloom_filter = pdip_fec_bloom_filter
         self._fec_btb = fec_btb
         self._fec_btb_entries = fec_btb_entries
         self._fec_btb_branch_policy = fec_btb_branch_policy
@@ -366,14 +344,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     fdp.registerCache(self.l1icaches[i])
                     self.l1icaches[i].prefetcher.prefetchers.append(fdp)
                 if self._pdip:
-                    if self._fec_btb:
-                        cpu.core.branchPred.enableFecBtb = True
-                        cpu.core.branchPred.fecBtbBranchPolicy = (
-                            self._fec_btb_branch_policy
-                        )
-                        cpu.core.branchPred.fecBtb.numEntries = (
-                            self._fec_btb_entries
-                        )
                     pdip = PriorityDirectedPrefetcher(
                         phr_stability_db=(
                             f"{args.phr_stability_db}.core{i}.sqlite"
@@ -386,11 +356,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         # layouts translate asynchronously before packet creation.
                         use_virtual_addresses=False,
                         cpu=cpu.core,
-                        fec_btb_owner=cpu.core.branchPred,
-                        fec_btb_decoder=(
-                            X86Decoder(isa=cpu.core.isa[0])
-                            if self._fec_btb else NULL
-                        ),
                         table_sets=self._pdip_table_sets,
                         table_assoc=self._pdip_table_assoc,
                         use_trigger_position=self._pdip_trigger_position,
@@ -398,10 +363,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         event_trigger_training=self._pdip_event_trigger_training,
                         ignore_returns=not self._pdip_include_returns,
                         targets_per_entry=self._pdip_targets_per_entry,
-                        timely_trigger=self._pdip_timely_trigger,
-                        timely_trigger_history_entries=(
-                            self._pdip_timely_trigger_history_entries
-                        ),
                         buffered_trigger_training=(
                             self._pdip_buffered_trigger_training
                         ),
@@ -410,19 +371,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         ),
                         buffered_trigger_queue_margin=(
                             self._pdip_buffered_trigger_queue_margin
-                        ),
-                        buffered_trigger_service_latency=(
-                            self._pdip_buffered_trigger_service_latency
-                        ),
-                        target_dictionary=self._pdip_v1,
-                        target_dictionary_entries=(
-                            self._pdip_target_dictionary_entries
-                        ),
-                        target_dictionary_assoc=(
-                            self._pdip_target_dictionary_assoc
-                        ),
-                        target_dictionary_xor_index=(
-                            self._pdip_target_dictionary_xor_index
                         ),
                         virtual_targets=self._pdip_virtual_targets,
                         source_relative_target_encoding=(
@@ -444,9 +392,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                             if self._pdip_debug_db else ""
                         ),
                         training_probability=self._pdip_training_probability,
-                        fec_filter_confirmation=self._pdip_fec_filter_confirmation,
-                        fec_filter_entries=self._pdip_fec_filter_entries,
-                        fec_bloom_filter=self._pdip_fec_bloom_filter,
                         pfq_size=PREFETCH_QUEUE_SIZE,
                     )
                     pdip.registerCache(self.l1icaches[i])

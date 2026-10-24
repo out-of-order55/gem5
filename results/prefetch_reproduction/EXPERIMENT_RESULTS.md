@@ -5872,3 +5872,14 @@ python3 results/prefetch_reproduction/06_running/pdip-phr-stability-11point-1m10
 最后一条先验收11/11 marker/exit0/实际config/两段指令数/DB闭合/残留进程，再生成`analysis/summary.csv`（33行）及`stability.png/pdf`；runner完成后也自动执行。每个job timeout24000秒、外层28800秒，无覆盖输出和隐式重试。
 
 准备记录：首次prepare输出`pdip-phr-stability-11point-1m10m-20261021-150135`在输入检查阶段发现归档command.json的展示名与实际执行名不同，未启动任何gem5；已拒绝并删除该空准备目录。当前命令从归档gem5.log的真实argv恢复canonical名称，11点及SimPoint不变，保留两类源记录的SHA256。
+
+### pdip-cleanup-commit-verification-20261024-123455
+
+- 分类：05_smoke_setup；状态：提交验证完成。仅提交两轮 PDIP 清理及示例调用修复；独立源代码净减 1597 行，未提交虚拟化/诊断改动。
+- [验证记录](05_smoke_setup/pdip-cleanup-commit-verification-20261024-123455/EXPERIMENT.md)、[源代码与验证边界](05_smoke_setup/pdip-cleanup-commit-verification-20261024-123455/verification.json)。
+- 两个隔离版本均编译通过，使用相同且明确记录的既有依赖 overlay；原始 HEAD 已缺失若干头文件、MSHR/DynInst 接口，不能声称干净 checkout 可独立构建。Python 语法与 runner/example CLI 检查通过。
+- 新隔离 SE 设置缺少既有 Fetch 观测接线，3 次运行训练/发射均为零，判为 rejected，原始输出已删除，不作为验收依据。
+- 运行时依据为此前两轮四模式前后对照，各 8/8 完成。最新一轮的 8 个源文件快照与当前代码逐字节相同，重新通过分析和 SQLite 完整性检查，并核验 3 个 sanitizer fixture 的既有通过记录；无残留测试进程。
+- 最新逐模式 retained counters：buffered 714、event 701、encoded 714、virtualized 714，前后差异均为 0；training/issued 分别 259/7944、258/7944、259/7944、259/7942。
+- [逐模式CSV](05_smoke_setup/pdip-cleanup-commit-verification-20261024-123455/accepted-stage2/counters.csv)、[验证JSON](05_smoke_setup/pdip-cleanup-commit-verification-20261024-123455/accepted-stage2/validation.json)、[PNG](05_smoke_setup/pdip-cleanup-commit-verification-20261024-123455/accepted-stage2/counter-validation.png)、[PDF](05_smoke_setup/pdip-cleanup-commit-verification-20261024-123455/accepted-stage2/counter-validation.pdf)。
+- 复核/CSV/作图：`python3 util/prefetch_reproduction/plots/05_smoke_setup/analyze_pdip_cleanup_smoke.py --root /data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-cleanup2-smoke-20261023-231921`；原始 smoke 命令与 binary SHA256 见对应 EXPERIMENT.md。无正式实验、性能或因果结论。

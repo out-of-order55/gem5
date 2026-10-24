@@ -9,9 +9,7 @@
 #include <sqlite3.h>
 #include "mem/cache/mshr_trace.hh"
 
-#include "arch/generic/decoder.hh"
 #include "arch/generic/isa.hh"
-#include "arch/x86/insts/macroop.hh"
 #include "base/intmath.hh"
 #include "base/logging.hh"
 #include "base/random.hh"
@@ -105,8 +103,7 @@ targetFanoutBucket(size_t fanout)
 } // anonymous namespace
 
 PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
-    : Base(p), cpu(p.cpu), fecBtbOwner(p.fec_btb_owner),
-      fecBtbDecoder(p.fec_btb_decoder), cache(nullptr),
+    : Base(p), cpu(p.cpu), cache(nullptr),
       fecCache(nullptr), enabled(p.enabled),
       monitorOnly(p.monitor_only),
       tableSets(p.table_sets), tableAssoc(p.table_assoc), tagBits(p.tag_bits),
@@ -115,16 +112,10 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       eventTriggerTraining(p.event_trigger_training),
       targetAddressBits(p.target_address_bits),
       targetsPerEntry(p.targets_per_entry),
-      timelyTrigger(p.timely_trigger),
-      timelyTriggerHistoryEntries(p.timely_trigger_history_entries),
       bufferedTriggerTraining(p.buffered_trigger_training),
       bufferedTriggerEntries(p.buffered_trigger_entries),
       bufferedTriggerQueueMargin(cyclesToTicks(p.buffered_trigger_queue_margin)),
       targetMaskBits(p.target_mask_bits),
-      targetDictionaryEnabled(p.target_dictionary),
-      targetDictionaryEntries(p.target_dictionary_entries),
-      targetDictionaryAssoc(p.target_dictionary_assoc),
-      targetDictionaryXorIndex(p.target_dictionary_xor_index),
       virtualTargets(p.virtual_targets || p.source_relative_target_encoding),
       sourceRelativeTargetEncoding(p.source_relative_target_encoding),
       targetEncodingPayloadBits(p.target_encoding_payload_bits),
@@ -135,8 +126,6 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       pdipDebugDb(p.pdip_debug_db),
       callCondMonitorEnabled(p.call_cond_monitor),
       trainingProbability(p.training_probability),
-      fecFilterConfirmation(p.fec_filter_confirmation),
-      fecFilterEntries(p.fec_filter_entries), fecBloomFilter(p.fec_bloom_filter),
       minFreeMSHRs(p.min_free_mshrs),
       highCostCycles(p.high_cost_cycles),
       fecPromotionDenominator(p.fec_promotion_denominator),
@@ -155,45 +144,25 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
             p.phr_stability_db, p.phr_call_history_length,
             p.phr_cond_history_length, clockPeriod());
     }
-    if (fecBloomFilter) {
-        for (size_t bank = 0; bank < FecBloomBankCount; ++bank)
-            fecBloomBanks[bank].assign(FecBloomBankBits[bank], 0);
-    }
-    fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0 ||
-             timelyTriggerHistoryEntries == 0,
+    fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0,
              "PDIP table dimensions must be non-zero");
     fatal_if(bufferedTriggerTraining && bufferedTriggerEntries == 0,
              "PDIP buffered trigger entries must be non-zero");
     fatal_if(eventTriggerTraining && (pdipKeyMode != "unified-trigger" ||
-             bufferedTriggerTraining || timelyTrigger || useTriggerPosition),
+             bufferedTriggerTraining || useTriggerPosition),
              "PDIP event-trigger training requires unified-trigger line keys "
-             "without buffered/timely/position training");
+             "without buffered/position training");
     fatal_if(tagBits == 0 || tagBits > 63, "PDIP tag_bits must be in [1, 63]");
     fatal_if(useTriggerPosition && blkSize != 64,
              "PDIP explicit trigger position requires 64-byte cache lines");
-    fatal_if(pdipKeyMode != "baseline" && pdipKeyMode != "unified-trigger" &&
-             pdipKeyMode != "t0c-context" && pdipKeyMode != "t1a-context" &&
-             pdipKeyMode != "t1b-context" && pdipKeyMode != "t1-context" &&
-             pdipKeyMode != "t2-context" && pdipKeyMode != "t3-context",
-             "PDIP pdip_key_mode must be baseline, unified-trigger, "
-             "t0c-context, t1a-context, t1b-context, t1-context, "
-             "t2-context, or t3-context");
-    fatal_if(pdipKeyMode != "baseline" && pdipKeyMode != "unified-trigger" &&
-             sourceRelativeTargetEncoding,
-             "PDIP context keys require direct target encoding; "
-             "source-relative target encoding cannot decode a context key");
+    fatal_if(pdipKeyMode != "baseline" && pdipKeyMode != "unified-trigger",
+             "PDIP pdip_key_mode must be baseline or unified-trigger");
     fatal_if(targetAddressBits == 0 || targetAddressBits > 63,
              "PDIP target_address_bits must be in [1, 63]");
     fatal_if(targetMaskBits == 0 || targetMaskBits > 63,
              "PDIP target_mask_bits must be in [1, 63]");
-    fatal_if(targetDictionaryEnabled &&
-             (targetDictionaryEntries == 0 || targetDictionaryAssoc == 0),
-             "PDIP V1 target dictionary dimensions must be non-zero");
     fatal_if(p.virtual_targets && sourceRelativeTargetEncoding,
              "PDIP raw VA targets and source-relative encoding are "
-             "alternative target layouts");
-    fatal_if(virtualTargets && targetDictionaryEnabled,
-             "PDIP virtual targets and V1 dictionary are "
              "alternative target layouts");
     fatal_if(targetEncodingPayloadBits == 0 || targetEncodingPayloadBits > 64,
              "PDIP target_encoding_payload_bits must be in [1, 64]");
@@ -212,16 +181,6 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP table_sets must be a power of two");
     fatal_if(fecPromotionDenominator == 0,
              "PDIP fec_promotion_denominator must be non-zero");
-    fatal_if(fecFilterConfirmation && fecFilterEntries == 0,
-             "PDIP fec_filter_entries must be non-zero when confirmation is enabled");
-    fatal_if(fecBtbOwner && fecBtbOwner->fecBtbEnabled() && !fecBtbDecoder,
-             "FEC-BTB requires an independent instruction decoder");
-    if (targetDictionaryEnabled) {
-        targetDictionary = std::make_unique<PDIPV1TargetDictionary>(
-            targetDictionaryEntries, targetDictionaryAssoc, blkSize,
-            targetDictionaryXorIndex);
-        targetDictionaryPeakOccupancy = targetDictionary->occupancy();
-    }
     initDebugDb();
     resteerTriggers.fill(MaxAddr);
     resteerTriggerPaddrs.fill(MaxAddr);
@@ -236,7 +195,6 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     haveMispredictSeq.fill(false);
     previousCfi1.fill(MaxAddr);
     previousCfi2.fill(MaxAddr);
-    previousCfiType.fill(0);
     contextPathHash.fill(0);
     callStacks.fill({});
     controlContexts.fill(ControlContext{});
@@ -464,15 +422,6 @@ PriorityDirectedPrefetcher::initDebugDb()
     const char *schema =
         "PRAGMA journal_mode=WAL;"
         "PRAGMA synchronous=OFF;"
-        "CREATE TABLE IF NOT EXISTS dictionary_events("
-        "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, address INTEGER,"
-        "set_idx INTEGER, event TEXT, hit INTEGER, allocated INTEGER, target_id INTEGER);"
-        "CREATE TABLE IF NOT EXISTS dictionary_way_state("
-        "event_id INTEGER, set_idx INTEGER, way INTEGER, valid INTEGER,"
-        "target_line INTEGER, ref_count INTEGER, nru INTEGER);"
-        "CREATE TABLE IF NOT EXISTS target_ref_events("
-        "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, trigger_addr INTEGER,"
-        "target_line INTEGER, action TEXT, old_ref_count INTEGER, new_ref_count INTEGER);"
         "CREATE TABLE IF NOT EXISTS key_semantics_events("
         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, action TEXT,"
         "core INTEGER, tid INTEGER, ftq INTEGER, ftq_start INTEGER,"
@@ -728,49 +677,6 @@ PriorityDirectedPrefetcher::closeDebugDb()
         sqlite3_close(debugDb);
         debugDb = nullptr;
     }
-}
-
-void
-PriorityDirectedPrefetcher::debugDictionaryEvent(
-    const char *event, Addr address, unsigned set, int hit, int allocated,
-    uint32_t target_id)
-{
-    if (!debugDb || !targetDictionary)
-        return;
-    sqlite3_exec(debugDb, "BEGIN;", nullptr, nullptr, nullptr);
-    char *sql = sqlite3_mprintf(
-        "INSERT INTO dictionary_events VALUES(NULL,%llu,%llu,%llu,%u,'%q',%d,%d,%u);",
-        (unsigned long long)fecEpochIndex, (unsigned long long)curTick(),
-        (unsigned long long)address, set, event, hit, allocated, target_id);
-    sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
-    sqlite3_free(sql);
-    debugDbEventId = sqlite3_last_insert_rowid(debugDb);
-    for (unsigned way = 0; way < targetDictionary->associativity(); ++way) {
-        const auto state = targetDictionary->debugEntry(set, way);
-        sql = sqlite3_mprintf(
-            "INSERT INTO dictionary_way_state VALUES(%llu,%u,%u,%d,%llu,%u,%d);",
-            (unsigned long long)debugDbEventId, set, way, state.valid,
-            (unsigned long long)state.targetLine, state.refCount, state.nru);
-        sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
-        sqlite3_free(sql);
-    }
-    sqlite3_exec(debugDb, "COMMIT;", nullptr, nullptr, nullptr);
-}
-
-void
-PriorityDirectedPrefetcher::debugRefEvent(const char *action, Addr trigger,
-                                           Addr target, unsigned old_refs,
-                                           unsigned new_refs)
-{
-    if (!debugDb)
-        return;
-    char *sql = sqlite3_mprintf(
-        "INSERT INTO target_ref_events VALUES(NULL,%llu,%llu,%llu,%llu,'%q',%u,%u);",
-        (unsigned long long)fecEpochIndex, (unsigned long long)curTick(),
-        (unsigned long long)trigger, (unsigned long long)target, action,
-        old_refs, new_refs);
-    sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
-    sqlite3_free(sql);
 }
 
 void
@@ -1145,16 +1051,9 @@ PriorityDirectedPrefetcher::resetStats()
     controlContexts.fill(ControlContext{});
     committedInsts.fill(0);
     nextCallFrameId = 1;
-    fecBloomCorrelationHistory.clear();
-    fecBloomShadowSeen.clear();
-    fecBloomShadowOrder.clear();
-    fecBloomShadowVectors.clear();
-    bloomStatsFinalizedFecs = 0;
     fecLineHistory.clear();
     fecLineGapHistory.clear();
     fecLineGapStatsFinalizedFecs = 0;
-    targetDictionaryPeakOccupancy = targetDictionary ?
-        targetDictionary->occupancy() : 0;
     fecEpochSeen.clear();
     fecEpochLines.clear();
     prevFecEpochSeen.clear();
@@ -1164,8 +1063,8 @@ PriorityDirectedPrefetcher::resetStats()
     for (auto &fetches : pendingBtbTargetFetches)
         fetches.clear();
 
-    // Do not discard live/in-flight PDIP provenance because notifyFill and the
-    // FEC-BTB behavior rely on it. Exclude pre-reset requests from outcome
+    // Preserve live/in-flight PDIP provenance for notifyFill and request
+    // outcomes. Exclude pre-reset requests from outcome
     // attribution instead.
     for (auto &[line, info] : pdipIssuedLines)
         info.countOutcomes = false;
@@ -1359,11 +1258,6 @@ PriorityDirectedPrefetcher::preDumpStats()
     stats.admissionLiveTargetsWithMultipleTriggers = multi_trigger_targets;
     stats.admissionLiveDuplicateTargetReferences = duplicate_references;
     stats.admissionMaxTriggersPerLiveTarget = max_triggers;
-    stats.targetDictionaryLiveEntries = targetDictionary ?
-        targetDictionary->occupancy() : 0;
-    stats.targetDictionaryValidEntries = targetDictionary ?
-        targetDictionary->validEntries() : 0;
-    stats.targetDictionaryPeakEntries = targetDictionaryPeakOccupancy;
     for (size_t mode = 0; mode < 4; ++mode)
         stats.targetEncodingModeEntries[mode] = 0;
     for (size_t i = 0; i < 16; ++i)
@@ -1436,56 +1330,11 @@ PriorityDirectedPrefetcher::tag(Addr trigger) const
 }
 
 Addr
-PriorityDirectedPrefetcher::predictorKey(
-    Addr trigger, TriggerCause cause, uint8_t cfiType, Addr predictedSuccessor,
-    Addr previousCfi1, Addr previousCfi2) const
-{
-    if (trigger == MaxAddr)
-        return MaxAddr;
-    if (pdipKeyMode == "baseline" || pdipKeyMode == "unified-trigger")
-        return trigger;
-
-    // Mix only fields available when the FTQ entry is inserted.  The result
-    // is the table identity; target_pc remains the offline training label.
-    // Keep the field selection explicit so every active key has the same
-    // representation for lookup and training:
-    // T0C = trigger + cause; T1a = trigger + CFI type;
-    // T1b = trigger + predicted successor; T1 = T1a + successor;
-    // T2 = T1 + previous CFI 1; T3 = T2 + previous CFI 2.
-    uint64_t value = static_cast<uint64_t>(trigger);
-    if (pdipKeyMode == "t0c-context")
-        value ^= static_cast<uint64_t>(cause) * 0xd6e8feb86659fd93ULL;
-    if (pdipKeyMode == "t1a-context" || pdipKeyMode == "t1-context" ||
-        pdipKeyMode == "t2-context" || pdipKeyMode == "t3-context") {
-        value ^= static_cast<uint64_t>(cfiType) * 0x9e3779b97f4a7c15ULL;
-    }
-    if (pdipKeyMode == "t1b-context" || pdipKeyMode == "t1-context" ||
-        pdipKeyMode == "t2-context" || pdipKeyMode == "t3-context") {
-        value ^= static_cast<uint64_t>(predictedSuccessor) +
-            0xbf58476d1ce4e5b9ULL;
-    }
-    if (pdipKeyMode == "t2-context" || pdipKeyMode == "t3-context")
-        value ^= static_cast<uint64_t>(previousCfi1) *
-            0x94d049bb133111ebULL;
-    if (pdipKeyMode == "t3-context")
-        value ^= static_cast<uint64_t>(previousCfi2) *
-            0xd6e8feb86659fd93ULL;
-    value += 0x9e3779b97f4a7c15ULL;
-    value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
-    return value ^ (value >> 31);
-}
-
-Addr
 PriorityDirectedPrefetcher::lookupKey(const FTQState &state,
                                        Addr baselineLookup) const
 {
-    // Lookup belongs to the FTQ insertion, independently of redirect history.
-    if (pdipKeyMode == "baseline" || pdipKeyMode == "unified-trigger")
-        return baselineLookup;
-    return predictorKey(state.trigger, state.cause, state.cfiType,
-                         state.predictedSuccessor, state.previousCfi1,
-                         state.previousCfi2);
+    // Lookup belongs to the inserted FTQ address.
+    return baselineLookup;
 }
 
 Addr
@@ -1509,14 +1358,9 @@ PriorityDirectedPrefetcher::trainingKey(const FTQState &state,
         return baselineTrigger;
     if (eventTriggerTraining)
         return eventTrainingKey(state);
-    if (pdipKeyMode == "baseline" ||
-        (pdipKeyMode == "unified-trigger" && timelyTrigger))
+    if (pdipKeyMode == "baseline")
         return baselineTrigger;
-    if (pdipKeyMode == "unified-trigger")
-        return state.tableLookupKey;
-    return predictorKey(state.trigger, state.cause, state.cfiType,
-                        state.predictedSuccessor, state.previousCfi1,
-                        state.previousCfi2);
+    return state.tableLookupKey;
 }
 
 uint8_t
@@ -1538,17 +1382,6 @@ PriorityDirectedPrefetcher::find(Addr trigger)
     return nullptr;
 }
 
-const PriorityDirectedPrefetcher::Entry *
-PriorityDirectedPrefetcher::find(Addr trigger) const
-{
-    for (const auto &entry : table[setIndex(trigger)]) {
-        if (entry.valid && entry.tag == tag(trigger) &&
-            entry.triggerPosition == triggerPosition(trigger))
-            return &entry;
-    }
-    return nullptr;
-}
-
 bool
 PriorityDirectedPrefetcher::sample(unsigned probability)
 {
@@ -1560,157 +1393,6 @@ bool
 PriorityDirectedPrefetcher::promoteFEC()
 {
     return rng->random<unsigned>(0, fecPromotionDenominator - 1) == 0;
-}
-
-bool
-PriorityDirectedPrefetcher::confirmTraining(Addr trigger, Addr target)
-{
-    if (!fecFilterConfirmation)
-        return true;
-    if (fecBloomFilter) {
-        const FecCorrelation correlation{trigger, target};
-        auto &correlation_history = fecBloomCorrelationHistory[correlation];
-        if (correlation_history.events == 1) {
-            stats.bloomCorrelationOneEvent--;
-            if (correlation_history.firstRejected)
-                stats.bloomSuppressedSingletons--;
-            if (correlation_history.firstAdmitted)
-                stats.bloomAdmittedSingletons--;
-        }
-        correlation_history.events++;
-        if (correlation_history.events == 1)
-            stats.bloomCorrelationOneEvent++;
-        const auto l0_it = fecBloomL0.find(correlation);
-        if (l0_it != fecBloomL0.end()) {
-            fecBloomL0.erase(l0_it);
-            const auto order_it = std::find(fecBloomL0Order.begin(),
-                                            fecBloomL0Order.end(), correlation);
-            if (order_it != fecBloomL0Order.end())
-                fecBloomL0Order.erase(order_it);
-            stats.fecFilterConfirmations++;
-            stats.bloomL0Confirmations++;
-            return true;
-        }
-
-        auto mix = [](uint64_t value) {
-            value += 0x9e3779b97f4a7c15ULL;
-            value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
-            value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
-            return value ^ (value >> 31);
-        };
-        const uint64_t key = trigger ^ mix(target + 0x9e3779b97f4a7c15ULL);
-        const FecBloomHashVector vector = [&]() {
-            FecBloomHashVector result;
-            for (unsigned seed = 0; seed < FecBloomHashes; ++seed)
-                result.index[seed] = mix(key ^
-                    (0xd6e8feb86659fd93ULL * (seed + 1))) &
-                    (FecBloomBankBits[0] - 1);
-            return result;
-        }();
-        const bool shadow_seen = fecBloomShadowSeen.count(correlation) != 0;
-        if (!shadow_seen) {
-            if (fecBloomShadowSeen.size() == FecBloomShadowEntries) {
-                fecBloomShadowSeen.erase(fecBloomShadowOrder.front());
-                fecBloomShadowOrder.pop_front();
-            }
-            fecBloomShadowSeen.insert(correlation);
-            fecBloomShadowOrder.push_back(correlation);
-        }
-        const auto [vector_it, vector_inserted] =
-            fecBloomShadowVectors.emplace(vector, 0);
-        if (!vector_inserted && !shadow_seen)
-            stats.bloomHashVectorCollisions++;
-        vector_it->second++;
-        for (unsigned seed = 0; seed < FecBloomHashes; ++seed) {
-            for (unsigned previous = 0; previous < seed; ++previous) {
-                if (vector.index[seed] == vector.index[previous])
-                    stats.bloomHashPositionCollisions++;
-            }
-        }
-        auto bankHit = [&](const std::vector<uint8_t> &bank) {
-            for (unsigned seed = 0; seed < FecBloomHashes; ++seed) {
-                const auto index = mix(key ^
-                    (0xd6e8feb86659fd93ULL * (seed + 1))) & (bank.size() - 1);
-                if (bank[index] == 0)
-                    return false;
-            }
-            return true;
-        };
-        stats.bloomVictimQueries++;
-        for (const auto &bank : fecBloomBanks) {
-            if (bankHit(bank)) {
-                stats.fecFilterConfirmations++;
-                stats.bloomVictimConfirmations++;
-                if (shadow_seen)
-                    stats.bloomShadowTruePositives++;
-                else
-                    stats.bloomShadowFalsePositives++;
-                if (correlation_history.events == 1) {
-                    stats.bloomAdmittedSingletons++;
-                    correlation_history.firstAdmitted = true;
-                }
-                return true;
-            }
-        }
-
-        if (fecBloomL0.size() == FecBloomL0Entries) {
-            const FecCorrelation victim = fecBloomL0Order.front();
-            fecBloomL0Order.pop_front();
-            fecBloomL0.erase(victim);
-            const uint64_t victim_key = victim.trigger ^
-                mix(victim.target + 0x9e3779b97f4a7c15ULL);
-            auto &bank = fecBloomBanks[0];
-            for (unsigned seed = 0; seed < FecBloomHashes; ++seed) {
-                const auto index = mix(victim_key ^
-                    (0xd6e8feb86659fd93ULL * (seed + 1))) & (bank.size() - 1);
-                bank[index] = std::min<uint8_t>(3, bank[index] + 1);
-            }
-            stats.bloomVictimPromotions++;
-        }
-        if (fecBloomL0.insert(correlation).second) {
-            fecBloomL0Order.push_back(correlation);
-            stats.fecFilterAllocations++;
-            stats.fecFilterDrops++;
-            if (correlation_history.events == 1) {
-                correlation_history.firstRejected = true;
-                stats.bloomSuppressedSingletons++;
-            }
-        }
-        return false;
-    }
-    const FecCorrelation correlation{trigger, target};
-    const auto [it, inserted] = fecFilter.emplace(correlation, fecEpochIndex);
-    if (inserted) {
-        fecFilterOrder.push_back(correlation);
-        stats.fecFilterAllocations++;
-        stats.fecFilterDrops++;
-        if (fecFilter.size() > fecFilterEntries) {
-            fecFilter.erase(fecFilterOrder.front());
-            fecFilterOrder.pop_front();
-        }
-        return false;
-    }
-    const uint64_t epoch_gap = fecEpochIndex - it->second;
-    stats.fecConfirmationEpochs += epoch_gap;
-    if (epoch_gap == 0)
-        stats.fecConfirmSameEpoch++;
-    else if (epoch_gap == 1)
-        stats.fecConfirmAfter1Epoch++;
-    else if (epoch_gap <= 3)
-        stats.fecConfirmAfter2To3Epochs++;
-    else if (epoch_gap <= 7)
-        stats.fecConfirmAfter4To7Epochs++;
-    else if (epoch_gap <= 15)
-        stats.fecConfirmAfter8To15Epochs++;
-    else
-        stats.fecConfirmAfter16PlusEpochs++;
-    fecFilter.erase(it);
-    const auto order_it = std::find(
-        fecFilterOrder.begin(), fecFilterOrder.end(), correlation);
-    if (order_it != fecFilterOrder.end())
-        fecFilterOrder.erase(order_it);
-    stats.fecFilterConfirmations++;
-    return true;
 }
 
 void
@@ -1785,31 +1467,11 @@ PriorityDirectedPrefetcher::recordCorrelationOutcome(
         outcome == 0 ? 1 : 0);
 }
 
-size_t
-PriorityDirectedPrefetcher::liveTargetReferenceCount(
-    Addr target, const Entry *excluded) const
-{
-    size_t references = 0;
-    for (const auto &set : table) {
-        for (const auto &entry : set) {
-            if (!entry.valid || &entry == excluded)
-                continue;
-            references += std::count_if(entry.targets.begin(),
-                entry.targets.end(), [this, &entry, target](const Target &known) {
-                    return targetAddress(entry, known, entry.trigger) == target;
-                });
-        }
-    }
-    return references;
-}
-
 Addr
 PriorityDirectedPrefetcher::targetAddress(const Entry &entry,
                                           const Target &target,
                                           Addr trigger) const
 {
-    if (targetDictionaryEnabled)
-        return targetDictionary->address(target.dictionaryId);
     if (!sourceRelativeTargetEncoding)
         return target.address;
     const Addr trigger_line = blockAddress(trigger) >> lBlkSize;
@@ -1908,7 +1570,7 @@ PriorityDirectedPrefetcher::recomputeTargetEncodingWidth(Entry &entry)
         return;
     unsigned code_bits = 0;
     for (const auto &target : entry.targets) {
-        if (!targetDictionaryEnabled && target.address != 0)
+        if (target.address != 0)
             code_bits = std::max<unsigned>(code_bits,
                 static_cast<unsigned>(floorLog2(target.address) + 1));
     }
@@ -1916,23 +1578,8 @@ PriorityDirectedPrefetcher::recomputeTargetEncodingWidth(Entry &entry)
 }
 
 void
-PriorityDirectedPrefetcher::releaseTarget(Target &target, Addr trigger)
-{
-    if (targetDictionaryEnabled &&
-        target.dictionaryId != PDIPV1TargetDictionary::InvalidTargetID) {
-        const Addr address = targetDictionary->address(target.dictionaryId);
-        const unsigned old_refs = targetDictionary->references(target.dictionaryId);
-        targetDictionary->release(target.dictionaryId);
-        debugRefEvent("release", trigger, address, old_refs, old_refs - 1);
-        target.dictionaryId = PDIPV1TargetDictionary::InvalidTargetID;
-    }
-}
-
-void
 PriorityDirectedPrefetcher::clearTargets(Entry &entry)
 {
-    for (auto &target : entry.targets)
-        releaseTarget(target, entry.trigger);
     entry.targets.clear();
     entry.targetEncodingBits = 0;
 }
@@ -1966,7 +1613,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
     recordCorrelationObservation(trigger, target);
     debugActiveLifecycleEvent("train_candidate", trigger, target,
                              targetPhysicalLine, selected, false);
-    if (!selected || !confirmTraining(trigger, target))
+    if (!selected)
         return false;
     Entry *entry = find(trigger);
     if (auto it = replacementShadow.find(trigger);
@@ -2124,28 +1771,6 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
     }
     entry->nru = false;
 
-    auto dictionary_lookup = [this](Addr address) {
-        stats.targetDictionaryLookups++;
-        auto result = targetDictionary->findOrAllocate(address);
-        if (result.hit) {
-            stats.targetDictionaryHits++;
-        } else {
-            stats.targetDictionaryMisses++;
-            if (result.allocated)
-                stats.targetDictionaryAllocations++;
-            else
-                stats.targetDictionarySetFull++;
-        }
-        targetDictionaryPeakOccupancy = std::max(
-            targetDictionaryPeakOccupancy, targetDictionary->occupancy());
-        debugDictionaryEvent(result.hit ? "hit" :
-                             (result.allocated ? "allocate" : "set_full"),
-                             address, result ? targetDictionary->setIndexFor(result.id) :
-                             targetDictionary->setIndexForAddress(address),
-                             result.hit, result.allocated, result.id);
-        return result;
-    };
-
     // Check every exact reference before range merging. Otherwise a target
     // matching a later edge could be absorbed into an earlier edge's mask.
     for (auto &known : entry->targets) {
@@ -2191,43 +1816,19 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
             known_address - target <= targetMaskBits * blkSize) {
             const unsigned shift = (known_address - target) / blkSize;
             const Addr mask_limit = (Addr(1) << targetMaskBits) - 1;
-            if (targetDictionaryEnabled) {
-                auto result = dictionary_lookup(target);
-                if (!result)
-                    return false;
-                const auto old_id = known.dictionaryId;
-                const Addr old_address = targetDictionary->address(old_id);
-                const unsigned old_refs = targetDictionary->references(old_id);
-                targetDictionary->release(old_id);
-                targetDictionary->retain(result.id);
-                debugRefEvent("rebase_release", trigger, old_address,
-                              old_refs, old_refs - 1);
-                debugRefEvent("rebase_retain", trigger, target,
-                              targetDictionary->references(result.id) - 1,
-                              targetDictionary->references(result.id));
-                known.dictionaryId = result.id;
-                known.address = 0;
-                known.mask = ((known.mask << shift) |
-                              (Addr(1) << (shift - 1))) & mask_limit;
-                targetDictionaryPeakOccupancy = std::max(
-                    targetDictionaryPeakOccupancy,
-                    targetDictionary->occupancy());
-                stats.targetDictionaryRebases++;
+            known.mask = (known.mask << shift) & mask_limit;
+            if (virtualTargets)
+                known.mask |= Addr(1) << (shift - 1);
+            if (sourceRelativeTargetEncoding) {
+                const unsigned code_bits = std::max<unsigned>(
+                    entry->targetEncodingBits,
+                    targetEncodingWidth(trigger, target));
+                setTargetEncodingWidth(*entry, code_bits);
+                known.address = ((blockAddress(trigger) >> lBlkSize) ^
+                    (target >> lBlkSize)) &
+                    ((Addr(1) << code_bits) - 1);
             } else {
-                known.mask = (known.mask << shift) & mask_limit;
-                if (virtualTargets)
-                    known.mask |= Addr(1) << (shift - 1);
-                if (sourceRelativeTargetEncoding) {
-                    const unsigned code_bits = std::max<unsigned>(
-                        entry->targetEncodingBits,
-                        targetEncodingWidth(trigger, target));
-                    setTargetEncodingWidth(*entry, code_bits);
-                    known.address = ((blockAddress(trigger) >> lBlkSize) ^
-                        (target >> lBlkSize)) &
-                        ((Addr(1) << code_bits) - 1);
-                } else {
-                    known.address = target;
-                }
+                known.address = target;
             }
             known.confidence = std::min<unsigned>(maxTargetConfidence(),
                                                    known.confidence + 1);
@@ -2241,12 +1842,6 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
                                      targetPhysicalLine, true, true);
             return true;
         }
-    }
-    PDIPV1TargetDictionary::LookupResult dictionary_result;
-    if (targetDictionaryEnabled) {
-        dictionary_result = dictionary_lookup(target);
-        if (!dictionary_result)
-            return false;
     }
     if (sourceRelativeTargetEncoding) {
         const unsigned code_bits = std::max<unsigned>(
@@ -2269,30 +1864,12 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
             entry->targetEncodingBits,
             targetEncodingWidth(trigger, target)));
     } else if (entry->targets.size() == targetsPerEntry) {
-        releaseTarget(entry->targets.front(), entry->trigger);
         entry->targets.erase(entry->targets.begin());
     }
-    // V1 already has an exact reverse-reference count in the dictionary.
-    // Keep the legacy table scan only for the address-in-entry layout.
-    const bool target_already_referenced = targetDictionaryEnabled ?
-        targetDictionary->references(dictionary_result.id) != 0 :
-        liveTargetReferenceCount(target, entry) != 0;
-    if (target_already_referenced)
-        stats.admissionTargetInsertionsAlreadyReferenced++;
     Target new_target;
-    if (targetDictionaryEnabled) {
-        const unsigned old_refs = targetDictionary->references(dictionary_result.id);
-        new_target.dictionaryId = dictionary_result.id;
-        targetDictionary->retain(dictionary_result.id);
-        debugRefEvent(target_already_referenced ? "retain_shared" : "retain",
-                      trigger, target, old_refs, old_refs + 1);
-        targetDictionaryPeakOccupancy = std::max(
-            targetDictionaryPeakOccupancy, targetDictionary->occupancy());
-    } else {
-        new_target.address = sourceRelativeTargetEncoding ?
-            ((blockAddress(trigger) >> lBlkSize) ^ (target >> lBlkSize)) &
-                ((Addr(1) << entry->targetEncodingBits) - 1) : target;
-    }
+    new_target.address = sourceRelativeTargetEncoding ?
+        ((blockAddress(trigger) >> lBlkSize) ^ (target >> lBlkSize)) &
+            ((Addr(1) << entry->targetEncodingBits) - 1) : target;
     // A target added to an established trigger must be observed once more
     // before it is eligible for issue. The first target of a new trigger is
     // immediately usable so the predictor can bootstrap.
@@ -2424,49 +2001,6 @@ PriorityDirectedPrefetcher::closePdipLineWindows(Addr line)
 }
 
 void
-PriorityDirectedPrefetcher::selectIdealFecLine(ThreadID tid, Addr paddr,
-                                                unsigned offset)
-{
-    if (!fecBtbOwner || !fecBtbOwner->idealFecBtb ||
-        tid == InvalidThreadID || tid >= cpu->numContexts())
-        return;
-
-    Addr va = paddr;
-    if (!virtualTargets) {
-        const auto mapping = fetchPaddrToPc[tid].find(blockAddress(paddr));
-        if (mapping == fetchPaddrToPc[tid].end()) {
-            pendingIdealFecLines[tid][blockAddress(paddr)] |= 1U << offset;
-            fecBtbOwner->idealFecBtb->selectionUnmapped();
-            return;
-        }
-        va = mapping->second;
-    }
-    fecBtbOwner->idealFecBtb->select(cpu->getContext(tid), va, offset);
-}
-
-void
-PriorityDirectedPrefetcher::resolvePendingIdealFecLines(ThreadID tid,
-                                                         Addr paddr)
-{
-    if (!fecBtbOwner || !fecBtbOwner->idealFecBtb ||
-        tid == InvalidThreadID || tid >= cpu->numContexts())
-        return;
-    const Addr line = blockAddress(paddr);
-    const auto pending = pendingIdealFecLines[tid].find(line);
-    if (pending == pendingIdealFecLines[tid].end())
-        return;
-    const auto mapping = fetchPaddrToPc[tid].find(line);
-    if (mapping == fetchPaddrToPc[tid].end())
-        return;
-    for (unsigned offset = 0; offset < targetMaskBits + 1; ++offset) {
-        if (pending->second & (1U << offset))
-            fecBtbOwner->idealFecBtb->select(cpu->getContext(tid),
-                                              mapping->second, offset);
-    }
-    pendingIdealFecLines[tid].erase(pending);
-}
-
-void
 PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
                                          o3::FTSeqNum ftn)
 {
@@ -2569,15 +2103,14 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
     bool window_pending = window_token != 0;
     for (const auto *target : selected_targets) {
         const Addr address = targetAddress(*entry, *target, trigger);
-        selectIdealFecLine(tid, address, 0);
+
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,
                     window_pending ? window_token : 0, entry_measurement))
             window_pending = false;
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
             if (target->mask & (Addr(1) << bit)) {
-                selectIdealFecLine(tid, address + (bit + 1) * blkSize,
-                                   bit + 1);
+
                 stats.candidates++;
                 if (enqueue(address + (bit + 1) * blkSize,
                             trigger, address, tid, ftn,
@@ -2782,7 +2315,6 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
         contextPathHash[tid] = value ^ (value >> 31);
         previousCfi2[tid] = previousCfi1[tid];
         previousCfi1[tid] = lookup;
-        previousCfiType[tid] = state.cfiType;
     }
     const Addr table_lookup_key = lookupKey(state, lookup);
     state.tableLookupKey = table_lookup_key;
@@ -2838,14 +2370,8 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
         stats.positionUnavailableLookups++;
         return;
     }
-    if (timelyTrigger) {
-        timelyTriggerHistory.push_back({
-            ft->ftNum(), tid, lookup, curTick()
-        });
-        while (timelyTriggerHistory.size() > timelyTriggerHistoryEntries)
-            timelyTriggerHistory.pop_front();
-    }
-    if (bufferedTriggerTraining && trigger == MaxAddr) {
+    if (bufferedTriggerTraining &&
+        trigger == MaxAddr) {
         // A missing redirect prevents candidate admission, never an FTQ
         // query. This includes FTQs following ignored return redirects.
         stats.bufferedTriggerNoSourceLookups++;
@@ -2857,36 +2383,6 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     ft->pdipLookupKey = table_lookup_key;
     ft->pdipLookupTick = curTick();
     issueTargets(table_lookup_key, tid, ft->ftNum());
-}
-
-bool
-PriorityDirectedPrefetcher::selectTimelyTrigger(
-    const FTQState &state, const MissState &miss, Addr &trigger)
-{
-    if (miss.refillTick == MaxTick || miss.refillTick < miss.missTick) {
-        stats.timelyTriggerNoRefill++;
-        return false;
-    }
-
-    // A target prefetch sees approximately the same lower-level latency as
-    // this demand miss. Select the latest lookup which precedes the demand by
-    // at least that measured refill interval; later lookups cannot hide it.
-    const Tick required_lead = miss.refillTick - miss.missTick;
-    const Tick deadline = miss.missTick >= required_lead ?
-        miss.missTick - required_lead : 0;
-    for (auto it = timelyTriggerHistory.rbegin();
-         it != timelyTriggerHistory.rend(); ++it) {
-        if (it->tid != state.tid || it->squashed ||
-            it->lookup == MaxAddr || it->insertTick > deadline)
-            continue;
-        trigger = it->lookup;
-        stats.timelyTriggerFecs++;
-        stats.timelyTriggerLeadCycles.sample(
-            (miss.missTick - it->insertTick) / clockPeriod());
-        return true;
-    }
-    stats.timelyTriggerNoEligibleHistory++;
-    return false;
 }
 
 bool
@@ -2948,8 +2444,6 @@ PriorityDirectedPrefetcher::resolveBufferedTrigger(MissState &miss)
 void
 PriorityDirectedPrefetcher::notifyFTQRemove(const o3::FetchTargetPtr &ft)
 {
-    if (fecBtbOwner && fecBtbOwner->idealFecBtb && ft)
-        fecBtbOwner->idealFecBtb->close(ft->getTid(), ft->ftNum());
     auto it = ftqs.find(ft->ftNum());
     if (it == ftqs.end())
         return;
@@ -2992,8 +2486,6 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         // Statistics reset at the warmup/measurement boundary while the
         // prefetcher object persists. Clear observation-only history at the
         // first post-reset FEC so its final buckets match stats.txt.
-        if (fecBloomFilter && bloomStatsFinalizedFecs > stats.finalizedFECs.value())
-            fecBloomCorrelationHistory.clear();
         if (fecLineGapStatsFinalizedFecs > stats.finalizedFECs.value())
             fecLineGapHistory.clear();
         stats.finalizedFECs++;
@@ -3113,8 +2605,6 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         }
         if (monitorOnly && state.trigger != MaxAddr)
             recordCorrelationObservation(state.trigger, miss.address);
-        if (fecBloomFilter)
-            bloomStatsFinalizedFecs = stats.finalizedFECs.value();
         fecLineGapStatsFinalizedFecs = stats.finalizedFECs.value();
         recordFecLineObservation(blockAddress(miss.address));
         // Count every confirmed FEC event over the whole simulation. This is
@@ -3262,9 +2752,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             (bufferedTriggerTraining ? state.trigger :
              eventTriggerTraining ? eventTrainingKey(state) :
              pdipKeyMode == "unified-trigger" ? state.tableLookupKey :
-                                               state.trigger);
-        if (!bufferedTriggerTraining && !buffered_trigger && timelyTrigger)
-            timely_trigger = selectTimelyTrigger(state, miss, training_trigger);
+                                                  state.trigger);
         if (training_trigger == MaxAddr) {
             if (!monitorOnly)
                 record_fec_event(training_trigger, false, false);
@@ -3334,14 +2822,6 @@ PriorityDirectedPrefetcher::discardPendingMisses(const FTQState &state)
 void
 PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
 {
-    if (fecBtbOwner && fecBtbOwner->idealFecBtb && ft)
-        fecBtbOwner->idealFecBtb->squash(ft->getTid(), ft->ftNum());
-    if (timelyTrigger) {
-        for (auto &entry : timelyTriggerHistory) {
-            if (entry.ftn == ft->ftNum())
-                entry.squashed = true;
-        }
-    }
     auto state = ftqs.find(ft->ftNum());
     if (state != ftqs.end()) {
         for (const auto &weak : state->second.requestContexts) {
@@ -3504,19 +2984,8 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
         blockAddress(req->getPaddr()) : MaxAddr;
     if (tid != InvalidThreadID && req->hasPaddr())
         fetchPcToPaddr[tid][block] = paddr;
-    if (tid != InvalidThreadID && req->hasPaddr())
-        fetchPaddrToPc[tid][paddr] = block;
-    if (tid != InvalidThreadID && req->hasPaddr())
-        resolvePendingIdealFecLines(tid, paddr);
     FTQState *matched_state = nullptr;
     const auto line_evidence = req->getExtension<FecLineEvidence>();
-    if (fecBtbOwner && fecBtbOwner->idealFecBtb && tid != InvalidThreadID) {
-        if (line_evidence && line_evidence->hasFtq)
-            fecBtbOwner->idealFecBtb->demand(tid, line_evidence->ftqId,
-                                            block, paddr, true);
-        else
-            ++fecBtbOwner->idealFecBtb->stats.demandUnmatched;
-    }
     if (line_evidence && line_evidence->hasFtq)
         matched_state = findFTQByNum(line_evidence->ftqId, tid);
     for (auto &entry : ftqs) {
@@ -3676,14 +3145,6 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
     const ThreadID tid = req->hasContextId() ?
         cpu->contextToThread(req->contextId()) : InvalidThreadID;
     const Addr line = blockAddress(req->getPaddr());
-    if (fecBtbOwner && fecBtbOwner->idealFecBtb && tid != InvalidThreadID) {
-        const auto evidence = req->getExtension<FecLineEvidence>();
-        if (evidence && evidence->hasFtq)
-            fecBtbOwner->idealFecBtb->demand(tid, evidence->ftqId,
-                req->hasVaddr() ? req->getVaddr() : req->getPC(), line, false);
-        else
-            ++fecBtbOwner->idealFecBtb->stats.demandUnmatched;
-    }
     if (!arg.pkt->isSecure()) {
         auto &history = coarseLineHistory[line];
         history.removal = MaxTick;
@@ -3698,11 +3159,6 @@ PriorityDirectedPrefetcher::notifyCacheHit(const CacheAccessProbeArg &arg)
     if (tid != InvalidThreadID)
         fetchPcToPaddr[tid][blockAddress(req->getPC())] =
             blockAddress(req->getPaddr());
-    if (tid != InvalidThreadID)
-        fetchPaddrToPc[tid][blockAddress(req->getPaddr())] =
-            blockAddress(req->getPC());
-    if (tid != InvalidThreadID)
-        resolvePendingIdealFecLines(tid, req->getPaddr());
 }
 
 void
@@ -3818,180 +3274,6 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
     stats.pdipPrefetchFillsByOffset[offset]++;
     if (info.btbMissTrigger)
         stats.btbMissTriggeredPdipFillsByOffset[offset]++;
-    if (!fecBtbOwner || !fecBtbOwner->fecBtbEnabled())
-        return;
-
-    // Every line issued for a FEC, including mask successors, is a candidate.
-    // Successor lines may contain a later BTB-miss branch.
-    stats.fecBtbPrefetchFills++;
-    stats.fecBtbPrefetchFillsByOffset[offset]++;
-    if (info.tid == InvalidThreadID || info.tid >= o3::MaxThreads) {
-        stats.fecBtbNoVirtualAddress++;
-        stats.fecBtbNoVirtualAddressByOffset[offset]++;
-        return;
-    }
-    const auto mapping = fetchPaddrToPc[info.tid].find(line);
-    if (mapping == fetchPaddrToPc[info.tid].end()) {
-        stats.fecBtbNoVirtualAddress++;
-        stats.fecBtbNoVirtualAddressByOffset[offset]++;
-        return;
-    }
-    if (!arg.pkt->hasData() || arg.pkt->getSize() < blkSize) {
-        stats.fecBtbCrossLineStops++;
-        stats.fecBtbCrossLineStopsByOffset[offset]++;
-        return;
-    }
-    predecodeFilledFecLine(info.tid, mapping->second,
-                            arg.pkt->getConstPtr<uint8_t>(), blkSize, offset);
-}
-
-void
-PriorityDirectedPrefetcher::predecodeFilledFecLine(
-    ThreadID tid, Addr vaddr, const uint8_t *data, size_t size,
-    uint8_t targetOffset)
-{
-    if (!fecBtbDecoder || tid == InvalidThreadID || tid >= cpu->numContexts())
-        return;
-
-    ThreadContext *tc = cpu->getContext(tid);
-    InstDecoder *live_decoder = tc->getDecoderPtr();
-    if (!live_decoder)
-        return;
-
-    // Keep all predecode progress private while copying the current ISA mode.
-    fecBtbDecoder->takeOverFrom(live_decoder);
-    fecBtbDecoder->reset();
-    std::unique_ptr<PCStateBase> pc(tc->getIsaPtr()->newPCState(vaddr));
-    const Addr line_end = vaddr + size;
-    const size_t chunk_size = fecBtbDecoder->moreBytesSize();
-    if (!chunk_size)
-        return;
-
-    stats.fecBtbDecodedLines++;
-    stats.fecBtbDecodedLinesByOffset[targetOffset]++;
-    struct DecodedBranch
-    {
-        StaticInstPtr inst;
-        std::unique_ptr<PCStateBase> pc;
-    };
-    std::vector<DecodedBranch> decoded_branches;
-    unsigned line_branch_count = 0;
-    bool stopped_at_line_end = false;
-    while (pc->instAddr() < line_end) {
-        fecBtbDecoder->reset();
-        Addr fetch_addr = pc->instAddr() & fecBtbDecoder->pcMask();
-        bool decoded = false;
-        while (fetch_addr >= vaddr && fetch_addr + chunk_size <= line_end) {
-            std::memcpy(fecBtbDecoder->moreBytesPtr(),
-                        data + (fetch_addr - vaddr), chunk_size);
-            fecBtbDecoder->moreBytes(*pc, fetch_addr);
-            if (!fecBtbDecoder->instReady()) {
-                fetch_addr += chunk_size;
-                continue;
-            }
-
-            const Addr old_pc = pc->instAddr();
-            StaticInstPtr inst = fecBtbDecoder->decode(*pc);
-            if (inst) {
-                auto predecode_inst = [this, tid, targetOffset,
-                                        &decoded_branches, &line_branch_count](
-                    const StaticInstPtr &decoded_inst,
-                    const PCStateBase &decoded_pc) {
-                    const auto branch_type =
-                        branch_prediction::getBranchType(decoded_inst);
-                    stats.fecBtbDecodedInstructions++;
-                    stats.fecBtbDecodedInstructionsByBranchType[
-                        static_cast<size_t>(branch_type)]++;
-                    if (branch_type != branch_prediction::BranchType::NoBranch) {
-                        ++line_branch_count;
-                        decoded_branches.push_back(
-                            {decoded_inst,
-                             std::unique_ptr<PCStateBase>(decoded_pc.clone())});
-                    }
-                };
-
-                // x86 puts control-flow flags on the constituent micro-op,
-                // normally the final one, rather than on the Macroop returned
-                // by Decoder::decode(). Predecode each constituent micro-op,
-                // but do not execute its micro-PC control flow: macrocode can
-                // contain internal loops which are irrelevant to BTB targets.
-                if (inst->isMacroop()) {
-                    const auto *macroop =
-                        dynamic_cast<const X86ISA::MacroopBase *>(inst.get());
-                    if (!macroop) {
-                        // ROM-backed macro-ops require execution-time state to
-                        // follow their microcode control flow. They cannot be
-                        // safely predecoded from an isolated cache line.
-                        stats.fecBtbUnsupportedMacroops++;
-                        pc->advance();
-                        decoded = true;
-                        break;
-                    }
-                    // The generated x86 macro-op array is finite (currently
-                    // at most 85 entries); retain a hard bound for malformed
-                    // decoder output without following internal micro-PC jumps.
-                    constexpr unsigned max_macro_microops = 256;
-                    bool macro_complete = false;
-                    std::vector<StaticInstPtr> macro_microops;
-                    for (MicroPC micro_pc = 0;
-                         micro_pc < max_macro_microops; ++micro_pc) {
-                        StaticInstPtr microop =
-                            inst->fetchMicroop(micro_pc);
-                        if (!microop)
-                            break;
-                        macro_microops.push_back(microop);
-                        if (microop->isLastMicroop()) {
-                            macro_complete = true;
-                            break;
-                        }
-                    }
-                    if (macro_complete) {
-                        for (const StaticInstPtr &microop : macro_microops)
-                            predecode_inst(microop, *pc);
-                    } else {
-                        // Some x86 macro-ops transfer into microcode whose
-                        // path depends on execution-time state. Do not place
-                        // a speculative entry from an incomplete sequence.
-                        stats.fecBtbUnsupportedMacroops++;
-                    }
-                    // decode() set npc using the architectural instruction
-                    // size. Move over the macro-op once, without executing it.
-                    pc->advance();
-                } else {
-                    predecode_inst(inst, *pc);
-                    inst->advancePC(*pc);
-                }
-            }
-            if (!inst) {
-                break;
-            }
-            if (pc->instAddr() <= old_pc) {
-                stopped_at_line_end = true;
-                decoded = true;
-                break;
-            }
-            decoded = true;
-            break;
-        }
-        if (!decoded) {
-            stopped_at_line_end = true;
-            break;
-        }
-    }
-    // A single branch is safe to expose immediately. Multi-branch and
-    // partially decoded lines start at zero and must gain commit confidence.
-    const bool only_branch = !stopped_at_line_end && line_branch_count == 1;
-    for (const auto &branch : decoded_branches) {
-        if (fecBtbOwner->predecodeFecBtbBranch(
-                tid, branch.inst, *branch.pc, only_branch)) {
-            stats.fecBtbBranchesInserted++;
-            stats.fecBtbBranchesInsertedByOffset[targetOffset]++;
-        }
-    }
-    if (stopped_at_line_end) {
-        stats.fecBtbCrossLineStops++;
-        stats.fecBtbCrossLineStopsByOffset[targetOffset]++;
-    }
 }
 
 void
@@ -4499,9 +3781,6 @@ PriorityDirectedPrefetcher::notifyFetch(const o3::DynInstPtr &inst)
             }
         }
     }
-    if (fecBtbOwner && fecBtbOwner->idealFecBtb)
-        fecBtbOwner->idealFecBtb->observe(cpu->getContext(inst->threadNumber),
-                                         inst->pcState());
     auto &fetches = pendingBtbTargetFetches[inst->threadNumber];
     for (auto it = fetches.begin(); it != fetches.end();) {
         if (!it->redirected || inst->seqNum <= it->branchSeq ||
@@ -4626,19 +3905,8 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     }
     if (++fecEpochCommits > FecEpochCommits)
         rollFecEpoch();
-    // This callback observes only architecturally committed instructions, so
-    // it is the sole update point for FEC-BTB confidence.
-    if (fecBtbOwner && fecBtbOwner->fecBtbEnabled() && inst->isControl()) {
-        const bool actual_taken = !inst->isCondCtrl() ||
-            inst->pcState().branching();
-        fecBtbOwner->fecBtbCommitBranch(
-            tid, inst->staticInst, inst->pcState().instAddr(), actual_taken);
-    }
     const bool actual_taken = inst->isControl() &&
         (!inst->isCondCtrl() || inst->pcState().branching());
-    if (fecBtbOwner && fecBtbOwner->idealFecBtb && inst->isControl())
-        fecBtbOwner->idealFecBtb->committed(cpu->getContext(tid), inst->seqNum,
-            inst->pcState(), inst->staticInst, actual_taken);
     if (actual_taken && !(ignoreReturns && inst->isReturn())) {
         if (eventTriggerTraining)
             lastTakenEvents[tid] = makeEventTrigger(
@@ -4722,26 +3990,6 @@ void
 PriorityDirectedPrefetcher::rollFecEpoch()
 {
     ++fecEpochIndex;
-    if (fecBloomFilter) {
-        // Promote counters to the next, slower bank before clearing the
-        // expired bank. This is a bank-level victim operation: individual
-        // correlations remain implicit in the Bloom hash positions.
-        for (size_t bank = 0; bank < FecBloomBankCount; ++bank) {
-            if (fecEpochIndex % FecBloomBankEpochs[bank] != 0)
-                continue;
-            if (bank + 1 < FecBloomBankCount) {
-                auto &src = fecBloomBanks[bank];
-                auto &dst = fecBloomBanks[bank + 1];
-                for (size_t i = 0; i < src.size(); ++i) {
-                    if (!src[i])
-                        continue;
-                    const size_t dst_index = i & (dst.size() - 1);
-                    dst[dst_index] = std::max(dst[dst_index], src[i]);
-                }
-            }
-            std::fill(fecBloomBanks[bank].begin(), fecBloomBanks[bank].end(), 0);
-        }
-    }
     if (!prevFecEpochSeen.empty()) {
         for (const Addr line : prevFecEpochSeen) {
             const bool old_fec = prevFecEpochLines.count(line);
@@ -4924,9 +4172,7 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
                 i->triggerEventTick = event->eventTick;
             }
         }
-        i->triggerDomain = (_owner.pdipKeyMode == "baseline" ||
-                            _owner.pdipKeyMode == "unified-trigger") ?
-                           "va" : "pdip_key";
+        i->triggerDomain = "va";
         i->originTarget = _origin_target;
         i->window = windowToken;
         i->created = curTick();
@@ -5030,12 +4276,6 @@ PriorityDirectedPrefetcher::regProbeListeners()
             notifyFTQSquash(ft);
         }));
     using InstListener = ProbeListenerArgFunc<o3::DynInstPtr>;
-    if (fecBtbOwner && fecBtbOwner->idealFecBtb) {
-        listeners.push_back(cpu->getProbeManager()->connect<InstListener>(
-            "Squash", [this](const auto &inst) {
-                fecBtbOwner->idealFecBtb->discarded(inst->threadNumber, inst->seqNum);
-            }));
-    }
     if (callCondMonitor) {
         listeners.push_back(cpu->getProbeManager()->connect<InstListener>(
             "CallCondPrediction", [this](const auto &inst) { callCondMonitor->fetched(inst); }));
@@ -5121,24 +4361,6 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "PDIP lookups keyed by a BTB-miss NIP block"),
       ADD_STAT(tableInsertions, statistics::units::Count::get(), "PDIP table allocations"),
       ADD_STAT(tableReplacements, statistics::units::Count::get(), "PDIP table replacements"),
-      ADD_STAT(targetDictionaryLookups, statistics::units::Count::get(),
-               "PDIP V1 target dictionary associative lookups"),
-      ADD_STAT(targetDictionaryHits, statistics::units::Count::get(),
-               "PDIP V1 target dictionary lookup hits"),
-      ADD_STAT(targetDictionaryMisses, statistics::units::Count::get(),
-               "PDIP V1 target dictionary lookup misses"),
-      ADD_STAT(targetDictionaryAllocations, statistics::units::Count::get(),
-               "PDIP V1 target dictionary allocations"),
-      ADD_STAT(targetDictionarySetFull, statistics::units::Count::get(),
-               "PDIP V1 allocations rejected because all set ways are referenced"),
-      ADD_STAT(targetDictionaryRebases, statistics::units::Count::get(),
-               "PDIP V1 edges moved to a lower base target"),
-      ADD_STAT(targetDictionaryLiveEntries, statistics::units::Count::get(),
-               "PDIP V1 entries with at least one live Trigger reference"),
-      ADD_STAT(targetDictionaryValidEntries, statistics::units::Count::get(),
-               "PDIP V1 valid entries, including unreferenced replacement candidates"),
-      ADD_STAT(targetDictionaryPeakEntries, statistics::units::Count::get(),
-               "Peak PDIP V1 target dictionary occupancy in this stats period"),
       ADD_STAT(repeatTriggerChecks, statistics::units::Count::get(),
                "Enabled last-issued line filter checks before candidate generation"),
       ADD_STAT(repeatTriggerSuppressed, statistics::units::Count::get(),
@@ -5180,48 +4402,6 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Virtual encoded targets dropped after translation failure"),
       ADD_STAT(targetTranslationQueueFull, statistics::units::Count::get(),
                "Virtual encoded targets dropped because the translation queue is full"),
-      ADD_STAT(fecFilterAllocations, statistics::units::Count::get(),
-               "First-observation FEC correlations stored in the confirmation filter"),
-      ADD_STAT(fecFilterConfirmations, statistics::units::Count::get(),
-               "FEC correlations admitted after a second observation"),
-      ADD_STAT(fecFilterDrops, statistics::units::Count::get(),
-               "First-observation FEC correlations deferred from the predictor"),
-      ADD_STAT(bloomL0Confirmations, statistics::units::Count::get(),
-               "Exact L0 confirmations in Bloom confirmation mode"),
-      ADD_STAT(bloomVictimPromotions, statistics::units::Count::get(),
-               "L0 candidates promoted into the victim Bloom filter"),
-      ADD_STAT(bloomVictimConfirmations, statistics::units::Count::get(),
-               "Victim Bloom confirmations"),
-      ADD_STAT(bloomVictimQueries, statistics::units::Count::get(),
-               "Victim Bloom lookups after an L0 miss"),
-      ADD_STAT(bloomShadowTruePositives, statistics::units::Count::get(),
-               "Victim Bloom hits also present in bounded exact shadow"),
-      ADD_STAT(bloomShadowFalsePositives, statistics::units::Count::get(),
-               "Victim Bloom hits absent from bounded exact shadow"),
-      ADD_STAT(bloomHashPositionCollisions, statistics::units::Count::get(),
-               "Repeated hash positions within an eight-hash vector"),
-      ADD_STAT(bloomHashVectorCollisions, statistics::units::Count::get(),
-               "Repeated eight-hash vectors across correlations"),
-      ADD_STAT(bloomCorrelationOneEvent, statistics::units::Count::get(),
-               "Bloom-key FEC correlations seen exactly once over the simulation"),
-      ADD_STAT(bloomSuppressedSingletons, statistics::units::Count::get(),
-               "Bloom-key singleton FEC correlations rejected on their only observation"),
-      ADD_STAT(bloomAdmittedSingletons, statistics::units::Count::get(),
-               "Bloom-key singleton FEC correlations admitted by a Bloom victim hit"),
-      ADD_STAT(fecConfirmationEpochs, statistics::units::Count::get(),
-               "Total FEC epochs between first and confirming observations"),
-      ADD_STAT(fecConfirmSameEpoch, statistics::units::Count::get(),
-               "FEC correlations confirmed in the first-observation epoch"),
-      ADD_STAT(fecConfirmAfter1Epoch, statistics::units::Count::get(),
-               "FEC correlations confirmed one epoch after first observation"),
-      ADD_STAT(fecConfirmAfter2To3Epochs, statistics::units::Count::get(),
-               "FEC correlations confirmed two to three epochs later"),
-      ADD_STAT(fecConfirmAfter4To7Epochs, statistics::units::Count::get(),
-               "FEC correlations confirmed four to seven epochs later"),
-      ADD_STAT(fecConfirmAfter8To15Epochs, statistics::units::Count::get(),
-               "FEC correlations confirmed eight to fifteen epochs later"),
-      ADD_STAT(fecConfirmAfter16PlusEpochs, statistics::units::Count::get(),
-               "FEC correlations confirmed at least sixteen epochs later"),
       ADD_STAT(replacementVictimsTotal, statistics::units::Count::get(),
                "Replacement victims recorded by shadow analysis"),
       ADD_STAT(replacementVictimsOneToFourEvents, statistics::units::Count::get(),
@@ -5270,9 +4450,6 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(admissionMaxTriggersPerLiveTarget,
                statistics::units::Count::get(),
                "Maximum resident trigger fanout of one physical target"),
-      ADD_STAT(admissionTargetInsertionsAlreadyReferenced,
-               statistics::units::Count::get(),
-               "Target insertions whose physical target was already resident elsewhere"),
       ADD_STAT(admissionFecLineCountGap, statistics::units::Count::get(),
                "Adjacent epoch gaps grouped by final physical FEC-line count"),
       ADD_STAT(admissionCorrelationCountGap, statistics::units::Count::get(),
@@ -5423,14 +4600,6 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
                "Demand fill targets without a pending FEC miss"),
       ADD_STAT(refillProbeFallbackPackets, statistics::units::Count::get(),
                "Fill probes without MSHR target context"),
-      ADD_STAT(timelyTriggerFecs, statistics::units::Count::get(),
-               "FECs trained from a history lookup meeting their refill lead"),
-      ADD_STAT(timelyTriggerNoRefill, statistics::units::Count::get(),
-               "Timely-trigger FECs lacking a demand refill timestamp"),
-      ADD_STAT(timelyTriggerNoEligibleHistory, statistics::units::Count::get(),
-               "Timely-trigger FECs without an FTQ lookup early enough"),
-      ADD_STAT(timelyTriggerLeadCycles, statistics::units::Cycle::get(),
-               "Actual miss lead of selected timely FTQ lookup keys"),
       ADD_STAT(bufferedTriggerObserved, statistics::units::Count::get(),
                "Applied branch redirect events admitted to the training buffer"),
       ADD_STAT(bufferedRedirectSeen, statistics::units::Count::get(),
@@ -5558,34 +4727,6 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(pdipPrefetchBranchMispredictsByCause,
                statistics::units::Count::get(),
                "Mispredicted PDIP-filled-line controls by cause"),
-      ADD_STAT(fecBtbPrefetchFills, statistics::units::Count::get(),
-               "All PDIP FEC-prefetch fills considered for FEC-BTB predecode"),
-      ADD_STAT(fecBtbPrefetchFillsByOffset, statistics::units::Count::get(),
-               "FEC-BTB predecode candidates by PDIP target offset"),
-      ADD_STAT(fecBtbDecodedLines, statistics::units::Count::get(),
-               "PDIP FEC-prefetched lines decoded into the FEC-BTB"),
-      ADD_STAT(fecBtbDecodedLinesByOffset, statistics::units::Count::get(),
-               "FEC-BTB decoded lines by PDIP target offset"),
-      ADD_STAT(fecBtbNoVirtualAddress, statistics::units::Count::get(),
-               "PDIP FEC-prefetch fills without a virtual-PC mapping"),
-      ADD_STAT(fecBtbNoVirtualAddressByOffset, statistics::units::Count::get(),
-               "FEC-BTB fills without a virtual-PC mapping by target offset"),
-      ADD_STAT(fecBtbCrossLineStops, statistics::units::Count::get(),
-               "FEC-BTB predecode scans stopped at a cache-line boundary"),
-      ADD_STAT(fecBtbCrossLineStopsByOffset, statistics::units::Count::get(),
-               "FEC-BTB line-boundary stops by PDIP target offset"),
-      ADD_STAT(fecBtbDecodedInstructions, statistics::units::Count::get(),
-               "Instructions decoded from PDIP FEC-prefetched lines"),
-      ADD_STAT(fecBtbDecodedInstructionsByBranchType,
-               statistics::units::Count::get(),
-               "Decoded FEC-BTB instruction classifications"),
-      ADD_STAT(fecBtbUnsupportedMacroops, statistics::units::Count::get(),
-               "x86 macro-ops skipped because FEC-BTB cannot statically decode them"),
-      ADD_STAT(fecBtbBranchesInserted, statistics::units::Count::get(),
-               "Direct branch entries inserted while predecoding FEC lines"),
-      ADD_STAT(fecBtbBranchesInsertedByOffset,
-               statistics::units::Count::get(),
-               "FEC-BTB direct branch insertions by PDIP target offset"),
       ADD_STAT(btbMissesOnKnownLines, statistics::units::Count::get(),
                "Taken BTB misses with a known instruction VA-to-PA line"),
       ADD_STAT(btbMissesOnPrefetchedLines, statistics::units::Count::get(),
@@ -5773,7 +4914,6 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
             i, globalConfidenceNames[i]);
     fecTargetsPerTrigger.init(1);
     fecTargetFrequency.init(1);
-    timelyTriggerLeadCycles.init(1);
     bufferedTriggerLeadCycles.init(1);
     fecMaskBitEvents.init(4).flags(total | pdf);
     fecMaskPatterns.init(16).flags(total | pdf);
@@ -5852,16 +4992,10 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
     pdipPrefetchBranchMispredictsByBranchType.init(
         enums::Num_BranchType).flags(total | pdf);
     pdipPrefetchBranchMispredictsByCause.init(n).flags(total | pdf);
-    fecBtbPrefetchFillsByOffset.init(o).flags(total | pdf);
-    fecBtbDecodedLinesByOffset.init(o).flags(total | pdf);
-    fecBtbNoVirtualAddressByOffset.init(o).flags(total | pdf);
-    fecBtbCrossLineStopsByOffset.init(o).flags(total | pdf);
-    fecBtbBranchesInsertedByOffset.init(o).flags(total | pdf);
     btbMissesOnPrefetchedLineOffset.init(o).flags(total | pdf);
     btbMissTriggeredPdipFillsByOffset.init(o).flags(total | pdf);
     btbMissesOnBtbMissTriggeredPdipLinesByOffset.init(o).flags(total | pdf);
     constexpr int b = enums::Num_BranchType;
-    fecBtbDecodedInstructionsByBranchType.init(b).flags(total | pdf);
     btbMissesOnBtbMissTriggeredPdipLinesByBranchType.init(b).flags(total | pdf);
     for (int i = 0; i < n; ++i) {
         fecLinesByCause.subname(i, causeNames[i]);
@@ -5905,19 +5039,12 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
         pdipPrefetchFillsByOffset.subname(i, targetOffsetNames[i]);
         pdipPrefetchBranchCommitsByOffset.subname(i, targetOffsetNames[i]);
         pdipPrefetchBranchMispredictsByOffset.subname(i, targetOffsetNames[i]);
-        fecBtbPrefetchFillsByOffset.subname(i, targetOffsetNames[i]);
-        fecBtbDecodedLinesByOffset.subname(i, targetOffsetNames[i]);
-        fecBtbNoVirtualAddressByOffset.subname(i, targetOffsetNames[i]);
-        fecBtbCrossLineStopsByOffset.subname(i, targetOffsetNames[i]);
-        fecBtbBranchesInsertedByOffset.subname(i, targetOffsetNames[i]);
         btbMissesOnPrefetchedLineOffset.subname(i, targetOffsetNames[i]);
         btbMissTriggeredPdipFillsByOffset.subname(i, targetOffsetNames[i]);
         btbMissesOnBtbMissTriggeredPdipLinesByOffset.subname(i,
                                                               targetOffsetNames[i]);
     }
     for (int i = 0; i < b; ++i) {
-        fecBtbDecodedInstructionsByBranchType.subname(
-            i, enums::BranchTypeStrings[i]);
         btbMissesOnBtbMissTriggeredPdipLinesByBranchType.subname(
             i, enums::BranchTypeStrings[i]);
     }

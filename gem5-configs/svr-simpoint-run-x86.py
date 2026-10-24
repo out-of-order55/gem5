@@ -100,8 +100,8 @@ if args.l2_tlb_entries:
         processor_core.core.mmu.addL2TLB(
             size=args.l2_tlb_entries, lookup_latency=args.l2_tlb_latency,
         )
-if args.ideal_fec_btb and (not args.pdip or args.fec_btb):
-    raise ValueError("--ideal-fec-btb requires --pdip and excludes --fec-btb")
+if args.ideal_fec_btb or (args.pdip and args.fec_btb):
+    raise ValueError("PDIP FEC-BTB and ideal FEC-BTB support have been removed")
 
 
 class X86BPU(BranchPredictor):
@@ -170,10 +170,6 @@ for processor_core in processor.get_cores():
 
 cpu.decoupledFrontEnd = fdp_enabled
 cpu.minInstSize = 1
-if args.ideal_fec_btb:
-    cpu.branchPred.enableIdealFecBtb = True
-    cpu.branchPred.idealFecBtbSql = not args.ideal_fec_btb_no_sql
-    cpu.branchPred.idealFecBtbDecoder = X86Decoder(isa=cpu.isa[0])
 if args.ideal_fec_bim:
     if not args.ideal_fec_btb:
         raise ValueError("--ideal-fec-bim requires --ideal-fec-btb")
@@ -218,20 +214,9 @@ board = X86Board(
         pdip_event_trigger_training=args.pdip_event_trigger_training,
         pdip_include_returns=args.pdip_include_returns,
         pdip_targets_per_entry=args.pdip_targets_per_entry,
-        pdip_timely_trigger=args.pdip_timely_trigger,
-        pdip_timely_trigger_history_entries=(
-            args.pdip_timely_trigger_history_entries
-        ),
         pdip_buffered_trigger_training=args.pdip_buffered_trigger_training,
         pdip_buffered_trigger_entries=args.pdip_buffered_trigger_entries,
         pdip_buffered_trigger_queue_margin=args.pdip_buffered_trigger_queue_margin,
-        pdip_buffered_trigger_service_latency=(
-            args.pdip_buffered_trigger_service_latency
-        ),
-        pdip_v1=args.pdip_v1,
-        pdip_target_dictionary_entries=args.pdip_target_dictionary_entries,
-        pdip_target_dictionary_assoc=args.pdip_target_dictionary_assoc,
-        pdip_target_dictionary_xor_index=args.pdip_target_dictionary_xor_index,
         pdip_virtual_targets=args.pdip_virtual_targets,
         pdip_source_relative_target_encoding=(
             args.pdip_source_relative_target_encoding
@@ -249,9 +234,6 @@ board = X86Board(
         pdip_row_replacement=args.pdip_row_replacement,
         pdip_debug_db=args.pdip_debug_db,
         pdip_training_probability=args.pdip_training_probability,
-        pdip_fec_filter_confirmation=args.pdip_fec_filter_confirmation,
-        pdip_fec_filter_entries=args.pdip_fec_filter_entries,
-        pdip_fec_bloom_filter=args.pdip_fec_bloom_filter,
         fec_btb=args.fec_btb,
         fec_btb_entries=args.fec_btb_entries,
         fec_btb_branch_policy=args.fec_btb_branch_policy,

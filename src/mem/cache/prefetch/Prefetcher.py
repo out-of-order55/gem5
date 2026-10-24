@@ -880,14 +880,6 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         False, "Collect FEC statistics without training or issuing PDIP requests"
     )
     cpu = Param.BaseCPU(Parent.any, "The O3 CPU supplying FTQ probes")
-    fec_btb_owner = Param.BranchPredictor(
-        NULL,
-        "Branch predictor whose FEC-BTB receives confirmed FEC virtual lines.",
-    )
-    fec_btb_decoder = Param.InstDecoder(
-        NULL,
-        "Independent decoder used to predecode PDIP-filled base-FEC lines.",
-    )
     table_sets = Param.Unsigned(512, "Number of predictor sets")
     table_assoc = Param.Unsigned(8, "Ways per predictor set")
     tag_bits = Param.Unsigned(10, "Stored trigger tag bits")
@@ -897,10 +889,8 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     )
     pdip_key_mode = Param.String(
         "unified-trigger",
-        "PDIP table key: baseline, unified-trigger, t0c-context, "
-        "t1a-context, t1b-context, t1-context, t2-context, or t3-context; "
-        "default unified-trigger queries the inserted FTQ key; training uses "
-        "that FTQ key or a selected redirect source-branch key",
+        "PDIP table key: baseline or unified-trigger. Unified-trigger queries "
+        "the inserted FTQ key; training uses the FTQ or selected event key.",
     )
     event_trigger_training = Param.Bool(
         False,
@@ -912,13 +902,6 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         34, "Physical-address bits stored for each PDIP target"
     )
     targets_per_entry = Param.Unsigned(2, "Maximum physical targets")
-    timely_trigger = Param.Bool(
-        False,
-        "Train PDIP from the latest FTQ lookup that can cover the FEC refill latency",
-    )
-    timely_trigger_history_entries = Param.Unsigned(
-        64, "Same-thread FTQ lookup history retained for timely PDIP training"
-    )
     buffered_trigger_training = Param.Bool(
         False,
         "Select training source branches by their original FTQ query time; "
@@ -930,23 +913,7 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     buffered_trigger_queue_margin = Param.Cycles(
         10, "PQ allowance added to each miss's measured miss-to-refill latency"
     )
-    buffered_trigger_service_latency = Param.Cycles(
-        40,
-        "Legacy compatibility parameter; buffered trigger selection uses each miss refill latency",
-    )
     target_mask_bits = Param.Unsigned(4, "Contiguous lines per target")
-    target_dictionary = Param.Bool(
-        False, "Store shared target addresses in the PDIP V1 dictionary"
-    )
-    target_dictionary_entries = Param.Unsigned(
-        2048, "Number of entries in the PDIP V1 target dictionary"
-    )
-    target_dictionary_assoc = Param.Unsigned(
-        4, "Associativity of the PDIP V1 target dictionary"
-    )
-    target_dictionary_xor_index = Param.Bool(
-        False, "Mix higher target-line bits into the PDIP V1 set index"
-    )
     virtual_targets = Param.Bool(
         False, "Store full virtual target lines and translate before issue; no source-relative encoding"
     )
@@ -977,18 +944,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     phr_call_history_length = Param.Unsigned(7, "DJOLT FIFO_RETCNT call history length")
     phr_cond_history_length = Param.Unsigned(16, "Conditional PC+direction path length")
     pdip_debug_db = Param.String(
-        "", "SQLite database for full PDIP target-dictionary debug tracing"
+        "", "SQLite database for full PDIP lifecycle debug tracing"
     )
     training_probability = Param.Percent(25, "Probability of learning a target")
-    fec_filter_confirmation = Param.Bool(
-        False, "Require a second FEC observation before allocating a predictor entry"
-    )
-    fec_filter_entries = Param.Unsigned(
-        1024, "Bound on pending first-observation FEC correlations"
-    )
-    fec_bloom_filter = Param.Bool(
-        False, "Use a counting Bloom filter for FEC confirmation"
-    )
     min_free_mshrs = Param.Unsigned(2, "MSHRs reserved for demand fetches")
     high_cost_cycles = Param.Unsigned(
         10, "Decode-starvation cycles exceeded by a high-cost FEC miss"
