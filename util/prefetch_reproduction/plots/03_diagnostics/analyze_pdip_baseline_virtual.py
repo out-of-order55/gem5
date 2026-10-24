@@ -105,12 +105,19 @@ def main():
             require(counters["directHits"] == counters["directIssued"] + counters["directSquashed"] + counters["directContextChanged"], "direct outcome closure")
             require(counters["directWithoutFtq"] <= counters["directIssued"], "direct no-FTQ bound")
             require(final[pdip["path"] + ".tableEntryCapacityAtDump"] == (manifest["local_entries"] if virtual else 4096), "wrong actual local capacity")
-            require(counters["directIssued"] > 0 if virtual else counters["directResponses"] == 0, "direct issue not exercised or enabled on base")
-            require(counters["directPackets"] > 0 and counters["directFills"] > 0 if virtual else
-                    counters["directPackets"] == counters["directFills"] == 0, "direct L1I packet/fill path not exercised or enabled on base")
+            # A workload can have no backing hits (and therefore no decoded
+            # return or packet). Exercise coverage belongs to the suite, not
+            # to each workload. The response/outcome closures above still hold.
+            if not virtual:
+                require(all(counters[key] == 0 for key in
+                            ("directResponses", "directPackets", "directFills")),
+                        "direct path enabled on base")
         vprefix = pdip["path"] + ".virtualMetadata."
         for name in ["fillRequests", "earlyHits", "staleFeedback"]:
-            require(final[vprefix + name] == 0, "unexpected refill or stale feedback")
+            if name in manifest.get("removed_historical_zero_stats", []):
+                require(vprefix + name not in final, "removed statistic reappeared")
+            else:
+                require(final[vprefix + name] == 0, "unexpected refill or stale feedback")
         for name in ["targetEncodingConfidenceIncrements", "targetEncodingConfidenceDecrements",
                      "targetEncodingConfidenceInvalidations"]:
             require(final[pdip["path"] + "." + name] == 0, "feedback should be disabled")
@@ -127,6 +134,10 @@ def main():
                     require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "DB integrity failed")
     require(len(pairs) == expected_pairs and all(set(pair) == {"pdip", "virtual-pdip"} for pair in pairs.values()), "wrong pair scope")
     require(all(pair["pdip"] == pair["virtual-pdip"] for pair in configs.values()), "unexpected controls differ outside declared PDIP changes")
+    if manifest.get("direct_l2_issue"):
+        for name in ("directIssued", "directPackets", "directFills"):
+            require(sum(row[name] for row in metadata if row["arm"] == "virtual-pdip") > 0,
+                    "direct path not exercised by suite: " + name)
     summary, rows = [], []
     for workload, pair in pairs.items():
         base, virtual = pair["pdip"], pair["virtual-pdip"]

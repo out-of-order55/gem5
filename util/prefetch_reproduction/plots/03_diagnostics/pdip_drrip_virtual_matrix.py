@@ -248,7 +248,13 @@ def analyze(a):
         rows.append(row)
     # Common analyzer performs every existing PDIP/config/ROI/lifecycle gate
     # and publishes only after all22 pass. Extra DRRIP outputs follow it.
-    import analyze_pdip_baseline_virtual
+    if getattr(a, 'common_analyzer', None):
+        common_path = a.common_analyzer.resolve()
+        spec = importlib.util.spec_from_file_location('completed_common_analyzer', common_path)
+        analyze_pdip_baseline_virtual = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(analyze_pdip_baseline_virtual)
+    else:
+        import analyze_pdip_baseline_virtual
     previous = sys.argv
     try:
         sys.argv = [previous[0], '--root', str(root)]
@@ -256,6 +262,12 @@ def analyze(a):
     finally:
         sys.argv = previous
     out = root / 'analysis'
+    if getattr(a, 'common_analyzer', None):
+        write(out / 'analyzer-revision.json', dict(
+            path=str(common_path), sha256=digest(common_path),
+            frozen_common_sha256=digest(root / 'runtime/analyze_pdip_baseline_virtual.py'),
+            reason='Keep workload-zero-hit results; require direct-path exercise at suite level. '
+                   'Explicitly require removed schema fields absent. Frozen inputs unchanged.'))
     with (out / 'replacement.csv').open('w', newline='') as stream:
         w = csv.DictWriter(stream, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     write(out / 'replacement-validation.json', dict(passed=True, runs=22, binary_sha256=ready['binary_sha256'],
@@ -282,4 +294,6 @@ if __name__ == '__main__':
     s = sub.add_parser('prepare')
     for flag in ('root', 'reference', 'smoke-root', 'gem5'): s.add_argument('--'+flag, type=Path, required=True)
     s = sub.add_parser('analyze'); s.add_argument('--root', type=Path, required=True)
+    s.add_argument('--common-analyzer', type=Path,
+                   help='Explicit offline analyzer revision; frozen runtime remains verified and unchanged')
     a = p.parse_args(); {'prepare': prepare, 'analyze': analyze}[a.action](a)
