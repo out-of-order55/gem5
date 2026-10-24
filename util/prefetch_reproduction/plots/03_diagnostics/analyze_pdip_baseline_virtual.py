@@ -21,6 +21,8 @@ def main():
     manifest = json.loads((root / "manifest.json").read_text())
     expected_pairs = len(manifest["workloads"])
     expected_runs = expected_pairs * 2
+    warmup, measurement = manifest['warmup'], manifest['measurement']
+    require(warmup > 0 and measurement > 0, "invalid instruction scope")
     status = json.loads((root / "run-status.json").read_text())
     require(status["state"] == "complete" and status["exit_code"] == 0 and
             status["progress"]["complete"] == status["progress"]["discovered"] == expected_runs,
@@ -50,7 +52,7 @@ def main():
         require((run / "gem5.log").read_text().count("end of SimPoint interval") == 1, "wrong marker count")
         command = json.loads((run / "command.json").read_text())
         require(command == entry["command"], "command changed")
-        for flag, value in (("--warmup-insts", 1000000), ("--measurement-insts", 10000000),
+        for flag, value in (("--warmup-insts", warmup), ("--measurement-insts", measurement),
                             ("--sid", entry["sid"])):
             require(int(command[command.index(flag) + 1]) == value, "wrong instruction scope or SID")
         board = json.loads((run / "config.json").read_text())["board"]
@@ -79,7 +81,7 @@ def main():
         final = blocks[-1]
         prefix = core["path"]
         instructions, cycles = final[prefix + ".thread_0.numInsts"], final[prefix + ".numCycles"]
-        require(abs(instructions - 10000000) <= 100 and cycles > 0 and math.isfinite(cycles), "wrong ROI")
+        require(abs(instructions - measurement) <= 100 and cycles > 0 and math.isfinite(cycles), "wrong ROI")
         ipc = instructions / cycles
         require(math.isclose(ipc, final[prefix + ".ipc"], abs_tol=1e-6), "IPC mismatch")
         row = dict(workload=workload, sid=entry["sid"], arm=arm, instructions=int(instructions), cycles=int(cycles), ipc=ipc)
@@ -166,7 +168,7 @@ def main():
     ax.bar(labels, [row["change_percent"] for row in summary], color=["#386cb0"] * expected_pairs + ["#666666"])
     ax.axhline(0, color="black", linewidth=0.7)
     ax.set_ylabel("IPC change vs baseline PDIP (%)")
-    ax.set_title(f"1M warmup + 10M ROI; {expected_pairs} fixed SimPoints")
+    ax.set_title(f"{warmup / 1000000:g}M warmup + {measurement / 1000000:g}M ROI; {expected_pairs} fixed SimPoints")
     ax.tick_params(axis="x", labelrotation=35)
     fig.tight_layout()
     for suffix in ("png", "pdf"):

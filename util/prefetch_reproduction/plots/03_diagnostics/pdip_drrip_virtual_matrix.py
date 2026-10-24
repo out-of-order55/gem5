@@ -46,6 +46,9 @@ def require_policy(policy):
 
 def prepare(a):
     repo, root = Path.cwd().resolve(), a.root.resolve()
+    warmup, measurement = a.warmup_insts, a.measurement_insts
+    assert warmup > 0 and measurement > 0
+    interval = f'{warmup / 1000000:g}M+{measurement / 1000000:g}M'
     reference = json.loads((a.reference / 'manifest.json').read_text())
     assert len(reference['workloads']) == 11 and len(reference['runs']) == 22
     assert reference['local_entries'] == 512 and reference['direct_l2_issue']
@@ -59,21 +62,20 @@ def prepare(a):
     for sub in ('binary', 'runtime', 'validation', 'source-evidence'):
         (root / sub).mkdir()
     shutil.copy2(a.gem5, root / 'binary/gem5.fast')
-    shutil.copytree(repo / 'gem5-configs', root / 'configuration', ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    configuration_source = (a.configuration_dir or repo / 'gem5-configs').resolve()
+    shutil.copytree(configuration_source, root / 'configuration', ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
     directory = Path(__file__).resolve().parent
-    for name in ('run_pdip_virtual_matrix.py', 'analyze_pdip_baseline_virtual.py', 'analyze_pdip_virtual_pair.py'):
+    for name in ('run_pdip_virtual_matrix.py', 'analyze_pdip_baseline_virtual.py', 'analyze_pdip_virtual_pair.py',
+                 'analyze_pdip_baseline_virtual_details.py', 'analyze_pdip_drrip_causes.py'):
         shutil.copy2(directory / name, root / 'runtime' / name)
-    # The historical analyzer still expects two counters removed from current
-    # production VirtualStats. Record the schema adaptation, never invent zeros.
+    # Current analysis requires removed schema fields absent, without zeros.
     common = root / 'runtime/analyze_pdip_baseline_virtual.py'
     original = common.read_text()
-    old_check = 'for name in ["fillRequests", "earlyHits", "staleFeedback"]:'
-    assert original.count(old_check) == 1
-    common.write_text(original.replace(old_check, 'for name in ["staleFeedback"]:'))
+    assert 'removed_historical_zero_stats' in original
     write(root / 'validation/analyzer-schema-adaptation.json', dict(
         source_sha256=hashlib.sha256(original.encode()).hexdigest(),
         frozen_sha256=digest(common), removed_zero_counters=smoke['removed_historical_zero_stats'],
-        reason='Counters absent from current VirtualStats; current DRRIP analyzer explicitly requires absence, not fallback zero.'))
+        reason='Current analyzer checks declared removed fields absent and direct exercise at suite level; no transformation or fallback zero.'))
     shutil.copy2(__file__, root / 'runtime' / Path(__file__).name)
     write(root / 'validation/fs-smoke.json', smoke)
     write(root / 'validation/candidate-tests.json', candidates)
@@ -84,6 +86,8 @@ def prepare(a):
         command = list(e['command'])
         command[:3] = [str(root / 'binary/gem5.fast'), '--outdir=' + str(out), str(root / 'configuration/svr-simpoint-run-x86.py')]
         command[command.index('--l2-rp') + 1] = 'drrip'
+        command[command.index('--warmup-insts') + 1] = str(warmup)
+        command[command.index('--measurement-insts') + 1] = str(measurement)
         assert '--pdip' in command and '--pdip-monitor-only' not in command
         assert '--capacity-trace-db' not in command
         e.update(command=command, run_output=str(out)); runs.append(e)
@@ -98,6 +102,7 @@ def prepare(a):
             assert (simpoints / name).is_file()
         external.update(p for p in simpoints.rglob('*') if p.is_file())
     manifest = dict(reference, runs=runs, authorized_jobs=22, binary_sha256=sha,
+                    warmup=warmup, measurement=measurement,
                     expected_l2_replacement='DRRIP team16 constituency512 A=BRRIP3 B=SRRIP100 2bit hit_priority=true',
                     comparison='fresh DRRIP baseline PDIP versus current buffered/encoded virtual PDIP; joint scheme comparison',
                     reference_scope_only=str(a.reference.resolve()), smoke_source=str(a.smoke_root.resolve()))
@@ -109,7 +114,7 @@ def prepare(a):
             if k in values:
                 assert values.pop(k) is False
     write(root / 'manifest.json', manifest)
-    write(root / 'scope.json', dict(workloads=reference['workloads'], runs=22, warmup=1000000, measurement=10000000, jobs=22))
+    write(root / 'scope.json', dict(workloads=reference['workloads'], runs=22, warmup=warmup, measurement=measurement, jobs=22))
     write(root / 'validation/external-inputs.json', [dict(path=str(p), identity=identity(p),
           sha256=digest(p) if p.stat().st_size < 2**20 else None) for p in sorted(external)])
     # The shared binary depends on existing dirty implementation. Preserve it,
@@ -132,29 +137,32 @@ def prepare(a):
     start.chmod(0o755)
     analyze = f'python3 {root}/runtime/{Path(__file__).name} analyze --root {root}'
     scope = ', '.join(e['workload'] + ':SP' + str(e['sid']) for e in reference['workloads'])
+    authorization = ('User requested a copyable command; prepared for user launch, not started by agent. '
+                     'Concurrency22 continues the explicitly selected previous scope.' if a.user_launch else
+                     'User explicitly authorized direct agent launch and concurrency22 for this scope.')
     doc = f'''# DRRIP PDIP versus virtual PDIP
 
 ## Identity and timing
 - Experiment ID: {root.name}
-- Status: planned; authorized for direct agent launch after smoke/preflight.
+- Status: planned; {authorization}
 - Purpose: Compare ordinary PDIP and virtual PDIP with DRRIP on all11 fixed points.
 - Hypothesis or question: What is the virtual/base IPC ratio under DRRIP, and how do L2 misses and prefetch outcomes change?
 - Start time (ISO 8601 with timezone): {datetime.now().astimezone().isoformat()} (preparation; wrapper records actual launch)
 - End time (ISO 8601 with timezone): pending formal completion
 - Replacement experiment, if rejected: none
-- Authorization: user explicitly requested direct agent launch, PDIP+virtual PDIP11 workloads each, concurrency22; supersedes earlier user-executed-launch and16-job defaults for this experiment.
+- Authorization: {authorization}
 
 ## Source and binary
 - Repository branch: {branch}
 - Source commit: {commit} plus preserved dirty source in source-evidence; not a clean-HEAD build.
 - Binary path: {root}/binary/gem5.fast
 - Binary SHA256: {sha}
-- Configuration file and relevant parameters: frozen configuration/svr-simpoint-run-x86.py. All L2s DRRIP, team16/constituency512; A BRRIP btp3/B SRRIP btp100,2-bit,hit_priority=true;32 leader sets per team. Physical L2=1MiB/16way/64B. PDIP ordinary512x8/raw-VA/event-trigger/buf off/encoding off; virtual local512/8,40KiB backing,buf6/encoding60+2,feedback off. Both actual PDIP enabled. L2TLB1536/8,PTW32KiB,BTB8192 unchanged. No capacity trace DB or instruction DB. Existing Dueling supports filtered same-set candidates; no new statistics.
+- Configuration file and relevant parameters: frozen from {configuration_source}, configuration/svr-simpoint-run-x86.py. All L2s DRRIP, team16/constituency512; A BRRIP btp3/B SRRIP btp100,2-bit,hit_priority=true;32 leader sets per team. Physical L2=1MiB/16way/64B. PDIP ordinary512x8/raw-VA/event-trigger/buf off/encoding off; virtual local512/8,40KiB backing,buf6/encoding60+2,feedback off. Both actual PDIP enabled. L2TLB1536/8,PTW32KiB,BTB8192 unchanged. No capacity trace DB or instruction DB. Existing Dueling supports filtered same-set candidates; no new statistics.
 
 ## Scope and launch
 - Workload/SimPoint list: {scope};2 arms each,22 runs.
-- Warmup instructions: 1000000 per task
-- Measurement instructions: 10000000 per task; core1 last complete ROI
+- Warmup instructions: {warmup} per task
+- Measurement instructions: {measurement} per task; core1 last complete ROI
 - Per-workload timeout: 24000 seconds; wrapper28800seconds
 - Concurrency: 22 explicitly user authorized
 - Launch command: {shlex.join(wrapper)}
@@ -163,7 +171,7 @@ def prepare(a):
 | Statistic or DB field | Configured instance | Source block/table | Expected meaning | Validation relation |
 | --- | --- | --- | --- | --- |
 | selectedA,selectedB (existing) | board.cache_hierarchy.l2caches1.replacement_policy | last ROI stats | victim-selection dispatches to BRRIP/SRRIP, not miss counts | both nonnegative,sumpositive; actual child params exact; no equality to misses assumed |
-| ipc,numCycles,thread_0.numInsts | board.processor.cores1.core | last complete ROI | target performance/work |10M within100 instructions; IPC=insts/cycles |
+| ipc,numCycles,thread_0.numInsts | board.processor.cores1.core | last complete ROI | target performance/work |{measurement} within100 instructions; IPC=insts/cycles |
 | reads,hits,misses,writes,reservedBytes | board.cache_hierarchy.l2caches1.pdipMetadata | last ROI | backing metadata activity,not DRAM misses | reads=hits+misses;0/40960B,virtual10B records4096slots |
 | prefetchMetricsV2 accepted/outcomes | target L1I PDIP and MultiPrefetcher | last ROI | accepted request lifecycle | accepted=timely+late+unused+otherClosed+unknown+pending |
 | directResponses/directHits/directMisses/directIssued/directSquashed/directContextChanged | target L1I PDIP.virtualMetadata | last ROI | direct backing return callbacks | responses=hits+misses;hits=issued+squashed+contextChanged;packets/fills not useful counts |
@@ -189,7 +197,7 @@ def prepare(a):
 - Figure command: same analyzer creates speedup.png/.pdf and replacement.png/.pdf.
 - Expected per-workload tables/figures: analysis/performance.csv,speedup.csv,metadata.csv,replacement.csv,validation.json,replacement-validation.json and PNG/PDF;all11 points and IPC GeoMean.
 - Normalization and GeoMean rule: fresh DRRIP virtualIPC/baseIPC;11 ratios unweighted GeoMean only after22 accepted. Raw counts summed,not geometrically averaged. Old LRU data is historical context only,not same-binary proof of replacement-policy causality.
-- Known limitations and unknown_or_overlap cases: ordinary and virtual differ in buf/encoding/table hierarchy;full scheme comparison,not isolated virtualization or LRU-vs-DRRIP causal ablation. Single fixed points,1M+10M,no repeated-run uncertainty. SelectedA/B are victim dispatch counts;pending metadata need not drain. External large files frozen by identity with small files hashed,not full new disk hashes.
+- Known limitations and unknown_or_overlap cases: ordinary and virtual differ in buf/encoding/table hierarchy;full scheme comparison,not isolated virtualization or LRU-vs-DRRIP causal ablation. Single fixed points,{interval},no repeated-run uncertainty. SelectedA/B are victim dispatch counts;pending metadata need not drain. External large files frozen by identity with small files hashed,not full new disk hashes.
 
 ## Final result
 - Final status: ready for authorized launch after dry-run and frozen-input verification
@@ -202,7 +210,8 @@ def prepare(a):
     (root / 'EXPERIMENT.md').write_text(doc)
     shutil.copy2(root / 'EXPERIMENT.md', root / 'validation/preflight.md')
     write(root / 'validation/launch-readiness.json', dict(ready=True, repo=str(repo), binary_sha256=sha,
-          instructions=reference['measurement'], runs=22, authorized_jobs=22, user_direct_launch_authorized=True))
+          instructions=measurement, warmup=warmup, runs=22, authorized_jobs=22,
+          user_direct_launch_authorized=not a.user_launch))
     frozen = [root / 'manifest.json', root / 'scope.json', start]
     for sub in ('configuration', 'runtime', 'validation', 'source-evidence'):
         frozen.extend(p for p in (root / sub).rglob('*') if p.is_file())
@@ -293,6 +302,10 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__); sub = p.add_subparsers(dest='action', required=True)
     s = sub.add_parser('prepare')
     for flag in ('root', 'reference', 'smoke-root', 'gem5'): s.add_argument('--'+flag, type=Path, required=True)
+    s.add_argument('--warmup-insts', type=int, default=1000000)
+    s.add_argument('--measurement-insts', type=int, default=10000000)
+    s.add_argument('--configuration-dir', type=Path, help='Reuse an already frozen configuration tree')
+    s.add_argument('--user-launch', action='store_true', help='Prepare commands only, record user launch requirement')
     s = sub.add_parser('analyze'); s.add_argument('--root', type=Path, required=True)
     s.add_argument('--common-analyzer', type=Path,
                    help='Explicit offline analyzer revision; frozen runtime remains verified and unchanged')

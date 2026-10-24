@@ -71,7 +71,7 @@ def main():
     fig,axes=plt.subplots(2,2,figsize=(13,8))
     for ax,key,title in zip(axes.flat,['l1i_misses_change_pct','icache_stall_cycles_change_pct','l2_inst_misses_change_pct','all_timelyUseful_change_pct'],['L1I demand misses (%)','I-cache stall cycles (%)','CPU instruction L2 misses (%)','FDIP+PDIP timely useful (%)']):
         ax.bar(labels,[r[key] for r in changes]);ax.axhline(0,color='black',linewidth=.6);ax.set_title(title);ax.tick_params(axis='x',labelrotation=55,labelsize=8)
-    fig.suptitle('Virtual configuration vs baseline PDIP; 1M warmup + 10M ROI');fig.tight_layout()
+    fig.suptitle(f"Virtual configuration vs baseline PDIP; {manifest['warmup'] / 1000000:g}M warmup + {manifest['measurement'] / 1000000:g}M ROI");fig.tight_layout()
     for ext in ['png','pdf']:fig.savefig(out/('diagnostics.'+ext),dpi=160)
     plt.close(fig)
     print(json.dumps(report,indent=2))
