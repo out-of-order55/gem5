@@ -93,6 +93,19 @@ def validate_virtual(run, manifest, instructions):
                 'wrong per-core backing geometry')
         require(final[prefix + 'bytes'] == record_bytes *
                 (final[prefix + 'reads'] + final[prefix + 'writes']), 'metadata byte closure')
+    expected_pdip = manifest['expected_pdip_by_arm']['virtual-pdip']
+    if manifest.get('compressed_event_nobuf', False):
+        require(record_bytes == 10 and metadata['capacityRecords'] == 4096 and
+                expected_pdip['source_relative_target_encoding'] and
+                expected_pdip['event_trigger_training'] and
+                not expected_pdip['buffered_trigger_training'] and
+                not expected_pdip['virtual_targets'], 'wrong compressed/event mode')
+        for name in ['trainingEvents', 'targetAddressOverflows', 'targetEncodingVictimEvictions']:
+            metadata[name] = int(final[pdip + '.' + name])
+    if not expected_pdip.get('buffered_trigger_training', True):
+        require(all(final[pdip + '.' + name] == 0 for name in
+                    ['bufferedTriggerObserved', 'bufferedTriggerSelected']),
+                'disabled buffered-trigger path active')
     if record_bytes == 20:
         require(all(final[pdip + '.' + name] == 0 for name in
                     ['bufferedTriggerObserved', 'bufferedTriggerSelected',
@@ -252,13 +265,15 @@ def smoke(args):
     command[1] = '--outdir=' + str(out)
     command += ['--test-insts', '1000000']
     write(out / 'command.json', command)
-    with (out / 'gem5.log').open('w') as stream:
+    with (out / 'smoke.log').open('w') as stream:
         result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, timeout=600,
                                 env={**os.environ, 'M5_PATH': str(Path.cwd().resolve())})
     write(out / 'simulation-exit.json', dict(exit_code=result.returncode))
-    require(result.returncode == 0 and (out / 'gem5.log').read_text().count('end of short instruction test') == 1, 'LRU smoke failed')
+    require(result.returncode == 0 and (out / 'smoke.log').read_text().count('end of short instruction test') == 1, 'LRU smoke failed')
     row, counters = validate_virtual(out, manifest, 1000000)
     require(counters['hits'] > 0 and counters['writes'] > 0 and counters['directPackets'] > 0, 'smoke path coverage missing')
+    if manifest.get('compressed_event_nobuf', False):
+        require(counters['trainingEvents'] > 0, 'compressed training path not exercised')
     write(root / 'validation/lru-smoke.json', dict(passed=True, instructions=row['instructions'], counters=counters,
           replacement='LRURP on all three L2s', binary_sha256=digest(root / 'binary/gem5.fast'),
           scope='bounded correctness only; not a performance measurement'))

@@ -44,6 +44,16 @@ PDIP_PROFILES = {
          "--pdip-target-encoding-payload-bits", "60",
          "--pdip-target-encoding-confidence-bits", "2"),
     ),
+    "compressed-event-nobuf": (
+        512, 8,
+        ("--pdip-training-probability", "25",
+         "--pdip-source-relative-target-encoding",
+         "--pdip-target-encoding-payload-bits", "60",
+         "--pdip-target-encoding-confidence-bits", "2",
+         "--pdip-event-trigger-training",
+         "--no-pdip-target-encoding-usefulness-feedback",
+         "--ptw-cache-size", "32KiB"),
+    ),
     "buffered-va-walk-cache": (
         512, 8,
         ("--pdip-training-probability", "25",

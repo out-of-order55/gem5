@@ -1,0 +1,7 @@
+{
+  "ready": true,
+  "repo": "/data1/GB/gem5",
+  "binary_sha256": "948d7f09067b53d25b3684315b6121058d9d883980e6f76f195c61de6cc10aeb",
+  "reason": "Build, ASan/UBSan record/direct/restore and compressed-event-no-buffer1M FS smoke passed; user formal launch only",
+  "formal_started": false
+}

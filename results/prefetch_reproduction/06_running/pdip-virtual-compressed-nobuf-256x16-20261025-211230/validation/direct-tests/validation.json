@@ -1,0 +1,23 @@
+{
+  "compile_exit": 0,
+  "command": [
+    "/usr/bin/g++",
+    "-std=c++17",
+    "-O1",
+    "-g",
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    "-Isrc",
+    "-Iinclude",
+    "-Ibuild/X86",
+    "-Iext",
+    "/tmp/pdip-compressed-direct-20261025-2117/direct-lookup.cc",
+    "-o",
+    "/tmp/pdip-compressed-direct-20261025-2117/direct-lookup"
+  ],
+  "passed": true,
+  "production_sha256": "89b6637bb668d8cbded7e1f7052637bc2d8f824144ea84a094ac2712e092fec7",
+  "limits": "Actual issueTargets with stubbed backing service/issue; gem5 smoke validates L1I fill.",
+  "exit_code": 0,
+  "output": "PASS retired_ftq_direct=1 no_local_refetch=1 squash_cancel=1 address_space_cancel=1 squash_disabled=1 local_hit=1\n"
+}

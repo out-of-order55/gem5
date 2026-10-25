@@ -1,0 +1,55 @@
+{
+  "workloads": [
+    {
+      "workload": "verilator",
+      "sid": "0"
+    },
+    {
+      "workload": "kafka.final",
+      "sid": "2"
+    },
+    {
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": "2"
+    },
+    {
+      "workload": "tomcat.dacapo-new",
+      "sid": "1"
+    },
+    {
+      "workload": "benchbase-ycsb",
+      "sid": "3"
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": "3"
+    },
+    {
+      "workload": "benchbase-voter",
+      "sid": "3"
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "sid": "1"
+    },
+    {
+      "workload": "benchbase-tatp",
+      "sid": "0"
+    },
+    {
+      "workload": "benchbase-sibench",
+      "sid": "0"
+    },
+    {
+      "workload": "benchbase-noop",
+      "sid": "0"
+    }
+  ],
+  "arms": [
+    "virtual-pdip"
+  ],
+  "runs": 11,
+  "jobs": 16,
+  "warmup": 10000000,
+  "measurement": 100000000
+}

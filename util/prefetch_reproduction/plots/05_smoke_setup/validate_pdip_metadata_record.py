@@ -133,6 +133,8 @@ int main() {
         for (unsigned count = 0; count <= 4; ++count) {
             for (unsigned width = 0; width <= 63; ++width) {
                 Prefetcher::Entry source;
+                source.tag = (count * 137 + width * 17) & 1023;
+                source.nru = (count + width) & 1;
                 source.targetEncodingBits = width;
                 source.metadataKey = {0x400000, 0x1000, 3, false};
                 for (unsigned i = 0; i < count; ++i) {
@@ -155,9 +157,13 @@ int main() {
                 require(record.getBits(2, 10) == source.tag, "tag damaged");
                 require(record.getBits(12, 6) == width, "width damaged");
                 Prefetcher::Entry restored;
+                restored.tag = source.tag ^ 1023;
+                restored.nru = !source.nru;
                 restored.metadataKey = source.metadataKey;
                 restored.generation = source.generation;
                 p.unpackMetadata(restored, record);
+                require(restored.tag == source.tag && restored.nru == source.nru,
+                        "unpack lost tag or replacement state");
                 require(restored.targets.size() == count, "unpack lost targets");
                 require(restored.targetEncodingBits == width, "unpack width");
                 require(!restored.dirty, "restored row remains dirty");
@@ -169,6 +175,12 @@ int main() {
                     const auto &a = source.targets[i], &b = restored.targets[i];
                     require(a.address == b.address && a.mask == b.mask &&
                         a.confidence == b.confidence, "target payload changed");
+                    for (uint64_t trigger : {uint64_t(0x400000),
+                                             uint64_t(0xffff800012340000)}) {
+                        require(p.targetAddress(restored, b, trigger) ==
+                                (((trigger >> 6) ^ a.address) << 6),
+                                "compressed VA recovery changed");
+                    }
                 }
                 samples[count] = record;
                 ++roundtrips;
