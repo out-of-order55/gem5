@@ -79,8 +79,25 @@ def validate_virtual(run, manifest, instructions):
     metadata = {name: int(final[l2 + '.pdipMetadata.' + name]) for name in
                 ['reads', 'hits', 'misses', 'writes', 'reservedBytes', 'serializedRecordBytes', 'capacityRecords']}
     require(metadata['reads'] == metadata['hits'] + metadata['misses'], 'metadata read closure')
-    require(metadata['reservedBytes'] == 40960 and metadata['serializedRecordBytes'] == 10 and
-            metadata['capacityRecords'] == 4096, 'wrong backing geometry')
+    record_bytes = manifest.get('metadata_record_bytes', 10)
+    require(metadata['reservedBytes'] == 40960 and
+            metadata['serializedRecordBytes'] == record_bytes and
+            metadata['capacityRecords'] == (40960 // record_bytes // 16) * 16,
+            'wrong backing geometry')
+    for cache in hierarchy['l2caches']:
+        prefix = cache['path'] + '.pdipMetadata.'
+        require(final[prefix + 'serializedRecordBytes'] == record_bytes and
+                final[prefix + 'logicalRecordBits'] == (152 if record_bytes == 20 else 78) and
+                final[prefix + 'reservedBytes'] == 40960 and
+                final[prefix + 'capacityRecords'] == (40960 // record_bytes // 16) * 16,
+                'wrong per-core backing geometry')
+        require(final[prefix + 'bytes'] == record_bytes *
+                (final[prefix + 'reads'] + final[prefix + 'writes']), 'metadata byte closure')
+    if record_bytes == 20:
+        require(all(final[pdip + '.' + name] == 0 for name in
+                    ['bufferedTriggerObserved', 'bufferedTriggerSelected',
+                     'targetEncodingVictimEvictions', 'targetEncodingMissingTriggerPaddr']),
+                'disabled buffer/encoding path active')
     virtual = pdip + '.virtualMetadata.'
     for name in ['directResponses', 'directHits', 'directMisses', 'directIssued', 'directSquashed',
                  'directContextChanged', 'directWithoutFtq', 'directPackets', 'directFills', 'negativeHits',

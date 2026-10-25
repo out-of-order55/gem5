@@ -1,0 +1,224 @@
+--- a/src/mem/cache/pdip_metadata.hh
++++ b/src/mem/cache/pdip_metadata.hh
+@@ -27,6 +27,10 @@
+ // assigned anew when a row is restored into the L1 table. This layout is not
+ // compatible with the old, truncated two-bit count format.
+ constexpr unsigned PdipMetadataRecordBytes = 10;
++// Raw mode retains two complete VAs, four mask bits and two confidence bits
++// per target. A 16-bit serialized header rounds the 156-bit record to 20B.
++constexpr unsigned PdipRawRecordBits = 152;
++constexpr unsigned PdipRawRecordBytes = 20;
+ 
+ struct PdipMetadataKey
+ {
+@@ -60,7 +64,8 @@
+ // bits 18..77 target payload, bits 78..79 target-count[1:0].
+ struct PdipMetadataRecord
+ {
+-    std::array<uint8_t, PdipMetadataRecordBytes> bytes{};
++    // Transport envelope only; encoded backing still occupies exactly 10B.
++    std::array<uint8_t, PdipRawRecordBytes> bytes{};
+     uint64_t getBits(unsigned offset, unsigned size) const
+     {
+         uint64_t v = 0;
+--- a/src/mem/cache/pdip_metadata.cc
++++ b/src/mem/cache/pdip_metadata.cc
+@@ -21,7 +21,7 @@
+       ADD_STAT(bytes, statistics::units::Byte::get(), "Metadata port bytes"),
+       ADD_STAT(reservedBytes, statistics::units::Byte::get(), "Reserved data bytes"),
+       ADD_STAT(logicalRecordBits, statistics::units::Bit::get(),
+-               "Baseline logical PDIP row width"),
++               "Configured logical PDIP row width"),
+       ADD_STAT(serializedRecordBytes, statistics::units::Byte::get(),
+                "Virtualization envelope bytes per record"),
+       ADD_STAT(capacityRecords, statistics::units::Count::get(),
+@@ -31,6 +31,17 @@
+ {
+     logicalRecordBits = PdipBaselineRecordBits;
+     serializedRecordBytes = PdipMetadataRecordBytes;
++}
++
++void
++BaseCache::configurePdipMetadataRecord(bool raw_targets)
++{
++    fatal_if(!metadataBlocks.empty() || !pdipMetadataIdle(),
++             "PDIP record layout must be configured before reserving backing");
++    metadataRecordBytes = raw_targets ? PdipRawRecordBytes : PdipMetadataRecordBytes;
++    metadataLogicalRecordBits = raw_targets ? PdipRawRecordBits : PdipBaselineRecordBits;
++    metadataStats.logicalRecordBits = metadataLogicalRecordBits;
++    metadataStats.serializedRecordBytes = metadataRecordBytes;
+ }
+ 
+ bool
+@@ -80,11 +91,11 @@
+         if (!writeBuffer.isEmpty())
+             return false;
+     }
+-    metadataAges.assign((bytes / PdipMetadataRecordBytes), 0);
++    metadataAges.assign(pdipMetadataRecordCapacity(bytes), 0);
+     for (auto *blk : metadataBlocks)
+         std::memset(blk->data, 0, blkSize);
+     metadataStats.reservedBytes = bytes;
+-    const unsigned slots = bytes / PdipMetadataRecordBytes;
++    const unsigned slots = pdipMetadataRecordCapacity(bytes);
+     metadataStats.capacityRecords = slots;
+     metadataKeys.assign(slots, {});
+     metadataValid.assign(slots, false);
+@@ -118,8 +129,7 @@
+     }
+     auto request = std::move(metadataRequests.front());
+     metadataRequests.pop_front();
+-    const unsigned slots = metadataBlocks.size() * blkSize * 8 /
+-        (PdipMetadataRecordBytes * 8);
++    const unsigned slots = pdipMetadataRecordCapacity(metadataBlocks.size() * blkSize);
+     const unsigned sets = slots / 16;
+     const unsigned first = (request.key.hash() % sets) * 16;
+     unsigned slot = first, victim = first;
+@@ -150,7 +160,7 @@
+     }
+     if (hit || request.write)
+         metadataAges[slot] = ++metadataAge;
+-    metadataStats.bytes += PdipMetadataRecordBytes;
++    metadataStats.bytes += metadataRecordBytes;
+     ++metadataInflight;
+     const Tick done = clockEdge((sequentialAccess ?
+         lookupLatency + dataLatency : std::max(lookupLatency, dataLatency)) +
+@@ -170,8 +180,8 @@
+ BaseCache::readPdipMetadataRecord(unsigned slot) const
+ {
+     PdipMetadataRecord record;
+-    const unsigned bit_base = slot * PdipMetadataRecordBytes * 8;
+-    for (unsigned bit = 0; bit < PdipMetadataRecordBytes * 8; ++bit) {
++    const unsigned bit_base = slot * metadataRecordBytes * 8;
++    for (unsigned bit = 0; bit < metadataRecordBytes * 8; ++bit) {
+         const unsigned absolute = bit_base + bit;
+         const unsigned byte = absolute / 8;
+         const unsigned bit_in_byte = absolute % 8;
+@@ -186,8 +196,8 @@
+ BaseCache::writePdipMetadataRecord(unsigned slot,
+     const PdipMetadataRecord &record)
+ {
+-    const unsigned bit_base = slot * PdipMetadataRecordBytes * 8;
+-    for (unsigned bit = 0; bit < PdipMetadataRecordBytes * 8; ++bit) {
++    const unsigned bit_base = slot * metadataRecordBytes * 8;
++    for (unsigned bit = 0; bit < metadataRecordBytes * 8; ++bit) {
+         const unsigned absolute = bit_base + bit;
+         const unsigned byte = absolute / 8;
+         const unsigned bit_in_byte = absolute % 8;
+--- a/src/mem/cache/base.hh
++++ b/src/mem/cache/base.hh
+@@ -1192,6 +1192,9 @@
+     bool pdipMetadataAccess(const PdipMetadataKey &key,
+         PdipMetadataResult write, PdipMetadataCallback callback);
+     bool resizePdipMetadata(unsigned bytes);
++    void configurePdipMetadataRecord(bool raw_targets);
++    unsigned pdipMetadataRecordCapacity(unsigned bytes) const
++    { return (bytes / metadataRecordBytes / 16) * 16; }
+     unsigned pdipMetadataSize() const { return metadataActiveBytes; }
+     unsigned pdipCacheSize() const { return tags->getSize(); }
+     bool pdipMetadataIdle() const
+@@ -1212,6 +1215,8 @@
+     unsigned metadataInflight = 0;
+     Tick metadataNormalUntil = 0;
+     unsigned metadataActiveBytes = 0;
++    unsigned metadataRecordBytes = PdipMetadataRecordBytes;
++    unsigned metadataLogicalRecordBits = PdipBaselineRecordBits;
+     EventFunctionWrapper metadataEvent{
+         [this] { servicePdipMetadata(); }, name() + ".pdipMetadata", false, 10};
+     void servicePdipMetadata();
+--- a/src/mem/cache/base.cc
++++ b/src/mem/cache/base.cc
+@@ -177,10 +177,10 @@
+ {
+     ClockedObject::preDumpStats();
+     metadataStats.reservedBytes = metadataBlocks.size() * blkSize;
+-    metadataStats.logicalRecordBits = PdipBaselineRecordBits;
+-    metadataStats.serializedRecordBytes = PdipMetadataRecordBytes;
+-    metadataStats.capacityRecords = metadataBlocks.size() * blkSize /
+-        PdipMetadataRecordBytes;
++    metadataStats.logicalRecordBits = metadataLogicalRecordBits;
++    metadataStats.serializedRecordBytes = metadataRecordBytes;
++    metadataStats.capacityRecords =
++        pdipMetadataRecordCapacity(metadataBlocks.size() * blkSize);
+     if (mshrTrace) mshrTrace->boundary("dump");
+     if (capacityTrace) capacityTrace->boundary("dump");
+ }
+--- a/src/mem/cache/prefetch/pdip.cc
++++ b/src/mem/cache/prefetch/pdip.cc
+@@ -151,10 +151,15 @@
+     fatal_if(sourceVirtualization && (!p.local_assoc ||
+         p.local_entries % p.local_assoc || !p.local_entries),
+         "PDIP local entries must be nonzero and divisible by associativity");
+-    fatal_if(sourceVirtualization && (!sourceRelativeTargetEncoding ||
++    fatal_if(sourceVirtualization && ((!sourceRelativeTargetEncoding &&
++        !p.virtual_targets) ||
+         useTriggerPosition ||
+         (pdipKeyMode != "baseline" && pdipKeyMode != "unified-trigger")),
+-        "Source virtualization requires line-key source-relative targets");
++        "Source virtualization requires line-key encoded or raw VA targets");
++    fatal_if(sourceVirtualization && !sourceRelativeTargetEncoding &&
++        (targetsPerEntry != 2 || targetMaskBits != 4 ||
++         targetEncodingConfidenceBits != 2),
++        "Raw VA virtualization requires two targets, 4 mask bits and 2 confidence bits");
+     if (!p.phr_stability_db.empty()) {
+         fatal_if(!eventTriggerTraining && !bufferedTriggerTraining,
+                  "PHR monitor requires event-trigger or "
+--- a/src/mem/cache/prefetch/pdip_virtual.cc
++++ b/src/mem/cache/prefetch/pdip_virtual.cc
+@@ -51,6 +51,7 @@
+     if (!sourceVirtualization)
+         return;
+     fatal_if(!fecCache, "Source-virtualized PDIP requires registered L2 backing cache");
++    fecCache->configurePdipMetadataRecord(!sourceRelativeTargetEncoding);
+     metadataReconfiguring = true;
+     scheduleMetadata();
+ }
+@@ -78,6 +79,20 @@
+ PdipMetadataRecord
+ PriorityDirectedPrefetcher::packMetadata(const Entry &entry) const
+ {
++    if (!sourceRelativeTargetEncoding) {
++        panic_if(entry.targets.size() > 2, "Too many raw PDIP targets");
++        PdipMetadataRecord record;
++        record.putBits(0, 3, entry.targets.size());
++        record.putBits(3, 1, entry.nru);
++        record.putBits(4, 10, entry.tag);
++        unsigned bit = 16;
++        for (const auto &target : entry.targets) {
++            record.putBits(bit, 64, target.address); bit += 64;
++            record.putBits(bit, 4, target.mask); bit += 4;
++            record.putBits(bit, 2, target.confidence); bit += 2;
++        }
++        return record;
++    }
+     // The count needs three bits, while the payload must stay within the
+     // fixed 60-bit region. Check before any write can run past the record.
+     panic_if(entry.targets.size() > 4 || entry.targetEncodingBits > 63 ||
+@@ -107,6 +122,27 @@
+ PriorityDirectedPrefetcher::unpackMetadata(Entry &entry,
+     const PdipMetadataRecord &record)
+ {
++    if (!sourceRelativeTargetEncoding) {
++        const unsigned count = record.getBits(0, 3);
++        panic_if(count > 2, "Corrupt raw PDIP metadata target count");
++        entry.nru = record.getBits(3, 1);
++        entry.tag = record.getBits(4, 10);
++        entry.targetEncodingBits = 0;
++        entry.targets.clear();
++        unsigned bit = 16;
++        for (unsigned i = 0; i < count; ++i) {
++            Target target;
++            target.address = record.getBits(bit, 64); bit += 64;
++            target.mask = record.getBits(bit, 4); bit += 4;
++            target.confidence = record.getBits(bit, 2); bit += 2;
++            entry.targets.push_back(target);
++        }
++        entry.measurement = createEntryMeasurement();
++        entry.measurement->metadataKey = entry.metadataKey;
++        entry.measurement->generation = entry.generation;
++        entry.dirty = false;
++        return;
++    }
+     panic_if(!record.targetLayoutValid(targetMaskBits,
+         targetEncodingConfidenceBits, targetEncodingPayloadBits),
+         "Corrupt PDIP metadata target layout");

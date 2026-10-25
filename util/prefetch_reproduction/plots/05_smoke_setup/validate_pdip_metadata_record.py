@@ -42,6 +42,7 @@ class BaseCache {
   public:
     struct Block { uint8_t data[64]; };
     const unsigned blkSize = 64;
+    unsigned metadataRecordBytes = PdipMetadataRecordBytes;
     std::array<Block, 640> blocks;
     std::vector<Block *> metadataBlocks;
     BaseCache() { for (auto &b : blocks) metadataBlocks.push_back(&b); }
@@ -54,7 +55,6 @@ class PriorityDirectedPrefetcher {
     struct Target {
         uint64_t address = 0, mask = 0;
         uint8_t confidence = 0;
-        unsigned dictionaryId = 0;
     };
     struct Measurement { PdipMetadataKey metadataKey; uint32_t generation; };
     using EntryMeasurementPtr = std::shared_ptr<Measurement>;
@@ -73,12 +73,10 @@ class PriorityDirectedPrefetcher {
     bool sourceRelativeTargetEncoding = true;
     bool targetEncodingUsefulnessFeedback = true, sourceVirtualization = true;
     bool metadataEnabled = true, metadataReconfiguring = false;
-    bool metadataReplay = false, targetDictionaryEnabled = false;
+    bool metadataReplay = false;
     unsigned lBlkSize = 6;
     PdipMetadataKey metadataOperationKey;
     Entry *feedbackEntry = nullptr;
-    struct Dictionary { Addr address(unsigned) const { return 0; } };
-    std::unique_ptr<Dictionary> targetDictionary;
     struct { unsigned pausedOperations = 0, staleFeedback = 0; } virtualStats;
     struct {
         unsigned targetEncodingConfidenceIncrements = 0;
@@ -128,7 +126,7 @@ void require(bool ok, const char *what) {
 }
 int main() {
     try {
-        static_assert(sizeof(PdipMetadataRecord) == 10);
+        static_assert(sizeof(PdipMetadataRecord) == gem5::PdipRawRecordBytes);
         Prefetcher p;
         unsigned roundtrips = 0, rejected = 0, slotChecks = 0;
         std::array<PdipMetadataRecord, 5> samples;
@@ -220,7 +218,7 @@ int main() {
         for (unsigned slot = 0; slot < 4096; ++slot) {
             auto record = samples[slot % 5];
             cache.writePdipMetadataRecord(slot, record);
-            std::copy(record.bytes.begin(), record.bytes.end(),
+            std::copy(record.bytes.begin(), record.bytes.begin() + gem5::PdipMetadataRecordBytes,
                       expected.begin() + slot * 10);
             require(cache.readPdipMetadataRecord(slot).bytes == record.bytes,
                     "L2 record roundtrip failed");
