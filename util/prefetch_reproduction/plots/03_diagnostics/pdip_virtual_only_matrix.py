@@ -257,17 +257,52 @@ def smoke(args):
     print(json.dumps(dict(passed=True, smoke='virtual-only LRU, 1M instructions', formal_started=False)))
 
 
+def validate_wrapper_scope(root, manifest, status):
+    """Accept formal scope without changing the historical wrapper record."""
+    require(status['exit_code'] == 0 and status.get('ended_at') and
+            status['expected_runs'] == 11, 'wrapper did not finish successfully')
+    progress = status['progress']
+    formal = {str(Path(e['run_output']).resolve().relative_to(root) / 'gem5.log')
+              for e in manifest['runs']}
+    runs = progress['runs']
+    require(len({r['path'] for r in runs}) == len(runs), 'duplicate wrapper log')
+    observed = {r['path']: r['state'] for r in runs}
+    require(all(observed.get(p) == 'complete' for p in formal), 'wrapper formal run incomplete')
+    extras = set(observed) - formal
+    require(progress['complete'] == 11 and progress['failed'] == 0 and
+            progress['pending'] == 0 and progress['discovered'] == len(runs), 'wrapper counts mismatch')
+    if extras:
+        require(extras == {'validation/lru-smoke/gem5.log'} and
+                status['state'] == 'incomplete' and progress['incomplete'] == 1 and
+                len(runs) == 12 and observed[next(iter(extras))] == 'incomplete',
+                'unexplained wrapper scope discrepancy')
+        smoke = root / next(iter(extras))
+        log = smoke.read_text()
+        require(log.count('end of short instruction test') == 1 and
+                'end of SimPoint interval' not in log, 'unexpected smoke marker')
+        evidence = json.loads((root / 'validation/lru-smoke.json').read_text())
+        require(evidence['passed'] and evidence['binary_sha256'] == manifest['binary_sha256'],
+                'smoke validation missing')
+    else:
+        require(status['state'] == 'complete' and progress['incomplete'] == 0 and len(runs) == 11,
+                'wrapper incomplete')
+    return dict(original_state=status['state'], original_progress={k: v for k, v in progress.items() if k != 'runs'},
+                excluded_validation_logs=sorted(extras), formal_logs=sorted(formal),
+                original_status_sha256=digest(root / 'run-status.json'),
+                method='manifest formal scope; all original per-run/config/hash/lifecycle gates retained')
+
+
 def analyze(args):
     root = args.root.resolve()
     manifest = verify_inputs(root)
     status = json.loads((root / 'run-status.json').read_text())
-    require(status['state'] == 'complete' and status['exit_code'] == 0 and
-            status['progress']['complete'] == status['progress']['discovered'] == 11, 'accept all eleven before reporting')
+    wrapper_scope = validate_wrapper_scope(root, manifest, status)
     require(manifest['arms'] == ['virtual-pdip'] and len(manifest['runs']) == 11, 'wrong experiment arms')
     procs = subprocess.check_output(['ps', '-eo', 'pid,comm,args'], text=True)
     residual = [line for line in procs.splitlines() if root.name in line and len(line.split(None, 2)) == 3 and
                 (line.split(None, 2)[1] == 'gem5.fast' or
-                 ('python' in line.split(None, 2)[1] and 'runtime/run_pdip_virtual_matrix.py' in line))]
+                 ('python' in line.split(None, 2)[1] and
+                  any(name in line for name in ['runtime/run_pdip_virtual_matrix.py', 'run_experiment.py run'])))]
     require(not residual, 'runner/gem5 processes remain')
     require({p.parent.resolve() for p in (root / 'formal').rglob('gem5.log')} ==
             {Path(e['run_output']).resolve() for e in manifest['runs']}, 'wrong formal output scope')
@@ -303,17 +338,22 @@ def analyze(args):
     comparison = [dict(workload=r['workload'], sid=r['sid'], virtual_ipc=r['ipc'],
                       archived_fdip_ipc=baseline['fdip'][(r['workload'], str(r['sid']))],
                       archived_pdip_ipc=baseline['pdip'][(r['workload'], str(r['sid']))],
+                      ratio_pdip_vs_fdip=baseline['pdip'][(r['workload'], str(r['sid']))] / baseline['fdip'][(r['workload'], str(r['sid']))],
                       ratio_vs_archived_fdip=r['ipc'] / baseline['fdip'][(r['workload'], str(r['sid']))],
                       ratio_vs_archived_pdip=r['ipc'] / baseline['pdip'][(r['workload'], str(r['sid']))]) for r in rows]
     gm = {key: math.exp(sum(math.log(r[key]) for r in comparison) / 11) for key in
-          ['ratio_vs_archived_fdip', 'ratio_vs_archived_pdip']}
+          ['ratio_pdip_vs_fdip', 'ratio_vs_archived_fdip', 'ratio_vs_archived_pdip']}
     comparison.append(dict(workload='GeoMean', sid='', virtual_ipc='', archived_fdip_ipc='', archived_pdip_ipc='', **gm))
     out = root / 'analysis'
     out.mkdir(exist_ok=True)
     for name, data in [('performance.csv', rows), ('metadata.csv', metadata), ('archived-comparison.csv', comparison)]:
         save_csv(out / name, data)
     write(out / 'validation.json', dict(accepted=11, total=11, binary_sha256=manifest['binary_sha256'],
-          residual_processes=residual, baseline_comparison='Descriptive cross-version only; see baseline-reference/limitations.json'))
+          residual_processes=residual, wrapper_scope=wrapper_scope,
+          validated_at=datetime.now().astimezone().isoformat(),
+          analyzer_sha256=digest(Path(__file__)),
+          frozen_analyzer_sha256=digest(root / 'runtime' / Path(__file__).name),
+          baseline_comparison='Descriptive cross-version only; see baseline-reference/limitations.json'))
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -323,6 +363,17 @@ def analyze(args):
     ax.set_title('Virtual PDIP / LRU; 10M warmup +100M ROI'); ax.tick_params(axis='x', labelrotation=40)
     fig.tight_layout()
     for ext in ['png', 'pdf']: fig.savefig(out / ('IPC.' + ext), dpi=160)
+    plt.close(fig)
+    fig, ax = plt.subplots(figsize=(12, 4.5))
+    for arm, key, offset in [('FDIP', None, -.25), ('PDIP', 'ratio_pdip_vs_fdip', 0),
+                             ('Virtual PDIP', 'ratio_vs_archived_fdip', .25)]:
+        ax.bar([i + offset for i in range(12)],
+               [r[key] if key else 1 for r in comparison], .25, label=arm)
+    ax.set_xticks(range(12), labels + ['GeoMean'], rotation=40, ha='right')
+    ax.axhline(1, color='black', linewidth=.6); ax.legend(); ax.set_ylabel('IPC / archived FDIP IPC')
+    ax.set_title('10M warmup +100M ROI; cross-version comparison (binary/PTW/config differ)')
+    fig.tight_layout()
+    for ext in ['png', 'pdf']: fig.savefig(out / ('three-arm-normalized.' + ext), dpi=160)
     plt.close(fig)
     fig, ax = plt.subplots(figsize=(12, 4.5))
     for arm, offset in [('fdip', -.2), ('pdip', .2)]:
