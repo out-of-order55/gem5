@@ -120,7 +120,24 @@ def validate_virtual(run, manifest, instructions):
     require(metadata['directHits'] == metadata['directIssued'] + metadata['directSquashed'] + metadata['directContextChanged'], 'direct outcome closure')
     require(metadata['directWithoutFtq'] <= metadata['directIssued'], 'direct no-FTQ bound')
     require(metadata['retryAtReset'] + metadata['retryEnqueued'] == metadata['retryDequeued'] + metadata['retryAtDump'], 'retry closure')
-    require(final[pdip + '.tableEntryCapacityAtDump'] == 512, 'wrong local table capacity')
+    local_entries = manifest.get('local_entries', 512)
+    for l1 in hierarchy['l1icaches']:
+        owner = l1['prefetcher']['prefetchers'][1]['path']
+        require(final[owner + '.tableEntryCapacityAtDump'] == local_entries,
+                'wrong local table capacity')
+        if local_entries == 0:
+            require(final[owner + '.tableEntriesResidentAtDump'] == 0,
+                    'direct L2 retained a local row')
+            for name in ['localReplacements', 'dirtyEvictions', 'negativeHits',
+                         'writebackBypasses']:
+                require(final[owner + '.virtualMetadata.' + name] == 0,
+                        'direct L2 used a local cache/bypass: ' + name)
+            require(final[owner + '.predictorHits'] ==
+                    final[owner + '.virtualMetadata.directIssued'],
+                    'direct L2 predictor hit bypassed L2 lookup')
+            require(final[owner + '.prefetchMetricsV2.dequeued'] ==
+                    final[owner + '.virtualMetadata.directPackets'],
+                    'direct L2 packet lacks direct lookup provenance')
     for name in manifest['removed_historical_zero_stats']:
         require(virtual + name not in final, 'removed counter reappeared')
     require(final[virtual + 'staleFeedback'] == 0, 'unexpected stale feedback')

@@ -1,0 +1,27 @@
+{
+  "compile_command": [
+    "/usr/bin/g++",
+    "-std=c++17",
+    "-O1",
+    "-g",
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    "-Isrc",
+    "-Iinclude",
+    "-Ibuild/X86",
+    "-Iext",
+    "/tmp/pdip-direct-l2-record-20261025-2312/record-fixture.cc",
+    "-o",
+    "/tmp/pdip-direct-l2-record-20261025-2312/record-fixture"
+  ],
+  "compile_exit": 0,
+  "source_sha256": {
+    "src/mem/cache/prefetch/pdip_virtual.cc": "9e1dcfb0e31957cca14dab0e44d611cc6539224b22f7f5eb0bfb2486830e5e93",
+    "src/mem/cache/pdip_metadata.cc": "872920580c4ab399f67aef754acfb949c32163fe2de662972659fd3197bed34e",
+    "src/mem/cache/pdip_metadata.hh": "6cbd735014987d996d5effd0cf9325a0912714bf364c6f073cc4213eb22243d8",
+    "src/mem/cache/prefetch/pdip.cc": "c3c7d71ab0e30dd76f4dc852660b622fa84024d3b54e0b786d62864ffc4ba832"
+  },
+  "passed": true,
+  "test_exit": 0,
+  "output": "PASS roundtrips=169 rejected=160 slots=4096 crossing=512 feedback_checks=6 record_bytes=10\n"
+}

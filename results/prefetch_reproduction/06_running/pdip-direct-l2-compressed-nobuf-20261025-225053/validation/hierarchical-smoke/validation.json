@@ -1,0 +1,33 @@
+{
+  "passed": true,
+  "instructions": 1000002,
+  "counters": {
+    "reads": 169871,
+    "hits": 1513,
+    "misses": 168358,
+    "writes": 208,
+    "reservedBytes": 40960,
+    "serializedRecordBytes": 10,
+    "capacityRecords": 4096,
+    "trainingEvents": 1069,
+    "targetAddressOverflows": 67,
+    "targetEncodingVictimEvictions": 47,
+    "directResponses": 1341698,
+    "directHits": 2631,
+    "directMisses": 1339067,
+    "directIssued": 1663,
+    "directSquashed": 968,
+    "directContextChanged": 0,
+    "directWithoutFtq": 0,
+    "directPackets": 226,
+    "directFills": 125,
+    "negativeHits": 1078978,
+    "lookupDropped": 715,
+    "retryAtReset": 0,
+    "retryEnqueued": 0,
+    "retryDequeued": 0,
+    "retryAtDump": 0
+  },
+  "binary_sha256": "3b202a4ed46e058553905574f3b0e58da1613a7188633eea871d2d07dea58538",
+  "local_entries": 512
+}

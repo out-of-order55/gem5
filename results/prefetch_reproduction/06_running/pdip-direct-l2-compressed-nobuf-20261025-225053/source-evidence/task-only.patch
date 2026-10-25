@@ -1,0 +1,269 @@
+--- a/util/prefetch_reproduction/run_prefetchers.py
++++ b/util/prefetch_reproduction/run_prefetchers.py
+@@ -225 +225 @@
+-                        help="Virtualized PDIP L1 entries (default: 512).")
++                        help="Virtualized PDIP local entries; 0 selects direct L2 (default: 512).")
+@@ -287,2 +287,2 @@
+-        if args.pdip_local_entries < 1 or args.pdip_local_assoc < 1:
+-            parser.error("virtualized PDIP local dimensions must be positive")
++        if args.pdip_local_entries < 0 or args.pdip_local_assoc < 1:
++            parser.error("local entries must be nonnegative and associativity positive")
+--- a/util/prefetch_reproduction/plots/03_diagnostics/pdip_virtual_only_matrix.py
++++ b/util/prefetch_reproduction/plots/03_diagnostics/pdip_virtual_only_matrix.py
+@@ -123 +123,18 @@
+-    require(final[pdip + '.tableEntryCapacityAtDump'] == 512, 'wrong local table capacity')
++    local_entries = manifest.get('local_entries', 512)
++    for l1 in hierarchy['l1icaches']:
++        owner = l1['prefetcher']['prefetchers'][1]['path']
++        require(final[owner + '.tableEntryCapacityAtDump'] == local_entries,
++                'wrong local table capacity')
++        if local_entries == 0:
++            require(final[owner + '.tableEntriesResidentAtDump'] == 0,
++                    'direct L2 retained a local row')
++            for name in ['localReplacements', 'dirtyEvictions', 'negativeHits',
++                         'writebackBypasses']:
++                require(final[owner + '.virtualMetadata.' + name] == 0,
++                        'direct L2 used a local cache/bypass: ' + name)
++            require(final[owner + '.predictorHits'] ==
++                    final[owner + '.virtualMetadata.directIssued'],
++                    'direct L2 predictor hit bypassed L2 lookup')
++            require(final[owner + '.prefetchMetricsV2.dequeued'] ==
++                    final[owner + '.virtualMetadata.directPackets'],
++                    'direct L2 packet lacks direct lookup provenance')
+--- a/util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_restore_repair.py
++++ b/util/prefetch_reproduction/plots/05_smoke_setup/validate_pdip_restore_repair.py
+@@ -40,0 +41,58 @@
++        P p;p.tableSets=0;unsigned received=0;
++        p.restoreMetadata(a,{},[&](const P::Entry &e){require(e.payload==7,"direct read payload");++received;});
++        p.serviceMetadata();p.backing.complete(record(7));
++        require(received==1 && p.rows.empty() && !p.metadataUpdateEntry,"direct lookup retained row");
++        p.restoreMetadata(a,{},[&](const P::Entry &e){require(e.payload==9,"stale direct row");++received;});
++        require(received==1,"second lookup bypassed L2");
++        p.serviceMetadata();p.backing.complete(record(9));
++        require(received==2 && p.backing.reads==2 && p.allocationCalls==0,"direct lookup did not reread L2");
++        check(p,"direct_L2_each_lookup_reads_again_no_local_row");
++    }
++    {
++        P p;p.tableSets=0;
++        for(unsigned i=0;i<2;++i){p.restoreMetadata(a,{},[](const P::Entry &){});p.serviceMetadata();p.backing.completeMisses();}
++        require(p.backing.reads==2 && p.metadataMisses.empty() && p.virtualStats.negativeHits==0,"direct mode retained negative cache");
++        check(p,"direct_L2_absence_has_no_negative_cache");
++    }
++    {
++        P p;p.tableSets=0;unsigned updates=0,received=0;
++        auto update=[&]{auto *e=p.findMetadata(a);require(e && p.metadataReplay,"direct transient update row missing");++e->payload;e->dirty=true;++updates;};
++        p.restoreMetadata(a,update,{},true);p.restoreMetadata(a,update,{},true);
++        p.restoreMetadata(a,{},[&](const P::Entry &e){require(e.payload==12,"merged lookup snapshot changed");++received;});
++        p.serviceMetadata();p.backing.complete(record(12));
++        require(updates==2 && received==1 && p.rows.empty() && !p.metadataUpdateEntry &&
++                p.metadataWritebacks.at(a).record.getBits(18,6)==14,"merged update lost write or retained row");
++        p.restoreMetadata(a,{},[&](const P::Entry &e){require(e.payload==14,"newest L2 write lost");++received;});
++        require(received==1,"lookup bypassed pending write");
++        p.serviceMetadata();
++        require(p.backing.reads==1 && p.backing.completions.size()==1,"same-key read raced write");
++        p.backing.completeMisses();p.serviceMetadata();
++        require(p.backing.reads==2,"lookup failed after write completion");
++        p.backing.complete(record(14));
++        require(received==2 && p.virtualStats.writebackBypasses==0 && p.virtualStats.writes==1 &&
++                p.virtualStats.dirtyEvictions==0 && p.allocationCalls==0,"direct write closure failure");
++        check(p,"direct_L2_merged_updates_serialize_next_lookup");
++    }
++    {
++        P p;p.tableSets=0;unsigned applied=0;
++        p.restoreMetadata(a,[&]{auto *e=p.findMetadata(a);require(e && e->payload==0,"new transient row missing");e->dirty=true;e->payload=21;++applied;},{},true);
++        p.serviceMetadata();p.backing.completeMisses();
++        require(applied==1 && p.metadataWritebacks.at(a).record.getBits(18,6)==21 && p.rows.empty(),"direct training miss did not write L2");
++        check(p,"direct_L2_training_miss_creates_only_L2_record");
++    }
++    {
++        P p;p.tableSets=0;p.backing.live.insert(pb);
++        p.sourceMetadataFill(p.snapshot(a.source,b.source,nullptr),pb);
++        require(p.metadataResidencies.empty() && p.metadataPending.empty() && p.rows.empty(),"direct mode retained residency cache");
++        check(p,"direct_L2_fill_has_no_residency_cache");
++    }
++    {
++        P p;p.tableSets=0;unsigned applied=0;
++        for(unsigned i=0;i<64;++i){auto k=a;k.source+=64*i;p.metadataWritebacks[k].record=record(i);}
++        p.restoreMetadata(b,[&]{++applied;},{},true);
++        require(p.metadataRetries.size()==1 && p.metadataPending.empty(),"direct combined queue bound");
++        p.serviceMetadata();p.backing.completeMisses();p.serviceMetadata();p.backing.completeMisses();
++        require(applied==1 && p.metadataRetries.empty(),"direct write backpressure lost update");
++        check(p,"direct_L2_write_backpressure_preserves_training");
++    }
++    {
+@@ -350,0 +409,2 @@
++    unsigned tableSets=64, metadataGeneration=0;
++    std::optional<Entry> metadataUpdateEntry;
+@@ -366,0 +427,14 @@
++    prefix = prefix.replace("PdipMetadataKey metadataKey;\n    };", """PdipMetadataKey metadataKey;
++        Addr tag=0; unsigned generation=0;
++        struct Measurement { PdipMetadataKey metadataKey; unsigned generation=0; };
++        std::shared_ptr<Measurement> measurement;
++    };""", 1)
++    prefix = prefix.replace("    Entry *findMetadata(const PdipMetadataKey &key) {", """
++    Addr tag(Addr source) {return (source>>15)&1023;}
++    auto createEntryMeasurement() {return std::make_shared<Entry::Measurement>();}
++    void completeDirectMetadataRead(const PdipMetadataKey &, PdipMetadataResult,
++        std::vector<MetadataUpdate>, std::vector<std::function<void(const Entry &)>>);
++    Entry *findMetadata(const PdipMetadataKey &key) {
++        if (!tableSets) return metadataReplay && metadataUpdateEntry &&
++            metadataUpdateEntry->metadataKey==key ? &*metadataUpdateEntry : nullptr;
++    """)
+@@ -374 +448 @@
+-                     "deliverMetadataUpdate", "writebackMetadata", "sourceMetadataFill",
++                     "deliverMetadataUpdate", "completeDirectMetadataRead", "writebackMetadata", "sourceMetadataFill",
+--- a/gem5-configs/util/arguments.py
++++ b/gem5-configs/util/arguments.py
+@@ -338 +338,2 @@
+-parser.add_argument("--pdip-local-entries", type=int, default=512)
++parser.add_argument("--pdip-local-entries", type=int, default=512,
++                    help="Local metadata entries; 0 selects direct L2 virtualization.")
+--- a/src/mem/cache/prefetch/Prefetcher.py
++++ b/src/mem/cache/prefetch/Prefetcher.py
+@@ -894 +894 @@
+-        512, "Virtualized local entries; logical baseline geometry remains 512x8"
++        512, "Virtualized local entries; 0 selects direct L2 without a local table"
+--- a/src/mem/cache/prefetch/pdip.hh
++++ b/src/mem/cache/prefetch/pdip.hh
+@@ -660,0 +661,3 @@
++    // Present only while replaying one completed L2 read's updates. This is
++    // never searchable by a later FTQ lookup and is not a resident table way.
++    std::optional<Entry> metadataUpdateEntry;
+@@ -678,0 +682,3 @@
++    void completeDirectMetadataRead(const PdipMetadataKey &key,
++        PdipMetadataResult result, std::vector<MetadataUpdate> callbacks,
++        std::vector<std::function<void(const Entry &)>> lookups);
+--- a/src/mem/cache/prefetch/pdip_virtual.cc
++++ b/src/mem/cache/prefetch/pdip_virtual.cc
+@@ -69,0 +70,7 @@
++    if (!tableSets) {
++        // An L2 update can reuse the normal training code while its response
++        // is being consumed. No FTQ lookup may hit this transient object.
++        return metadataReplay && metadataUpdateEntry &&
++            metadataUpdateEntry->metadataKey == key ?
++                &*metadataUpdateEntry : nullptr;
++    }
+@@ -192,0 +200,2 @@
++    if (!tableSets)
++        return findMetadata(key);
+@@ -258,0 +268,2 @@
++    if (!tableSets)
++        return;
+@@ -281,0 +293,14 @@
++    if (!tableSets) {
++        if (!metadataEnabled || metadataReconfiguring || !activeBackingSize) {
++            deferMetadataUpdate(std::move(update));
++            return;
++        }
++        panic_if(!metadataUpdateEntry ||
++            !(metadataUpdateEntry->metadataKey == update.key),
++            "Direct L2 update without its completed read");
++        const bool replay = metadataReplay;
++        metadataReplay = true;
++        update.callback();
++        metadataReplay = replay;
++        return;
++    }
+@@ -294,0 +320,48 @@
++PriorityDirectedPrefetcher::completeDirectMetadataRead(
++    const PdipMetadataKey &key, PdipMetadataResult result,
++    std::vector<MetadataUpdate> callbacks,
++    std::vector<std::function<void(const Entry &)>> lookups)
++{
++    // The L2 response is consumed directly. Only callbacks sharing this
++    // completed read may touch the temporary row; later operations must read
++    // L2 again. A pending write is never used as a lookup bypass.
++    Entry decoded;
++    decoded.metadataKey = key;
++    decoded.trigger = key.source;
++    if (result) unpackMetadata(decoded, *result);
++    for (auto &lookup : lookups) {
++        virtualStats.directResponses++;
++        if (result) {
++            virtualStats.directHits++;
++            lookup(decoded);
++        } else {
++            virtualStats.directMisses++;
++        }
++    }
++    if (callbacks.empty())
++        return;
++    panic_if(metadataUpdateEntry, "Nested direct L2 update");
++    metadataUpdateEntry = std::move(decoded);
++    auto &entry = *metadataUpdateEntry;
++    entry.valid = true;
++    entry.tag = tag(key.source);
++    panic_if(metadataGeneration == UINT32_MAX, "PDIP generation exhausted");
++    entry.generation = ++metadataGeneration;
++    entry.measurement = createEntryMeasurement();
++    entry.measurement->metadataKey = key;
++    entry.measurement->generation = entry.generation;
++    for (auto &update : callbacks)
++        deliverMetadataUpdate(std::move(update), !result);
++    if (entry.dirty) {
++        panic_if(metadataWritebacks.count(key) ||
++            metadataWritebacks.size() >= 64, "Direct L2 write queue overflow");
++        auto &write = metadataWritebacks[key];
++        write.record = packMetadata(entry);
++        write.version = ++metadataWriteVersion;
++        invalidateMetadataMiss(key);
++        scheduleMetadata();
++    }
++    metadataUpdateEntry.reset();
++}
++
++void
+@@ -318 +391 @@
+-        write != metadataWritebacks.end()) {
++        tableSets && write != metadataWritebacks.end()) {
+@@ -342 +415,2 @@
+-    if (auto negative = metadataMisses.find(key); negative != metadataMisses.end()) {
++    if (auto negative = metadataMisses.find(key);
++        tableSets && negative != metadataMisses.end()) {
+@@ -355 +429,2 @@
+-    if (!metadataPending.count(key) && metadataPending.size() >= 64) {
++    if (!metadataPending.count(key) &&
++        metadataPending.size() + (!tableSets ? metadataWritebacks.size() : 0) >= 64) {
+@@ -387,0 +463,2 @@
++    if (!tableSets)
++        return;
+@@ -445,0 +523,3 @@
++        // Serialize read-modify-write transactions for each key. Waiting
++        // lookups still pay an L2 read after the newest write completes.
++        if (!tableSets && metadataWritebacks.count(key)) continue;
+@@ -454,0 +535,8 @@
++                if (!tableSets) {
++                    if (result) virtualStats.restores++;
++                    else virtualStats.restoreMisses++;
++                    completeDirectMetadataRead(key, result,
++                        std::move(callbacks), std::move(lookups));
++                    scheduleMetadata();
++                    return;
++                }
+--- a/src/mem/cache/prefetch/pdip.cc
++++ b/src/mem/cache/prefetch/pdip.cc
+@@ -152,2 +152,2 @@
+-        p.local_entries % p.local_assoc || !p.local_entries),
+-        "PDIP local entries must be nonzero and divisible by associativity");
++        p.local_entries % p.local_assoc),
++        "PDIP local entries must be divisible by nonzero associativity");
+@@ -171 +171,2 @@
+-    fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0,
++    fatal_if((tableSets == 0 && !sourceVirtualization) ||
++             keyTableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0,
+@@ -785 +786 @@
+-    if (trigger != MaxAddr) {
++    if (trigger != MaxAddr && tableSets) {
+@@ -1708,0 +1710,12 @@
++    if (sourceVirtualization && !tableSets && !metadataReplay) {
++        // Read the row before sampling so the existing saturated-target
++        // refresh rule observes the same confidence as a resident table.
++        auto key = metadataOperationKey;
++        key.source = blockAddress(trigger);
++        restoreMetadata(key, [this, key, trigger, target, targetPhysicalLine,
++                              selectedAlready] {
++            metadataOperationKey = key;
++            train(trigger, target, nullptr, targetPhysicalLine, selectedAlready);
++        }, {}, true);
++        return false;
++    }

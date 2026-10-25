@@ -1,0 +1,8 @@
+{
+  "ready": true,
+  "repo": "/data1/GB/gem5",
+  "binary_sha256": "3b202a4ed46e058553905574f3b0e58da1613a7188633eea871d2d07dea58538",
+  "reason": "Build,ASan/UBSan record/direct/35restore cases and both direct/hierarchical FS smokes passed; agent launch explicitly authorized",
+  "agent_formal_launch_authorized": true,
+  "validated_at": "2026-10-25T23:19:44.531650+08:00"
+}

@@ -1,0 +1,44 @@
+{
+  "passed": true,
+  "instances": [
+    {
+      "instance": "board.cache_hierarchy.l1icaches0.prefetcher.prefetchers1",
+      "tableEntryCapacityAtDump": 0.0,
+      "tableEntriesResidentAtDump": 0.0,
+      "predictorHits": 0.0,
+      "virtualMetadata.directIssued": 0.0,
+      "prefetchMetricsV2.dequeued": 0.0,
+      "virtualMetadata.directPackets": 0.0,
+      "virtualMetadata.localReplacements": 0.0,
+      "virtualMetadata.dirtyEvictions": 0.0,
+      "virtualMetadata.negativeHits": 0.0,
+      "virtualMetadata.writebackBypasses": 0.0
+    },
+    {
+      "instance": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+      "tableEntryCapacityAtDump": 0.0,
+      "tableEntriesResidentAtDump": 0.0,
+      "predictorHits": 84806.0,
+      "virtualMetadata.directIssued": 84806.0,
+      "prefetchMetricsV2.dequeued": 7789.0,
+      "virtualMetadata.directPackets": 7789.0,
+      "virtualMetadata.localReplacements": 0.0,
+      "virtualMetadata.dirtyEvictions": 0.0,
+      "virtualMetadata.negativeHits": 0.0,
+      "virtualMetadata.writebackBypasses": 0.0
+    },
+    {
+      "instance": "board.cache_hierarchy.l1icaches2.prefetcher.prefetchers1",
+      "tableEntryCapacityAtDump": 0.0,
+      "tableEntriesResidentAtDump": 0.0,
+      "predictorHits": 0.0,
+      "virtualMetadata.directIssued": 0.0,
+      "prefetchMetricsV2.dequeued": 0.0,
+      "virtualMetadata.directPackets": 0.0,
+      "virtualMetadata.localReplacements": 0.0,
+      "virtualMetadata.dirtyEvictions": 0.0,
+      "virtualMetadata.negativeHits": 0.0,
+      "virtualMetadata.writebackBypasses": 0.0
+    }
+  ]
+}
