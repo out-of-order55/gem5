@@ -64,6 +64,9 @@ def main():
         p.add_argument('--' + key, type=Path, required=True)
     a = p.parse_args()
     root, hierarchical, baseline = a.root.resolve(), a.hierarchical.resolve(), a.baseline.resolve()
+    hier_manifest = json.loads((hierarchical / 'manifest.json').read_text())
+    hier_compressed = hier_manifest.get('compressed_event_nobuf', False)
+    hier_arm = 'hier_compressed' if hier_compressed else 'hier_raw'
     require(not a.out.exists(), 'choose a new output directory; do not overwrite analysis')
     for parent in [root, hierarchical]:
         v = json.loads((parent / 'analysis/validation.json').read_text())
@@ -71,12 +74,12 @@ def main():
     manifest = json.loads((root / 'manifest.json').read_text())
     scope = [(e['workload'], str(e['sid'])) for e in manifest['runs']]
     require(len(scope) == len(set(scope)) == 11, 'wrong scope')
-    arms = ['fdip', 'base_pdip', 'hier_raw', 'direct']
+    arms = ['fdip', 'base_pdip', hier_arm, 'direct']
     qrows, caches, metadata, evidence, configs = [], [], [], [], []
     for workload, sid in scope:
         for arm in arms:
-            parent = root if arm == 'direct' else hierarchical if arm == 'hier_raw' else baseline
-            directory = 'virtual-pdip' if arm in ['direct', 'hier_raw'] else 'pdip' if arm == 'base_pdip' else 'fdip'
+            parent = root if arm == 'direct' else hierarchical if arm == hier_arm else baseline
+            directory = 'virtual-pdip' if arm in ['direct', hier_arm] else 'pdip' if arm == 'base_pdip' else 'fdip'
             run = parent / 'formal' / workload / directory / ('simpoint-' + sid)
             require((run / 'gem5.log').read_text().count('end of SimPoint interval') == 1, 'completion marker')
             board = json.loads((run / 'config.json').read_text())['board']
@@ -114,7 +117,7 @@ def main():
                        pdip={k: pdip.get(k) for k in ['source_virtualization', 'local_entries', 'table_sets', 'table_assoc', 'virtual_targets',
                               'source_relative_target_encoding', 'event_trigger_training', 'buffered_trigger_training', 'training_probability']} if pdip else None)
             configs.append(cfg)
-            if arm in ['direct', 'hier_raw']:
+            if arm in ['direct', hier_arm]:
                 v = pdip['path'] + '.virtualMetadata.'; m = l2 + '.pdipMetadata.'
                 d = {k: int(s[m + k]) for k in ['reads', 'hits', 'misses', 'writes', 'bytes', 'evictions', 'normalPriorityWaits', 'capacityRecords', 'serializedRecordBytes']}
                 d.update({k: int(s[v + k]) for k in VIRTUAL})
@@ -136,7 +139,7 @@ def main():
             require(len(group) == 11, 'incomplete quality scope')
             c = {k: sum(r[k] for r in group) for k in METRICS + ['readyLeadCyclesSum', 'lateWaitCyclesSum']}
             qrows.append(dict(workload='EventWeighted', sid='', arm=arm, owner=owner, **c, **quality(c)))
-    for arm in ['hier_raw', 'direct']:
+    for arm in [hier_arm, 'direct']:
         group = [r for r in metadata if r['arm'] == arm]
         sums = {k: sum(r[k] for r in group) for k in group[0] if k not in ['workload', 'sid', 'arm', 'capacityRecords', 'serializedRecordBytes'] and k not in metadata_rates(group[0])}
         metadata.append(dict(workload='EventWeighted', sid='', arm=arm, **{k: sums.get(k, group[0][k]) for k in group[0] if k not in ['workload', 'sid', 'arm'] and k not in metadata_rates(group[0])}, **metadata_rates(sums)))
@@ -144,7 +147,7 @@ def main():
     for workload, sid in scope:
         c = {arm: next(r for r in caches if r['workload'] == workload and r['arm'] == arm) for arm in arms}
         d = dict(workload=workload, sid=sid, direct_ipc=c['direct']['ipc'])
-        for reference in ['fdip', 'base_pdip', 'hier_raw']:
+        for reference in ['fdip', 'base_pdip', hier_arm]:
             d['ipc_vs_' + reference] = c['direct']['ipc'] / c[reference]['ipc']
             for key in ['l1i_misses', 'icache_stall_cycles', 'l2_inst_misses', 'l2_data_misses']:
                 d[key + '_change_vs_' + reference + '_pct'] = 100 * (ratio(c['direct'][key], c[reference][key]) - 1)
@@ -164,7 +167,9 @@ def main():
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     labels = [w.replace('benchbase-', '').split('.')[0] for w, _ in scope]
-    titles = {'fdip': 'Archived FDIP', 'base_pdip': 'Archived PDIP', 'hier_raw': 'Hierarchical raw (512 local)', 'direct': 'Direct L2 compressed (0 local)'}
+    titles = {'fdip': 'Archived FDIP', 'base_pdip': 'Archived PDIP',
+              hier_arm: 'Hierarchical ' + ('compressed' if hier_compressed else 'raw') + ' (512 local)',
+              'direct': 'Direct L2 compressed (0 local)'}
     def finish(fig, name):
         fig.tight_layout()
         for ext in ['png', 'pdf']: fig.savefig(a.out / (name + '.' + ext), dpi=160)
@@ -172,7 +177,7 @@ def main():
     for owner in ['pdip', 'all']:
         fig, axs = plt.subplots(3, 1, figsize=(13, 10), sharex=True)
         for ax, metric in zip(axs, ['accuracy_pct', 'timely_pct', 'coverage_pct']):
-            for arm in arms:
+            for arm in (arms[1:] if owner == 'pdip' else arms):
                 values = [next((r[metric] for r in qrows if r['workload'] == w and r['arm'] == arm and r['owner'] == owner), math.nan) for w, _ in scope]
                 ax.plot(range(11), values, marker='o', label=titles[arm])
             ax.set_ylabel(metric); ax.grid(alpha=.2)
@@ -180,13 +185,13 @@ def main():
         axs[-1].set_xticks(range(11), labels, rotation=35, ha='right'); finish(fig, 'quality-' + owner)
     fig, axs = plt.subplots(2, 1, figsize=(13, 8), sharex=True)
     for ax, key in zip(axs, ['accepted', 'timelyUseful']):
-        for arm in ['base_pdip', 'hier_raw', 'direct']:
+        for arm in ['base_pdip', hier_arm, 'direct']:
             ax.plot(range(11), [next(r[key] for r in qrows if r['workload'] == w and r['owner'] == 'pdip' and r['arm'] == arm) / 1e6 for w, _ in scope], marker='o', label=titles[arm])
         ax.set_ylabel(key + ' (million)'); ax.grid(alpha=.2)
     axs[0].legend(fontsize=8); axs[-1].set_xticks(range(11), labels, rotation=35, ha='right'); finish(fig, 'pdip-counts')
     fig, axs = plt.subplots(3, 1, figsize=(13, 10), sharex=True)
     for ax, key in zip(axs, ['read_latency_cycles', 'hit_squash_pct', 'reads_per_instruction']):
-        for arm in ['hier_raw', 'direct']:
+        for arm in [hier_arm, 'direct']:
             ax.plot(range(11), [next(r[key] for r in metadata if r['workload'] == w and r['arm'] == arm) for w, _ in scope], marker='o', label=titles[arm])
         ax.set_ylabel(key); ax.grid(alpha=.2)
     axs[0].legend(fontsize=8); axs[-1].set_xticks(range(11), labels, rotation=35, ha='right'); finish(fig, 'metadata')
