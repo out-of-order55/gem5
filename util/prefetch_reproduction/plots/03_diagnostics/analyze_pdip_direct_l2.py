@@ -62,24 +62,28 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for key in ['root', 'hierarchical', 'baseline', 'out']:
         p.add_argument('--' + key, type=Path, required=True)
+    p.add_argument('--buffered', type=Path, help='Optional accepted hierarchical buffered/encoded reference')
     a = p.parse_args()
     root, hierarchical, baseline = a.root.resolve(), a.hierarchical.resolve(), a.baseline.resolve()
     hier_manifest = json.loads((hierarchical / 'manifest.json').read_text())
     hier_compressed = hier_manifest.get('compressed_event_nobuf', False)
     hier_arm = 'hier_compressed' if hier_compressed else 'hier_raw'
+    buffered = a.buffered.resolve() if a.buffered else None
     require(not a.out.exists(), 'choose a new output directory; do not overwrite analysis')
-    for parent in [root, hierarchical]:
+    for parent in [root, hierarchical] + ([buffered] if buffered else []):
         v = json.loads((parent / 'analysis/validation.json').read_text())
         require(v['accepted'] == v['total'] == 11 and not v['residual_processes'], 'unaccepted suite')
     manifest = json.loads((root / 'manifest.json').read_text())
     scope = [(e['workload'], str(e['sid'])) for e in manifest['runs']]
     require(len(scope) == len(set(scope)) == 11, 'wrong scope')
-    arms = ['fdip', 'base_pdip', hier_arm, 'direct']
+    arms = ['fdip', 'base_pdip', 'direct', hier_arm] + (['hier_buffered'] if buffered else [])
+    virtual_arms = ['direct', hier_arm] + (['hier_buffered'] if buffered else [])
+    sources = {arm: root if arm == 'direct' else hierarchical if arm == hier_arm else buffered if arm == 'hier_buffered' else baseline for arm in arms}
     qrows, caches, metadata, evidence, configs = [], [], [], [], []
     for workload, sid in scope:
         for arm in arms:
-            parent = root if arm == 'direct' else hierarchical if arm == hier_arm else baseline
-            directory = 'virtual-pdip' if arm in ['direct', hier_arm] else 'pdip' if arm == 'base_pdip' else 'fdip'
+            parent = sources[arm]
+            directory = 'virtual-pdip' if arm in virtual_arms else 'pdip' if arm == 'base_pdip' else 'fdip'
             run = parent / 'formal' / workload / directory / ('simpoint-' + sid)
             require((run / 'gem5.log').read_text().count('end of SimPoint interval') == 1, 'completion marker')
             board = json.loads((run / 'config.json').read_text())['board']
@@ -87,6 +91,11 @@ def main():
             l1, l2 = h['l1icaches'][1]['path'], h['l2caches'][1]['path']
             core = board['processor']['cores'][1]['core']['path']; clock = board['clk_domain']['clock'][0]
             s = stats_blocks(run / 'stats.txt')[-1]
+            if arm in virtual_arms:
+                exit_info = json.loads((run / 'exit.json').read_text())
+                require(exit_info['exit_code'] == 0 and exit_info['complete'] and not exit_info['timed_out'], 'failed virtual run')
+                arm_manifest = json.loads((parent / 'manifest.json').read_text())
+                require(arm_manifest['warmup'] == 10000000 and arm_manifest['measurement'] == 100000000, 'virtual interval mismatch')
             inst, cycles = s[core + '.thread_0.numInsts'], s[core + '.numCycles']
             require(abs(inst - 100000000) <= 100, 'wrong last ROI')
             owners = [('all', pf['path'])] + [('fdip' if child['type'] == 'FetchDirectedPrefetcher' else 'pdip', child['path']) for child in pf['prefetchers']]
@@ -115,9 +124,14 @@ def main():
             cfg = dict(workload=workload, arm=arm, ptw_size=h['mmucaches'][1]['size'] if h.get('mmucaches') else 0,
                        l2_rp=h['l2caches'][1]['replacement_policy']['type'], core_clock_ticks=clock,
                        pdip={k: pdip.get(k) for k in ['source_virtualization', 'local_entries', 'table_sets', 'table_assoc', 'virtual_targets',
-                              'source_relative_target_encoding', 'event_trigger_training', 'buffered_trigger_training', 'training_probability']} if pdip else None)
+                              'source_relative_target_encoding', 'event_trigger_training', 'buffered_trigger_training', 'training_probability',
+                              'target_encoding_usefulness_feedback', 'target_encoding_issue_all', 'ignore_returns', 'repeat_trigger_filter']} if pdip else None)
             configs.append(cfg)
-            if arm in ['direct', hier_arm]:
+            if arm in virtual_arms:
+                if arm == 'hier_buffered':
+                    require(pdip['local_entries'] == 512 and pdip['buffered_trigger_training'] and
+                            pdip['source_relative_target_encoding'] and not pdip['event_trigger_training'],
+                            'wrong historical buffered profile')
                 v = pdip['path'] + '.virtualMetadata.'; m = l2 + '.pdipMetadata.'
                 d = {k: int(s[m + k]) for k in ['reads', 'hits', 'misses', 'writes', 'bytes', 'evictions', 'normalPriorityWaits', 'capacityRecords', 'serializedRecordBytes']}
                 d.update({k: int(s[v + k]) for k in VIRTUAL})
@@ -139,7 +153,7 @@ def main():
             require(len(group) == 11, 'incomplete quality scope')
             c = {k: sum(r[k] for r in group) for k in METRICS + ['readyLeadCyclesSum', 'lateWaitCyclesSum']}
             qrows.append(dict(workload='EventWeighted', sid='', arm=arm, owner=owner, **c, **quality(c)))
-    for arm in [hier_arm, 'direct']:
+    for arm in virtual_arms:
         group = [r for r in metadata if r['arm'] == arm]
         sums = {k: sum(r[k] for r in group) for k in group[0] if k not in ['workload', 'sid', 'arm', 'capacityRecords', 'serializedRecordBytes'] and k not in metadata_rates(group[0])}
         metadata.append(dict(workload='EventWeighted', sid='', arm=arm, **{k: sums.get(k, group[0][k]) for k in group[0] if k not in ['workload', 'sid', 'arm'] and k not in metadata_rates(group[0])}, **metadata_rates(sums)))
@@ -147,7 +161,7 @@ def main():
     for workload, sid in scope:
         c = {arm: next(r for r in caches if r['workload'] == workload and r['arm'] == arm) for arm in arms}
         d = dict(workload=workload, sid=sid, direct_ipc=c['direct']['ipc'])
-        for reference in ['fdip', 'base_pdip', hier_arm]:
+        for reference in [arm for arm in arms if arm != 'direct']:
             d['ipc_vs_' + reference] = c['direct']['ipc'] / c[reference]['ipc']
             for key in ['l1i_misses', 'icache_stall_cycles', 'l2_inst_misses', 'l2_data_misses']:
                 d[key + '_change_vs_' + reference + '_pct'] = 100 * (ratio(c['direct'][key], c[reference][key]) - 1)
@@ -157,10 +171,29 @@ def main():
         if k in gm: continue
         gm[k] = math.exp(sum(math.log(r[k]) for r in comparisons) / 11) if k.startswith('ipc_vs_') else ''
     comparisons.append(gm)
+    performance = []
+    for workload, sid in scope:
+        by_arm = {arm: next(r for r in caches if r['workload'] == workload and r['arm'] == arm) for arm in arms}
+        values = dict(workload=workload, sid=sid)
+        values.update({arm + '_ipc': by_arm[arm]['ipc'] for arm in arms})
+        values.update({arm + '_vs_fdip': by_arm[arm]['ipc'] / by_arm['fdip']['ipc'] for arm in arms})
+        performance.append(values)
+    normalization = {arm + '_vs_fdip': math.exp(sum(math.log(r[arm + '_vs_fdip']) for r in performance) / 11) for arm in arms}
+    performance.append(dict(workload='GeoMean', sid='', **{arm + '_ipc': '' for arm in arms}, **normalization))
+    summary = []
+    for arm in arms:
+        total = next(r for r in qrows if r['workload'] == 'EventWeighted' and r['arm'] == arm and r['owner'] == 'all')
+        pd = next((r for r in qrows if r['workload'] == 'EventWeighted' and r['arm'] == arm and r['owner'] == 'pdip'), None)
+        summary.append(dict(arm=arm, ipc_vs_fdip=normalization[arm + '_vs_fdip'],
+                            **{'all_' + k: total[k] for k in ['accepted', 'timelyUseful', 'lateUseful', 'accuracy_pct', 'timely_pct', 'coverage_pct']},
+                            **{'pdip_' + k: pd[k] if pd else math.nan for k in ['accepted', 'timelyUseful', 'lateUseful', 'accuracy_pct', 'timely_pct', 'coverage_pct']}))
     a.out.mkdir(parents=True)
-    for name, rows in [('quality', qrows), ('cache', caches), ('metadata', metadata), ('comparisons', comparisons)]:
+    for name, rows in [('quality', qrows), ('cache', caches), ('metadata', metadata), ('comparisons', comparisons),
+                       ('performance-wide', performance), ('summary', summary)]:
         save(a.out / (name + '.csv'), rows)
     (a.out / 'evidence.json').write_text(json.dumps(dict(accepted=11, scope=scope, configs=configs, inputs=evidence,
+         source_roots={arm: str(parent) for arm, parent in sources.items()},
+         binary_sha256={arm: sha(parent / 'binary/gem5.fast') for arm, parent in sources.items()},
          script_sha256=sha(Path(__file__)), controlled_causality=False,
          interpretation='EventWeighted pools eleven fixed ROIs, not full application SimPoint extrapolation; callback and read cohorts differ; normalPriorityWaits is deferral cycles, not CPU stall cycles.'), indent=2) + '\n')
     import matplotlib
@@ -169,7 +202,7 @@ def main():
     labels = [w.replace('benchbase-', '').split('.')[0] for w, _ in scope]
     titles = {'fdip': 'Archived FDIP', 'base_pdip': 'Archived PDIP',
               hier_arm: 'Hierarchical ' + ('compressed' if hier_compressed else 'raw') + ' (512 local)',
-              'direct': 'Direct L2 compressed (0 local)'}
+              'direct': 'Direct L2 compressed (0 local)', 'hier_buffered': 'Hierarchical + buffered + encoded'}
     def finish(fig, name):
         fig.tight_layout()
         for ext in ['png', 'pdf']: fig.savefig(a.out / (name + '.' + ext), dpi=160)
@@ -185,16 +218,26 @@ def main():
         axs[-1].set_xticks(range(11), labels, rotation=35, ha='right'); finish(fig, 'quality-' + owner)
     fig, axs = plt.subplots(2, 1, figsize=(13, 8), sharex=True)
     for ax, key in zip(axs, ['accepted', 'timelyUseful']):
-        for arm in ['base_pdip', hier_arm, 'direct']:
+        for arm in [arm for arm in arms if arm != 'fdip']:
             ax.plot(range(11), [next(r[key] for r in qrows if r['workload'] == w and r['owner'] == 'pdip' and r['arm'] == arm) / 1e6 for w, _ in scope], marker='o', label=titles[arm])
         ax.set_ylabel(key + ' (million)'); ax.grid(alpha=.2)
     axs[0].legend(fontsize=8); axs[-1].set_xticks(range(11), labels, rotation=35, ha='right'); finish(fig, 'pdip-counts')
     fig, axs = plt.subplots(3, 1, figsize=(13, 10), sharex=True)
     for ax, key in zip(axs, ['read_latency_cycles', 'hit_squash_pct', 'reads_per_instruction']):
-        for arm in [hier_arm, 'direct']:
+        for arm in virtual_arms:
             ax.plot(range(11), [next(r[key] for r in metadata if r['workload'] == w and r['arm'] == arm) for w, _ in scope], marker='o', label=titles[arm])
         ax.set_ylabel(key); ax.grid(alpha=.2)
     axs[0].legend(fontsize=8); axs[-1].set_xticks(range(11), labels, rotation=35, ha='right'); finish(fig, 'metadata')
+    fig, ax = plt.subplots(figsize=(15, 5))
+    width = .8 / len(arms)
+    for i, arm in enumerate(arms):
+        ax.bar([j + (i - (len(arms) - 1) / 2) * width for j in range(12)],
+               [r[arm + '_vs_fdip'] for r in performance], width, label=titles[arm])
+    ax.axhline(1, color='black', linewidth=.7)
+    ax.set_xticks(range(12), labels + ['GeoMean'], rotation=35, ha='right')
+    ax.set_ylabel('IPC / archived FDIP IPC'); ax.legend(fontsize=8)
+    ax.set_title('Same 11 points, 10M warmup + 100M ROI; cross-version descriptive comparison')
+    finish(fig, 'performance-normalized')
     print(json.dumps(dict(event_weighted=[r for r in qrows if r['workload'] == 'EventWeighted'], metadata_totals=[r for r in metadata if r['workload'] == 'EventWeighted'], comparisons=comparisons), indent=2))
 
 
