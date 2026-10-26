@@ -15,6 +15,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--aggregate', choices=['pooled', 'geomean'], default='pooled',
+                        help='Geomean places the 11 workloads and GeoMean on one shared x axis')
     args = parser.parse_args()
     source = args.input.resolve()
     if args.out.exists():
@@ -27,6 +29,7 @@ def main():
     lookup = {(r['workload'], r['sid'], r['arm']): r for r in quality if r['owner'] == 'all'}
     assert len(lookup) == 60
     tables = {}
+    event_pooled = []
     for metric, (_, field, _, _) in METRICS.items():
         table = []
         for workload, sid in points + [('EventWeighted', '')]:
@@ -37,6 +40,14 @@ def main():
         for arm in ARMS:
             pooled = percentage([lookup[w, sid, arm] for w, sid in points], metric)
             assert math.isclose(pooled, table[-1][arm], abs_tol=1e-10)
+        event_pooled.append(dict(metric=metric, **{arm: table[-1][arm] for arm in ARMS}))
+        if args.aggregate == 'geomean':
+            values = {}
+            for arm in ARMS:
+                samples = [row[arm] for row in table[:-1]]
+                assert all(value > 0 for value in samples)
+                values[arm] = math.exp(sum(math.log(value) for value in samples) / 11)
+            table[-1] = dict(workload='GeoMean', sid='', **values)
         tables[metric] = table
     ipc = [dict(workload=r['workload'], sid=r['sid'], **{a: float(r[a + '_ipc']) for a in ARMS}) for r in performance[:-1]]
     normalized = [dict(workload=r['workload'], sid=r['sid'], **{a: float(r[a + '_vs_fdip']) for a in ARMS}) for r in performance]
@@ -55,7 +66,8 @@ def main():
                               **{name + '_pct': percentage([counts], name) for name in METRICS},
                               **{name: int(counts[name]) for name in ['accepted', 'timelyUseful', 'lateUseful', 'timelyEpisodes', 'demandEpisodes']}))
     args.out.mkdir(parents=True)
-    for name, rows in [('ipc', ipc), ('ipc-normalized', normalized), ('summary', summary), ('exact-values', exact), *tables.items()]:
+    for name, rows in [('ipc', ipc), ('ipc-normalized', normalized), ('summary', summary), ('exact-values', exact),
+                       ('event-pooled', event_pooled), *tables.items()]:
         write(args.out / (name + '.csv'), rows)
     import matplotlib
     matplotlib.use('Agg')
@@ -70,33 +82,49 @@ def main():
     for metric in ['ipc', *METRICS]:
         is_ipc = metric == 'ipc'
         title = 'IPC' if is_ipc else METRICS[metric][0]
-        table = ipc if is_ipc else tables[metric][:-1]
+        integrated = args.aggregate == 'geomean'
+        table = (normalized if is_ipc else tables[metric]) if integrated else (ipc if is_ipc else tables[metric][:-1])
         aggregate = normalized[-1] if is_ipc else tables[metric][-1]
-        fig, (ax, pooled) = plt.subplots(1, 2, figsize=(20, 7), gridspec_kw={'width_ratios': [3.7, 1.5]})
+        if integrated:
+            fig, ax = plt.subplots(figsize=(20, 7))
+        else:
+            fig, (ax, pooled) = plt.subplots(1, 2, figsize=(20, 7), gridspec_kw={'width_ratios': [3.7, 1.5]})
         width = .16
         for i, arm in enumerate(ARMS):
-            bars = ax.bar([k + (i - 2) * width for k in range(11)], [r[arm] for r in table],
+            bars = ax.bar([k + (i - 2) * width for k in range(len(table))], [r[arm] for r in table],
                           width, color=COLORS[i], label=LABELS[i])
             ax.bar_label(bars, fmt='%.4f' if is_ipc else '%.2f', padding=2, rotation=90, fontsize=7)
-        ax.set_xticks(range(11), labels, rotation=30, ha='right')
-        ax.set_ylabel('IPC（指令/周期）' if is_ipc else title + '（%）')
-        ax.set_title('11个固定workload / SimPoint：具体数值标于柱顶')
-        bars = pooled.bar(range(5), [aggregate[a] for a in ARMS], color=COLORS, width=.65)
-        pooled.set_xticks(range(5), SHORT_LABELS, fontsize=9)
-        pooled.bar_label(bars, fmt='%.4f', padding=4, fontsize=9)
-        pooled.set_title('IPC/FDIP：11点GeoMean' if is_ipc else '全部11点事件汇总（%）')
-        for panel in [ax, pooled]:
+        ax.set_xticks(range(len(table)), labels + (['GeoMean'] if integrated else []), rotation=30, ha='right')
+        ax.set_ylabel(('IPC / 同workload FDIP IPC' if integrated else 'IPC（指令/周期）') if is_ipc else title + '（%）')
+        ax.set_title('11个workload＋GeoMean：具体数值标于柱顶' if integrated else '11个固定workload / SimPoint：具体数值标于柱顶')
+        if integrated:
+            ax.axvspan(10.5, 11.5, color='#edf0f5', zorder=-1)
+            ax.axvline(10.5, color='#aab1bc', linewidth=.8, linestyle='--')
+            ax.set_xlim(-.6, 11.6)
+        else:
+            bars = pooled.bar(range(5), [aggregate[a] for a in ARMS], color=COLORS, width=.65)
+            pooled.set_xticks(range(5), SHORT_LABELS, fontsize=9)
+            pooled.bar_label(bars, fmt='%.4f', padding=4, fontsize=9)
+            pooled.set_title('IPC/FDIP：11点GeoMean' if is_ipc else '全部11点事件汇总（%）')
+        for panel in ([ax] if integrated else [ax, pooled]):
             panel.grid(axis='y', alpha=.18); panel.set_axisbelow(True)
             panel.spines[['top', 'right']].set_visible(False)
         if is_ipc:
             ax.set_ylim(0, max(r[a] for r in table for a in ARMS) * 1.25)
-            pooled.set_ylim(0, max(aggregate[a] for a in ARMS) * 1.2)
-            pooled.axhline(1, color='#555555', linewidth=.7)
+            if integrated:
+                ax.axhline(1, color='#555555', linewidth=.7)
+            else:
+                pooled.set_ylim(0, max(aggregate[a] for a in ARMS) * 1.2)
+                pooled.axhline(1, color='#555555', linewidth=.7)
         else:
-            ax.set_ylim(0, 115); pooled.set_ylim(0, 110)
+            ax.set_ylim(0, 115)
+            if not integrated:
+                pooled.set_ylim(0, 110)
         fig.suptitle(title + ' — 五组方案对比' + ('' if is_ipc else '（整体FDIP＋PDIP）'), fontsize=17, y=.97)
         fig.legend(*ax.get_legend_handles_labels(), loc='upper center', bbox_to_anchor=(.5, .92), ncol=5, frameon=False)
-        fig.text(.5, .045, '10M预热＋100M测量；比率汇总先累加事件再计算。直接和层级组均已编码；不同binary/PTW/训练配置为现有方案比较。', ha='center', fontsize=10)
+        note = ('GeoMean为11个workload等权几何平均；IPC使用相对FDIP比值，后三项使用各点百分比。事件汇总另存CSV。'
+                if integrated else '比率汇总先累加事件再计算。')
+        fig.text(.5, .045, '10M预热＋100M测量；' + note + '\n直接和层级组均已编码；不同binary/PTW/训练配置为现有方案比较。', ha='center', fontsize=10)
         fig.subplots_adjust(left=.05, right=.985, top=.78, bottom=.22, wspace=.2)
         for ext in ['png', 'pdf', 'svg']:
             path = args.out / (metric + '.' + ext)
@@ -108,8 +136,11 @@ def main():
         source_hashes={n: digest(source / n) for n in ['validation.json', 'quality.csv', 'performance-wide.csv', 'evidence.json']},
         script_sha256=digest(Path(__file__)), helper_sha256=digest(Path(__file__).with_name('plot_pdip_virtualization_five_arm_metrics.py')),
         checks='55 point IPCs and ratios reused from accepted source; all percentage formulas and event-pooled values recomputed and checked; IPC geometric mean checked',
-        outputs=outputs, definitions={name: dict(numerator=v[2], denominator=v[3]) for name, v in METRICS.items()},
-        note='IPC plot left: absolute IPC; right: IPC/FDIP geometric mean. Coverage is timely coverage, including carry-in timely supply. Percentages are pooled event ratios, not means.'
+        outputs=outputs, aggregate=args.aggregate,
+        definitions={name: dict(numerator=v[2], denominator=v[3]) for name, v in METRICS.items()},
+        note=('Shared axis: 11workloads plus equal-weight GeoMean; IPC normalized to same-workload FDIP; rates geometric mean of percentages; event-pooled ratios retained separately.'
+              if args.aggregate == 'geomean' else 'IPC plot left: absolute IPC; right: IPC/FDIP geometric mean. Percentages are pooled event ratios.'),
+        coverage_note='Timely episode coverage includes carry-in timely supply; each workload is one fixed SimPoint, not a whole-application estimate.'
     ), ensure_ascii=False, indent=2) + '\n')
     with zipfile.ZipFile(args.out / 'four-figures-and-values.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(args.out.iterdir()):
