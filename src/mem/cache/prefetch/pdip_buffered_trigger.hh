@@ -15,7 +15,7 @@ namespace prefetch
 {
 
 // Entries retained by an FTQ/miss remain subject to a later branch squash,
-// even after capacity replacement removes them from the six-entry history.
+// even after capacity replacement removes them from the bounded history.
 template <class Trigger>
 class BufferedRedirectHistory
 {

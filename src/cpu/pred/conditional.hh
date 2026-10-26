@@ -101,6 +101,14 @@ class ConditionalPredictor : public SimObject
         return PredictionConfidence::Medium;
     }
 
+    /** Current predictor path history, before the next branch update. */
+    virtual bool getPathHistory(ThreadID tid, uint32_t &value) const
+    {
+        static_cast<void>(tid);
+        static_cast<void>(value);
+        return false;
+    }
+
     /** Return the current BIM entry for a branch, if supported. */
     virtual bool getBimodalState(ThreadID tid, Addr pc,
                                  BimodalState &state) const

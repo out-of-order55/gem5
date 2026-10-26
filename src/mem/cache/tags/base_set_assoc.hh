@@ -46,6 +46,7 @@
 #ifndef __MEM_CACHE_TAGS_BASE_SET_ASSOC_HH__
 #define __MEM_CACHE_TAGS_BASE_SET_ASSOC_HH__
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -174,6 +175,11 @@ class BaseSetAssoc : public BaseTags
         // Get possible entries to be victimized
         std::vector<ReplaceableEntry*> entries =
             indexingPolicy->getPossibleEntries(key);
+
+        entries.erase(std::remove_if(entries.begin(), entries.end(),
+            [](ReplaceableEntry *e) {
+                return static_cast<CacheBlk *>(e)->pdipMetadata;
+            }), entries.end());
 
         // Filter entries based on PartitionID
         if (partitionManager) {

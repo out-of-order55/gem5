@@ -34,6 +34,7 @@ PREFIX = r'''
 #include <stdexcept>
 #include <vector>
 #include "mem/cache/pdip_metadata.hh"
+#include "mem/cache/prefetch/pdip_raw34_layout.hh"
 #undef panic_if
 #define panic_if(condition, ...) do { if (condition) \
     throw std::runtime_error("rejected metadata layout"); } while (false)
@@ -63,7 +64,7 @@ class PriorityDirectedPrefetcher {
         PdipMetadataKey metadataKey;
         uint32_t generation = 17;
         uint64_t tag = 0x2ab;
-        bool nru = true, dirty = true;
+        bool nru = true, dirty = true, valid = true;
         uint8_t targetEncodingBits = 0;
         std::vector<Target> targets;
         std::shared_ptr<Measurement> measurement;
@@ -324,6 +325,7 @@ def main():
     source.write_text(PREFIX + methods + MAIN)
     command = [args.cxx, "-std=c++17", "-O1", "-g",
                "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+               "-static-libasan", "-static-libubsan", "-fno-pie", "-no-pie",
                "-Isrc", "-Iinclude", "-Ibuild/X86", "-Iext", str(source),
                "-o", str(out / "record-fixture")]
     compiled = subprocess.run(command, cwd=repo, capture_output=True, text=True)

@@ -24,6 +24,7 @@
 #include "mem/cache/prefetch/fec_line_monitor.hh"
 #include "mem/cache/prefetch/call_cond_monitor.hh"
 #include "mem/cache/prefetch/pdip_buffered_trigger.hh"
+#include "mem/cache/prefetch/pdip_target_encoding.hh"
 #include "params/PriorityDirectedPrefetcher.hh"
 
 namespace gem5
@@ -106,7 +107,11 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     : Base(p), cpu(p.cpu), cache(nullptr),
       fecCache(nullptr), enabled(p.enabled),
       monitorOnly(p.monitor_only),
-      tableSets(p.table_sets), tableAssoc(p.table_assoc), tagBits(p.tag_bits),
+      tableSets(p.source_virtualization && p.local_assoc ?
+                p.local_entries / p.local_assoc : p.table_sets),
+      tableAssoc(p.source_virtualization ? p.local_assoc : p.table_assoc),
+      keyTableSets(p.table_sets),
+      tagBits(p.tag_bits),
       useTriggerPosition(p.use_trigger_position),
       pdipKeyMode(p.pdip_key_mode),
       eventTriggerTraining(p.event_trigger_training),
@@ -116,14 +121,17 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       bufferedTriggerEntries(p.buffered_trigger_entries),
       bufferedTriggerQueueMargin(cyclesToTicks(p.buffered_trigger_queue_margin)),
       targetMaskBits(p.target_mask_bits),
-      virtualTargets(p.virtual_targets || p.source_relative_target_encoding),
       sourceRelativeTargetEncoding(p.source_relative_target_encoding),
       targetEncodingPayloadBits(p.target_encoding_payload_bits),
       targetEncodingConfidenceBits(p.target_encoding_confidence_bits),
-      targetEncodingUsefulnessFeedback(p.target_encoding_usefulness_feedback),
+      // L2-only snapshots have no stable feedback generation yet. Keep
+      // outcome feedback disabled for virtualization until that is modeled.
+      targetEncodingUsefulnessFeedback(p.target_encoding_usefulness_feedback &&
+                                       !p.source_virtualization),
       targetEncodingIssueAll(p.target_encoding_issue_all),
       rowReplacement(p.row_replacement),
       pdipDebugDb(p.pdip_debug_db),
+      branchEventsOnly(p.pdip_debug_mode == "branch-events"),
       callCondMonitorEnabled(p.call_cond_monitor),
       trainingProbability(p.training_probability),
       minFreeMSHRs(p.min_free_mshrs),
@@ -135,16 +143,26 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       repeatTriggerFilterEnabled(p.repeat_trigger_filter), cacheSnoop(p.cache_snoop),
       latency(cyclesToTicks(p.latency)), pfqSize(p.pfq_size), tqSize(p.tq_size),
       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
+      sourceVirtualization(p.source_virtualization),
+      pendingBackingSize(p.backing_size),
       stats(this)
 {
+    fatal_if(sourceVirtualization && (!p.local_assoc ||
+        p.local_entries % p.local_assoc),
+        "PDIP local entries must be divisible by nonzero associativity");
+    fatal_if(sourceVirtualization && (useTriggerPosition ||
+        (pdipKeyMode != "baseline" && pdipKeyMode != "unified-trigger")),
+        "Source virtualization requires line-key VA targets");
     if (!p.phr_stability_db.empty()) {
         fatal_if(!eventTriggerTraining && !bufferedTriggerTraining,
-                 "PHR monitor requires canonical event/buffered request lifecycle");
+                 "PHR monitor requires event-trigger or "
+                 "buffered-trigger request lifecycle");
         phrStabilityMonitor = std::make_unique<PhrStabilityMonitor>(
             p.phr_stability_db, p.phr_call_history_length,
             p.phr_cond_history_length, clockPeriod());
     }
-    fatal_if(tableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0,
+    fatal_if((tableSets == 0 && !sourceVirtualization) ||
+             keyTableSets == 0 || tableAssoc == 0 || targetsPerEntry == 0,
              "PDIP table dimensions must be non-zero");
     fatal_if(bufferedTriggerTraining && bufferedTriggerEntries == 0,
              "PDIP buffered trigger entries must be non-zero");
@@ -157,16 +175,17 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP explicit trigger position requires 64-byte cache lines");
     fatal_if(pdipKeyMode != "baseline" && pdipKeyMode != "unified-trigger",
              "PDIP pdip_key_mode must be baseline or unified-trigger");
-    fatal_if(targetAddressBits == 0 || targetAddressBits > 63,
-             "PDIP target_address_bits must be in [1, 63]");
+    fatal_if(targetAddressBits != 34, "PDIP raw VA targets have a fixed 34-bit width");
     fatal_if(targetMaskBits == 0 || targetMaskBits > 63,
              "PDIP target_mask_bits must be in [1, 63]");
-    fatal_if(p.virtual_targets && sourceRelativeTargetEncoding,
-             "PDIP raw VA targets and source-relative encoding are "
-             "alternative target layouts");
+    fatal_if(p.pdip_debug_mode != "full" &&
+             p.pdip_debug_mode != "branch-events",
+             "PDIP pdip_debug_mode must be full or branch-events");
+    fatal_if(branchEventsOnly && callCondMonitorEnabled,
+             "PDIP branch-events debug mode cannot enable call-cond tracing");
     fatal_if(targetEncodingPayloadBits == 0 || targetEncodingPayloadBits > 64,
              "PDIP target_encoding_payload_bits must be in [1, 64]");
-    fatal_if(targetEncodingConfidenceBits == 0 ||
+    fatal_if((targetEncodingConfidenceBits == 0 && sourceRelativeTargetEncoding) ||
              targetEncodingConfidenceBits > 7,
              "PDIP target_encoding_confidence_bits must be in [1, 7]");
     fatal_if(rowReplacement != "max-confidence" &&
@@ -175,10 +194,22 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              rowReplacement != "nru",
              "PDIP row_replacement must be max-confidence, "
              "max-confidence-coverage, sum-confidence, or nru");
+    fatal_if(!sourceRelativeTargetEncoding &&
+        (targetAddressBits != 34 || targetsPerEntry != 2 ||
+         targetMaskBits != 4 || targetEncodingConfidenceBits != 0 ||
+         p.target_encoding_usefulness_feedback || rowReplacement != "nru" ||
+         p.table_sets != 512 || p.table_assoc != 8 || tagBits != 10 || blkSize != 64 ||
+         useTriggerPosition),
+        "Raw VA34 PDIP requires 512x8, two targets, mask4, no confidence "
+        "or feedback, NRU and 64B line keys");
+    fatal_if(!sourceRelativeTargetEncoding && sourceVirtualization &&
+        p.backing_size != 44 * 1024,
+        "Raw VA34 virtualization requires 4096 backing rows in 44KiB");
     fatal_if(sourceRelativeTargetEncoding && targetAddressBits <= lBlkSize,
              "PDIP target_address_bits must exceed the cache-line offset");
-    fatal_if((tableSets & (tableSets - 1)) != 0,
-             "PDIP table_sets must be a power of two");
+    fatal_if((tableSets & (tableSets - 1)) != 0 ||
+             (keyTableSets & (keyTableSets - 1)) != 0,
+             "PDIP table_sets and logical key sets must be powers of two");
     fatal_if(fecPromotionDenominator == 0,
              "PDIP fec_promotion_denominator must be non-zero");
     initDebugDb();
@@ -226,11 +257,18 @@ PriorityDirectedPrefetcher::controlContext(ThreadID tid) const
     return controlContexts[tid];
 }
 
+bool
+PriorityDirectedPrefetcher::usesCanonicalFecLifecycle() const
+{
+    return lineMonitor || bufferedTriggerTraining ||
+        eventTriggerTraining;
+}
+
 void
 PriorityDirectedPrefetcher::debugCallFrameOpen(ThreadID tid,
                                                 const CallFrame &frame)
 {
-    if (!debugDb || !monitorOnly)
+    if (!debugDb || branchEventsOnly || !monitorOnly)
         return;
     char *sql = sqlite3_mprintf(
         "INSERT INTO passive_call_frames(frame_id,thread_id,parent_frame_id,"
@@ -250,7 +288,7 @@ PriorityDirectedPrefetcher::debugCallFrameClose(
     Tick return_tick, uint64_t return_commit_inst,
     uint64_t inclusive_instructions, uint64_t exclusive_instructions)
 {
-    if (!debugDb || !monitorOnly)
+    if (!debugDb || branchEventsOnly || !monitorOnly)
         return;
     char *sql = sqlite3_mprintf(
         "UPDATE passive_call_frames SET return_inst_pc=%lld,"
@@ -419,9 +457,40 @@ PriorityDirectedPrefetcher::initDebugDb()
         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
     fatal_if(rc != SQLITE_OK, "Cannot open PDIP debug database %s: %s",
              pdipDebugDb.c_str(), debugDb ? sqlite3_errmsg(debugDb) : "unknown");
+    const char *branch_schema =
+        "PRAGMA journal_mode=WAL;"
+        "PRAGMA synchronous=OFF;"
+        "CREATE TABLE IF NOT EXISTS pdip_prefetch_branch_events("
+        "id INTEGER PRIMARY KEY, residency_id INTEGER NOT NULL,"
+        "tid INTEGER NOT NULL, seq_num INTEGER NOT NULL,"
+        "branch_pc INTEGER NOT NULL, physical_line INTEGER NOT NULL,"
+        "target_offset INTEGER NOT NULL, branch_type TEXT NOT NULL,"
+        "predicted_taken INTEGER NOT NULL, actual_taken INTEGER NOT NULL,"
+        "mispredict INTEGER NOT NULL, mispredict_cause TEXT NOT NULL,"
+        "fetch_tick INTEGER NOT NULL, fill_tick INTEGER NOT NULL,"
+        "mispredict_tick INTEGER NOT NULL, commit_tick INTEGER NOT NULL,"
+        "lifecycle TEXT NOT NULL);";
+    char *error = nullptr;
+    fatal_if(sqlite3_exec(debugDb, branch_schema, nullptr, nullptr, &error) !=
+                 SQLITE_OK,
+             "Cannot create PDIP branch-event schema: %s",
+             error ? error : "unknown");
+    sqlite3_free(error);
+    if (branchEventsOnly)
+        return;
     const char *schema =
         "PRAGMA journal_mode=WAL;"
         "PRAGMA synchronous=OFF;"
+        "CREATE TABLE IF NOT EXISTS pdip_target_overflow_events("
+        "id INTEGER PRIMARY KEY, tick INTEGER NOT NULL,"
+        "stats_epoch INTEGER NOT NULL, fec_epoch INTEGER NOT NULL,"
+        "object TEXT NOT NULL, reason TEXT NOT NULL, target_domain TEXT NOT NULL,"
+        "source INTEGER NOT NULL, target INTEGER NOT NULL,"
+        "target_physical_line INTEGER NOT NULL, xor_lines INTEGER NOT NULL,"
+        "xor_width INTEGER NOT NULL, required_bits INTEGER NOT NULL,"
+        "available_bits INTEGER NOT NULL, mask_bits INTEGER NOT NULL,"
+        "confidence_bits INTEGER NOT NULL, selected INTEGER NOT NULL,"
+        "metadata_replay INTEGER NOT NULL);"
         "CREATE TABLE IF NOT EXISTS key_semantics_events("
         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, action TEXT,"
         "core INTEGER, tid INTEGER, ftq INTEGER, ftq_start INTEGER,"
@@ -508,16 +577,6 @@ PriorityDirectedPrefetcher::initDebugDb()
         "inclusive_instructions INTEGER NOT NULL DEFAULT -1,"
         "exclusive_instructions INTEGER NOT NULL DEFAULT -1,"
         "matched INTEGER NOT NULL DEFAULT 0);"
-        "CREATE TABLE IF NOT EXISTS pdip_prefetch_branch_events("
-        "id INTEGER PRIMARY KEY, residency_id INTEGER NOT NULL,"
-        "tid INTEGER NOT NULL, seq_num INTEGER NOT NULL,"
-        "branch_pc INTEGER NOT NULL, physical_line INTEGER NOT NULL,"
-        "target_offset INTEGER NOT NULL, branch_type TEXT NOT NULL,"
-        "predicted_taken INTEGER NOT NULL, actual_taken INTEGER NOT NULL,"
-        "mispredict INTEGER NOT NULL, mispredict_cause TEXT NOT NULL,"
-        "fetch_tick INTEGER NOT NULL, fill_tick INTEGER NOT NULL,"
-        "mispredict_tick INTEGER NOT NULL, commit_tick INTEGER NOT NULL,"
-        "lifecycle TEXT NOT NULL);"
         "CREATE TABLE IF NOT EXISTS active_lifecycle_events("
         "id INTEGER PRIMARY KEY, epoch INTEGER, tick INTEGER, action TEXT,"
         "trigger_addr INTEGER, target_addr INTEGER, target_physical_line INTEGER,"
@@ -529,7 +588,7 @@ PriorityDirectedPrefetcher::initDebugDb()
         "live_target_count INTEGER, duplicate_target_reference_count INTEGER,"
         "row_occupancy INTEGER, useful INTEGER, late INTEGER, unused INTEGER,"
         "timely INTEGER);";
-    char *error = nullptr;
+    error = nullptr;
     fatal_if(sqlite3_exec(debugDb, schema, nullptr, nullptr, &error) != SQLITE_OK,
              "Cannot create PDIP debug schema: %s", error ? error : "unknown");
     sqlite3_free(error);
@@ -682,7 +741,7 @@ PriorityDirectedPrefetcher::closeDebugDb()
 void
 PriorityDirectedPrefetcher::debugTriggerEvent(const char *action, Addr trigger)
 {
-    if (!debugDb)
+    if (!debugDb || branchEventsOnly)
         return;
     char *sql = sqlite3_mprintf(
         "INSERT INTO trigger_events VALUES(NULL,%llu,%llu,%llu,'%q');",
@@ -700,7 +759,7 @@ PriorityDirectedPrefetcher::debugActiveLifecycleEvent(
     bool reuse, bool reinsert, int useful, int late, int unused, int timely,
     Tick firstLookupTick)
 {
-    if (!debugDb || monitorOnly)
+    if (!debugDb || branchEventsOnly || monitorOnly)
         return;
 
     const FecCorrelation correlation{trigger,
@@ -734,7 +793,7 @@ PriorityDirectedPrefetcher::debugActiveLifecycleEvent(
             duplicateReferences += count - 1;
 
     size_t rowOccupancy = 0;
-    if (trigger != MaxAddr) {
+    if (trigger != MaxAddr && tableSets) {
         for (const auto &entry : table[setIndex(trigger)])
             rowOccupancy += entry.valid ? 1 : 0;
     }
@@ -783,7 +842,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
     int64_t call_to_finalize_instructions, int64_t call_to_finalize_cycles,
     const CoarseEvidence &coarse)
 {
-    if (!debugDb)
+    if (!debugDb || branchEventsOnly)
         return;
     static constexpr std::array<const char *,
         static_cast<size_t>(TriggerCause::NumCauses)> names = {
@@ -842,7 +901,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
 void
 PriorityDirectedPrefetcher::flushPassiveFecEvents()
 {
-    if (!debugDb)
+    if (!debugDb || branchEventsOnly)
         return;
     static constexpr std::array<const char *,
         static_cast<size_t>(TriggerCause::NumCauses)> names = {
@@ -982,6 +1041,8 @@ void
 PriorityDirectedPrefetcher::resetStats()
 {
     Base::resetStats();
+    metadataRetryStart = metadataRetries.size();
+    metadataRetryAdds = metadataRetryTakes = 0;
     ++tableEntryStatsEpoch;
     for (auto &set : table) {
         for (auto &entry : set) {
@@ -997,14 +1058,19 @@ PriorityDirectedPrefetcher::resetStats()
         callCondMonitor->reset();
     if (lineMonitor)
         lineMonitor->reset();
-    if (debugDb)
+    if (debugDb && branchEventsOnly) {
+        sqlite3_exec(debugDb, "DELETE FROM pdip_prefetch_branch_events;",
+                     nullptr, nullptr, nullptr);
+    } else if (debugDb) {
         sqlite3_exec(debugDb,
+                     "DELETE FROM pdip_target_overflow_events;"
                      "DELETE FROM passive_fec_events;"
                      "DELETE FROM key_semantics_events;"
                      "DELETE FROM passive_call_frames;"
                      "DELETE FROM pdip_prefetch_branch_events;",
                      nullptr, nullptr, nullptr);
-    if (!monitorOnly && debugDb)
+    }
+    if (!monitorOnly && !branchEventsOnly && debugDb)
         sqlite3_exec(debugDb, "DELETE FROM active_lifecycle_events;",
                      nullptr, nullptr, nullptr);
     passiveTargetHistory.clear();
@@ -1082,6 +1148,14 @@ void
 PriorityDirectedPrefetcher::preDumpStats()
 {
     Base::preDumpStats();
+    if (sourceVirtualization) {
+        virtualStats.pendingAtDump = metadataPending.size();
+        virtualStats.writebacksAtDump = metadataWritebacks.size();
+        virtualStats.retryAtReset = metadataRetryStart;
+        virtualStats.retryEnqueued = metadataRetryAdds;
+        virtualStats.retryDequeued = metadataRetryTakes;
+        virtualStats.retryAtDump = metadataRetries.size();
+    }
     if (phrStabilityMonitor)
         phrStabilityMonitor->dump();
     flushPassiveFecEvents();
@@ -1273,6 +1347,8 @@ PriorityDirectedPrefetcher::preDumpStats()
                 if (!entry.valid || entry.targets.empty())
                     continue;
                 const unsigned capacity = targetCapacity(entry.targetEncodingBits);
+                panic_if(capacity == 0 || entry.targets.size() > capacity,
+                         "PDIP live encoded row exceeds its payload");
                 stats.targetEncodingModeEntries[capacity - 1]++;
                 const size_t count = std::min<size_t>(entry.targets.size(), 4);
                 for (const auto &target : entry.targets) {
@@ -1325,7 +1401,8 @@ PriorityDirectedPrefetcher::tag(Addr trigger) const
 {
     // Index bits and tag bits must not overlap. The previous encoding used
     // the low block-address bits for both, aliasing nearly every large binary.
-    const Addr raw = trigger >> (lBlkSize + floorLog2(tableSets));
+    const unsigned key_sets = sourceVirtualization ? keyTableSets : tableSets;
+    const Addr raw = trigger >> (lBlkSize + floorLog2(key_sets));
     return raw & ((Addr(1) << tagBits) - 1);
 }
 
@@ -1372,6 +1449,13 @@ PriorityDirectedPrefetcher::triggerPosition(Addr trigger) const
 PriorityDirectedPrefetcher::Entry *
 PriorityDirectedPrefetcher::find(Addr trigger)
 {
+    if (trigger == MaxAddr)
+        return nullptr;
+    if (sourceVirtualization) {
+        auto key = metadataOperationKey;
+        key.source = blockAddress(trigger);
+        return findMetadata(key);
+    }
     for (auto &entry : table[setIndex(trigger)]) {
         if (entry.valid && entry.tag == tag(trigger) &&
             entry.triggerPosition == triggerPosition(trigger)) {
@@ -1491,9 +1575,58 @@ PriorityDirectedPrefetcher::targetEncodingWidth(Addr source, Addr target) const
 unsigned
 PriorityDirectedPrefetcher::targetCapacity(unsigned code_bits) const
 {
-    const unsigned bits_per_target = code_bits + targetMaskBits +
-        targetEncodingConfidenceBits;
-    return std::clamp(targetEncodingPayloadBits / bits_per_target, 1U, 4U);
+    return encodedTargetCapacity(targetEncodingPayloadBits, code_bits,
+                                 targetMaskBits, targetEncodingConfidenceBits);
+}
+
+void
+PriorityDirectedPrefetcher::recordTargetAddressOverflow(
+    bool vaPayload, Addr trigger, Addr target, Addr physicalLine, int selected)
+{
+    // Raw34 rejects before metadata reads/sampling; encoded payload rejection
+    // retains its sampled flag. Both reasons are VA-domain failures.
+    stats.targetAddressOverflows++;
+    const Addr source = blockAddress(trigger);
+    const Addr line = blockAddress(target);
+    const Addr xor_lines = vaPayload ?
+        (source >> lBlkSize) ^ (line >> lBlkSize) : 0;
+    const unsigned width = vaPayload ? targetEncodingWidth(source, line) :
+        (line == 0 ? 0 : floorLog2(line) + 1);
+    const unsigned required = vaPayload ?
+        width + targetMaskBits + targetEncodingConfidenceBits :
+        (target == 0 ? 0 : floorLog2(target) + 1);
+    if (vaPayload) {
+        stats.targetAddressOverflowsVaPayload++;
+        stats.targetAddressOverflowsVaSelected += selected == 1;
+        stats.targetAddressOverflowVaWidths[width]++;
+        // These labels describe address bit63, not privilege or a syscall.
+        const unsigned direction = ((source >> 63) << 1) | (line >> 63);
+        stats.targetAddressOverflowVaDirections[direction]++;
+    } else {
+        stats.targetAddressOverflowsVaWidth++;
+        stats.targetAddressOverflowRawVaWidths[width]++;
+    }
+    if (!debugDb || branchEventsOnly)
+        return;
+    char *sql = sqlite3_mprintf(
+        "INSERT INTO pdip_target_overflow_events VALUES(NULL,"
+        "%llu,%llu,%llu,'%q','%q','%q',%lld,%lld,%lld,%lld,"
+        "%u,%u,%u,%u,%u,%d,%d);",
+        (unsigned long long)curTick(),
+        (unsigned long long)tableEntryStatsEpoch,
+        (unsigned long long)fecEpochIndex, name().c_str(),
+        vaPayload ? "va_xor_payload" : "va_raw_width", "VA",
+        (long long)source, (long long)line, (long long)physicalLine,
+        (long long)xor_lines, vaPayload ? width : 0, required,
+        vaPayload ? targetEncodingPayloadBits : targetAddressBits,
+        vaPayload ? targetMaskBits : 0,
+        vaPayload ? targetEncodingConfidenceBits : 0,
+        selected, int(metadataReplay));
+    const int rc = sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
+    sqlite3_free(sql);
+    fatal_if(rc != SQLITE_OK, "PDIP target overflow insert failed: %s",
+             sqlite3_errmsg(debugDb));
+    stats.targetAddressOverflowDbRows++;
 }
 
 uint8_t
@@ -1504,11 +1637,32 @@ PriorityDirectedPrefetcher::maxTargetConfidence() const
 
 void
 PriorityDirectedPrefetcher::updateTargetConfidence(
-    const FecCorrelation &correlation, int delta)
+    const FecCorrelation &correlation, int delta,
+    const EntryMeasurementPtr &measurement)
 {
     if (!sourceRelativeTargetEncoding || !targetEncodingUsefulnessFeedback)
         return;
+    if (sourceVirtualization) {
+        if (!metadataEnabled || metadataReconfiguring || !measurement) {
+            virtualStats.pausedOperations++;
+            return;
+        }
+        metadataOperationKey = measurement->metadataKey;
+        if (!findMetadata(metadataOperationKey) && !metadataReplay) {
+            auto key = metadataOperationKey;
+            restoreMetadata(key, [this, key, correlation, delta, measurement] {
+                metadataOperationKey = key;
+                updateTargetConfidence(correlation, delta, measurement);
+            });
+            return;
+        }
+    }
     Entry *entry = find(correlation.trigger);
+    if (sourceVirtualization && (!entry || !measurement ||
+            entry->generation != measurement->generation)) {
+        virtualStats.staleFeedback++;
+        return;
+    }
     if (!entry)
         return;
     const auto target = std::find_if(entry->targets.begin(), entry->targets.end(),
@@ -1518,15 +1672,21 @@ PriorityDirectedPrefetcher::updateTargetConfidence(
         });
     if (target == entry->targets.end())
         return;
+    const auto old_confidence = target->confidence;
     if (delta > 0) {
         target->confidence = std::min<unsigned>(maxTargetConfidence(),
                                                  target->confidence + delta);
+        if (sourceVirtualization && target->confidence != old_confidence)
+            entry->dirty = true;
         stats.targetEncodingConfidenceIncrements++;
         recordGlobalTargetState(*entry);
     } else if (delta < 0) {
         const unsigned decrement = static_cast<unsigned>(-delta);
         target->confidence = target->confidence > decrement ?
             target->confidence - decrement : 0;
+        if (sourceVirtualization &&
+            (target->confidence != old_confidence || target->confidence == 0))
+            entry->dirty = true;
         stats.targetEncodingConfidenceDecrements++;
         if (target->confidence == 0) {
             entry->targets.erase(target);
@@ -1578,6 +1738,18 @@ PriorityDirectedPrefetcher::recomputeTargetEncodingWidth(Entry &entry)
 }
 
 void
+PriorityDirectedPrefetcher::enforceTargetEncodingCapacity(Entry &entry)
+{
+    if (!sourceRelativeTargetEncoding)
+        return;
+    stats.targetEncodingVictimEvictions += pruneEncodedTargets(entry.targets,
+        targetEncodingPayloadBits, targetMaskBits, targetEncodingConfidenceBits);
+    recomputeTargetEncodingWidth(entry);
+    panic_if(entry.targets.size() > targetCapacity(entry.targetEncodingBits),
+             "PDIP encoded targets exceed the configured payload");
+}
+
+void
 PriorityDirectedPrefetcher::clearTargets(Entry &entry)
 {
     entry.targets.clear();
@@ -1586,10 +1758,33 @@ PriorityDirectedPrefetcher::clearTargets(Entry &entry)
 
 bool
 PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
-                                  Addr targetPhysicalLine)
+                                  Addr targetPhysicalLine, bool selectedAlready)
 {
+    if (sourceVirtualization && (!metadataEnabled || metadataReconfiguring ||
+                                !activeBackingSize)) {
+        virtualStats.pausedOperations++;
+        if (sampled) *sampled = false;
+        return false;
+    }
     if (sampled)
         *sampled = false;
+    if (!sourceRelativeTargetEncoding &&
+        target >= (Addr(1) << targetAddressBits)) {
+        recordTargetAddressOverflow(false, trigger, target, targetPhysicalLine, -1);
+        return false;
+    }
+    if (sourceVirtualization && !tableSets && !metadataReplay) {
+        // Read the row before sampling so the existing saturated-target
+        // refresh rule observes the same confidence as a resident table.
+        auto key = metadataOperationKey;
+        key.source = blockAddress(trigger);
+        restoreMetadata(key, [this, key, trigger, target, targetPhysicalLine,
+                              selectedAlready] {
+            metadataOperationKey = key;
+            train(trigger, target, nullptr, targetPhysicalLine, selectedAlready);
+        }, {}, true);
+        return false;
+    }
     // Stable targets do not need to consume the full training budget on every
     // recurrence. Keep a small refresh probability so usefulness feedback can
     // still recover after a workload phase change.
@@ -1605,17 +1800,40 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
             }
         }
     }
-    const bool selected = sample(effective_training_probability);
+    const bool selected = selectedAlready || sample(effective_training_probability);
     if (sampled)
         *sampled = selected;
     if (blockAddress(trigger) == target)
         return false;
+    if (sourceRelativeTargetEncoding &&
+        targetCapacity(targetEncodingWidth(trigger, target)) == 0) {
+        recordTargetAddressOverflow(true, trigger, target,
+                                    targetPhysicalLine, int(selected));
+        return false;
+    }
     recordCorrelationObservation(trigger, target);
     debugActiveLifecycleEvent("train_candidate", trigger, target,
                              targetPhysicalLine, selected, false);
     if (!selected)
         return false;
     Entry *entry = find(trigger);
+    if (sourceVirtualization && !entry) {
+        auto key = metadataOperationKey;
+        key.source = blockAddress(trigger);
+        if (!metadataReplay) {
+            restoreMetadata(key, [this, key, trigger, target, targetPhysicalLine] {
+                metadataOperationKey = key;
+                train(trigger, target, nullptr, targetPhysicalLine, true);
+            }, {}, true);
+            return false;
+        }
+        entry = allocateMetadata(key);
+    }
+    if (sourceVirtualization) {
+        if (!entry)
+            return false;
+        entry->dirty = true;
+    }
     if (auto it = replacementShadow.find(trigger);
         it != replacementShadow.end() && !it->second.reinserted) {
         it->second.reinserted = true;
@@ -1817,8 +2035,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
             const unsigned shift = (known_address - target) / blkSize;
             const Addr mask_limit = (Addr(1) << targetMaskBits) - 1;
             known.mask = (known.mask << shift) & mask_limit;
-            if (virtualTargets)
-                known.mask |= Addr(1) << (shift - 1);
+            known.mask |= Addr(1) << (shift - 1);
             if (sourceRelativeTargetEncoding) {
                 const unsigned code_bits = std::max<unsigned>(
                     entry->targetEncodingBits,
@@ -1834,6 +2051,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
                                                    known.confidence + 1);
             entry->eventCount++;
             stats.trainingEvents++;
+            enforceTargetEncodingCapacity(*entry);
             recordGlobalTargetState(*entry);
             debugActiveLifecycleEvent("target_update", trigger, target,
                                      targetPhysicalLine, true, true, false,
@@ -1849,6 +2067,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
             targetEncodingWidth(trigger, target));
         setTargetEncodingWidth(*entry, code_bits);
         const unsigned capacity = targetCapacity(code_bits);
+        panic_if(capacity == 0, "PDIP cannot encode the selected target");
         while (entry->targets.size() >= capacity) {
             const auto victim = std::min_element(entry->targets.begin(),
                 entry->targets.end(), [](const Target &left, const Target &right) {
@@ -1875,8 +2094,9 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
     // immediately usable so the predictor can bootstrap.
     const bool established_trigger = entry->eventCount != 0 ||
         entry->targets.size() != 0;
-    new_target.confidence = established_trigger ? 0 : 1;
+    new_target.confidence = !sourceRelativeTargetEncoding ? 0 : established_trigger ? 0 : 1;
     entry->targets.push_back(new_target);
+    enforceTargetEncodingCapacity(*entry);
     entry->eventCount++;
     stats.trainingEvents++;
     recordGlobalTargetState(*entry);
@@ -1891,94 +2111,30 @@ bool
 PriorityDirectedPrefetcher::enqueue(
     Addr address, Addr trigger, Addr origin_target, ThreadID tid,
     o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token,
-    const EntryMeasurementPtr &entry_measurement)
+    const EntryMeasurementPtr &entry_measurement, const FTQState *source_state)
 {
-    if (virtualTargets) {
-        if (std::any_of(translationq.begin(), translationq.end(),
-                [address, tid](const auto &request) {
-                    return request.addr == address && request.tid == tid;
-                })) {
-            metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
-            return false;
-        }
-        if (translationq.size() >= tqSize) {
-            metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
-            stats.targetTranslationQueueFull++;
-            return false;
-        }
-        auto *state = findFTQByNum(ftn, tid);
-        const bool btb_miss_trigger = state &&
-            state->cause == TriggerCause::BtbTargetMiss;
-        translationq.emplace_back(*this, address, trigger, origin_target,
-                                  tid, ftn, target_offset, btb_miss_trigger,
-                                  window_token, entry_measurement);
-        metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
-        metricsV2Begin(translationq.back().req, true);
-        stats.targetTranslationRequests++;
-        translationq.back().startTranslation();
-        return true;
-    }
-    if (pfq.size() >= pfqSize) {
-        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
-        stats.droppedQueue++;
-        return false;
-    }
-    if (std::any_of(pfq.begin(), pfq.end(), [address](const auto &r) {
-            return r.addr == address;
-        })) {
+    if (std::any_of(translationq.begin(), translationq.end(),
+            [address, tid](const auto &request) {
+                return request.addr == address && request.tid == tid;
+            })) {
         metricsV2Candidate(RequestMetricsV2::Candidate::Merged);
         return false;
     }
-    // Legacy physical-target candidates are filtered before PFQ construction.
-    // Build observation metadata only when tracing an actual filtered request.
-    auto trace_physical_drop = [&] {
-        if (cache && cache->mshrTraceEnabled()) {
-            PrefetchRequest observed(*this, address, trigger, origin_target,
-                tid, ftn, target_offset, false, window_token,
-                entry_measurement);
-            observed.req->setPaddr(address);
-            cache->prefetchSnoop(observed.req, "physical_snoop");
-        }
-    };
-    if (cacheSnoop && cache && cache->inCache(address, false)) {
-        trace_physical_drop();
+    if (translationq.size() >= tqSize) {
         metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
-        stats.droppedCacheSnoop++;
-        stats.pdipIcacheHitCandidates++;
-        const Addr line = blockAddress(address);
-        // A later lookup of a line that PDIP itself filled remains in the
-        // prefetch-fill cohort; do not also classify it as pre-existing.
-        if (pdipPrefetchedLines.find(line) == pdipPrefetchedLines.end()) {
-            const bool inserted =
-                pdipIcacheHitLines.emplace(line, false).second;
-            if (inserted)
-                stats.pdipIcacheHitLines++;
-        }
+        stats.targetTranslationQueueFull++;
         return false;
     }
-    if (cacheSnoop && cache && cache->inMissQueue(address, false)) {
-        trace_physical_drop();
-        metricsV2Candidate(RequestMetricsV2::Candidate::Filtered);
-        stats.droppedCacheSnoop++;
-        return false;
-    }
-    auto *state = findFTQByNum(ftn, tid);
+    const auto *state = source_state ? source_state : findFTQByNum(ftn, tid);
     const bool btb_miss_trigger = state &&
         state->cause == TriggerCause::BtbTargetMiss;
-    pfq.emplace_back(*this, address, trigger, origin_target, tid, ftn,
-                     target_offset,
-                     btb_miss_trigger, window_token, entry_measurement);
-    metricsV2Candidate(RequestMetricsV2::Candidate::Physical);
-    metricsV2Begin(pfq.back().req, false);
-    metricsV2Queued(pfq.back().req);
-    pfq.back().createPkt();
-    pfq.back().readyTime = curTick() + latency;
-    if (state) {
-        if (state->resteerPath)
-            stats.issuedResteerTargets++;
-        else
-            stats.issuedLastTakenTargets++;
-    }
+    translationq.emplace_back(*this, address, trigger, origin_target,
+                              tid, ftn, target_offset, btb_miss_trigger,
+                              window_token, entry_measurement, state);
+    metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
+    metricsV2Begin(translationq.back().req, true);
+    stats.targetTranslationRequests++;
+    translationq.back().startTranslation();
     return true;
 }
 
@@ -2004,19 +2160,74 @@ void
 PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
                                          o3::FTSeqNum ftn)
 {
-    if (eventTriggerTraining && debugDb)
-        debugKeySemantics("lookup", ftqs.at(ftn), trigger);
+    if (trigger == MaxAddr)
+        return;
     if (monitorOnly)
         return;
+    const auto *state = findFTQByNum(ftn, tid);
+    if (!state)
+        return;
+    if (eventTriggerTraining && debugDb)
+        debugKeySemantics("lookup", *state, trigger);
     if (repeatTriggerFilterEnabled) {
-        const auto &state = ftqs.at(ftn);
-        const Addr line = state.branchExitLookup ? state.end : state.start;
+        const Addr line = state->branchExitLookup ? state->end : state->start;
         stats.repeatTriggerChecks++;
         if (repeatTriggerFilter.matches(tid, line)) {
             stats.repeatTriggerSuppressed++;
             return;
         }
         stats.repeatTriggerPassed++;
+    }
+    if (sourceVirtualization) {
+        if (metadataReconfiguring || !metadataEnabled) {
+            virtualStats.pausedOperations++;
+            return;
+        }
+        metadataOperationKey = state->metadataKey;
+        metadataOperationKey.source = blockAddress(trigger);
+        if (!findMetadata(metadataOperationKey)) {
+            if (metadataReplay)
+                return;
+            virtualStats.fallbacks++;
+            const auto key = metadataOperationKey;
+            const auto squashed = state->metadataSquashed;
+            metadataLookupSquashes[{tid, ftn}] = squashed;
+            // Retain only issue/trace identity, not the FTQ's miss history.
+            // Normal FTQ retirement cannot invalidate an L2 lookup response.
+            const auto context = std::make_shared<FTQState>();
+            context->metadataKey = key;
+            context->metadataDirect = true;
+            context->ftn = ftn;
+            context->tid = tid;
+            context->start = state->start;
+            context->end = state->end;
+            context->startPc = state->startPc;
+            context->endPc = state->endPc;
+            context->branchExitLookup = state->branchExitLookup;
+            context->cause = state->cause;
+            context->resteerPath = state->resteerPath;
+            context->trigger = state->trigger;
+            context->insertTick = state->insertTick;
+            context->eventTrigger = state->eventTrigger;
+            restoreMetadata(key, {},
+                [this, key, trigger, tid, ftn, squashed, context](const Entry &response) {
+                if (squashPrefetches && squashed && *squashed) {
+                    virtualStats.directSquashed++;
+                    return;
+                }
+                if (!(metadataKey(trigger, tid) == key)) {
+                    virtualStats.directContextChanged++;
+                    return;
+                }
+                virtualStats.directIssued++;
+                if (!findFTQByNum(ftn, tid))
+                    virtualStats.directWithoutFtq++;
+                Entry decoded = response;
+                stats.tableLookups++;
+                issueEntryTargets(decoded, trigger, tid, ftn, context.get());
+            });
+            return;
+        }
     }
     stats.tableLookups++;
     if (auto it = replacementShadow.find(trigger);
@@ -2038,9 +2249,21 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         stats.predictorMisses++;
         return;
     }
+    issueEntryTargets(*entry, trigger, tid, ftn);
+}
+
+void
+PriorityDirectedPrefetcher::issueEntryTargets(Entry &row, Addr trigger,
+    ThreadID tid, o3::FTSeqNum ftn, const FTQState *source_state)
+{
+    Entry *entry = &row;
     if (!entry->measurement ||
         entry->measurement->statsEpoch != tableEntryStatsEpoch)
         entry->measurement = createEntryMeasurement();
+    if (sourceVirtualization) {
+        entry->measurement->metadataKey = entry->metadataKey;
+        entry->measurement->generation = entry->generation;
+    }
     if (!entry->measurement->used) {
         entry->measurement->used = true;
         stats.tableEntryGenerationsUsed++;
@@ -2106,7 +2329,8 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
 
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,
-                    window_pending ? window_token : 0, entry_measurement))
+                    window_pending ? window_token : 0, entry_measurement,
+                    source_state))
             window_pending = false;
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
             if (target->mask & (Addr(1) << bit)) {
@@ -2116,7 +2340,7 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
                             trigger, address, tid, ftn,
                             static_cast<uint8_t>(bit + 1),
                             window_pending ? window_token : 0,
-                            entry_measurement))
+                            entry_measurement, source_state))
                     window_pending = false;
             }
         }
@@ -2130,6 +2354,7 @@ PriorityDirectedPrefetcher::makeEventTrigger(
     const o3::DynInstPtr &inst, TriggerCause cause, bool resteer)
 {
     auto event = std::make_shared<EventTrigger>();
+    event->metadataKey = metadataKey(inst->pcState().instAddr(), inst->threadNumber);
     event->pc = inst->pcState().instAddr();
     event->key = blockAddress(event->pc);
     event->tid = inst->threadNumber;
@@ -2202,6 +2427,10 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
 {
     if (!enabled)
         return;
+    if (sourceVirtualization && metadataReconfiguring) {
+        virtualStats.pausedOperations++;
+        return;
+    }
     if (callCondMonitor)
         callCondMonitor->ftqInsert(ft);
     const Addr start = blockAddress(ft->startAddress());
@@ -2278,6 +2507,8 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     const Addr lookup = useTriggerPosition ? ft->endAddress() :
         blockAddress(branch_lookup ? ft->endAddress() : ft->startAddress());
     FTQState state;
+    if (sourceVirtualization)
+        state.metadataSquashed = std::make_shared<bool>(false);
     if (phrStabilityMonitor)
         state.phrSnapshot = phrStabilityMonitor->query(tid, curTick());
     state.ftn = ft->ftNum();
@@ -2318,6 +2549,9 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
     }
     const Addr table_lookup_key = lookupKey(state, lookup);
     state.tableLookupKey = table_lookup_key;
+    state.metadataKey = metadataKey(table_lookup_key, tid);
+    if (sourceVirtualization)
+        metadataOperationKey = metadataKey(table_lookup_key, tid);
     state.eventTrigger = event_trigger;
     if (event_trigger)
         state.triggerMetadata = event_trigger->metadata;
@@ -2403,7 +2637,8 @@ PriorityDirectedPrefetcher::selectBufferedTrigger(
         bufferedTriggerQueueMargin,
         [tid](const auto &entry) {
             return entry->tid == tid && !entry->squashed &&
-                entry->tableKey != MaxAddr && entry->resteerPath &&
+                entry->tableKey != MaxAddr &&
+                entry->resteerPath &&
                 entry->commitTick != MaxTick;
         }, [](const auto &entry) { return entry->commitTick; });
     if (selection.trigger) {
@@ -2578,8 +2813,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             if (eventTriggerTraining) {
                 debugKeySemantics("fec", state,
                     training_eligible ? trigger : MaxAddr,
-                    virtualTargets ? blockAddress(miss.pc) :
-                                     blockAddress(miss.address),
+                    blockAddress(miss.pc),
                     training_eligible, sampled, trained);
             }
             debugPassiveFecEvent(blockAddress(miss.address), trigger, miss.pc,
@@ -2741,7 +2975,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             miss.bufferedTriggerValid && miss.bufferedTrigger &&
             !miss.bufferedTrigger->squashed ? miss.bufferedTrigger.get() : nullptr;
         bool timely_trigger = buffered_trigger && miss.bufferedTriggerTimely;
-        if (bufferedTriggerTraining && !buffered_trigger) {
+    if (bufferedTriggerTraining && !buffered_trigger) {
             // The FTQ state already carries either a committed buffered
             // resteer or the committed last-taken fallback. Do not resurrect
             // a speculative redirect here.
@@ -2759,15 +2993,10 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             continue;
         }
         if (monitorOnly) {
-            // Preserve FDIP behavior while exposing the PDIP-eligible
-            // (trigger, target) stream to observation-only diagnostics.  Do
-            // not call train(): a passive monitor must never allocate table
-            // state, confirm a Bloom entry, or issue a PDIP prefetch.
-            if (!virtualTargets &&
-                miss.address >= (Addr(1) << targetAddressBits)) {
-                stats.targetAddressOverflows++;
-                continue;
-            }
+            if (!sourceRelativeTargetEncoding &&
+                blockAddress(miss.pc) >= (Addr(1) << targetAddressBits))
+                recordTargetAddressOverflow(false, training_trigger,
+                    blockAddress(miss.pc), blockAddress(miss.address), -1);
             continue;
         }
         stats.criticalBlocks++;
@@ -2778,22 +3007,21 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             else
                 stats.lastTakenTriggers++;
         }
-        if (!virtualTargets &&
-            miss.address >= (Addr(1) << targetAddressBits)) {
-            stats.targetAddressOverflows++;
-            record_fec_event(training_trigger, true, false);
-            continue;
-        }
         const Addr table_training_key = trainingKey(
             state, training_trigger, buffered_trigger);
+        if (sourceVirtualization) {
+            metadataOperationKey = buffered_trigger ? buffered_trigger->metadataKey :
+                (state.eventTrigger ? state.eventTrigger->metadataKey :
+                 state.metadataKey);
+            metadataOperationKey.source = blockAddress(table_training_key);
+        }
         recordActivePhysicalObservation(table_training_key,
                                         blockAddress(miss.address));
         // VA targets use the request-PC domain, with an optional XOR layout.
         // Raw VA lines retain every address bit and the fixed target count.
         // Both VA layouts translate only when issued to the physical L1I.
         bool sampled = false;
-        const Addr training_target = virtualTargets ?
-            blockAddress(miss.pc) : blockAddress(miss.address);
+        const Addr training_target = blockAddress(miss.pc);
         const bool trained = train(table_training_key, training_target, &sampled,
                                    blockAddress(miss.address));
         record_fec_event(table_training_key, true, true, sampled, trained);
@@ -2822,6 +3050,15 @@ PriorityDirectedPrefetcher::discardPendingMisses(const FTQState &state)
 void
 PriorityDirectedPrefetcher::notifyFTQSquash(const o3::FetchTargetPtr &ft)
 {
+    if (auto pending = metadataLookupSquashes.find({ft->getTid(), ft->ftNum()});
+        pending != metadataLookupSquashes.end()) {
+        if (auto canceled = pending->second.lock())
+            *canceled = true;
+        metadataLookupSquashes.erase(pending);
+    }
+    if (auto *state = findFTQByNum(ft->ftNum(), ft->getTid());
+        state && state->metadataSquashed)
+        *state->metadataSquashed = true;
     auto state = ftqs.find(ft->ftNum());
     if (state != ftqs.end()) {
         for (const auto &weak : state->second.requestContexts) {
@@ -2998,10 +3235,9 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
             break;
         }
     }
-    // Buffered trigger changes only the training trigger. Keep the same
-    // canonical FEC miss association used by event-trigger training.
-    if ((lineMonitor || eventTriggerTraining || bufferedTriggerTraining) &&
-        line_evidence) {
+    // Trigger/key policy does not select the FEC miss lifetime. Event,
+    // buffered and line-monitor modes share request-owned association.
+    if (usesCanonicalFecLifecycle() && line_evidence) {
         if (line_evidence->canonicalMiss)
             return;
         bool recent = false;
@@ -3166,6 +3402,8 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
 {
     if (!enabled || !arg.pkt)
         return;
+    if (sourceVirtualization && arg.pkt->req && arg.pkt->req->isInstFetch())
+        sourceMetadataFill(arg.pkt->req, arg.pkt->getAddr());
 
     stats.refillProbeFills++;
     const Addr evidence_line = blockAddress(arg.pkt->getAddr());
@@ -3181,6 +3419,9 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
     uintptr_t accepted_id = 0;
     bool demand_serviced = false;
     auto record_refill = [this, &accepted_id, &demand_serviced](PacketPtr target) {
+        if (sourceVirtualization && target && target->req &&
+            target->req->isInstFetch() && target->req->hasPaddr())
+            sourceMetadataFill(target->req, target->req->getPaddr());
         if (target && target->req &&
             target->req->requestorId() == requestorId) {
             const auto id = reinterpret_cast<uintptr_t>(target->req.get());
@@ -3269,6 +3510,9 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
     info.residencyId = nextPdipResidencyId++;
     pdipPrefetchedLines[line] = info;
     stats.pdipPrefetchFills++;
+    if (auto source = info.request->getExtension<PdipSourceAddress>();
+        source && source->directLookup)
+        virtualStats.directFills++;
     stats.pdipPrefetchFilledLines++;
     const auto offset = std::min<uint8_t>(info.targetOffset, 4);
     stats.pdipPrefetchFillsByOffset[offset]++;
@@ -3296,12 +3540,14 @@ PriorityDirectedPrefetcher::recordRequestOutcomes(
         }
         if (event.outcome == Outcome::Timely) {
             recordCorrelationOutcome(event.info.correlation, 0);
-            updateTargetConfidence(event.info.correlation, 1);
+            updateTargetConfidence(event.info.correlation, 1,
+                                   event.info.entryMeasurement);
         } else if (event.outcome == Outcome::Late) {
             recordCorrelationOutcome(event.info.correlation, 1);
         } else if (event.outcome == Outcome::Unused) {
             recordCorrelationOutcome(event.info.correlation, 2);
-            updateTargetConfidence(event.info.correlation, -1);
+            updateTargetConfidence(event.info.correlation, -1,
+                                   event.info.entryMeasurement);
         }
     }
 }
@@ -3310,6 +3556,23 @@ void
 PriorityDirectedPrefetcher::notifyEvict(const CacheDataUpdateProbeArg &arg)
 {
     const Addr line = blockAddress(arg.addr);
+    // A physical line can be aliased by several address spaces/contexts.
+    // Source eviction only ends its instruction-cache residency; retain the
+    // local PDIP row and its dirty state until the metadata row is replaced.
+    // Fill probes have empty oldData and must not end a new residency.
+    if (sourceVirtualization && !arg.isSecure && arg.eviction &&
+        !arg.oldData.empty() && arg.newData.empty()) {
+        for (auto it = metadataResidencies.begin();
+             it != metadataResidencies.end();) {
+            if (it->second != line) {
+                ++it;
+                continue;
+            }
+            if (auto *entry = findMetadata(it->first))
+                entry->sourceResident = false;
+            it = metadataResidencies.erase(it);
+        }
+    }
     if (!arg.isSecure && !arg.oldData.empty()) {
         if (lineMonitor)
             lineMonitor->removal(line, arg.eviction);
@@ -3542,7 +3805,7 @@ PriorityDirectedPrefetcher::notifyMispredict(const o3::DynInstPtr &inst)
         stats.btbTargetFetchMaxPending = std::max<uint64_t>(
             stats.btbTargetFetchMaxPending.value(), target_fetches.size());
     }
-    // Event training observes applied redirects in notifyFetchRedirect().
+    // Event-context modes observe applied redirects in notifyFetchRedirect().
     // Detection can precede application or itself be squashed.
     if (eventTriggerTraining)
         return;
@@ -3594,6 +3857,7 @@ PriorityDirectedPrefetcher::notifyFetchRedirect(
             stats.bufferedRedirectDuplicate++;
         } else {
             auto event = std::make_shared<BufferedPdipTrigger>();
+            event->metadataKey = metadataKey(inst->pcState().instAddr(), tid);
             event->tid = tid;
             event->branchSeq = inst->seqNum;
             event->redirectTick = curTick();
@@ -3818,9 +4082,9 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
         callCondMonitor->commit(inst);
     if (lineMonitor) {
         lineMonitor->confirm(inst);
-    } else if (eventTriggerTraining || bufferedTriggerTraining) {
-        // Correct-path request confirmation is functional in both modes.
-        // Enabling the observation DB must not switch FEC lifetime semantics.
+    } else if (usesCanonicalFecLifecycle()) {
+        // Confirm request evidence for each canonical FEC lifecycle. Enabling
+        // an observation DB must not switch the lifetime semantics.
         for (const auto &req : inst->fecFetchRequests) {
             if (!req || !req->hasPaddr() || !req->hasVaddr())
                 continue;
@@ -3875,7 +4139,8 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     }
 
     const ThreadID tid = inst->threadNumber;
-    if (bufferedTriggerTraining && tid < o3::MaxThreads &&
+    if (bufferedTriggerTraining &&
+        tid < o3::MaxThreads &&
         inst->isControl()) {
         auto &pending = pendingBufferedTriggers[tid];
         auto it = pending.find(inst->seqNum);
@@ -3937,9 +4202,9 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     const Addr committed_fec_line = paddr == fetchPcToPaddr[tid].end() ?
         committed_block : paddr->second;
     fecEpochSeen.insert(committed_fec_line);
-    // Buffered trigger shares the canonical request/FTQ lifecycle; only the
-    // trigger chosen during FEC finalization differs.
-    if (lineMonitor || eventTriggerTraining || bufferedTriggerTraining) {
+    // Canonical modes finalize the confirmed request attached to the retiring
+    // instruction, independently of the table key.
+    if (usesCanonicalFecLifecycle()) {
         for (const auto &req : inst->fecFetchRequests) {
             auto evidence = req ? req->getExtension<FecLineEvidence>() : nullptr;
             if (!evidence || !evidence->canonicalMiss || !evidence->confirmed)
@@ -4061,6 +4326,9 @@ PriorityDirectedPrefetcher::getPacket()
     if (pfq.empty())
         return nullptr;
     PacketPtr packet = pfq.front().pkt;
+    if (auto source = packet->req->getExtension<PdipSourceAddress>();
+        source && source->directLookup)
+        virtualStats.directPackets++;
     if (repeatTriggerFilterEnabled) {
         if (repeatTriggerFilter.issued(pfq.front().tid,
                 pfq.front().repeatTriggerLine, pfq.front().repeatTriggerEpoch))
@@ -4121,28 +4389,35 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     PriorityDirectedPrefetcher &_owner, Addr _addr, Addr _trigger,
     Addr _origin_target, ThreadID _tid, o3::FTSeqNum _ftn,
     uint8_t _target_offset, bool _btb_miss_trigger, uint64_t _window_token,
-    EntryMeasurementPtr _entry_measurement)
+    EntryMeasurementPtr _entry_measurement, const FTQState *source_state)
     : owner(_owner), addr(_addr), correlation{_trigger, _origin_target},
       tid(_tid), ftn(_ftn),
       targetOffset(_target_offset), btbMissTrigger(_btb_miss_trigger),
+      resteerPath(source_state && source_state->resteerPath),
       entryMeasurement(_entry_measurement),
       windowToken(_window_token),
-      repeatTriggerLine(_owner.ftqs.at(_ftn).branchExitLookup ?
-          _owner.ftqs.at(_ftn).end : _owner.ftqs.at(_ftn).start),
+      repeatTriggerLine([&_owner, _ftn, _tid, source_state] {
+          const auto *state = source_state ? source_state :
+              _owner.findFTQByNum(_ftn, _tid);
+          return state ? (state->branchExitLookup ? state->end : state->start) :
+                         MaxAddr;
+      }()),
       repeatTriggerEpoch(_owner.repeatTriggerFilter.epoch(_tid))
 {
-    if (_owner.virtualTargets) {
-        req = std::make_shared<Request>(addr, _owner.blkSize,
-            Request::INST_FETCH, _owner.requestorId, addr,
-            _owner.cpu->getContext(tid)->contextId());
-    } else {
-        // Direct targets are physical lines; they bypass the translation
-        // queue and must already have a valid PAddr when a Packet is made.
-        req = std::make_shared<Request>(addr, _owner.blkSize,
-            Request::INST_FETCH, _owner.requestorId);
-        req->setPC(addr);
-        req->setContext(_owner.cpu->getContext(tid)->contextId());
-    }
+    req = std::make_shared<Request>(addr, _owner.blkSize,
+        Request::INST_FETCH, _owner.requestorId, addr,
+        _owner.cpu->getContext(tid)->contextId());
+    auto source = std::make_shared<PdipSourceAddress>();
+    source->directLookup = source_state && source_state->metadataDirect;
+    if (const auto *state = source_state ? source_state :
+        _owner.findFTQByNum(ftn, tid))
+        source->key = state->metadataKey;
+    else
+        source->key = _owner.metadataKey(_trigger, tid);
+    // The extension identifies the instruction line being filled. Trigger
+    // provenance remains in correlation/entryMeasurement; it is not B's VA.
+    source->key.source = _owner.blockAddress(addr);
+    req->setExtension(source);
     if (_owner.markReqAsPrefetch)
         req->setFlags(Request::PREFETCH);
     if (_owner.cache && _owner.cache->mshrTraceEnabled()) {
@@ -4154,8 +4429,10 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
         i->hasFtq = true;
         i->hasTrigger = true;
         i->trigger = _trigger;
-        if (_owner.eventTriggerTraining) {
-            const auto &state = _owner.ftqs.at(ftn);
+        if (const auto *saved = source_state ? source_state :
+            _owner.findFTQByNum(ftn, tid);
+            _owner.eventTriggerTraining && saved) {
+            const auto &state = *saved;
             const auto &event = state.eventTrigger;
             i->hasPdipKeyContext = true;
             i->ftqStart = state.startPc;
@@ -4228,13 +4505,10 @@ PriorityDirectedPrefetcher::translationComplete(PrefetchRequest *request,
             if (pfq.size() < pfqSize) {
                 it->createPkt();
                 it->readyTime = curTick() + latency;
-                auto *state = findFTQByNum(it->ftn, it->tid);
-                if (state) {
-                    if (state->resteerPath)
-                        stats.issuedResteerTargets++;
-                    else
-                        stats.issuedLastTakenTargets++;
-                }
+                if (it->resteerPath)
+                    stats.issuedResteerTargets++;
+                else
+                    stats.issuedLastTakenTargets++;
                 pfq.push_back(*it);
                 metricsV2Queued(it->req);
                 queued = true;
@@ -4639,7 +4913,21 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(lastTakenTriggers, statistics::units::Count::get(),
                "FEC blocks trained from a last-taken trigger"),
       ADD_STAT(targetAddressOverflows, statistics::units::Count::get(),
-               "FEC targets outside the configured physical-address width"),
+               "FEC targets outside raw VA34 width or VA encoding payload"),
+      ADD_STAT(targetAddressOverflowsVaWidth, statistics::units::Count::get(),
+               "Rejected raw VA targets outside the fixed 34-bit field"),
+      ADD_STAT(targetAddressOverflowsVaPayload, statistics::units::Count::get(),
+               "Rejected VA XOR codes that cannot fit one target in the payload"),
+      ADD_STAT(targetAddressOverflowsVaSelected, statistics::units::Count::get(),
+               "VA payload rejections with a positive training sample decision"),
+      ADD_STAT(targetAddressOverflowDbRows, statistics::units::Count::get(),
+               "Successfully inserted overflow rows in the full PDIP debug DB"),
+      ADD_STAT(targetAddressOverflowVaWidths, statistics::units::Count::get(),
+               "VA payload rejection operations by exact XOR line code width"),
+      ADD_STAT(targetAddressOverflowRawVaWidths, statistics::units::Count::get(),
+               "Raw VA34 rejection operations by full byte-address width"),
+      ADD_STAT(targetAddressOverflowVaDirections, statistics::units::Count::get(),
+               "VA payload rejections by source/target address bit63 (not privilege)"),
       ADD_STAT(criticalBlocks, statistics::units::Count::get(), "Trained FEC blocks"),
       ADD_STAT(trainingEvents, statistics::units::Count::get(), "Predictor updates"),
       ADD_STAT(predictorHits, statistics::units::Count::get(), "Predictor hits"),
@@ -4874,6 +5162,21 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
     static const char *targetEncodingModeNames[] = {
         "Mode1Target", "Mode2Targets", "Mode3Targets", "Mode4Targets"
     };
+    targetAddressOverflowVaWidths.init(65);
+    for (unsigned i = 0; i < 65; ++i)
+        targetAddressOverflowVaWidths.subname(i, "Bits" + std::to_string(i));
+    targetAddressOverflowVaWidths.flags(statistics::total);
+    targetAddressOverflowRawVaWidths.init(65);
+    for (unsigned i = 0; i < 65; ++i)
+        targetAddressOverflowRawVaWidths.subname(i, "Bits" + std::to_string(i));
+    targetAddressOverflowRawVaWidths.flags(statistics::total);
+    static const char *overflowDirectionNames[] = {
+        "LowToLow", "LowToHigh", "HighToLow", "HighToHigh"
+    };
+    targetAddressOverflowVaDirections.init(4);
+    for (unsigned i = 0; i < 4; ++i)
+        targetAddressOverflowVaDirections.subname(i, overflowDirectionNames[i]);
+    targetAddressOverflowVaDirections.flags(statistics::total);
     targetEncodingModeEntries.init(4);
     for (int i = 0; i < 4; ++i)
         targetEncodingModeEntries.subname(i, targetEncodingModeNames[i]);

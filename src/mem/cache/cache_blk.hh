@@ -102,6 +102,8 @@ class CacheBlk : public TaggedEntry
      * referenced by this block.
      */
     uint8_t *data = nullptr;
+    // Reserved PDIP storage is excluded from ordinary tag matching/allocation.
+    bool pdipMetadata = false;
 
     /**
      * Which curTick() will this block be accessible. Its value is only

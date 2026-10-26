@@ -46,7 +46,8 @@ struct MshrRequestTrace : Extension<Request, MshrRequestTrace>
 class MshrTrace
 {
   public:
-    MshrTrace(const std::string &path, const std::string &cache, System *sys);
+    MshrTrace(const std::string &path, const std::string &cache, System *sys,
+              const std::string &mode = "full");
     ~MshrTrace();
     void allocate(MSHR *mshr, const RequestPtr &req);
     void merge(MSHR *mshr, const RequestPtr &req);
@@ -69,6 +70,7 @@ class MshrTrace
     sqlite3_stmt *pdipContextStmt = nullptr;
     uint64_t nextAllocation = 0, epoch = 0, buffered = 0;
     System *system;
+    const bool pdipOnly;
 };
 }
 #endif

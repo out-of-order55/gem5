@@ -46,7 +46,7 @@ parser.add_argument(
 
 parser.add_argument(
     "--ptw-cache-size",
-    choices=("8KiB", "32KiB", "256KiB"),
+    choices=("2KiB", "8KiB", "32KiB", "256KiB"),
     default="8KiB",
     help=("Per-core page-table data cache shared by instruction/data walkers. "
           "32KiB holds the raw data of 4096 8-byte entries; "
@@ -333,10 +333,22 @@ parser.add_argument(
          "keep lookup on the current FTQ address.",
 )
 
+parser.add_argument("--pdip-source-virtualization", action="store_true",
+                    help="Keep PDIP metadata source-resident with an L2 backing table.")
+parser.add_argument("--pdip-local-entries", type=int, default=512,
+                    help="Local metadata entries; 0 selects direct L2 virtualization.")
+parser.add_argument("--pdip-local-assoc", type=int, default=8)
+parser.add_argument("--pdip-backing-size", default="44KiB",
+                    help="L2 metadata reservation: 0 or 4KiB..256KiB in 512B increments.")
+parser.add_argument("--pdip-mmio-base", type=lambda value: int(value, 0),
+                    default=None,
+                    help="Base address for per-core PDIP metadata MMIO (required with source virtualization).")
+
 parser.add_argument(
     "--pdip-buffered-trigger-training",
     action="store_true",
-    help="Lookup/train PDIP from a bounded history of applied branch redirects.",
+    help=("Train from a bounded history of committed triggers selected at "
+          "each refill; PHR modes buffer call signatures."),
 )
 
 parser.add_argument(
@@ -351,12 +363,6 @@ parser.add_argument(
     type=int,
     default=10,
     help="PQ allowance in cycles added to this miss's measured refill latency.",
-)
-
-parser.add_argument(
-    "--pdip-virtual-targets",
-    action="store_true",
-    help="Store full VA target lines without compression; translate before issue.",
 )
 
 parser.add_argument(
@@ -387,7 +393,7 @@ parser.add_argument(
     "--pdip-target-encoding-usefulness-feedback",
     dest="pdip_target_encoding_usefulness_feedback",
     action="store_true",
-    default=True,
+    default=False,
     help="Update encoded target confidence from runtime usefulness outcomes.",
 )
 parser.add_argument(
@@ -408,12 +414,29 @@ parser.add_argument("--phr-cond-history-length", type=int, default=16,
 
 parser.add_argument("--mshr-trace-db", default="",
                     help="L1I provenance SQLite prefix; appends .coreN.sqlite")
+parser.add_argument("--capacity-trace-db", default="",
+                    help="Optional exact physical-line/L2-MSHR/demand evidence SQLite path")
+parser.add_argument("--capacity-trace-core", type=int, default=1,
+                    help="Exactly one L2 owner core for capacity evidence (default core 1)")
+parser.add_argument("--capacity-trace-history-entries", type=int, default=65536,
+                    help="Maximum retained physical-line/secure eviction records")
+parser.add_argument("--mshr-trace-mode", choices=("full", "pdip-mshr"),
+                    default="full",
+                    help="Full trace or PDIP MSHR hits plus all owner lifetimes.")
 
 parser.add_argument(
     "--pdip-debug-db",
     type=str,
     default="",
     help="SQLite database for full PDIP lifecycle debug tracing.",
+)
+
+parser.add_argument(
+    "--pdip-debug-mode",
+    choices=("full", "branch-events"),
+    default="full",
+    help=("PDIP SQLite trace schema: full keeps the existing diagnostic tables; "
+          "branch-events records only committed PDIP-filled-line branch events."),
 )
 
 parser.add_argument(
@@ -428,7 +451,7 @@ parser.add_argument(
 parser.add_argument(
     "--pdip-row-replacement",
     choices=("max-confidence", "max-confidence-coverage", "sum-confidence", "nru"),
-    default="max-confidence",
+    default="nru",
     help="PDIP full-set row replacement policy; max-confidence-coverage preserves coverage among equally strong rows.",
 )
 

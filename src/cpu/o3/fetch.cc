@@ -41,6 +41,12 @@
  */
 
 #include "cpu/o3/fetch.hh"
+#include "mem/cache/capacity_trace.hh"
+#include "mem/fec_translation_evidence.hh"
+#include "mem/cache/pdip_metadata.hh"
+#include "arch/generic/isa.hh"
+#include "mem/fec_line_evidence.hh"
+#include <cstring>
 
 #include <algorithm>
 #include <cstring>
@@ -301,6 +307,7 @@ Fetch::startupStage()
 void
 Fetch::clearStates(ThreadID tid)
 {
+    CapacityTrace::finish(memReq[tid], true);
     fetchStatus[tid] = Running;
     set(pc[tid], cpu->pcState(tid));
     fetchOffset[tid] = 0;
@@ -312,6 +319,9 @@ Fetch::clearStates(ThreadID tid)
     fetchBufferPC[tid] = 0;
     fetchBufferValid[tid] = false;
     fetchQueue[tid].clear();
+    fecFetchBufferReq[tid].reset();
+    fecInstructionReqs[tid] = {};
+    fecMacroId[tid] = 0;
 
     // TODO not sure what to do with priorityList for now
     // priorityList.push_back(tid);
@@ -335,6 +345,7 @@ Fetch::resetStage()
 
     // Setup PC and nextPC with initial state.
     for (ThreadID tid = 0; tid < numThreads; ++tid) {
+        CapacityTrace::finish(memReq[tid], true);
         fetchStatus[tid] = Running;
         set(pc[tid], cpu->pcState(tid));
         fetchOffset[tid] = 0;
@@ -376,7 +387,11 @@ Fetch::processCacheCompletion(PacketPtr pkt)
     }
 
     memcpy(fetchBuffer[tid], pkt->getConstPtr<uint8_t>(), fetchBufferSize);
+    CapacityTrace::finish(pkt->req, false);
     fetchBufferValid[tid] = true;
+    fecFetchBufferReq[tid] = pkt->req;
+    if (auto e = pkt->req->getExtension<FecLineEvidence>())
+        e->response = curTick();
 
     // Wake up the CPU (if it went to sleep and was waiting on
     // this completion event).
@@ -568,6 +583,24 @@ Fetch::fetchCacheLine(Addr vaddr, ThreadID tid, Addr pc)
         Request::INST_FETCH, cpu->instRequestorId(), pc,
         cpu->thread[tid]->contextId());
 
+    auto evidence = std::make_shared<FecTranslationEvidence>();
+    auto pdip_source = std::make_shared<PdipSourceAddress>();
+    pdip_source->key = {fetchBufferBlockPC & ~Addr(63),
+        cpu->getContext(tid)->getIsaPtr()->getExecutingAddressSpaceId(),
+        uint16_t(cpu->thread[tid]->contextId()), false};
+    mem_req->setExtension(pdip_source);
+    evidence->start = curTick();
+    mem_req->setExtension(evidence);
+    auto line_evidence = std::make_shared<FecLineEvidence>();
+    line_evidence->requestId = ++fecNextRequestId;
+    line_evidence->created = curTick();
+    if (decoupledFrontEnd) {
+        if (auto head = ftq->readHead(tid)) {
+            line_evidence->ftqId = head->ftNum();
+            line_evidence->hasFtq = true;
+        }
+    }
+    mem_req->setExtension(line_evidence);
     mem_req->taskId(cpu->taskId());
 
     memReq[tid] = mem_req;
@@ -599,6 +632,11 @@ Fetch::finishTranslation(const Fault &fault, const RequestPtr &mem_req)
         return;
     }
 
+
+    if (auto evidence = mem_req->getExtension<FecTranslationEvidence>()) {
+        evidence->end = curTick();
+        evidence->pageFault = fault != NoFault && std::strcmp(fault->name(), "Page-Fault") == 0;
+    }
 
     // If translation was successful, attempt to read the icache block.
     if (fault == NoFault) {
@@ -727,11 +765,14 @@ Fetch::doSquash(const PCStateBase &new_pc, const DynInstPtr squashInst,
     else
         macroop[tid] = NULL;
     decoder[tid]->reset();
+    fecInstructionReqs[tid] = {};
+    fecMacroId[tid] = 0;
 
     // Clear the icache miss if it's outstanding.
     if (fetchStatus[tid] == IcacheWaitResponse) {
         DPRINTF(Fetch, "[tid:%i] Squashing outstanding Icache miss.\n",
                 tid);
+        CapacityTrace::finish(memReq[tid], true);
         memReq[tid] = NULL;
     } else if (fetchStatus[tid] == ItlbWait) {
         DPRINTF(Fetch, "[tid:%i] Squashing outstanding ITLB miss.\n",
@@ -1036,6 +1077,12 @@ Fetch::buildInst(ThreadID tid, StaticInstPtr staticInst,
     DynInstPtr instruction = new (arrays) DynInst(
             arrays, staticInst, curMacroop, this_pc, next_pc, seq, cpu);
     instruction->setTid(tid);
+    if (!fecMacroId[tid])
+        fecMacroId[tid] = ++fecNextMacroId;
+    instruction->fecFetchMacroId = fecMacroId[tid];
+    instruction->fecFetchRequests = fecInstructionReqs[tid];
+    if (!instruction->fecFetchRequests[0] && fetchBufferValid[tid])
+        instruction->fecFetchRequests[0] = fecFetchBufferReq[tid];
 
     instruction->setThreadState(cpu->thread[tid]);
 
@@ -1151,6 +1198,7 @@ Fetch::fetch(bool &status_change)
             fetchCacheLine(fetchAddr, tid, this_pc.instAddr());
 
             if (fetchStatus[tid] == IcacheWaitResponse) {
+                CapacityTrace::wait(memReq[tid]);
                 cpu->fetchStats[tid]->icacheStallCycles++;
                 fetchStats.status[IcacheWaitResponse]++;
             }
@@ -1248,6 +1296,14 @@ Fetch::fetch(bool &status_change)
 
             memcpy(dec_ptr->moreBytesPtr(),
                     fetchBuffer[tid] + blkOffset * instSize, instSize);
+            const auto &source_req = fecFetchBufferReq[tid];
+            auto &byte_reqs = fecInstructionReqs[tid];
+            if (!byte_reqs[0]) {
+                byte_reqs[0] = source_req;
+            } else if (byte_reqs[0] != source_req && byte_reqs[1] != source_req) {
+                fatal_if(byte_reqs[1], "FEC line monitor requires at most two byte sources per instruction");
+                byte_reqs[1] = source_req;
+            }
             decoder[tid]->moreBytes(this_pc, fetchAddr);
 
             if (dec_ptr->needMoreBytes()) {
@@ -1336,6 +1392,8 @@ Fetch::fetch(bool &status_change)
                 blkOffset = (fetchAddr - fetchBufferPC[tid]) / instSize;
                 pcOffset = 0;
                 curMacroop = NULL;
+                fecInstructionReqs[tid] = {};
+                fecMacroId[tid] = 0;
             }
 
             // Check if the PC exceed the fetch target.
@@ -1645,6 +1703,7 @@ Fetch::profileStall(ThreadID tid)
         fetchStats.status[Squashing]++;
         DPRINTF(Fetch, "[tid:%i] Fetch is squashing!\n", tid);
     } else if (fetchStatus[tid] == IcacheWaitResponse) {
+        CapacityTrace::wait(memReq[tid]);
         cpu->fetchStats[tid]->icacheStallCycles++;
         fetchStats.status[IcacheWaitResponse]++;
         DPRINTF(Fetch, "[tid:%i] Fetch is waiting cache response!\n",

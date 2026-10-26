@@ -88,7 +88,7 @@ BaseTags::findBlock(const CacheBlk::KeyType &key) const
     // Search for block
     for (const auto& location : entries) {
         CacheBlk* blk = static_cast<CacheBlk*>(location);
-        if (blk->match(key)) {
+        if (!blk->pdipMetadata && blk->match(key)) {
             return blk;
         }
     }

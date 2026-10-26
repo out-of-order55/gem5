@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Observation-only histories. No predictor state or request scheduling changes.
+// DJOLT and conditional branch histories used for call-event PDIP signatures.
 #ifndef __MEM_CACHE_PREFETCH_PHR_STABILITY_HISTORY_HH__
 #define __MEM_CACHE_PREFETCH_PHR_STABILITY_HISTORY_HH__
 
@@ -15,6 +15,7 @@ class PhrStabilityHistory
   public:
     static constexpr unsigned Bits = 23;
     static constexpr uint32_t Mask = (1U << Bits) - 1;
+    enum class KeyMode { Djolt, GlobalCond, CallFrozen };
     struct Snapshot {
         uint64_t id = 0, epoch = 0, order = 0, tick = 0, domain = 0;
         uint32_t global = 0, local = 0, call = 0;
@@ -67,6 +68,26 @@ class PhrStabilityHistory
     {
         // Keep the raw pair as well; this projection can collide.
         return (global ^ ((local << 11) | (local >> (Bits - 11)))) & Mask;
+    }
+    static bool tableAddress(const Snapshot &snapshot, KeyMode mode,
+                             uint64_t &address)
+    {
+        uint32_t signature;
+        if (mode == KeyMode::Djolt) {
+            if (!snapshot.globalValid)
+                return false;
+            signature = snapshot.global;
+        } else if (mode == KeyMode::GlobalCond) {
+            if (!snapshot.globalValid)
+                return false;
+            signature = combine(snapshot.global, snapshot.local);
+        } else {
+            if (!snapshot.callValid)
+                return false;
+            signature = snapshot.call;
+        }
+        address = uint64_t(signature) << 6;
+        return true;
     }
     void branch(uint64_t pc, bool call, bool ret, bool cond,
                 bool taken, uint64_t tick)

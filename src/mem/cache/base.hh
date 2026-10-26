@@ -52,6 +52,8 @@
 
 #include "base/addr_range.hh"
 #include "base/compiler.hh"
+#include <deque>
+
 #include "base/statistics.hh"
 #include "base/trace.hh"
 #include "base/types.hh"
@@ -60,8 +62,10 @@
 #include "enums/Clusivity.hh"
 #include "mem/cache/cache_blk.hh"
 #include "mem/cache/cache_probe_arg.hh"
+#include "mem/cache/capacity_trace.hh"
 #include "mem/cache/mshr_queue.hh"
 #include "mem/cache/mshr_trace.hh"
+#include "mem/cache/pdip_metadata.hh"
 #include "mem/cache/tags/base.hh"
 #include "mem/cache/write_queue.hh"
 #include "mem/packet.hh"
@@ -355,6 +359,7 @@ class BaseCache : public ClockedObject
     } accessor;
 
     std::unique_ptr<MshrTrace> mshrTrace;
+    std::unique_ptr<CapacityTrace> capacityTrace;
 
     /** Miss status registers */
     MSHRQueue mshrQueue;
@@ -637,7 +642,7 @@ class BaseCache : public ClockedObject
      * @param has_old_data Whether this block had data previously.
      */
     void updateBlockData(CacheBlk *blk, const PacketPtr cpkt,
-        bool has_old_data);
+        bool has_old_data, bool eviction = false);
 
     /**
      * Handle doing the Compare and Swap function for SPARC.
@@ -1184,6 +1189,51 @@ class BaseCache : public ClockedObject
     void init() override;
     void resetStats() override;
     void preDumpStats() override;
+    bool pdipMetadataAccess(const PdipMetadataKey &key,
+        PdipMetadataResult write, PdipMetadataCallback callback);
+    bool resizePdipMetadata(unsigned bytes);
+    void configurePdipMetadataRecord(bool raw_targets);
+    unsigned pdipMetadataRecordCapacity(unsigned bytes) const
+    { return (bytes / metadataRecordBytes / 16) * 16; }
+    unsigned pdipMetadataSize() const { return metadataActiveBytes; }
+    unsigned pdipCacheSize() const { return tags->getSize(); }
+    bool pdipMetadataIdle() const
+    { return metadataRequests.empty() && metadataInflight == 0; }
+
+  private:
+    struct MetadataRequest {
+        PdipMetadataKey key;
+        PdipMetadataResult write;
+        PdipMetadataCallback callback;
+    };
+    std::deque<MetadataRequest> metadataRequests;
+    std::vector<CacheBlk *> metadataBlocks;
+    std::vector<uint64_t> metadataAges;
+    std::vector<PdipMetadataKey> metadataKeys;
+    std::vector<bool> metadataValid;
+    uint64_t metadataAge = 0;
+    unsigned metadataInflight = 0;
+    Tick metadataNormalUntil = 0;
+    unsigned metadataActiveBytes = 0;
+    unsigned metadataRecordBytes = PdipMetadataRecordBytes;
+    unsigned metadataLogicalRecordBits = PdipBaselineRecordBits;
+    bool metadataRaw34Targets = false;
+    EventFunctionWrapper metadataEvent{
+        [this] { servicePdipMetadata(); }, name() + ".pdipMetadata", false, 10};
+    void servicePdipMetadata();
+    PdipMetadataRecord readPdipMetadataRecord(unsigned slot) const;
+    void writePdipMetadataRecord(unsigned slot,
+                                  const PdipMetadataRecord &record);
+    struct MetadataStats : statistics::Group {
+        MetadataStats(statistics::Group *parent);
+        statistics::Scalar reads, writes, hits, misses, evictions;
+        statistics::Scalar normalPriorityWaits, bytes, reservedBytes;
+        statistics::Scalar logicalRecordBits, serializedRecordBytes,
+            capacityRecords;
+        statistics::Scalar resizeWritebacks;
+    } metadataStats{this};
+
+  public:
     bool mshrTraceEnabled() const { return bool(mshrTrace); }
     bool prefetchSnoop(const RequestPtr &req,
                        const char *stage = "translation_snoop");
@@ -1210,6 +1260,10 @@ class BaseCache : public ClockedObject
                                         allocOnFill(pkt->cmd));
 
         if (mshrTrace) mshrTrace->allocate(mshr, pkt->req);
+        mshr->capacityFlow = CapacityTrace::prepare(pkt->req);
+        if (capacityTrace)
+            capacityTrace->allocate(mshr, pkt,
+                tags->findBlock({pkt->getAddr(), pkt->isSecure()}) != nullptr);
 
         if (mshrQueue.isFull()) {
             setBlocked((BlockedCause)MSHRQueue_MSHRs);

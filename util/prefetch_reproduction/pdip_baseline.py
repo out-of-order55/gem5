@@ -46,6 +46,24 @@ EVENT_TRIGGER_BASELINE_PROFILE = (
 EVENT_TRIGGER_BASELINE_PARAMS = {
     **RAW_VA_BASELINE_PARAMS, 'event_trigger_training': True,
 }
+# Current default: bounded raw VA34, not PA and not full raw64.
+# Historical definitions above are read-only provenance for archived data.
+RAW34_BASELINE_VERSION = 'fdip-pdip-event-trigger-va34-44k-4096-v4'
+RAW34_BASELINE_PROFILE = (
+    512, 8,
+    ('--pdip-training-probability', '25', '--pdip-event-trigger-training',
+     '--pdip-row-replacement', 'nru',
+     '--no-pdip-target-encoding-usefulness-feedback',
+     '--ptw-cache-size', '32KiB'),
+)
+RAW34_BASELINE_PARAMS = {
+    **BASELINE_PARAMS, 'pdip_key_mode': BASELINE_KEY,
+    'target_address_bits': 34, 'target_mask_bits': 4,
+    'target_encoding_confidence_bits': 0,
+    'target_encoding_usefulness_feedback': False,
+    'buffered_trigger_training': False, 'event_trigger_training': True,
+    'use_trigger_position': False, 'row_replacement': 'nru',
+}
 ARMS = (
     ('baseline', 'baseline', BASELINE_KEY),
     ('t0c-context', 'T0C', 't0c-context'),

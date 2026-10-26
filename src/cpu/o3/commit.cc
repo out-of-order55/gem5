@@ -63,6 +63,7 @@
 #include "debug/ExecFaulting.hh"
 #include "debug/HtmCpu.hh"
 #include "params/BaseO3CPU.hh"
+#include "mem/cache/capacity_trace.hh"
 #include "sim/faults.hh"
 #include "sim/full_system.hh"
 
@@ -1248,6 +1249,8 @@ Commit::commitHead(const DynInstPtr &head_inst, unsigned inst_num)
     }
 
     updateComInstStats(head_inst);
+    for (const auto &req : head_inst->fecFetchRequests)
+        CapacityTrace::retire(req);
 
     DPRINTF(Commit,
             "[tid:%i] [sn:%llu] Committing instruction with PC %s\n",

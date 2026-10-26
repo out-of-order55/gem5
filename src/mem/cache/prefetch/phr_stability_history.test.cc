@@ -59,4 +59,54 @@ TEST(PhrStabilityHistory, FiniteCondPathAndDiscontinuity)
     EXPECT_FALSE(a.snapshot().callValid);
     EXPECT_EQ(a.snapshot().domain, 1);
 }
+
+TEST(PhrStabilityHistory, CallSignatureFreezesDjoltAndCondInputs)
+{
+    PhrStabilityHistory a(4, 8), b(4, 8);
+    a.branch(0x100, false, false, true, true, 1);
+    b.branch(0x100, false, false, true, false, 1);
+    a.branch(0x200, true, false, false, true, 2);
+    b.branch(0x200, true, false, false, true, 2);
+    const auto sa = a.snapshot();
+    const auto sb = b.snapshot();
+    EXPECT_EQ(sa.global, sb.global);
+    EXPECT_NE(sa.callCond, sb.callCond);
+    EXPECT_NE(sa.call, sb.call);
+    a.branch(0x300, false, false, true, false, 3);
+    EXPECT_EQ(a.snapshot().call, sa.call);
+    a.branch(0x400, false, true, false, true, 4);
+    EXPECT_EQ(a.snapshot().call, sa.call);
+    EXPECT_NE(a.snapshot().global, sa.global);
+}
+
+TEST(PhrStabilityHistory, PdipTableAddressProjection)
+{
+    PhrStabilityHistory::Snapshot s;
+    uint64_t address = 0;
+    EXPECT_FALSE(PhrStabilityHistory::tableAddress(
+        s, PhrStabilityHistory::KeyMode::Djolt, address));
+    EXPECT_FALSE(PhrStabilityHistory::tableAddress(
+        s, PhrStabilityHistory::KeyMode::CallFrozen, address));
+
+    s.globalValid = true;
+    s.global = 0x654321;
+    s.local = 0x123456;
+    ASSERT_TRUE(PhrStabilityHistory::tableAddress(
+        s, PhrStabilityHistory::KeyMode::Djolt, address));
+    EXPECT_EQ(address >> 6, s.global);
+    EXPECT_EQ((address >> 6) & 511, s.global & 511);
+    EXPECT_EQ((address >> 15) & 1023, (s.global >> 9) & 1023);
+
+    ASSERT_TRUE(PhrStabilityHistory::tableAddress(
+        s, PhrStabilityHistory::KeyMode::GlobalCond, address));
+    const auto combined = PhrStabilityHistory::combine(s.global, s.local);
+    EXPECT_EQ(address >> 6, combined);
+    EXPECT_EQ((address >> 6) & ((1U << 19) - 1), combined & ((1U << 19) - 1));
+
+    s.callValid = true;
+    s.call = 0x345678;
+    ASSERT_TRUE(PhrStabilityHistory::tableAddress(
+        s, PhrStabilityHistory::KeyMode::CallFrozen, address));
+    EXPECT_EQ(address >> 6, s.call);
+}
 }

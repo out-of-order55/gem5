@@ -59,6 +59,7 @@
 #include "mem/cache/prefetch/base.hh"
 #include "mem/cache/queue_entry.hh"
 #include "mem/cache/tags/compressed_tags.hh"
+#include "mem/cache/tags/base_set_assoc.hh"
 #include "mem/cache/tags/partitioning_policies/partition_manager.hh"
 #include "mem/cache/tags/super_blk.hh"
 #include "params/BaseCache.hh"
@@ -118,8 +119,18 @@ BaseCache::BaseCache(const BaseCacheParams &p, unsigned blk_size)
       stats(*this)
 {
     if (!p.mshr_trace_db.empty()) {
-        mshrTrace = std::make_unique<MshrTrace>(p.mshr_trace_db, name(), system);
+        mshrTrace = std::make_unique<MshrTrace>(
+            p.mshr_trace_db, name(), system, p.mshr_trace_mode);
         registerExitCallback([this] { mshrTrace->close(); });
+    }
+    if (!p.capacity_trace_db.empty()) {
+        fatal_if(typeid(*tags) != typeid(BaseSetAssoc) || compressor ||
+            typeid(*tags->params().indexing_policy) != typeid(TaggedSetAssociative),
+            "Capacity evidence requires conventional uncompressed set-associative tags");
+        capacityTrace = std::make_unique<CapacityTrace>(
+            this, p.capacity_trace_db, name(), system, blkSize,
+            p.size / p.assoc / blkSize, p.assoc, p.capacity_trace_history_entries);
+        registerExitCallback([this] { capacityTrace->close(); });
     }
 
     // the MSHR queue has no reserve entries as we check the MSHR
@@ -158,13 +169,20 @@ BaseCache::resetStats()
 {
     ClockedObject::resetStats();
     if (mshrTrace) mshrTrace->boundary("reset");
+    if (capacityTrace) capacityTrace->boundary("reset");
 }
 
 void
 BaseCache::preDumpStats()
 {
     ClockedObject::preDumpStats();
+    metadataStats.reservedBytes = metadataBlocks.size() * blkSize;
+    metadataStats.logicalRecordBits = metadataLogicalRecordBits;
+    metadataStats.serializedRecordBytes = metadataRecordBytes;
+    metadataStats.capacityRecords =
+        pdipMetadataRecordCapacity(metadataBlocks.size() * blkSize);
     if (mshrTrace) mshrTrace->boundary("dump");
+    if (capacityTrace) capacityTrace->boundary("dump");
 }
 
 bool
@@ -486,6 +504,9 @@ BaseCache::handleTimingReqMiss(PacketPtr pkt, MSHR *mshr, CacheBlk *blk,
 void
 BaseCache::recvTimingReq(PacketPtr pkt)
 {
+    if (!metadataBlocks.empty())
+        metadataNormalUntil = std::max(metadataNormalUntil,
+            clockEdge(Cycles(1)) + pkt->headerDelay);
     if (prefetcher) {
         const auto *supply = tags->findBlock({pkt->getAddr(), pkt->isSecure()});
         const bool readable = supply && supply->isValid() &&
@@ -536,6 +557,8 @@ BaseCache::recvTimingReq(PacketPtr pkt)
     pkt->headerDelay = pkt->payloadDelay = 0;
 
     if (satisfied) {
+        if (capacityTrace)
+            capacityTrace->lookup(pkt, true, false);
         // notify before anything else as later handleTimingReqHit might turn
         // the packet in a response
         ppHit->notify(CacheAccessProbeArg(pkt,accessor));
@@ -548,6 +571,11 @@ BaseCache::recvTimingReq(PacketPtr pkt)
 
         handleTimingReqHit(pkt, blk, request_time);
     } else {
+        if (capacityTrace) {
+            const auto line = pkt->getBlockAddr(blkSize);
+            capacityTrace->lookup(pkt, false,
+                mshrQueue.findMatch(line, pkt->isSecure()) != nullptr);
+        }
         handleTimingReqMiss(pkt, blk, forward_time, request_time);
 
         ppMiss->notify(CacheAccessProbeArg(pkt,accessor));
@@ -578,6 +606,9 @@ BaseCache::handleUncacheableWriteResp(PacketPtr pkt)
 void
 BaseCache::recvTimingResp(PacketPtr pkt)
 {
+    if (!metadataBlocks.empty())
+        metadataNormalUntil = std::max(metadataNormalUntil,
+            clockEdge(Cycles(1)) + pkt->headerDelay + pkt->payloadDelay);
     assert(pkt->isResponse());
 
     // all header delay should be paid for by the crossbar, unless
@@ -647,7 +678,7 @@ BaseCache::recvTimingResp(PacketPtr pkt)
             writeAllocator->allocate() : mshr->allocOnFill();
         blk = handleFill(pkt, blk, writebacks, allocate);
         assert(blk != nullptr);
-        ppFill->notify(CacheAccessProbeArg(pkt, accessor));
+        ppFill->notify(CacheAccessProbeArg(pkt, accessor, mshr));
     }
 
     // Don't want to promote the Locked RMW Read until
@@ -720,7 +751,6 @@ BaseCache::recvTimingResp(PacketPtr pkt)
     delete pkt;
 }
 
-
 void
 BaseCache::observePrefetchMetricsResponse(const MSHR::TargetList &targets,
                                          PacketPtr pkt, CacheBlk *blk,
@@ -753,6 +783,7 @@ BaseCache::observePrefetchMetricsResponse(const MSHR::TargetList &targets,
             ready, resident, supplied_demand, pkt->isError(), data_fill);
     }
 }
+
 
 Tick
 BaseCache::recvAtomic(PacketPtr pkt)
@@ -892,7 +923,7 @@ BaseCache::functionalAccess(PacketPtr pkt, bool from_cpu_side)
 
 void
 BaseCache::updateBlockData(CacheBlk *blk, const PacketPtr cpkt,
-    bool has_old_data)
+    bool has_old_data, bool eviction)
 {
     CacheDataUpdateProbeArg data_update(
         regenerateBlkAddr(blk), blk->isSecure(),
@@ -903,6 +934,8 @@ BaseCache::updateBlockData(CacheBlk *blk, const PacketPtr cpkt,
                 blk->data + (blkSize / sizeof(uint64_t)));
         }
     }
+
+    data_update.eviction = eviction;
 
     // Actually perform the data update
     if (cpkt) {
@@ -1071,6 +1104,7 @@ BaseCache::getNextQueueEntry()
                 // schedule the send
                 prefetcher->metricsV2Admission(pkt, true,
                     prefetch::RequestMetricsV2::Drop::Cache);
+                prefetcher->notifyPrefetchIssued(pkt);
                 return allocateMissBuffer(pkt, curTick(), false);
             }
         }
@@ -1799,6 +1833,8 @@ BaseCache::allocateBlock(const PacketPtr pkt, PacketList &writebacks)
 
     // Insert new block at victimized entry
     tags->insertBlock(pkt, victim);
+    if (capacityTrace)
+        capacityTrace->fill(pkt, victim->getSet(), victim->getWay());
 
     // If using a compressor, set compression data. This must be done after
     // insertion, as the compression bit may be set.
@@ -1813,6 +1849,8 @@ BaseCache::allocateBlock(const PacketPtr pkt, PacketList &writebacks)
 void
 BaseCache::invalidateBlock(CacheBlk *blk, bool eviction)
 {
+    if (capacityTrace && blk != tempBlock && blk->isValid())
+        capacityTrace->evict(blk, regenerateBlkAddr(blk), blk->isSecure(), eviction);
     if (prefetcher && blk->isValid())
         prefetcher->metricsV2Remove(regenerateBlkAddr(blk),
                                    blk->isSecure(), eviction);
@@ -1829,7 +1867,7 @@ BaseCache::invalidateBlock(CacheBlk *blk, bool eviction)
     }
 
     // Notify that the data contents for this address are no longer present
-    updateBlockData(blk, nullptr, blk->isValid());
+    updateBlockData(blk, nullptr, blk->isValid(), eviction);
 
     // If handling a block present in the Tags, let it do its invalidation
     // process, which will update stats and invalidate the block itself
@@ -2106,6 +2144,7 @@ BaseCache::sendMSHRQueuePacket(MSHR* mshr)
         // point
         bool pending_modified_resp = !pkt->hasSharers() &&
             pkt->cacheResponding();
+        if (capacityTrace) capacityTrace->sent(mshr);
         markInService(mshr, pending_modified_resp);
 
         if (pkt->isClean() && blk && blk->isSet(CacheBlk::DirtyBit)) {

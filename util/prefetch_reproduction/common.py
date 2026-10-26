@@ -187,6 +187,7 @@ def run_configs(
     workloads: Iterable[str] | None = None,
     max_weight_only: bool = False,
     checkpoint_kind: str = "simpoint",
+    test_insts: int = 0,
     warmup_insts: int = 10_000_000,
     measurement_insts: int = 100_000_000,
     simpoint_selection: dict[str, int] | None = None,
@@ -197,7 +198,7 @@ def run_configs(
 ) -> None:
     if checkpoint_kind not in CHECKPOINT_KINDS:
         raise ValueError(f"unknown checkpoint kind: {checkpoint_kind}")
-    if warmup_insts < 1 or measurement_insts < 1:
+    if test_insts < 0 or warmup_insts < 1 or measurement_insts < 1:
         raise ValueError("warmup_insts and measurement_insts must be positive")
     if workloads is not None:
         selected_workloads = list(workloads)
@@ -240,7 +241,7 @@ def run_configs(
                 print(" ".join(command_for_paper(
                     output, workload, config, checkpoint_root, simpoint_root,
                     pdip_sets, pdip_assoc, btb_entries, l2_rp, fec_monitor,
-                    checkpoint_kind, 0, warmup_insts, measurement_insts,
+                    checkpoint_kind, test_insts, warmup_insts, measurement_insts,
                     simpoint_id=simpoint_id,
                     fec_btb_entries=fec_btb_entries,
                     fec_btb_branch_policy=fec_btb_branch_policy,
@@ -263,6 +264,7 @@ def run_configs(
         jobs_limit=jobs,
         timeout=timeout, force=force,
         checkpoint_kind=checkpoint_kind,
+        test_insts=test_insts,
         warmup_insts=warmup_insts,
         measurement_insts=measurement_insts,
         fec_btb_entries=fec_btb_entries,

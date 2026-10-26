@@ -14,9 +14,7 @@ from pathlib import Path
 
 from common import (CHECKPOINT_KINDS, NONPAPER_WORKLOADS, RUNNER_WORKLOADS,
                     WORKLOADS, run_configs)
-from pdip_baseline import (BASELINE_KEY, BASELINE_PROFILE,
-                           RAW_VA_BASELINE_PROFILE,
-                           EVENT_TRIGGER_BASELINE_PROFILE)
+from pdip_baseline import BASELINE_KEY, RAW34_BASELINE_PROFILE
 
 
 CONFIGS = (
@@ -24,114 +22,6 @@ CONFIGS = (
     "d-jolt", "eip", "udp",
 )
 EXTRA_CONFIGS = ("pure-d-jolt",)
-
-PDIP_PROFILES = {
-    "baseline": EVENT_TRIGGER_BASELINE_PROFILE,
-    "raw-va-ftq-v2": RAW_VA_BASELINE_PROFILE,
-    "physical-targets-legacy": BASELINE_PROFILE,
-    "buffered-trigger": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-buffered-trigger-training",
-         "--pdip-buffered-trigger-entries", "6"),
-    ),
-    "source-relative-targets": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-source-relative-target-encoding",
-         "--pdip-target-encoding-payload-bits", "60",
-         "--pdip-target-encoding-confidence-bits", "2"),
-    ),
-    "compressed-event-nobuf": (
-        512, 8,
-        ("--pdip-training-probability", "25",
-         "--pdip-source-relative-target-encoding",
-         "--pdip-target-encoding-payload-bits", "60",
-         "--pdip-target-encoding-confidence-bits", "2",
-         "--pdip-event-trigger-training",
-         "--no-pdip-target-encoding-usefulness-feedback",
-         "--ptw-cache-size", "32KiB"),
-    ),
-    "buffered-va-walk-cache": (
-        512, 8,
-        ("--pdip-training-probability", "25",
-         "--pdip-buffered-trigger-training", "--pdip-buffered-trigger-entries", "6",
-         "--pdip-source-relative-target-encoding",
-         "--pdip-target-encoding-payload-bits", "60",
-         "--pdip-target-encoding-confidence-bits", "2",
-         "--ptw-cache-size", "32KiB"),
-    ),
-    "source-relative-targets-nru-old-confidence": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-source-relative-target-encoding",
-         "--pdip-target-encoding-payload-bits", "60",
-         "--pdip-target-encoding-confidence-bits", "2",
-         "--pdip-row-replacement", "nru",
-         "--no-pdip-target-encoding-usefulness-feedback"),
-    ),
-    "source-relative-targets-nru-usefulness-gated": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-source-relative-target-encoding",
-         "--pdip-target-encoding-payload-bits", "60",
-         "--pdip-target-encoding-confidence-bits", "2",
-         "--pdip-row-replacement", "nru"),
-    ),
-    "source-relative-targets-nru-usefulness-gated-100": (
-        512,
-        8,
-        ("--pdip-training-probability", "100",
-         "--pdip-source-relative-target-encoding",
-         "--pdip-target-encoding-payload-bits", "60",
-         "--pdip-target-encoding-confidence-bits", "2",
-         "--pdip-row-replacement", "nru"),
-    ),
-    "source-relative-targets-nru-usefulness-gated-100": (
-        512,
-        8,
-        ("--pdip-training-probability", "100",
-         "--pdip-source-relative-target-encoding",
-         "--pdip-target-encoding-payload-bits", "60",
-         "--pdip-target-encoding-confidence-bits", "2",
-         "--pdip-row-replacement", "nru"),
-    ),
-    "source-relative-targets-sum-confidence": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-source-relative-target-encoding",
-         "--pdip-target-encoding-payload-bits", "60",
-         "--pdip-target-encoding-confidence-bits", "2",
-         "--pdip-row-replacement", "sum-confidence"),
-    ),
-    "source-relative-targets-max-confidence-coverage": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-source-relative-target-encoding",
-         "--pdip-target-encoding-payload-bits", "60",
-         "--pdip-target-encoding-confidence-bits", "2",
-         "--pdip-row-replacement", "max-confidence-coverage"),
-    ),
-    "position-explicit-1target": (
-        512,
-        8,
-        ("--pdip-training-probability", "25",
-         "--pdip-trigger-position",
-         "--pdip-targets-per-entry", "1"),
-    ),
-    "deterministic": (512, 8, ("--pdip-training-probability", "100")),
-    "compact-capacity-only": (256, 4, ("--pdip-training-probability", "25")),
-    "capacity-512": (64, 8, ("--pdip-training-probability", "25")),
-    "capacity-1024": (128, 8, ("--pdip-training-probability", "25")),
-    "capacity-1536": (192, 8, ("--pdip-training-probability", "25")),
-    "capacity-2048": (256, 8, ("--pdip-training-probability", "25")),
-}
 
 
 def load_quick_points(path: Path) -> tuple[dict[str, int], list[dict[str, str]]]:
@@ -198,19 +88,26 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--call-cond-monitor", action="store_true",
                         help="Observe call first-taken conditional targets without issuing requests.")
-    parser.add_argument("--pdip-profile", choices=tuple(PDIP_PROFILES),
-                        default="baseline",
-                        help="PDIP table/training ablation profile.")
+    parser.add_argument("--pdip-target-encode", action="store_true",
+                        help="Enable XOR target encoding; default is bounded raw VA34.")
+    parser.add_argument("--pdip-source-virtualization", action="store_true",
+                        help="Use a small source-resident PDIP L1 with L2 metadata backing.")
+    parser.add_argument("--pdip-local-entries", type=int, default=512,
+                        help="Virtualized PDIP local entries; 0 selects direct L2 (default: 512).")
+    parser.add_argument("--pdip-local-assoc", type=int, default=8,
+                        help="Virtualized PDIP L1 associativity (default: 8).")
+    parser.add_argument("--pdip-backing-size", default="44KiB",
+                        help="L2 metadata reservation; raw34 requires 44KiB/4096 rows.")
+    parser.add_argument("--pdip-mmio-base", type=lambda value: int(value, 0),
+                        default=None,
+                        help="Per-core PDIP metadata MMIO base address.")
     parser.add_argument("--pdip-include-returns", action="store_true",
                         help="Include returns in PDIP event, buffered and "
                              "committed last-taken triggers.")
-    parser.add_argument("--pdip-buffered-trigger-queue-margin", type=int, default=10,
-                        help="PQ margin in cycles for the buffered-trigger profile.")
     parser.add_argument(
-        "--ptw-cache-size", choices=("8KiB", "32KiB", "256KiB"),
+        "--ptw-cache-size", choices=("2KiB", "8KiB", "32KiB", "256KiB"),
         help=("Override per-core page-table data cache capacity. Default: "
-              "32KiB for baseline and buffered-va-walk-cache; "
-              "8KiB for other profiles."),
+              "32KiB for both target layouts."),
     )
     parser.add_argument(
         "--pdip-key-mode",
@@ -220,9 +117,17 @@ def main() -> int:
     )
     parser.add_argument("--mshr-trace-db", action="store_true",
                         help="Record per-core L1I request/MSHR provenance per SimPoint.")
+    parser.add_argument("--mshr-trace-mode", choices=("full", "pdip-mshr"),
+                        default="full",
+                        help="MSHR SQL scope; full preserves historical records.")
     parser.add_argument(
         "--pdip-debug-db", action="store_true",
         help="Write full PDIP lifecycle SQLite trace per SimPoint.",
+    )
+    parser.add_argument(
+        "--pdip-debug-mode", choices=("full", "branch-events"),
+        default="full",
+        help="PDIP SQLite schema mode when --pdip-debug-db is enabled.",
     )
     parser.add_argument("--max-weight-only", action="store_true")
     parser.add_argument(
@@ -244,7 +149,24 @@ def main() -> int:
              (args.victim_btb_entries // 4 - 1))):
         parser.error("--victim-btb-entries must be four times a power of two")
     configs = args.config or list(CONFIGS)
-    pdip_sets, pdip_assoc, pdip_options = PDIP_PROFILES[args.pdip_profile]
+    if args.mshr_trace_mode != "full" and not args.mshr_trace_db:
+        parser.error("--mshr-trace-mode requires --mshr-trace-db")
+    if args.pdip_source_virtualization:
+        if args.pdip_local_entries < 0 or args.pdip_local_assoc < 1:
+            parser.error("local entries must be nonnegative and associativity positive")
+        if args.pdip_local_entries % args.pdip_local_assoc:
+            parser.error("--pdip-local-entries must be divisible by --pdip-local-assoc")
+        if args.pdip_mmio_base is None:
+            parser.error("--pdip-mmio-base is required with --pdip-source-virtualization")
+    if args.pdip_debug_mode == "branch-events" and (
+            configs != ["pdip"] or not args.pdip_debug_db or args.fec_monitor):
+        parser.error("--pdip-debug-mode branch-events requires exactly "
+                     "--config pdip and --pdip-debug-db, without --fec-monitor")
+    pdip_sets, pdip_assoc, pdip_options = RAW34_BASELINE_PROFILE
+    if args.pdip_target_encode:
+        pdip_options = (*pdip_options, '--pdip-source-relative-target-encoding')
+    elif args.pdip_source_virtualization and args.pdip_backing_size != '44KiB':
+        parser.error('raw VA34 virtualization requires --pdip-backing-size 44KiB')
     if args.pdip_include_returns:
         pdip_options = (*pdip_options, "--pdip-include-returns")
     if args.ptw_cache_size is not None:
@@ -254,24 +176,27 @@ def main() -> int:
             index = options.index("--ptw-cache-size")
             del options[index:index + 2]
         pdip_options = (*options, "--ptw-cache-size", args.ptw_cache_size)
-    if args.pdip_buffered_trigger_queue_margin < 0:
-        parser.error("--pdip-buffered-trigger-queue-margin must be nonnegative")
-    if args.pdip_profile in ("buffered-trigger", "buffered-va-walk-cache"):
-        pdip_options = (*pdip_options, "--pdip-buffered-trigger-queue-margin",
-                        str(args.pdip_buffered_trigger_queue_margin))
     pdip_options = (*pdip_options, "--pdip-key-mode", args.pdip_key_mode)
-    if (args.pdip_profile == "baseline" and
-            args.pdip_key_mode != "unified-trigger"):
+    if args.pdip_source_virtualization:
+        pdip_options = (*pdip_options, "--pdip-source-virtualization",
+                        "--pdip-local-entries", str(args.pdip_local_entries),
+                        "--pdip-local-assoc", str(args.pdip_local_assoc),
+                        "--pdip-backing-size", args.pdip_backing_size,
+                        "--pdip-mmio-base", hex(args.pdip_mmio_base))
+    if args.pdip_key_mode != "unified-trigger":
         parser.error("event-trigger baseline requires --pdip-key-mode "
-                     "unified-trigger; raw-va-ftq-v2 preserves historical keys")
+                     "unified-trigger")
     if args.call_cond_monitor:
         if configs != ["pdip-monitor"]:
             parser.error("--call-cond-monitor requires exactly --config pdip-monitor")
         pdip_options = (*pdip_options, "--call-cond-monitor")
     if args.mshr_trace_db:
-        pdip_options = (*pdip_options, "--mshr-trace-db=@MSHR_DB@")
+        pdip_options = (*pdip_options, "--mshr-trace-db=@MSHR_DB@",
+                        "--mshr-trace-mode", args.mshr_trace_mode)
     if args.pdip_debug_db:
-        pdip_options = (*pdip_options, "--pdip-debug-db=@RUN_OUTPUT@")
+        pdip_options = (*pdip_options,
+                        "--pdip-debug-db=@RUN_OUTPUT@",
+                        "--pdip-debug-mode", args.pdip_debug_mode)
     workloads = args.workload
     if args.non_paper:
         if workloads:

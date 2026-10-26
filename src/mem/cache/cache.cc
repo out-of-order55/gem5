@@ -699,6 +699,7 @@ Cache::recvAtomic(PacketPtr pkt)
 void
 Cache::serviceMSHRTargets(MSHR *mshr, const PacketPtr pkt, CacheBlk *blk)
 {
+    if (capacityTrace) capacityTrace->response(mshr);
     QueueEntry::Target *initial_tgt = mshr->getTarget();
     // First offset for critical word first calculations
     const int initial_offset = initial_tgt->pkt->getOffset(blkSize);
@@ -1270,6 +1271,8 @@ Cache::recvTimingSnoopReq(PacketPtr pkt)
     if (!inRange(pkt->getAddr())) {
         return;
     }
+    if (capacityTrace && pkt->isInvalidate())
+        capacityTrace->invalidate(pkt->getBlockAddr(blkSize), pkt->isSecure());
 
     bool is_secure = pkt->isSecure();
     CacheBlk *blk = tags->findBlock({pkt->getAddr(), is_secure});
@@ -1386,6 +1389,8 @@ Cache::recvAtomicSnoop(PacketPtr pkt)
     if (!inRange(pkt->getAddr())) {
         return 0;
     }
+    if (capacityTrace && pkt->isInvalidate())
+        capacityTrace->invalidate(pkt->getBlockAddr(blkSize), pkt->isSecure());
 
     CacheBlk *blk = tags->findBlock({pkt->getAddr(), pkt->isSecure()});
     uint32_t snoop_delay = handleSnoop(pkt, blk, false, false, false);

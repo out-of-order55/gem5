@@ -12,6 +12,7 @@
 #include <limits>
 #include <list>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -66,6 +67,9 @@ class PriorityDirectedPrefetcher : public Base
     /** Register the lower cache that retains FEC lines for EMISSARY. */
     void setFECCache(BaseCache *_cache) { fecCache = _cache; }
     PacketPtr getPacket() override;
+    void startup() override;
+    uint64_t metadataControlRead(unsigned offset) const;
+    void metadataControlWrite(unsigned offset, uint64_t value);
     Tick nextPrefetchReadyTime() const override;
     void notify(const CacheAccessProbeArg &, const PrefetchInfo &) override {}
 
@@ -153,7 +157,7 @@ class PriorityDirectedPrefetcher : public Base
     };
 
     struct Target {
-        // In the direct layout this is the physical base-line address. In
+        // In the raw layout this is a bounded 34-bit virtual line address. In
         // source-relative mode it is the low targetEncodingBits bits of the
         // XOR delta between trigger and target virtual lines. The lookup
         // trigger supplies the source line during decode.
@@ -166,6 +170,8 @@ class PriorityDirectedPrefetcher : public Base
         uint64_t mask = 0;
     };
     struct EntryMeasurement {
+        PdipMetadataKey metadataKey;
+        uint32_t generation = 0;
         uint64_t statsEpoch = 0;
         bool used = false;
         uint64_t demandUsedPrefetches = 0;
@@ -173,6 +179,10 @@ class PriorityDirectedPrefetcher : public Base
     };
     using EntryMeasurementPtr = std::shared_ptr<EntryMeasurement>;
     struct Entry {
+        PdipMetadataKey metadataKey;
+        uint32_t generation = 0;
+        bool sourceResident = false;
+        bool dirty = false;
         bool valid = false;
         Addr trigger = 0;
         Addr tag = 0;
@@ -239,9 +249,9 @@ class PriorityDirectedPrefetcher : public Base
         uint64_t itlbDecodeStallCycles = 0;
         bool opportunity = false;
     };
-    // One entry per applied dynamic branch redirect. Its query snapshot comes
-    // from the source instruction's FTQ, never a successor FTQ.
+    // Retain redirect branch events until their training window closes.
     struct BufferedPdipTrigger {
+        PdipMetadataKey metadataKey;
         Addr trigger = MaxAddr;
         Addr triggerPaddr = MaxAddr;
         TriggerCause cause = TriggerCause::NoControlFlow;
@@ -374,6 +384,7 @@ class PriorityDirectedPrefetcher : public Base
         CoarseEvidence coarse;
     };
     struct EventTrigger {
+        PdipMetadataKey metadataKey;
         Addr pc = MaxAddr;
         Addr key = MaxAddr;
         Addr paddr = MaxAddr;
@@ -389,6 +400,9 @@ class PriorityDirectedPrefetcher : public Base
         bool resteerPath = false;
     };
     struct FTQState {
+        PdipMetadataKey metadataKey;
+        std::shared_ptr<bool> metadataSquashed;
+        bool metadataDirect = false;
         PhrStabilityMonitor::Snapshot phrSnapshot;
         // In debug mode a single-miss snapshot lives on the actual Request.
         // These weak links only invalidate context when its FTQ is squashed.
@@ -429,7 +443,8 @@ class PriorityDirectedPrefetcher : public Base
                         Addr trigger, Addr originTarget, ThreadID requestTid,
                         o3::FTSeqNum ftn, uint8_t targetOffset,
                         bool btbMissTrigger, uint64_t windowToken,
-                        EntryMeasurementPtr entryMeasurement);
+                        EntryMeasurementPtr entryMeasurement,
+                        const FTQState *sourceState = nullptr);
         PriorityDirectedPrefetcher &owner;
         const Addr addr;
         const FecCorrelation correlation;
@@ -437,6 +452,7 @@ class PriorityDirectedPrefetcher : public Base
         const o3::FTSeqNum ftn;
         const uint8_t targetOffset;
         const bool btbMissTrigger;
+        const bool resteerPath;
         const EntryMeasurementPtr entryMeasurement;
         uint64_t windowToken;
         const Addr repeatTriggerLine;
@@ -453,6 +469,7 @@ class PriorityDirectedPrefetcher : public Base
     };
 
     void notifyFTQInsert(const o3::FetchTargetPtr &ft);
+    bool usesCanonicalFecLifecycle() const;
     std::shared_ptr<EventTrigger> makeEventTrigger(
         const o3::DynInstPtr &inst, TriggerCause cause, bool resteer);
     void debugKeySemantics(const char *action, const FTQState &state,
@@ -501,15 +518,19 @@ class PriorityDirectedPrefetcher : public Base
                                bool &timely);
     void resolveBufferedTrigger(MissState &miss);
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
+    void issueEntryTargets(Entry &entry, Addr trigger, ThreadID tid,
+                           o3::FTSeqNum ftn,
+                           const FTQState *sourceState = nullptr);
     bool enqueue(Addr address, Addr trigger, Addr originTarget, ThreadID tid,
                  o3::FTSeqNum ftn, uint8_t targetOffset,
                  uint64_t windowToken,
-                 const EntryMeasurementPtr &entryMeasurement);
+                 const EntryMeasurementPtr &entryMeasurement,
+                 const FTQState *sourceState = nullptr);
     EntryMeasurementPtr createEntryMeasurement();
     void closePdipWindow(uint64_t windowToken);
     void closePdipLineWindows(Addr line);
     bool train(Addr trigger, Addr target, bool *sampled = nullptr,
-               Addr targetPhysicalLine = MaxAddr);
+               Addr targetPhysicalLine = MaxAddr, bool selectedAlready = false);
     void translationComplete(PrefetchRequest *request, bool failed);
     void recordFecLineObservation(Addr target);
     void recordCorrelationObservation(Addr trigger, Addr target);
@@ -524,8 +545,12 @@ class PriorityDirectedPrefetcher : public Base
                      const BufferedPdipTrigger *buffered = nullptr) const;
     unsigned targetEncodingWidth(Addr source, Addr target) const;
     unsigned targetCapacity(unsigned code_bits) const;
+    void recordTargetAddressOverflow(bool vaPayload, Addr trigger, Addr target,
+                                    Addr physicalLine, int selected);
     uint8_t maxTargetConfidence() const;
-    void updateTargetConfidence(const FecCorrelation &correlation, int delta);
+    void updateTargetConfidence(const FecCorrelation &correlation, int delta,
+        const EntryMeasurementPtr &measurement);
+    void enforceTargetEncodingCapacity(Entry &entry);
     void recordGlobalTargetState(const Entry &entry);
     void setTargetEncodingWidth(Entry &entry, unsigned code_bits);
     void recomputeTargetEncodingWidth(Entry &entry);
@@ -586,6 +611,9 @@ class PriorityDirectedPrefetcher : public Base
     const bool monitorOnly;
     const unsigned tableSets;
     const unsigned tableAssoc;
+    // Virtualization keeps baseline PDIP's logical 512-set key/tag domain;
+    // tableSets/tableAssoc describe only the resident L1 metadata cache.
+    const unsigned keyTableSets;
     const unsigned tagBits;
     const bool useTriggerPosition;
     const std::string pdipKeyMode;
@@ -596,8 +624,7 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned bufferedTriggerEntries;
     const Tick bufferedTriggerQueueMargin;
     const unsigned targetMaskBits;
-    // Address domain is independent of the optional source-relative layout.
-    const bool virtualTargets;
+    // Every target is a VA. Encoding alone selects raw34 or XOR payload.
     const bool sourceRelativeTargetEncoding;
     const unsigned targetEncodingPayloadBits;
     const unsigned targetEncodingConfidenceBits;
@@ -605,6 +632,7 @@ class PriorityDirectedPrefetcher : public Base
     const bool targetEncodingIssueAll;
     const std::string rowReplacement;
     const std::string pdipDebugDb;
+    const bool branchEventsOnly;
     const bool callCondMonitorEnabled;
     const unsigned trainingProbability;
     const unsigned minFreeMSHRs;
@@ -622,6 +650,86 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned tqSize;
     Random::RandomPtr rng;
     std::vector<std::vector<Entry>> table;
+    const bool sourceVirtualization;
+    unsigned pendingBackingSize;
+    unsigned activeBackingSize = 0;
+    bool metadataEnabled = true;
+    bool metadataReconfiguring = false;
+    bool metadataConfigError = false;
+    bool metadataSizeError = false;
+    PdipMetadataKey metadataOperationKey;
+    bool metadataReplay = false;
+    // Present only while replaying one completed L2 read's updates. This is
+    // never searchable by a later FTQ lookup and is not a resident table way.
+    std::optional<Entry> metadataUpdateEntry;
+    uint32_t metadataGeneration = 0;
+    Entry *findMetadata(const PdipMetadataKey &key);
+    Entry *allocateMetadata(const PdipMetadataKey &key);
+    PdipMetadataKey metadataKey(Addr source, ThreadID tid) const;
+    PdipMetadataRecord packMetadata(const Entry &entry) const;
+    void unpackMetadata(Entry &entry, const PdipMetadataRecord &record);
+    void writebackMetadata(Entry &entry);
+    void restoreMetadata(const PdipMetadataKey &key,
+        std::function<void()> callback = {},
+        std::function<void(const Entry &)> lookup = {},
+        bool allocate_on_miss = false);
+    struct MetadataUpdate {
+        PdipMetadataKey key;
+        std::function<void()> callback;
+        bool allocateOnMiss = false;
+    };
+    void deferMetadataUpdate(MetadataUpdate update);
+    void deliverMetadataUpdate(MetadataUpdate update, bool miss);
+    void completeDirectMetadataRead(const PdipMetadataKey &key,
+        PdipMetadataResult result, std::vector<MetadataUpdate> callbacks,
+        std::vector<std::function<void(const Entry &)>> lookups);
+    void invalidateMetadataMiss(const PdipMetadataKey &key);
+    void rememberMetadataMiss(const PdipMetadataKey &key, uint64_t epoch);
+    void sourceMetadataFill(const RequestPtr &req, Addr physical);
+    void serviceMetadata();
+    struct MetadataPending {
+        bool submitted = false;
+        Tick started = 0;
+        uint64_t missEpoch = 0;
+        std::vector<MetadataUpdate> callbacks;
+        std::vector<std::function<void(const Entry &)>> lookups;
+    };
+    struct MetadataWriteback {
+        PdipMetadataRecord record;
+        uint64_t version = 0;
+        bool submitted = false;
+    };
+    std::map<PdipMetadataKey, MetadataPending> metadataPending;
+    std::map<std::pair<ThreadID, o3::FTSeqNum>, std::weak_ptr<bool>>
+        metadataLookupSquashes;
+    std::map<PdipMetadataKey, MetadataWriteback> metadataWritebacks;
+    std::map<PdipMetadataKey, Addr> metadataResidencies;
+    // Simulator replay storage for selected updates, not an additional
+    // metadata-table way or an increase to the 64-key hardware read queue.
+    // Retain immutable callbacks until admission/allocation succeeds.
+    std::deque<MetadataUpdate> metadataRetries;
+    uint64_t metadataRetryStart = 0, metadataRetryAdds = 0, metadataRetryTakes = 0;
+    std::map<PdipMetadataKey, uint64_t> metadataMisses;
+    uint64_t metadataMissAge = 0, metadataMissEpoch = 0;
+    uint64_t metadataWriteVersion = 0;
+    EventFunctionWrapper metadataServiceEvent{
+        [this] { serviceMetadata(); }, name() + ".metadataService"};
+    void scheduleMetadata();
+    struct VirtualStats : statistics::Group {
+        VirtualStats(statistics::Group *parent);
+        statistics::Scalar fillMissingAddress;
+        statistics::Scalar fallbacks, merged, writebackBypasses;
+        statistics::Scalar restores, restoreMisses, writes, staleFeedback;
+        statistics::Scalar requestFull, localReplacements, dirtyEvictions;
+        statistics::Scalar restoreTicks, reconfigurations, pausedOperations;
+        statistics::Scalar pendingAtDump, writebacksAtDump;
+        statistics::Scalar directResponses, directHits, directMisses;
+        statistics::Scalar directSquashed, directContextChanged;
+        statistics::Scalar directIssued, directWithoutFtq;
+        statistics::Scalar directPackets, directFills;
+        statistics::Scalar negativeHits, lookupDropped;
+        statistics::Scalar retryAtReset, retryEnqueued, retryDequeued, retryAtDump;
+    } virtualStats{this};
     sqlite3 *debugDb = nullptr;
     std::mutex passiveEventMutex;
     std::vector<PassiveFecEvent> passiveFecEvents;
@@ -664,8 +772,8 @@ class PriorityDirectedPrefetcher : public Base
     std::unordered_map<o3::FTSeqNum, FTQState *> recentFtqIndex;
     static constexpr size_t RecentFTQWindow = 128;
     BufferedRedirectHistory<BufferedPdipTrigger> bufferedTriggerHistory;
-    // Redirects remain speculative until their branch commits. Keep pending
-    // candidates separate so only committed resteers train PDIP.
+    // Candidates remain speculative until their instruction commits. Keep
+    // pending entries separate so squashed redirects/calls never train PDIP.
     std::array<std::unordered_map<uint64_t,
                                  std::shared_ptr<BufferedPdipTrigger>>,
                o3::MaxThreads> pendingBufferedTriggers;
@@ -930,6 +1038,13 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar resteerTriggers;
         statistics::Scalar lastTakenTriggers;
         statistics::Scalar targetAddressOverflows;
+        statistics::Scalar targetAddressOverflowsVaWidth;
+        statistics::Scalar targetAddressOverflowsVaPayload;
+        statistics::Scalar targetAddressOverflowsVaSelected;
+        statistics::Scalar targetAddressOverflowDbRows;
+        statistics::Vector targetAddressOverflowVaWidths;
+        statistics::Vector targetAddressOverflowRawVaWidths;
+        statistics::Vector targetAddressOverflowVaDirections;
         statistics::Scalar criticalBlocks;
         statistics::Scalar trainingEvents;
         statistics::Scalar predictorHits;

@@ -55,6 +55,7 @@
 #include "debug/MSHR.hh"
 #include "mem/cache/base.hh"
 #include "mem/cache/mshr_trace.hh"
+#include "mem/cache/capacity_trace.hh"
 #include "mem/request.hh"
 
 namespace gem5
@@ -363,6 +364,8 @@ MSHR::deallocate()
 {
     assert(targets.empty());
     if (trace) trace->retire(this);
+    if (capacityObserver) capacityObserver->deallocate(this);
+    capacityFlow.reset();
     targets.resetFlags();
     assert(deferredTargets.isReset());
     inService = false;
@@ -412,6 +415,7 @@ MSHR::allocateTarget(PacketPtr pkt, Tick whenReady, Counter _order,
         // outstanding request: append to regular target list.  Only
         // mark pending if current request hasn't been issued yet
         // (isn't in service).
+        CapacityTrace::merge(pkt->req, capacityFlow, name());
         targets.add(pkt, whenReady, _order, Target::FromCPU, !inService,
                     alloc_on_fill);
     }
@@ -590,6 +594,35 @@ MSHR::extractServiceableTargets(PacketPtr pkt)
     targets.populateFlags();
 
     return ready_targets;
+}
+
+std::vector<PacketPtr>
+MSHR::getServiceableTargetPackets(const PacketPtr pkt) const
+{
+    std::vector<PacketPtr> ready_packets;
+
+    if (pkt->cmd == MemCmd::ReadRespWithInvalidate) {
+        auto it = targets.begin();
+        if (it == targets.end())
+            return ready_packets;
+
+        ready_packets.push_back(it->pkt);
+        if (it->pkt->cmd == MemCmd::LockedRMWReadReq)
+            return ready_packets;
+
+        for (++it; it != targets.end(); ++it) {
+            if (it->source != Target::FromCPU)
+                ready_packets.push_back(it->pkt);
+        }
+        return ready_packets;
+    }
+
+    for (auto it = targets.begin(); it != targets.end(); ++it) {
+        ready_packets.push_back(it->pkt);
+        if (it->pkt->cmd == MemCmd::LockedRMWReadReq)
+            break;
+    }
+    return ready_packets;
 }
 
 bool

@@ -49,6 +49,8 @@
 #include "debug/Activity.hh"
 #include "debug/Decode.hh"
 #include "params/BaseO3CPU.hh"
+#include "mem/fec_translation_evidence.hh"
+#include "mem/cache/capacity_trace.hh"
 #include "sim/full_system.hh"
 
 // clang complains about std::set being overloaded with Packet::set if
@@ -574,7 +576,13 @@ Decode::tick()
         DPRINTF(Decode,"Processing [tid:%i]\n",tid);
         status_change =  checkSignalsAndUpdate(tid) || status_change;
 
+        const auto outputsBefore = toRenameIndex;
+        const bool inputEmptyBefore = insts[tid].empty() && skidBuffer[tid].empty();
         decode(status_change, tid);
+        if (inputEmptyBefore && toRenameIndex == outputsBefore &&
+            (decodeStatus[tid] == Running || decodeStatus[tid] == Idle) &&
+            insts[tid].empty() && skidBuffer[tid].empty())
+            CapacityTrace::wait(cpu->icacheStallRequest(tid), true);
 
         // A decode cycle with no input while fetch waits for a demand I-cache
         // response is the closest O3-level signal for a front-end bubble.
@@ -582,6 +590,12 @@ Decode::tick()
             insts[tid].empty()) {
             if (const auto req = cpu->icacheStallRequest(tid))
                 cpu->ppDecodeIcacheStall->notify(req);
+            if (const auto req = cpu->itlbStallRequest(tid)) {
+                if (auto evidence = req->getExtension<FecTranslationEvidence>()) {
+                    if (evidence->decodeStallCycles++ == 0)
+                        evidence->firstDecodeStall = curTick();
+                }
+            }
         }
     }
 

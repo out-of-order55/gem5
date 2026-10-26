@@ -130,6 +130,8 @@ class FetchTarget
 
     // Exact PDIP query made when this dynamic FTQ entry was inserted.
     // Copy it to fetched instructions before the FTQ can be consumed.
+    uint32_t pdipCallPathHistory = 0;
+    bool pdipCallPathHistoryValid = false;
     Addr pdipLookupKey = MaxAddr;
     Tick pdipLookupTick = MaxTick;
 

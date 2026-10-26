@@ -88,6 +88,13 @@ class BPredUnit : public SimObject
 
     void regProbePoints() override;
 
+    bool getPathHistory(ThreadID tid, uint32_t &value) const
+    {
+        if (cPred)
+            return cPred->getPathHistory(tid, value);
+        return false;
+    }
+
     /** Perform sanity checks after a drain. */
     void drainSanityCheck() const;
 
@@ -370,6 +377,10 @@ class BPredUnit : public SimObject
 
         /** To record the actual outcome of the branch */
         bool actuallyTaken;
+
+        // Frozen before this branch changes the actual predictor PHR.
+        uint32_t pathHistory = 0;
+        bool pathHistoryValid = false;
 
         /** The prediction of the conditional predictor */
         bool condPred;

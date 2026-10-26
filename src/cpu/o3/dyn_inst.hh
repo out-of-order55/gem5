@@ -125,6 +125,10 @@ class DynInst : public ExecContext, public RefCounted
     /** The sequence number of the instruction. */
     InstSeqNum seqNum = 0;
 
+    // Byte sources captured during fetch, including straddling macroops.
+    std::array<RequestPtr, 2> fecFetchRequests{};
+    uint64_t fecFetchMacroId = 0;
+
     // Observation-only identity of the PDIP-filled instruction-cache
     // residency which supplied this dynamic instruction.  These fields are
     // populated at Fetch and deliberately remain on the DynInst after the
@@ -138,6 +142,9 @@ class DynInst : public ExecContext, public RefCounted
     Addr pdipSourceLookupKey = MaxAddr;
     Tick pdipSourceLookupTick = MaxTick;
     bool pdipEventRedirectAdmitted = false;
+    bool pdipPhrObserved = false;
+    uint32_t pdipCallPathHistory = 0;
+    bool pdipCallPathHistoryValid = false;
     bool pdipPrefetchAtFetch = false;
     uint64_t pdipPrefetchResidencyId = 0;
     Addr pdipPrefetchPhysicalLine = 0;

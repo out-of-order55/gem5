@@ -226,6 +226,11 @@ class Fetch
     }
 
 
+    RequestPtr itlbStallRequest(ThreadID tid) const
+    {
+        return fetchStatus[tid] == ItlbWait ? memReq[tid] : nullptr;
+    }
+
     /** Registers probes. */
     void regProbePoints();
 
@@ -519,6 +524,12 @@ class Fetch
 
     /** Whether or not the fetch buffer data is valid. */
     bool fetchBufferValid[MaxThreads];
+
+    RequestPtr fecFetchBufferReq[MaxThreads];
+    std::array<RequestPtr, 2> fecInstructionReqs[MaxThreads];
+    uint64_t fecMacroId[MaxThreads]{};
+    uint64_t fecNextMacroId = 0;
+    uint64_t fecNextRequestId = 0;
 
     /** Size of instructions. */
     int instSize;

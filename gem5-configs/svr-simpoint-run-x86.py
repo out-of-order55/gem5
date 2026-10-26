@@ -44,6 +44,12 @@ if args.sid is None:
     raise ValueError("--sid is required")
 if args.crft_physical_requests and not args.crft:
     raise ValueError("--crft-physical-requests requires --crft")
+if args.pdip_debug_mode == "branch-events" and (
+        not args.pdip or not args.pdip_debug_db or args.fec_monitor):
+    raise ValueError(
+        "--pdip-debug-mode branch-events requires --pdip and --pdip-debug-db "
+        "and excludes --fec-monitor"
+    )
 if args.test_insts and (args.warmup_insts or args.measurement_insts):
     raise ValueError(
         "--test-insts cannot be combined with --warmup-insts or "
@@ -209,6 +215,11 @@ board = X86Board(
         pdip_monitor_only=args.pdip_monitor_only,
         pdip_table_sets=args.pdip_table_sets,
         pdip_table_assoc=args.pdip_table_assoc,
+        pdip_source_virtualization=getattr(args, "pdip_source_virtualization", False),
+        pdip_local_entries=getattr(args, "pdip_local_entries", 512),
+        pdip_local_assoc=getattr(args, "pdip_local_assoc", 8),
+        pdip_backing_size=getattr(args, "pdip_backing_size", "44KiB"),
+        pdip_mmio_base=getattr(args, "pdip_mmio_base", None),
         pdip_trigger_position=args.pdip_trigger_position,
         pdip_key_mode=args.pdip_key_mode,
         pdip_event_trigger_training=args.pdip_event_trigger_training,
@@ -217,7 +228,6 @@ board = X86Board(
         pdip_buffered_trigger_training=args.pdip_buffered_trigger_training,
         pdip_buffered_trigger_entries=args.pdip_buffered_trigger_entries,
         pdip_buffered_trigger_queue_margin=args.pdip_buffered_trigger_queue_margin,
-        pdip_virtual_targets=args.pdip_virtual_targets,
         pdip_source_relative_target_encoding=(
             args.pdip_source_relative_target_encoding
         ),
@@ -233,6 +243,7 @@ board = X86Board(
         pdip_target_encoding_issue_all=args.pdip_target_encoding_issue_all,
         pdip_row_replacement=args.pdip_row_replacement,
         pdip_debug_db=args.pdip_debug_db,
+        pdip_debug_mode=args.pdip_debug_mode,
         pdip_training_probability=args.pdip_training_probability,
         fec_btb=args.fec_btb,
         fec_btb_entries=args.fec_btb_entries,

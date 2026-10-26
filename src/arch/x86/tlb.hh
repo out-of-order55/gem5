@@ -42,6 +42,8 @@
 #include <vector>
 
 #include "arch/generic/tlb.hh"
+#include <map>
+
 #include "arch/x86/pagetable.hh"
 #include "base/trie.hh"
 #include "mem/request.hh"
@@ -114,6 +116,9 @@ namespace X86ISA
 
         TlbEntryTrie trie;
         uint64_t lruSeq;
+        // Capacity-removal tombstones keyed by page base plus PCID and size.
+        // Flush/demap clears them conservatively; checkpoint history is unknown.
+        std::map<std::pair<Addr, unsigned>, Tick> capacityVictims;
 
         AddrRange m5opRange;
 

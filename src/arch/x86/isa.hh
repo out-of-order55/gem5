@@ -74,6 +74,8 @@ class ISA : public BaseISA
     ISA(const Params &p);
 
     RegVal readMiscRegNoEffect(RegIndex idx) const override;
+    uint64_t getExecutingAddressSpaceId() const override
+    { return readMiscRegNoEffect(misc_reg::Cr3) & ~(1ULL << 63); }
     RegVal readMiscReg(RegIndex idx) override;
 
     void setMiscRegNoEffect(RegIndex idx, RegVal val) override;

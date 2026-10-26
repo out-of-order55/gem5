@@ -298,6 +298,7 @@ BPredUnit::predict(const StaticInstPtr &inst, const InstSeqNum &seqNum,
 
     BranchType brType = getBranchType(inst);
     hist = new PredictorHistory(tid, seqNum, pc.instAddr(), inst);
+    hist->pathHistoryValid = getPathHistory(tid, hist->pathHistory);
     ConditionalPredictor::BimodalState fec_bim;
     const bool warm_bim = !hist->uncond && idealFecBtb &&
         !btb->valid(tid, pc.instAddr()) && !btb->victimValid(tid, pc.instAddr()) &&

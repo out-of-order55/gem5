@@ -40,6 +40,8 @@
 
 #include <utility>
 
+#include "arch/generic/isa.hh"
+#include "mem/cache/pdip_metadata.hh"
 #include "debug/HWPrefetch.hh"
 #include "mem/cache/base.hh"
 #include "params/FetchDirectedPrefetcher.hh"
@@ -487,6 +489,12 @@ FetchDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     req = std::make_shared<Request>(addr, owner.blkSize, Request::INST_FETCH,
                                     owner.requestorId, addr,
                                     owner.cpu->getContext(tid)->contextId());
+    auto source = std::make_shared<PdipSourceAddress>();
+    source->key.source = owner.blockAddress(addr);
+    source->key.addressSpace = owner.cpu->getContext(tid)->getIsaPtr()
+        ->getExecutingAddressSpaceId();
+    source->key.context = owner.cpu->getContext(tid)->contextId();
+    req->setExtension(source);
     if (owner.markReqAsPrefetch) {
         req->setFlags(Request::PREFETCH);
     }

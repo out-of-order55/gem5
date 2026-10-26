@@ -85,6 +85,8 @@ class BaseISA : public SimObject
     virtual void setThreadContext(ThreadContext *_tc) { tc = _tc; }
 
     virtual uint64_t getExecutingAsid() const { return 0; }
+    virtual uint64_t getExecutingAddressSpaceId() const
+    { return getExecutingAsid(); }
     virtual bool inUserMode() const = 0;
     virtual void copyRegsFrom(ThreadContext *src) = 0;
 

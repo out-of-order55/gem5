@@ -41,6 +41,7 @@ SimObject('Prefetcher.py', sim_objects=[
     'BOPPrefetcher', 'SBOOEPrefetcher', 'STeMSPrefetcher', 'PIFPrefetcher',
     'FetchDirectedPrefetcher', 'CallRegionPrefetcher',
     'PriorityDirectedPrefetcher',
+    'PdipMetadataControl',
     'EntanglingPrefetcher', 'UtilityDirectedPrefetcher',
     'UtilityFetchTargetQueuePrefetcher',
     'UtilityDirectedFetchTargetQueuePrefetcher',
@@ -69,9 +70,14 @@ Source('stride.cc')
 Source('tagged.cc')
 Source('fdp.cc')
 Source('pdip.cc')
+Source('pdip_virtual.cc')
+Source('pdip_metadata_control.cc')
 Source('phr_stability_monitor.cc')
 GTest('phr_stability_history.test', 'phr_stability_history.test.cc')
 GTest('pdip_buffered_trigger.test', 'pdip_buffered_trigger.test.cc')
+GTest('pdip_target_encoding.test', 'pdip_target_encoding.test.cc')
+GTest('pdip_raw34_layout.test', 'pdip_raw34_layout.test.cc')
+Source('fec_line_monitor.cc')
 Source('call_cond_monitor.cc')
 Source('call_region_footprint_table.cc')
 Source('call_region_prefetcher.cc')

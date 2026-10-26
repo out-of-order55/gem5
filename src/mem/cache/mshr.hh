@@ -66,6 +66,8 @@ namespace gem5
 
 class BaseCache;
 class MshrTrace;
+struct CapacityFlow;
+class CapacityTrace;
 
 /**
  * Miss Status and handling Register. This class keeps all the information
@@ -442,6 +444,10 @@ class MSHR : public QueueEntry, public Printable
     // Observation-only identity, retained across slot reuse.
     MshrTrace *trace = nullptr;
     uint64_t traceAllocation = 0, traceGeneration = 0;
+    std::shared_ptr<CapacityFlow> capacityFlow;
+    uint64_t capacityGeneration = 0;
+    CapacityTrace *capacityObserver = nullptr;
+    uint64_t capacityAllocation = 0;
 
     MSHR(const std::string &name);
 
@@ -465,6 +471,13 @@ class MSHR : public QueueEntry, public Printable
      * @param pkt The response from the downstream memory
      */
     TargetList extractServiceableTargets(PacketPtr pkt);
+
+    /**
+     * Return the packets that extractServiceableTargets() would service for
+     * the supplied response without changing the MSHR target lists.
+     */
+    std::vector<PacketPtr> getServiceableTargetPackets(
+        const PacketPtr pkt) const;
 
     /**
      * Returns true if there are targets left.

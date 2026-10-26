@@ -107,6 +107,12 @@ class TAGE: public ConditionalPredictor
     bool lookupWithBimodal(ThreadID tid, Addr pc, const BimodalState &state,
                            void *&bp_history) override;
 
+    bool getPathHistory(ThreadID tid, uint32_t &value) const override
+    {
+        value = static_cast<uint32_t>(tage->getPathHist(tid));
+        return true;
+    }
+
     // Base class methods.
     bool lookup(ThreadID tid, Addr pc, void* &bp_history) override;
     void updateHistories(ThreadID tid, Addr pc, bool uncond,

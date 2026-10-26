@@ -45,6 +45,7 @@ from m5.objects.Tags import *
 from m5.params import *
 from m5.proxy import *
 from m5.SimObject import *
+from m5.objects.Device import BasicPioDevice
 
 
 class HWPProbeEvent:
@@ -857,6 +858,7 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         super().__init__(**kwargs)
         self._cache = None
         self._fec_cache = None
+        self._pdip_mmio = None
 
     def regProbeListeners(self):
         if self._cache:
@@ -875,6 +877,11 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
             raise TypeError("argument must be a SimObject type")
         self._fec_cache = simObj
 
+    def registerMetadataControl(self, simObj):
+        if not isinstance(simObj, SimObject):
+            raise TypeError("argument must be a SimObject type")
+        self._pdip_mmio = simObj
+
     enabled = Param.Bool(True, "Enable PDIP training and issuance")
     monitor_only = Param.Bool(
         False, "Collect FEC statistics without training or issuing PDIP requests"
@@ -882,6 +889,12 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     cpu = Param.BaseCPU(Parent.any, "The O3 CPU supplying FTQ probes")
     table_sets = Param.Unsigned(512, "Number of predictor sets")
     table_assoc = Param.Unsigned(8, "Ways per predictor set")
+    source_virtualization = Param.Bool(False, "Source-resident metadata in L2")
+    local_entries = Param.Unsigned(
+        512, "Virtualized local entries; 0 selects direct L2 without a local table"
+    )
+    local_assoc = Param.Unsigned(8, "Virtualized local associativity")
+    backing_size = Param.MemorySize("44KiB", "Initial L2 metadata reservation")
     tag_bits = Param.Unsigned(10, "Stored trigger tag bits")
     use_trigger_position = Param.Bool(
         False,
@@ -899,24 +912,21 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "the historical unified-trigger training semantics.",
     )
     target_address_bits = Param.Unsigned(
-        34, "Physical-address bits stored for each PDIP target"
+        34, "Fixed raw virtual target width; wider VA targets are rejected"
     )
     targets_per_entry = Param.Unsigned(2, "Maximum physical targets")
     buffered_trigger_training = Param.Bool(
         False,
-        "Select training source branches by their original FTQ query time; "
-        "each FTQ still queries its own key",
+        "Select committed trigger events by their timestamp relative to each "
+        "miss refill; PHR modes buffer signatures generated on calls",
     )
     buffered_trigger_entries = Param.Unsigned(
-        6, "Number of applied branch redirect events retained for training"
+        6, "Number of committed redirect or call-signature events retained"
     )
     buffered_trigger_queue_margin = Param.Cycles(
         10, "PQ allowance added to each miss's measured miss-to-refill latency"
     )
     target_mask_bits = Param.Unsigned(4, "Contiguous lines per target")
-    virtual_targets = Param.Bool(
-        False, "Store full virtual target lines and translate before issue; no source-relative encoding"
-    )
     source_relative_target_encoding = Param.Bool(
         False,
         "Use query-relative XOR virtual target codes and translate before issue",
@@ -925,16 +935,16 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         60, "Fixed destination payload bits for source-relative virtual PDIP targets"
     )
     target_encoding_confidence_bits = Param.Unsigned(
-        2, "Per-target usefulness confidence bits in the encoded payload"
+        0, "Encoded-target confidence bits; raw VA34 has no confidence field"
     )
     target_encoding_usefulness_feedback = Param.Bool(
-        True, "Update encoded target confidence from runtime outcomes"
+        False, "Update encoded target confidence from runtime outcomes"
     )
     target_encoding_issue_all = Param.Bool(
         False, "Issue every stored encoded target without confidence gating"
     )
     row_replacement = Param.String(
-        "max-confidence",
+        "nru",
         "PDIP row replacement: max-confidence, max-confidence-coverage, sum-confidence, or nru",
     )
     call_cond_monitor = Param.Bool(False, "Observe call first-taken conditional alt-path misses")
@@ -945,6 +955,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     phr_cond_history_length = Param.Unsigned(16, "Conditional PC+direction path length")
     pdip_debug_db = Param.String(
         "", "SQLite database for full PDIP lifecycle debug tracing"
+    )
+    pdip_debug_mode = Param.String(
+        "full", "PDIP SQLite schema mode: full or branch-events"
     )
     training_probability = Param.Percent(25, "Probability of learning a target")
     min_free_mshrs = Param.Unsigned(2, "MSHRs reserved for demand fetches")
@@ -967,6 +980,16 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     )
     squash_prefetches = Param.Bool(True, "Cancel requests from squashed FTQs")
     cache_snoop = Param.Bool(True, "Avoid cache and miss-queue duplicates")
+
+
+class PdipMetadataControl(BasicPioDevice):
+    type = "PdipMetadataControl"
+    cxx_class = "gem5::prefetch::PdipMetadataControl"
+    cxx_header = "mem/cache/prefetch/pdip_metadata_control.hh"
+    pdip = Param.PriorityDirectedPrefetcher(
+        "PDIP instance controlled by this MMIO block"
+    )
+    pio_size = Param.Addr(0x1000, "PDIP control register range")
 
 
 class UtilityDirectedPrefetcher(FetchDirectedPrefetcher):

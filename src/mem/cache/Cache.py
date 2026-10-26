@@ -99,6 +99,15 @@ class BaseCache(ClockedObject):
     )
 
     mshr_trace_db = Param.String("", "Optional SQLite request/MSHR provenance DB")
+    mshr_trace_mode = Param.String(
+        "full", "MSHR trace scope: full or pdip-mshr (PDIP hits plus lifetimes)"
+    )
+    capacity_trace_db = Param.String(
+        "", "Optional SQLite physical-line eviction/refetch evidence DB"
+    )
+    capacity_trace_history_entries = Param.Unsigned(
+        65536, "Bounded number of retained (physical line, secure) evictions"
+    )
 
     mshrs = Param.Unsigned("Number of MSHRs (max outstanding requests)")
     demand_mshr_reserve = Param.Unsigned(1, "MSHRs reserved for demand access")

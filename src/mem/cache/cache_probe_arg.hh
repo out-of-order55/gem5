@@ -44,6 +44,8 @@
 namespace gem5
 {
 
+class MSHR;
+
 /**
  * Provides generic cache lookup functions. A cache may provide
  * a CacheAccessor object to other components that need to perform
@@ -92,9 +94,12 @@ class CacheAccessProbeArg
     PacketPtr pkt;
     /** Accessor for the cache */
     CacheAccessor &cache;
+    /** MSHR serving a fill, if this is a cache fill probe */
+    MSHR *mshr;
 
-    CacheAccessProbeArg(PacketPtr _pkt, CacheAccessor &_cache)
-        :pkt(_pkt), cache(_cache)
+    CacheAccessProbeArg(PacketPtr _pkt, CacheAccessor &_cache,
+                        MSHR *_mshr = nullptr)
+        :pkt(_pkt), cache(_cache), mshr(_mshr)
     {
     }
 };
@@ -118,7 +123,9 @@ struct CacheDataUpdateProbeArg
     std::vector<uint64_t> newData;
     /** Set if the update is from a prefetch or evicting a prefetched
     *  block that was never used. */
-    bool hwPrefetched;
+    bool hwPrefetched = false;
+    /** True only for an explicit replacement/eviction, not a snoop. */
+    bool eviction = false;
     /** Accessor for the cache */
     CacheAccessor &accessor;
 

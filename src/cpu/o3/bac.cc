@@ -959,6 +959,7 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
 
         hist =
             new BPredUnit::PredictorHistory(tid, seqNum, pc.instAddr(), inst);
+        hist->pathHistoryValid = bpu->getPathHistory(tid, hist->pathHistory);
         bpu->branchPlaceholder(tid, pc.instAddr(), inst->isUncondCtrl(),
                                hist->bpHistory);
 
@@ -968,6 +969,8 @@ BAC::updatePreDecode(ThreadID tid, const InstSeqNum seqNum,
 
     assert(hist != nullptr);
     assert(hist->type == brType);
+    ft->pdipCallPathHistory = hist->pathHistory;
+    ft->pdipCallPathHistoryValid = hist->pathHistoryValid;
     crft_call = hist->crftCall;
     // Assign the branch instruction instance its sequence number
     // and push the history to the main history buffer.
@@ -1019,9 +1022,13 @@ BAC::updatePC(const DynInstPtr &inst, PCStateBase &fetch_pc,
             inst->callCondDirection = ft->callCondDirection;
             inst->callCondConfidence = ft->callCondConfidence;
             inst->callCondEarlyDetected = ft->callCondEarlyDetected;
+            inst->pdipCallPathHistory = ft->pdipCallPathHistory;
+            inst->pdipCallPathHistoryValid = ft->pdipCallPathHistoryValid;
         } else {
             // With a coupled front-end we need to make the branch prediction
             // here.
+            inst->pdipCallPathHistoryValid =
+                bpu->getPathHistory(tid, inst->pdipCallPathHistory);
             predict_taken =
                 bpu->predict(inst->staticInst, inst->seqNum, fetch_pc, tid);
         }

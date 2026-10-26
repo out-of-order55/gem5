@@ -50,8 +50,11 @@ void MshrTrace::step(sqlite3_stmt *stmt)
 }
 
 MshrTrace::MshrTrace(const std::string &path, const std::string &cache,
-                     System *sys) : system(sys)
+                     System *sys, const std::string &mode)
+    : system(sys), pdipOnly(mode == "pdip-mshr")
 {
+    fatal_if(mode != "full" && mode != "pdip-mshr",
+             "Unknown MSHR trace mode %s", mode);
     fatal_if(std::filesystem::exists(path),
              "MSHR trace refuses to overwrite existing database %s", path);
     fatal_if(sqlite3_open(path.c_str(), &db) != SQLITE_OK,
@@ -94,7 +97,13 @@ MshrTrace::MshrTrace(const std::string &path, const std::string &cache,
         "JOIN requests r ON r.id=e.request JOIN requests o ON o.id=a.owner "
         "WHERE e.kind='mshr_hit';"
         "BEGIN IMMEDIATE;");
-    auto *meta = prepare("INSERT INTO metadata VALUES(2,?);");
+    // Keep the historical full schema unchanged. Compact traces explicitly
+    // declare omitted observations so absence is never interpreted as zero.
+    if (pdipOnly)
+        sql("ALTER TABLE metadata ADD COLUMN trace_mode TEXT;");
+    auto *meta = prepare(pdipOnly ?
+        "INSERT INTO metadata VALUES(3,?,'pdip-mshr');" :
+        "INSERT INTO metadata VALUES(2,?);");
     sqlite3_bind_text(meta, 1, cache.c_str(), -1, SQLITE_TRANSIENT);
     step(meta);
     sqlite3_finalize(meta);
@@ -197,11 +206,21 @@ void MshrTrace::hit(const char *stage, const RequestPtr &req, MSHR *m)
 {
     fatal_if(m->trace != this || !m->traceAllocation,
              "MSHR hit has no allocation identity");
+    if (pdipOnly) {
+        const auto info = req->getExtension<MshrRequestTrace>();
+        if (!info || info->origin != "pdip")
+            return;
+    }
     event("mshr_hit",stage,request(req),m->traceAllocation);
 }
 
 void MshrTrace::cacheHit(const char *stage, const RequestPtr &req)
-{ event("cache_hit",stage,request(req),0); }
+{
+    // Filter before request(): ordinary cache hits must not materialize
+    // request/key-context rows in the compact diagnostic.
+    if (!pdipOnly)
+        event("cache_hit",stage,request(req),0);
+}
 
 void MshrTrace::retire(MSHR *m)
 {

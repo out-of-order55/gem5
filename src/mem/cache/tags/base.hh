@@ -168,6 +168,7 @@ class BaseTags : public ClockedObject
      * Destructor.
      */
     virtual ~BaseTags() {}
+    unsigned getSize() const { return size; }
 
     /**
      * Initialize blocks. Must be overriden by every subclass that uses

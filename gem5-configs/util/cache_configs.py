@@ -147,14 +147,21 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_buffered_trigger_training=False,
         pdip_buffered_trigger_entries=6,
         pdip_buffered_trigger_queue_margin=10,
-        pdip_virtual_targets=False,
         pdip_source_relative_target_encoding=False,
         pdip_target_encoding_payload_bits=60,
         pdip_target_encoding_confidence_bits=2,
-        pdip_target_encoding_usefulness_feedback=True,
+        pdip_target_encoding_usefulness_feedback=False,
         pdip_target_encoding_issue_all=False,
-        pdip_row_replacement="max-confidence",
+        pdip_source_virtualization=False,
+        # The logical baseline remains 512x8; virtualization keeps only this
+        # small source-resident L1 copy and backs records in the L2.
+        pdip_local_entries=512,
+        pdip_local_assoc=8,
+        pdip_backing_size="44KiB",
+        pdip_mmio_base=None,
+        pdip_row_replacement="nru",
         pdip_debug_db="",
+        pdip_debug_mode="full",
         pdip_training_probability=25,
         fec_btb=False,
         fec_btb_entries=512,
@@ -194,20 +201,25 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_buffered_trigger_training = pdip_buffered_trigger_training
         self._pdip_buffered_trigger_entries = pdip_buffered_trigger_entries
         self._pdip_buffered_trigger_queue_margin = pdip_buffered_trigger_queue_margin
-        self._pdip_virtual_targets = pdip_virtual_targets
         self._pdip_source_relative_target_encoding = (
             pdip_source_relative_target_encoding
         )
         self._pdip_target_encoding_payload_bits = pdip_target_encoding_payload_bits
         self._pdip_target_encoding_confidence_bits = (
-            pdip_target_encoding_confidence_bits
+            pdip_target_encoding_confidence_bits if pdip_source_relative_target_encoding else 0
         )
         self._pdip_target_encoding_usefulness_feedback = (
             pdip_target_encoding_usefulness_feedback
         )
+        self._pdip_source_virtualization = pdip_source_virtualization
+        self._pdip_local_entries = pdip_local_entries
+        self._pdip_local_assoc = pdip_local_assoc
+        self._pdip_backing_size = pdip_backing_size
+        self._pdip_mmio_base = pdip_mmio_base
         self._pdip_target_encoding_issue_all = pdip_target_encoding_issue_all
         self._pdip_row_replacement = pdip_row_replacement
         self._pdip_debug_db = pdip_debug_db
+        self._pdip_debug_mode = pdip_debug_mode
         self._pdip_training_probability = pdip_training_probability
         self._fec_btb = fec_btb
         self._fec_btb_entries = fec_btb_entries
@@ -238,6 +250,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         if args.mshr_trace_db:
             for i, cache in enumerate(self.l1icaches):
                 cache.mshr_trace_db = f"{args.mshr_trace_db}.core{i}.sqlite"
+                cache.mshr_trace_mode = args.mshr_trace_mode
         if self._eip_entries:
             # EIP's paper configuration has ten real L1I MSHRs.  Its timing
             # metadata follows those MSHRs; it is not an extra pre-issue gate.
@@ -373,7 +386,6 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         buffered_trigger_queue_margin=(
                             self._pdip_buffered_trigger_queue_margin
                         ),
-                        virtual_targets=self._pdip_virtual_targets,
                         source_relative_target_encoding=(
                             self._pdip_source_relative_target_encoding
                         ),
@@ -385,13 +397,19 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         ),
                         target_encoding_usefulness_feedback=(
                             self._pdip_target_encoding_usefulness_feedback
+                            and not self._pdip_source_virtualization
                         ),
+                        source_virtualization=self._pdip_source_virtualization,
+                        local_entries=self._pdip_local_entries,
+                        local_assoc=self._pdip_local_assoc,
+                        backing_size=self._pdip_backing_size,
                         target_encoding_issue_all=self._pdip_target_encoding_issue_all,
                         row_replacement=self._pdip_row_replacement,
                         pdip_debug_db=(
                             f"{self._pdip_debug_db}.core{i}"
                             if self._pdip_debug_db else ""
                         ),
+                        pdip_debug_mode=self._pdip_debug_mode,
                         training_probability=self._pdip_training_probability,
                         pfq_size=PREFETCH_QUEUE_SIZE,
                     )
@@ -402,9 +420,20 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         use_virtual_addresses=False,
                         cpu=cpu.core,
                         monitor_only=True,
+                        source_virtualization=self._pdip_source_virtualization,
+                        local_entries=self._pdip_local_entries,
+                        local_assoc=self._pdip_local_assoc,
+                        backing_size=self._pdip_backing_size,
+                        source_relative_target_encoding=(
+                            self._pdip_source_relative_target_encoding
+                        ),
+                        target_encoding_payload_bits=self._pdip_target_encoding_payload_bits,
+                        target_encoding_confidence_bits=self._pdip_target_encoding_confidence_bits,
+                        target_encoding_usefulness_feedback=False,
                         call_cond_monitor=getattr(args, "call_cond_monitor", False),
-                        event_trigger_training=bool(getattr(args, "phr_stability_db", "")),
-                        pdip_key_mode="unified-trigger",
+                        row_replacement=self._pdip_row_replacement,
+                        event_trigger_training=self._pdip_event_trigger_training,
+                        pdip_key_mode=self._pdip_key_mode,
                         phr_stability_db=(
                             f"{args.phr_stability_db}.core{i}.sqlite"
                             if getattr(args, "phr_stability_db", "") else ""
@@ -417,6 +446,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         ),
                     )
                     monitor.registerCache(self.l1icaches[i])
+                    if self._pdip_source_virtualization:
+                        fec_monitors.append((i, monitor))
                     self.l1icaches[i].prefetcher.prefetchers.append(monitor)
                 if self._d_jolt or self._pure_d_jolt:
                     self.l1icaches[i].prefetcher.prefetchers.append(
@@ -485,13 +516,58 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             L2Cache()
             for i in range(board.get_processor().get_num_cores())
         ]
-        for l2 in self.l2caches:
+        if args.capacity_trace_db:
+            if not 0 <= args.capacity_trace_core < len(self.l2caches):
+                raise ValueError("--capacity-trace-core is outside configured L2 cores")
+            if args.capacity_trace_history_entries <= 0:
+                raise ValueError("--capacity-trace-history-entries must be positive")
+            traced = self.l2caches[args.capacity_trace_core]
+            traced.capacity_trace_db = args.capacity_trace_db
+            traced.capacity_trace_history_entries = args.capacity_trace_history_entries
+        for core_id, l2 in enumerate(self.l2caches):
             if args.l2_rp == "drrip":
                 l2.replacement_policy = make_drrip(l2)
             if args.l2_rp == "emissary":
                 l2.replacement_policy = EmissaryLRURP(
                     protected_ways=args.emissary_protected_ways
                 )
+            if self._pdip:
+                active = (self.l1icaches[core_id].prefetcher.prefetchers
+                          if isinstance(self.l1icaches[core_id].prefetcher,
+                                        MultiPrefetcher)
+                          else [self.l1icaches[core_id].prefetcher])
+                for pf in active:
+                    if isinstance(pf, PriorityDirectedPrefetcher):
+                        pf.registerFECCache(l2)
+        if self._pdip_source_virtualization:
+            if self._pdip_mmio_base is None:
+                raise ValueError("--pdip-mmio-base is required with PDIP source virtualization")
+            base = int(self._pdip_mmio_base)
+            count = board.get_processor().get_num_cores()
+            if base & 0xfff or base < 0 or base + count * 0x1000 > (1 << 64):
+                raise ValueError("PDIP MMIO base must be 4KiB aligned and non-overflowing")
+            for memory_range in board.get_mem_ranges():
+                memory_start = int(memory_range.start)
+                memory_end = int(memory_range.end)
+                if base < memory_end and memory_start < base + count * 0x1000:
+                    raise ValueError("PDIP MMIO range overlaps board memory")
+            controls = []
+            for core_id, l2 in enumerate(self.l2caches):
+                prefetcher = self.l1icaches[core_id].prefetcher
+                if isinstance(prefetcher, MultiPrefetcher):
+                    # Parent appended children before the MMIO parameter can adopt PDIP.
+                    prefetcher.prefetchers = list(prefetcher.prefetchers)
+                    active = prefetcher.prefetchers
+                else:
+                    active = [prefetcher]
+                for pf in active:
+                    if isinstance(pf, PriorityDirectedPrefetcher):
+                        control = PdipMetadataControl(
+                            pdip=pf, pio_addr=base + core_id * 0x1000)
+                        control.pio = self.membus.mem_side_ports
+                        controls.append(control)
+            if controls:
+                self.pdip_metadata_controls = controls
         if self._enable_ptw_cache:
             self.mmucaches = [
                 MMUCache(size=self._ptw_cache_size)

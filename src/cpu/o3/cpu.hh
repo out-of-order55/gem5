@@ -201,6 +201,11 @@ class CPU : public BaseCPU
         return fetch.icacheStallRequest(tid);
     }
 
+    RequestPtr itlbStallRequest(ThreadID tid) const
+    {
+        return fetch.itlbStallRequest(tid);
+    }
+
     ProbePointArg<PacketPtr> *ppInstAccessComplete;
     ProbePointArg<std::pair<DynInstPtr, PacketPtr> > *ppDataAccessComplete;
     ProbePointArg<RequestPtr> *ppDecodeIcacheStall;

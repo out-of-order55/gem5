@@ -54,6 +54,7 @@
 #include "mem/packet_access.hh"
 #include "mem/page_table.hh"
 #include "mem/request.hh"
+#include "mem/fec_translation_evidence.hh"
 #include "sim/full_system.hh"
 #include "sim/process.hh"
 #include "sim/pseudo_inst.hh"
@@ -139,6 +140,7 @@ TLB::evictLRU()
             lru = i;
     }
 
+    capacityVictims[{tlb[lru].vaddr, tlb[lru].logBytes}] = curTick();
     assert(tlb[lru].trieHandle);
     trie.remove(tlb[lru].trieHandle);
     tlb[lru].trieHandle = NULL;
@@ -173,6 +175,7 @@ TLB::insert(Addr vpn, const TlbEntry &entry, uint64_t pcid, bool fill_lower)
     *newEntry = entry;
     newEntry->lruSeq = nextSeq();
     newEntry->vaddr = vpn;
+    capacityVictims.erase({vpn, entry.logBytes});
     if (FullSystem) {
         newEntry->trieHandle =
         trie.insert(vpn, TlbEntryTrie::MaxBits-entry.logBytes, newEntry);
@@ -207,6 +210,7 @@ TLB::lookup(Addr va, bool update_lru)
 void
 TLB::flushAll()
 {
+    capacityVictims.clear();
     DPRINTF(TLB, "Invalidating all entries.\n");
     for (unsigned i = 0; i < size; i++) {
         if (tlb[i].trieHandle) {
@@ -228,6 +232,7 @@ TLB::flushNonGlobal()
 {
     if (lower)
         lower->flushNonGlobal();
+    capacityVictims.clear();
     DPRINTF(TLB, "Invalidating all non global entries.\n");
     for (unsigned i = 0; i < size; i++) {
         if (tlb[i].trieHandle && !tlb[i].global) {
@@ -243,6 +248,7 @@ TLB::demapPage(Addr va, uint64_t asn)
 {
     if (lower)
         lower->demapPage(va, asn);
+    capacityVictims.clear();
     // INVLPG's callers do not pass the current PCID. Conservatively invalidate
     // this VA in every PCID, including large-page and global translations.
     for (auto &entry : tlb) {
@@ -505,6 +511,26 @@ TLB::translate(const RequestPtr &req,
 
             pageAlignedVaddr = concAddrPcid(pageAlignedVaddr, pcid);
             TlbEntry *entry = lookup(pageAlignedVaddr);
+            if (mode == BaseMMU::Execute && req->isInstFetch() &&
+                !req->isPrefetch()) {
+                auto evidence = req->getExtension<FecTranslationEvidence>();
+                if (evidence && !evidence->observed) {
+                    evidence->observed = true;
+                    evidence->hit = entry != nullptr;
+                    evidence->pageWalk = !entry && !lower && FullSystem;
+                    if (!entry) {
+                        for (unsigned bits : {12U, 21U, 22U, 30U}) {
+                            const Addr base = concAddrPcid(
+                                vaddr & ~mask(bits), pcid);
+                            auto victim = capacityVictims.find({base, bits});
+                            if (victim != capacityVictims.end()) {
+                                evidence->capacityEviction = victim->second;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
 
             if (count_access) switch (mode) {
                 case BaseMMU::Read:
@@ -568,6 +594,12 @@ TLB::translate(const RequestPtr &req,
                         return NoFault;
                     }
                     entry = lookupL2(pageAlignedVaddr, mode);
+                    if (!entry) {
+                        auto evidence =
+                            req->getExtension<FecTranslationEvidence>();
+                        if (evidence)
+                            evidence->pageWalk = FullSystem;
+                    }
                 }
                 if (!entry && FullSystem) {
                     fatal_if(!walker, "%s has no walker for a TLB miss", name());

@@ -1,0 +1,286 @@
+/* Copyright (c) 2026 */
+#include "mem/cache/base.hh"
+
+#include <algorithm>
+#include <cstring>
+
+#include "mem/cache/tags/base_set_assoc.hh"
+#include "mem/cache/prefetch/pdip_raw34_layout.hh"
+
+namespace gem5
+{
+
+BaseCache::MetadataStats::MetadataStats(statistics::Group *parent)
+    : statistics::Group(parent, "pdipMetadata"),
+      ADD_STAT(reads, statistics::units::Count::get(), "Record reads"),
+      ADD_STAT(writes, statistics::units::Count::get(), "Record writes"),
+      ADD_STAT(hits, statistics::units::Count::get(), "Read hits"),
+      ADD_STAT(misses, statistics::units::Count::get(), "Read misses"),
+      ADD_STAT(evictions, statistics::units::Count::get(), "Lost backing records"),
+      ADD_STAT(normalPriorityWaits, statistics::units::Count::get(),
+               "Cycles deferred for normal requests, MSHRs or writebacks"),
+      ADD_STAT(bytes, statistics::units::Byte::get(), "Metadata port bytes"),
+      ADD_STAT(reservedBytes, statistics::units::Byte::get(), "Reserved data bytes"),
+      ADD_STAT(logicalRecordBits, statistics::units::Bit::get(),
+               "Configured logical PDIP row width"),
+      ADD_STAT(serializedRecordBytes, statistics::units::Byte::get(),
+               "Virtualization envelope bytes per record"),
+      ADD_STAT(capacityRecords, statistics::units::Count::get(),
+               "Serialized metadata records fitting in reservation"),
+      ADD_STAT(resizeWritebacks, statistics::units::Count::get(),
+               "Dirty ordinary blocks evicted during resize")
+{
+    logicalRecordBits = PdipBaselineRecordBits;
+    serializedRecordBytes = PdipMetadataRecordBytes;
+}
+
+void
+BaseCache::configurePdipMetadataRecord(bool raw_targets)
+{
+    fatal_if(!metadataBlocks.empty() || !pdipMetadataIdle(),
+             "PDIP record layout must be configured before reserving backing");
+    metadataRaw34Targets = raw_targets;
+    metadataRecordBytes = raw_targets ? PdipRawRecordBytes : PdipMetadataRecordBytes;
+    metadataLogicalRecordBits = raw_targets ? PdipRawRecordBits : PdipBaselineRecordBits;
+    metadataStats.logicalRecordBits = metadataLogicalRecordBits;
+    metadataStats.serializedRecordBytes = metadataRecordBytes;
+}
+
+bool
+BaseCache::resizePdipMetadata(unsigned bytes)
+{
+    fatal_if(metadataRaw34Targets && bytes &&
+             bytes != prefetch::PdipRaw34TableBytes,
+             "Raw VA34 PDIP backing must contain exactly 4096 rows in 44KiB");
+    fatal_if(blkSize != 64 || typeid(*tags) != typeid(BaseSetAssoc) || compressor,
+             "PDIP metadata requires uncompressed 64B set-associative L2");
+    fatal_if(bytes && (bytes < 4096 || bytes > 262144 || bytes % 512 ||
+             bytes >= tags->getSize()),
+             "Invalid PDIP backing capacity: require 0 or 4KiB..256KiB in 512B increments");
+    if (!pdipMetadataIdle() || !mshrQueue.isEmpty() || !writeBuffer.isEmpty())
+        return false;
+    std::vector<CacheBlk *> blocks;
+    tags->forEachBlk([&](CacheBlk &blk) { blocks.push_back(&blk); });
+    std::sort(blocks.begin(), blocks.end(), [](CacheBlk *a, CacheBlk *b) {
+        return std::make_pair(a->getWay(), a->getSet()) <
+               std::make_pair(b->getWay(), b->getSet());
+    });
+    const unsigned count = bytes / blkSize;
+    // Keep at least one ordinary way in every physical set.
+    if (count) {
+        const unsigned max_way = blocks.back()->getWay();
+        fatal_if(blocks[count - 1]->getWay() >= max_way,
+                 "PDIP reservation would consume every way of an L2 set");
+    }
+    while (metadataBlocks.size() > count) {
+        if (capacityTrace)
+            capacityTrace->reservation(metadataBlocks.back()->getSet(),
+                metadataBlocks.back()->getWay(), false);
+        metadataBlocks.back()->pdipMetadata = false;
+        metadataBlocks.pop_back();
+    }
+    while (metadataBlocks.size() < count) {
+        CacheBlk *blk = blocks[metadataBlocks.size()];
+        if (blk->isValid()) {
+            metadataStats.resizeWritebacks += blk->isSet(CacheBlk::DirtyBit);
+            PacketList writebacks;
+            evictBlock(blk, writebacks);
+            doWritebacks(writebacks, clockEdge(forwardLatency));
+        }
+        blk->pdipMetadata = true;
+        if (capacityTrace)
+            capacityTrace->reservation(blk->getSet(), blk->getWay(), true);
+        std::memset(blk->data, 0, blkSize);
+        metadataBlocks.push_back(blk);
+        metadataStats.reservedBytes = metadataBlocks.size() * blkSize;
+        if (!writeBuffer.isEmpty())
+            return false;
+    }
+    metadataAges.assign(metadataRaw34Targets ? 0 : pdipMetadataRecordCapacity(bytes), 0);
+    for (auto *blk : metadataBlocks)
+        std::memset(blk->data, 0, blkSize);
+    metadataStats.reservedBytes = bytes;
+    const unsigned slots = pdipMetadataRecordCapacity(bytes);
+    metadataStats.capacityRecords = slots;
+    // Raw VA34 mode stores short tags, valid and NRU inside the 11B records.
+    // It must not obtain free full-source/context tags or an age directory.
+    metadataKeys.assign(metadataRaw34Targets ? 0 : slots, {});
+    metadataValid.assign(metadataRaw34Targets ? 0 : slots, false);
+    metadataActiveBytes = bytes;
+    return true;
+}
+
+bool
+BaseCache::pdipMetadataAccess(const PdipMetadataKey &key,
+    PdipMetadataResult write, PdipMetadataCallback callback)
+{
+    if (metadataBlocks.empty() || metadataRequests.size() >= 64)
+        return false;
+    metadataRequests.push_back({key, write, std::move(callback)});
+    if (!metadataEvent.scheduled())
+        schedule(metadataEvent, clockEdge(Cycles(1)));
+    return true;
+}
+
+void
+BaseCache::servicePdipMetadata()
+{
+    if (metadataRequests.empty())
+        return;
+    // Arbitration runs after ordinary request events at this tick. It shares
+    // the L2 tag/data pipeline; ongoing normal traffic always wins admission.
+    if (curTick() < metadataNormalUntil || isBlocked()) {
+        metadataStats.normalPriorityWaits++;
+        schedule(metadataEvent, clockEdge(Cycles(1)));
+        return;
+    }
+    auto request = std::move(metadataRequests.front());
+    metadataRequests.pop_front();
+    const unsigned slots = pdipMetadataRecordCapacity(metadataBlocks.size() * blkSize);
+    PdipMetadataResult result;
+    if (metadataRaw34Targets) {
+        using namespace prefetch;
+        panic_if(slots != PdipRaw34Sets * PdipRaw34Ways,
+                 "Raw VA34 PDIP backing lost its 4096-row geometry");
+        const unsigned first = pdipRaw34Set(request.key.source) * PdipRaw34Ways;
+        const unsigned tag = pdipRaw34Tag(request.key.source);
+        std::array<PdipRaw34Row, PdipRaw34Ways> rows;
+        unsigned hit_way = PdipRaw34Ways;
+        unsigned invalid_way = PdipRaw34Ways;
+        unsigned nru_way = PdipRaw34Ways;
+        for (unsigned way = 0; way < PdipRaw34Ways; ++way) {
+            auto stored = readPdipMetadataRecord(first + way);
+            PdipRaw34Record packed;
+            std::copy_n(stored.bytes.begin(), PdipRaw34RecordBytes,
+                        packed.bytes.begin());
+            panic_if(!packed.unpack(rows[way]), "Corrupt raw VA34 PDIP backing row");
+            if (rows[way].valid && rows[way].tag == tag && hit_way == PdipRaw34Ways)
+                hit_way = way;
+            if (!rows[way].valid && invalid_way == PdipRaw34Ways)
+                invalid_way = way;
+            if (rows[way].valid && rows[way].nru && nru_way == PdipRaw34Ways)
+                nru_way = way;
+        }
+        const bool hit = hit_way != PdipRaw34Ways;
+        auto store = [&](unsigned way, const PdipRaw34Row &row) {
+            PdipRaw34Record packed;
+            panic_if(!PdipRaw34Record::pack(row, packed),
+                     "Invalid raw VA34 PDIP backing row");
+            PdipMetadataRecord stored;
+            std::copy(packed.bytes.begin(), packed.bytes.end(), stored.bytes.begin());
+            writePdipMetadataRecord(first + way, stored);
+            return stored;
+        };
+        if (request.write) {
+            unsigned way = hit ? hit_way : invalid_way;
+            if (way == PdipRaw34Ways) {
+                way = nru_way;
+                if (way == PdipRaw34Ways) {
+                    for (unsigned i = 0; i < PdipRaw34Ways; ++i) {
+                        rows[i].nru = true;
+                        store(i, rows[i]);
+                    }
+                    way = 0;
+                }
+            }
+            metadataStats.evictions += !hit && rows[way].valid;
+            PdipRaw34Record packed;
+            std::copy_n(request.write->bytes.begin(), PdipRaw34RecordBytes,
+                        packed.bytes.begin());
+            PdipRaw34Row incoming;
+            panic_if(!packed.unpack(incoming) || !incoming.valid || incoming.tag != tag,
+                     "Raw VA34 PDIP write has invalid validity or short tag");
+            incoming.nru = false;
+            store(way, incoming);
+            metadataStats.writes++;
+        } else {
+            metadataStats.reads++;
+            if (hit) {
+                rows[hit_way].nru = false;
+                result = store(hit_way, rows[hit_way]);
+                metadataStats.hits++;
+            } else {
+                metadataStats.misses++;
+            }
+        }
+    } else {
+    const unsigned sets = slots / 16;
+    const unsigned first = (request.key.hash() % sets) * 16;
+    unsigned slot = first, victim = first;
+    bool hit = false;
+    for (unsigned i = first; i < first + 16; ++i) {
+        if (metadataValid[i] && metadataKeys[i] == request.key) {
+            slot = i; hit = true; break;
+        }
+        if (metadataAges[i] < metadataAges[victim])
+            victim = i;
+    }
+    if (request.write) {
+        slot = hit ? slot : victim;
+        metadataStats.evictions += !hit && metadataAges[slot] != 0;
+        writePdipMetadataRecord(slot, *request.write);
+        metadataKeys[slot] = request.key;
+        metadataValid[slot] = true;
+        metadataStats.writes++;
+    } else {
+        metadataStats.reads++;
+        if (hit) {
+            result = readPdipMetadataRecord(slot);
+            metadataStats.hits++;
+        } else {
+            metadataStats.misses++;
+        }
+    }
+    if (hit || request.write)
+        metadataAges[slot] = ++metadataAge;
+    }
+    metadataStats.bytes += metadataRecordBytes;
+    ++metadataInflight;
+    const Tick done = clockEdge((sequentialAccess ?
+        lookupLatency + dataLatency : std::max(lookupLatency, dataLatency)) +
+        responseLatency);
+    // One request/cycle, with the configured cache hit latency to completion.
+    auto *event = new EventFunctionWrapper(
+        [this, callback = std::move(request.callback), result]() mutable {
+            --metadataInflight;
+            callback(result);
+        }, name() + ".pdipMetadataResponse", true);
+    schedule(event, std::max(done, clockEdge(Cycles(1))));
+    if (!metadataRequests.empty())
+        schedule(metadataEvent, clockEdge(Cycles(1)));
+}
+
+PdipMetadataRecord
+BaseCache::readPdipMetadataRecord(unsigned slot) const
+{
+    PdipMetadataRecord record;
+    const unsigned bit_base = slot * metadataRecordBytes * 8;
+    for (unsigned bit = 0; bit < metadataRecordBytes * 8; ++bit) {
+        const unsigned absolute = bit_base + bit;
+        const unsigned byte = absolute / 8;
+        const unsigned bit_in_byte = absolute % 8;
+        const auto *data = metadataBlocks[byte / blkSize]->data;
+        if ((data[byte % blkSize] >> bit_in_byte) & 1)
+            record.bytes[bit / 8] |= uint8_t(1U << (bit % 8));
+    }
+    return record;
+}
+
+void
+BaseCache::writePdipMetadataRecord(unsigned slot,
+    const PdipMetadataRecord &record)
+{
+    const unsigned bit_base = slot * metadataRecordBytes * 8;
+    for (unsigned bit = 0; bit < metadataRecordBytes * 8; ++bit) {
+        const unsigned absolute = bit_base + bit;
+        const unsigned byte = absolute / 8;
+        const unsigned bit_in_byte = absolute % 8;
+        auto *data = metadataBlocks[byte / blkSize]->data;
+        const uint8_t mask = uint8_t(1U << bit_in_byte);
+        if ((record.bytes[bit / 8] >> (bit % 8)) & 1)
+            data[byte % blkSize] |= mask;
+        else
+            data[byte % blkSize] &= ~mask;
+    }
+}
+} // namespace gem5
