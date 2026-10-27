@@ -16,6 +16,8 @@ def main():
     p.add_argument('--root',type=Path,required=True)
     p.add_argument('--kind',choices=('se','fs'),required=True)
     p.add_argument('--jobs',type=int,default=3)
+    p.add_argument('--cross-boundary',action='store_true',help='also test SE code crossing1TiB boundary')
+    p.add_argument('--encode-fs',action='store_true',help='also validate variable signed-displacement FS arms')
     a=p.parse_args()
     if not 1<=a.jobs<=3:p.error('bounded correctness smoke supports 1..3 jobs')
     r=a.root.resolve()
@@ -26,13 +28,13 @@ def main():
         raise RuntimeError('frozen binary changed')
     jobs=[]
     if a.kind=='se':
-        for domain in ('low','high'):
+        for domain in (('low','high','cross') if a.cross_boundary else ('low','high')):
             for local in (-1,0,512):
                 arm={-1:'base',0:'direct',512:'hier'}[local]
                 cmd=[str(binary),'@OUT@',str(r/'runtime/pdip_va34_smoke.py'),
                      '--binary',str(r/'workload'/('migration-'+domain)),
                      '--local-entries',str(local)]
-                if domain=='high':cmd+=['--debug-db','@DB@']
+                if domain in ('high','cross'):cmd+=['--debug-db','@DB@']
                 jobs.append((domain+'-'+arm,cmd))
         for local in (-1,0,512):
             arm={-1:'base',0:'direct',512:'hier'}[local]
@@ -63,6 +65,13 @@ def main():
             else:flags+=['--pdip-local-entries',str(local)]
             flags+=['--pdip-backing-size','44KiB','--pdip-debug-db','@DB@']
             jobs.append((arm,[str(binary),'@OUT@',str(r/'configuration/svr-simpoint-run-x86.py'),*flags]))
+            if a.encode_fs:
+                encoded_flags=list(flags)
+                encoded_flags[encoded_flags.index('--pdip-backing-size')+1]='40KiB'
+                encoded_flags += ['--pdip-source-relative-target-encoding',
+                                  '--pdip-target-encoding-confidence-bits','2']
+                jobs.append(('encoded-'+arm,[str(binary),'@OUT@',
+                    str(r/'configuration/svr-simpoint-run-x86.py'),*encoded_flags]))
     out=r/a.kind;out.mkdir(exist_ok=False)
 
     def execute(job):

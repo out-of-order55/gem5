@@ -5,13 +5,15 @@
 #include <array>
 #include <cstdint>
 
+#include "mem/cache/prefetch/pdip_target_encoding.hh"
+
 namespace gem5::prefetch
 {
 
-// Fixed-width line-XOR budget: 10 tag + 1 NRU + 2 * (34-bit code + 4 mask)
+// Fixed-width signed line-displacement budget: 10 tag + 1 NRU + 2 * (34-bit code + 4 mask)
 // = 87 bits. Keep an explicit row-valid bit: 88 bits = 11 bytes,
 // 4096 rows = 44 KiB. No confidence, full-source or age field is stored.
-// Codes XOR the source and target 64B line numbers. Zero is unused because
+// Codes subtract source from target 64B line numbers. Zero is unused because
 // training never stores a source as its own target; zero code slots therefore
 // encode absent targets without spending bits or discarding any code bits.
 constexpr unsigned PdipRaw34Sets = 512;
@@ -61,7 +63,7 @@ struct PdipRaw34Record
             return false;
         for (unsigned i = 0; i < row.count; ++i) {
             if (!row.targets[i].address ||
-                row.targets[i].address >= (uint64_t(1) << 34) ||
+                signedTargetWidth(row.targets[i].address) > 34 ||
                 row.targets[i].mask > 15)
                 return false;
         }
@@ -83,7 +85,7 @@ struct PdipRaw34Record
         row.tag = get(2, 10);
         bool absent = false;
         for (unsigned i = 0; i < 2; ++i) {
-            row.targets[i].address = get(12 + i * 38, 34);
+            row.targets[i].address = signExtendTargetCode(get(12 + i * 38, 34), 34);
             row.targets[i].mask = get(46 + i * 38, 4);
             if (!row.targets[i].address) {
                 if (row.targets[i].mask)

@@ -10,7 +10,7 @@ TEST(PdipRaw34Layout, ExactBudget)
     EXPECT_EQ(PdipRaw34RecordBits, 88);
 }
 
-TEST(PdipRaw34Layout, RoundTripAllCodeBits)
+TEST(PdipRaw34Layout, RoundTripSignedCodes)
 {
     for (unsigned count = 0; count <= 2; ++count) {
         for (unsigned tag = 0; tag < 1024; ++tag) {
@@ -20,7 +20,7 @@ TEST(PdipRaw34Layout, RoundTripAllCodeBits)
             row.tag = tag;
             row.count = count;
             row.targets[0] = {uint64_t(tag + 1), uint8_t(tag & 15)};
-            row.targets[1] = {(uint64_t(1) << 34) - 1,
+            row.targets[1] = {uint64_t(0) - (uint64_t(1) << 33),
                               uint8_t((tag + 7) & 15)};
             PdipRaw34Record record;
             ASSERT_TRUE(PdipRaw34Record::pack(row, record));
@@ -43,8 +43,8 @@ TEST(PdipRaw34Layout, RejectInsteadOfTruncating)
     row.valid = true;
     row.count = 1;
     PdipRaw34Record record;
-    for (uint64_t address : {uint64_t(1) << 34, uint64_t(0),
-                             uint64_t(0xffffffff81a00000ULL),
+    for (uint64_t address : {uint64_t(1) << 33, uint64_t(0),
+                             uint64_t(0) - (uint64_t(1) << 33) - 1,
                              uint64_t(0x00007f16314a58c0ULL)}) {
         row.targets[0].address = address;
         EXPECT_FALSE(PdipRaw34Record::pack(row, record));
@@ -79,7 +79,7 @@ TEST(PdipRaw34Layout, HighVaAndWidthBoundary)
 {
     for (uint64_t source : {0x00007f16314a58c0ULL, 0xffffffff81a00000ULL}) {
         for (uint64_t target : {source + 64, source - 64, source + 256}) {
-            const uint64_t code = (source >> 6) ^ (target >> 6);
+            const uint64_t code = targetLineDisplacement(source, target);
             PdipRaw34Row row, decoded;
             row.valid = true;
             row.count = 1;
@@ -87,7 +87,7 @@ TEST(PdipRaw34Layout, HighVaAndWidthBoundary)
             PdipRaw34Record record;
             ASSERT_TRUE(PdipRaw34Record::pack(row, record));
             ASSERT_TRUE(record.unpack(decoded));
-            EXPECT_EQ(((source >> 6) ^ decoded.targets[0].address) << 6, target);
+            EXPECT_EQ(displacedTargetAddress(source, decoded.targets[0].address), target);
         }
     }
     PdipRaw34Row row;
@@ -95,14 +95,21 @@ TEST(PdipRaw34Layout, HighVaAndWidthBoundary)
     row.count = 1;
     PdipRaw34Record record;
     for (unsigned bit = 0; bit <= 34; ++bit) {
-        row.targets[0] = {uint64_t(1) << bit, 0};
-        EXPECT_EQ(PdipRaw34Record::pack(row, record), bit < 34);
+        const uint64_t value = uint64_t(1) << bit;
+        row.targets[0] = {value, 0};
+        EXPECT_EQ(PdipRaw34Record::pack(row, record), bit < 33);
+        row.targets[0] = {uint64_t(0) - value, 0};
+        EXPECT_EQ(PdipRaw34Record::pack(row, record), bit <= 33);
     }
-    // XOR width measures differing address bits, not arithmetic distance.
+    // Adjacent lines crossing a 1TiB boundary have displacement +1/-1.
     const uint64_t source = (uint64_t(1) << 40) - 64;
     const uint64_t target = uint64_t(1) << 40;
-    row.targets[0].address = (source >> 6) ^ (target >> 6);
-    EXPECT_FALSE(PdipRaw34Record::pack(row, record));
+    for (uint64_t code : {targetLineDisplacement(source, target),
+                         targetLineDisplacement(target, source)}) {
+        row.targets[0] = {code, 0};
+        EXPECT_TRUE(PdipRaw34Record::pack(row, record));
+    }
+
 }
 
 TEST(PdipRaw34Layout, ImplicitIndexAndTenBitTag)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded ASan/UBSan checks of production fixed XOR34 codec/backing methods.
+"""Bounded ASan/UBSan checks of production signed delta34 codec/backing methods.
 
 Extracts the current methods verbatim. The backing fixture completes event
 callbacks synchronously; it checks records, short tags and NRU, not timing.
@@ -67,7 +67,7 @@ int main(){try{
         Prefetcher::Entry row,decoded;
         row.valid=true;row.tag=slot&1023;row.nru=slot&1;
         for(unsigned i=0;i<slot%3;++i)
-            row.targets.push_back({i==0?uint64_t(1):((uint64_t(1)<<34)-1),
+            row.targets.push_back({i==0?uint64_t(1):(uint64_t(0)-(uint64_t(1)<<33)),
                                    uint64_t((slot+i)&15),0});
         const auto record=p.packMetadata(row);
         cache.writePdipMetadataRecord(slot,record);
@@ -86,12 +86,38 @@ int main(){try{
     for(unsigned byte=0;byte<expected.size();++byte)
         require(cache.blocks[byte/64].data[byte%64]==expected[byte],
                 "neighbor record damaged");
-    for(uint64_t address:{uint64_t(1)<<34,uint64_t(0),
-            uint64_t(0x7f16314a58c0ULL),uint64_t(0xffffffff81a00000ULL)}){
+    for(uint64_t address:{uint64_t(1)<<33,uint64_t(0),
+            uint64_t(0x7f16314a58c0ULL),uint64_t(0)-(uint64_t(1)<<33)-1}){
         Prefetcher::Entry row;row.targets.push_back({address,0,0});
         bool caught=false;try{p.packMetadata(row);}catch(const std::runtime_error&){caught=true;}
-        require(caught,"invalid fixed XOR code accepted or truncated");++rejected;
+        require(caught,"invalid signed displacement accepted or truncated");++rejected;
     }
+    // Production variable-payload codec: sign extension across all legal
+    // widths, plus common-width resizing and masks/confidence preservation.
+    unsigned signed_roundtrips=0;
+    p.sourceRelativeTargetEncoding=true;
+    p.targetEncodingConfidenceBits=2;
+    for(unsigned width=2;width<=54;++width){
+        const uint64_t bound=uint64_t(1)<<(width-1);
+        for(uint64_t code:{bound-1,uint64_t(0)-bound}){
+            Prefetcher::Entry row,decoded;
+            row.targetEncodingBits=width;row.targets.push_back({code,13,3});
+            p.unpackMetadata(decoded,p.packMetadata(row));
+            require(decoded.targets.size()==1 && decoded.targets[0].address==code &&
+                    decoded.targets[0].mask==13 && decoded.targets[0].confidence==3,
+                    "signed variable payload lost sign/mask/confidence");
+            ++signed_roundtrips;
+        }
+    }
+    for(unsigned width=1;width<=54;++width){
+        Prefetcher::Entry row,decoded;
+        row.targetEncodingBits=width;row.targets.push_back({~uint64_t(0),5,2});
+        p.unpackMetadata(decoded,p.packMetadata(row));
+        require(decoded.targets[0].address==~uint64_t(0),"width change lost negative sign");
+        ++signed_roundtrips;
+    }
+    p.sourceRelativeTargetEncoding=false;
+    p.targetEncodingConfidenceBits=0;
     // Check the actual backing service: all 4096 slots are searchable,
     // address identity is exactly the baseline set9/tag10, with in-row NRU.
     for(auto &block:cache.blocks)std::fill(std::begin(block.data),std::end(block.data),0);
@@ -131,7 +157,7 @@ int main(){try{
             "metadata transport byte closure failed");
     std::printf("PASS slots=4096 record_bits=88 record_bytes=11 table_bytes=45056 "
                 "crossings=%u rejected=%u service_slots=4096 nru_evictions=1 "
-                "extra_directory_entries=0\n",crossings,rejected);
+                "extra_directory_entries=0 signed_payload_roundtrips=%u\n",crossings,rejected,signed_roundtrips);
 }catch(const std::exception &error){std::fprintf(stderr,"FAIL %s\n",error.what());return 1;}}
 '''
 
