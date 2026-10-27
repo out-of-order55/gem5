@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded ASan/UBSan checks of production VA34 codec/backing methods.
+"""Bounded ASan/UBSan checks of production fixed XOR34 codec/backing methods.
 
 Extracts the current methods verbatim. The backing fixture completes event
 callbacks synchronously; it checks records, short tags and NRU, not timing.
@@ -67,7 +67,7 @@ int main(){try{
         Prefetcher::Entry row,decoded;
         row.valid=true;row.tag=slot&1023;row.nru=slot&1;
         for(unsigned i=0;i<slot%3;++i)
-            row.targets.push_back({i==0?uint64_t(0):((uint64_t(1)<<34)-64),
+            row.targets.push_back({i==0?uint64_t(1):((uint64_t(1)<<34)-1),
                                    uint64_t((slot+i)&15),0});
         const auto record=p.packMetadata(row);
         cache.writePdipMetadataRecord(slot,record);
@@ -86,11 +86,11 @@ int main(){try{
     for(unsigned byte=0;byte<expected.size();++byte)
         require(cache.blocks[byte/64].data[byte%64]==expected[byte],
                 "neighbor record damaged");
-    for(uint64_t address:{uint64_t(1)<<34,uint64_t(1),
+    for(uint64_t address:{uint64_t(1)<<34,uint64_t(0),
             uint64_t(0x7f16314a58c0ULL),uint64_t(0xffffffff81a00000ULL)}){
         Prefetcher::Entry row;row.targets.push_back({address,0,0});
         bool caught=false;try{p.packMetadata(row);}catch(const std::runtime_error&){caught=true;}
-        require(caught,"invalid raw VA accepted or truncated");++rejected;
+        require(caught,"invalid fixed XOR code accepted or truncated");++rejected;
     }
     // Check the actual backing service: all 4096 slots are searchable,
     // address identity is exactly the baseline set9/tag10, with in-row NRU.
@@ -103,7 +103,7 @@ int main(){try{
     for(unsigned set=0;set<512;++set){
         for(unsigned way=0;way<8;++way){
             const uint64_t source=(uint64_t(way)<<15)|(set<<6);
-            Prefetcher::Entry row;row.tag=way;row.targets.push_back({source,way,0});
+            Prefetcher::Entry row;row.tag=way;row.targets.push_back({source+1,way,0});
             access({source,0,0,false},p.packMetadata(row));
         }
     }
@@ -113,7 +113,7 @@ int main(){try{
             auto result=access({source,0,0,false},{});
             require(bool(result),"one of 4096 backing slots was lost");
             Prefetcher::Entry row;p.unpackMetadata(row,*result);
-            require(row.targets[0].address==source,"backing target mismatched");
+            require(row.targets[0].address==source+1,"backing target mismatched");
         }
     require(cache.metadataKeys.empty() && cache.metadataAges.empty() &&
             cache.metadataValid.empty(),"free external directory was used");

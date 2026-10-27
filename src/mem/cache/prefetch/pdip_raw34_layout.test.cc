@@ -10,7 +10,7 @@ TEST(PdipRaw34Layout, ExactBudget)
     EXPECT_EQ(PdipRaw34RecordBits, 88);
 }
 
-TEST(PdipRaw34Layout, RoundTripAndVirtualZero)
+TEST(PdipRaw34Layout, RoundTripAllCodeBits)
 {
     for (unsigned count = 0; count <= 2; ++count) {
         for (unsigned tag = 0; tag < 1024; ++tag) {
@@ -19,8 +19,8 @@ TEST(PdipRaw34Layout, RoundTripAndVirtualZero)
             row.nru = tag & 1;
             row.tag = tag;
             row.count = count;
-            row.targets[0] = {0, uint8_t(tag & 15)};
-            row.targets[1] = {(uint64_t(1) << 34) - 64,
+            row.targets[0] = {uint64_t(tag + 1), uint8_t(tag & 15)};
+            row.targets[1] = {(uint64_t(1) << 34) - 1,
                               uint8_t((tag + 7) & 15)};
             PdipRaw34Record record;
             ASSERT_TRUE(PdipRaw34Record::pack(row, record));
@@ -43,15 +43,15 @@ TEST(PdipRaw34Layout, RejectInsteadOfTruncating)
     row.valid = true;
     row.count = 1;
     PdipRaw34Record record;
-    for (uint64_t address : {uint64_t(1) << 34, uint64_t(1),
+    for (uint64_t address : {uint64_t(1) << 34, uint64_t(0),
                              uint64_t(0xffffffff81a00000ULL),
                              uint64_t(0x00007f16314a58c0ULL)}) {
         row.targets[0].address = address;
         EXPECT_FALSE(PdipRaw34Record::pack(row, record));
     }
-    row.targets[0] = {0, 16};
+    row.targets[0] = {1, 16};
     EXPECT_FALSE(PdipRaw34Record::pack(row, record));
-    row.targets[0] = {};
+    row.targets[0] = {1, 0};
     row.count = 3;
     EXPECT_FALSE(PdipRaw34Record::pack(row, record));
     row.count = 1;
@@ -59,16 +59,50 @@ TEST(PdipRaw34Layout, RejectInsteadOfTruncating)
     EXPECT_FALSE(PdipRaw34Record::pack(row, record));
 }
 
-TEST(PdipRaw34Layout, CorruptCountAndAlignment)
+TEST(PdipRaw34Layout, CorruptAbsentSlots)
 {
     PdipRaw34Record record;
     PdipRaw34Row row;
     record.put(0, 1, 1);
-    record.put(12, 2, 3);
+    record.put(50, 34, 3); // Second populated slot without first.
     EXPECT_FALSE(record.unpack(row));
-    record.put(12, 2, 1);
-    record.put(14, 1, 1);
+    record.put(50, 34, 0);
+    record.put(46, 4, 1); // Mask without its code.
     EXPECT_FALSE(record.unpack(row));
+    record.put(46, 4, 0);
+    record.put(12, 34, 1);
+    record.put(0, 1, 0); // Invalid row cannot contain a target.
+    EXPECT_FALSE(record.unpack(row));
+}
+
+TEST(PdipRaw34Layout, HighVaAndWidthBoundary)
+{
+    for (uint64_t source : {0x00007f16314a58c0ULL, 0xffffffff81a00000ULL}) {
+        for (uint64_t target : {source + 64, source - 64, source + 256}) {
+            const uint64_t code = (source >> 6) ^ (target >> 6);
+            PdipRaw34Row row, decoded;
+            row.valid = true;
+            row.count = 1;
+            row.targets[0] = {code, 15};
+            PdipRaw34Record record;
+            ASSERT_TRUE(PdipRaw34Record::pack(row, record));
+            ASSERT_TRUE(record.unpack(decoded));
+            EXPECT_EQ(((source >> 6) ^ decoded.targets[0].address) << 6, target);
+        }
+    }
+    PdipRaw34Row row;
+    row.valid = true;
+    row.count = 1;
+    PdipRaw34Record record;
+    for (unsigned bit = 0; bit <= 34; ++bit) {
+        row.targets[0] = {uint64_t(1) << bit, 0};
+        EXPECT_EQ(PdipRaw34Record::pack(row, record), bit < 34);
+    }
+    // XOR width measures differing address bits, not arithmetic distance.
+    const uint64_t source = (uint64_t(1) << 40) - 64;
+    const uint64_t target = uint64_t(1) << 40;
+    row.targets[0].address = (source >> 6) ^ (target >> 6);
+    EXPECT_FALSE(PdipRaw34Record::pack(row, record));
 }
 
 TEST(PdipRaw34Layout, ImplicitIndexAndTenBitTag)
