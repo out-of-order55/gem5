@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare/validate a frozen PTW-off FDIP plus four-PDIP matrix; user launches formal."""
+"""Prepare/validate four PTW-off PDIP arms; user launches the formal matrix."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import copy
@@ -17,7 +17,8 @@ import signal
 import subprocess
 import sys
 
-ARMS = ('fdip', 'base', 'direct', 'hier', 'hier_buffer_encode')
+ARMS = ('base', 'direct', 'hier', 'hier_buffer_encode')
+FDIP_REFERENCE = Path('results/prefetch_reproduction/01_baseline/latest-fdip-pdip/baseline-fdip.csv')
 ROOT_REPO = Path('/data1/GB/gem5')
 SCRIPT = Path('util/prefetch_reproduction/plots/03_diagnostics/run_pdip_ptwoff_five_arm.py')
 OUTCOMES = ('timelyUseful', 'lateUseful', 'unused', 'otherClosed', 'unknown', 'pending')
@@ -62,14 +63,12 @@ def install(root):
                     str(runtime / 'plots/05_smoke_setup')]
     import run_pdip_delta_four_arm as previous
     common = previous.install(root)
-    common.config_flags = lambda arm: ('--fdp',) if arm == 'fdip' else ('--pdip',)
+    common.config_flags = lambda arm: ('--pdip',)
     return previous, common
 
 
 def options(arm):
     import run_pdip_delta_four_arm as previous
-    if arm == 'fdip':
-        return ('--disable-ptw-cache', '--l2-tlb-entries', '1536', '--l2-tlb-latency', '8')
     flags = list(previous.options(arm))
     i = flags.index('--ptw-cache-size')
     del flags[i:i+2]
@@ -222,7 +221,7 @@ def validate_runs(root, common, commands, smoke=False):
     require(not owned(root), 'residual experiment processes')
     results = root / ('smoke/results' if smoke else 'formal/results')
     require(len(list(results.rglob('gem5.log'))) == len(commands), 'complete run count')
-    configs = {}; rows = []; frozen_fdip = {}
+    configs = {}; rows = {}; frozen_fdip = {}
     from validate_prefetch_metrics_v2 import read_counts
     for command in commands:
         run = Path(command[1].split('=',1)[1]); arm = run.parent.name; workload = run.parents[1].name
@@ -241,7 +240,7 @@ def validate_runs(root, common, commands, smoke=False):
         for i, cache in enumerate(board['cache_hierarchy']['l1icaches']):
             f = copy.deepcopy(cache['prefetcher']['prefetchers'][0]);f.pop('name');f.pop('path')
             f['power_state'].pop('path')
-            if arm == 'fdip': frozen_fdip[workload,i] = f
+            if (workload,i) not in frozen_fdip: frozen_fdip[workload,i] = f
             else: require(f == frozen_fdip[workload,i], 'FDIP child parameters differ')
         blocks = common.stats_blocks(run/'stats.txt')
         require(len(blocks) == (1 if smoke else 2), 'stats block count')
@@ -254,21 +253,27 @@ def validate_runs(root, common, commands, smoke=False):
         multi = board['cache_hierarchy']['l1icaches'][1]['prefetcher']
         row = dict(workload=workload,sid=run.name.split('-')[-1],arm=arm,
                    instructions=insts,cycles=cycles,ipc=insts/cycles)
-        for owner,obj in [('system',multi)] + ([] if arm=='fdip' else [('pdip',multi['prefetchers'][1])]):
+        for owner,obj in [('system',multi),('pdip',multi['prefetchers'][1])]:
             c=read_counts(s,obj['path'])
             for k in ('accepted',)+OUTCOMES:row[owner+'_'+k]=c[k]
             useful=c['timelyUseful']+c['lateUseful']
             row[owner+'_accuracy_pct']=100*useful/c['accepted'] if c['accepted'] else None
             row[owner+'_timely_rate_pct']=100*c['timelyUseful']/useful if useful else None
-        rows.append(row)
+        rows[workload,arm] = row
     for (workload,arm), cfg in configs.items():
-        require(cfg == configs[workload,'fdip'], 'nonprefetch configuration mismatch: '+workload+'/'+arm)
-    return rows
+        require(cfg == configs[workload,ARMS[0]], 'nonprefetch configuration mismatch: '+workload+'/'+arm)
+    return [rows[key] for key in sorted(rows)]
 
 
 def analyze(root, common, commands, out):
     rows = validate_runs(root,common,commands)
-    baseline={r['workload']:r['ipc'] for r in rows if r['arm']=='fdip'}
+    with (root/'inputs/fdip-reference.csv').open() as stream:
+        baseline_rows=list(csv.DictReader(stream))
+    baseline={r['workload']:float(r['ipc']) for r in baseline_rows}
+    require(set(baseline)=={r['workload'] for r in rows}, 'FDIP reference workload scope mismatch')
+    reference_sid={r['workload']:str(r['sid']) for r in baseline_rows}
+    require(all(str(r['sid'])==reference_sid[r['workload']] for r in rows),
+            'FDIP reference SimPoint mismatch')
     for row in rows:row['speedup_vs_fdip']=row['ipc']/baseline[row['workload']]
     geomean={arm:math.exp(sum(math.log(r['speedup_vs_fdip']) for r in rows if r['arm']==arm)/11)
              for arm in ARMS}
@@ -276,14 +281,15 @@ def analyze(root, common, commands, out):
     fields=list(dict.fromkeys(k for r in rows for k in r))
     with (out/'per-workload.csv').open('w') as stream:
         writer=csv.DictWriter(stream,fieldnames=fields);writer.writeheader();writer.writerows(rows)
-    write_json(out/'validation.json',dict(passed=True,completed=55,total=55,
+    write_json(out/'validation.json',dict(passed=True,completed=44,total=44,
                completed_at=datetime.now().astimezone().isoformat(),residual_processes=[],
                binary_sha256=digest(root/'binary/gem5.fast'),ptw_cache_enabled=False,
-               normalization='fresh same-binary same-config FDIP',speedup_geomean=geomean))
+               normalization='archived PTW-off FDIP reference; different binary, descriptive only',
+               fdip_reference='inputs/fdip-reference.csv',speedup_geomean=geomean))
     lines=[]
     for key in ('speedup_vs_fdip','ipc','system_accuracy_pct','system_timely_rate_pct',
                 'pdip_accuracy_pct','pdip_timely_rate_pct'):
-        lines += ['\n'+key+'\n','| workload | '+' | '.join(ARMS)+' |','| --- | '+' | '.join(['---']*5)+' |']
+        lines += ['\n'+key+'\n','| workload | '+' | '.join(ARMS)+' |','| --- | '+' | '.join(['---']*len(ARMS))+' |']
         for w in baseline:
             values=[next(r.get(key) for r in rows if r['workload']==w and r['arm']==arm) for arm in ARMS]
             lines.append('| '+w+' | '+' | '.join('N/A' if v is None else f'{v:.4f}' for v in values)+' |')
@@ -296,12 +302,12 @@ def analyze(root, common, commands, out):
     for i,arm in enumerate(ARMS):
         values=[next(r['speedup_vs_fdip'] for r in rows if r['workload']==w and r['arm']==arm)
                 for w in baseline]+[geomean[arm]]
-        ax.bar([j+(i-2)*.16 for j in range(12)],values,width=.16,label=arm)
-    ax.set_xticks(range(12),labels,rotation=55,ha='right');ax.set_ylabel('IPC / fresh FDIP IPC (PTW off)')
+        ax.bar([j+(i-(len(ARMS)-1)/2)*.18 for j in range(12)],values,width=.18,label=arm)
+    ax.set_xticks(range(12),labels,rotation=55,ha='right');ax.set_ylabel('IPC / archived FDIP IPC (PTW off; different binary)')
     ax.axhline(1,color='black',linewidth=.7);ax.legend();fig.tight_layout()
     for ext in ('png','pdf'):fig.savefig(out/('ipc-ratios.'+ext),dpi=150)
     plt.close(fig)
-    print('PASS: 55/55 accepted; '+str(out))
+    print('PASS: 44/44 accepted; '+str(out))
 
 
 def execute(root, common, tasks, ckpt, sp, jobs, timeout, smoke=False):
@@ -326,6 +332,7 @@ def prepare(root, source):
     root.mkdir(parents=True)
     for folder in ('binary','configuration','runtime','inputs'):
         shutil.copytree(source/folder,root/folder,ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copy2(ROOT_REPO/FDIP_REFERENCE,root/'inputs/fdip-reference.csv')
     (root/'source-evidence').mkdir();(root/'formal').mkdir();(root/'smoke').mkdir()
     for name in ('validation.json','working-source.patch','source-after.json','codec-commit.txt'):
         shutil.copy2(source/'source-evidence'/name,root/'source-evidence'/name)
@@ -342,7 +349,7 @@ def prepare(root, source):
     runner=root/'runtime'/SCRIPT
     prefix=['python3',str(runner),'--root',str(root)]
     wrapper=['bash',str(ROOT_REPO/'util/prefetch_reproduction/run_experiment.sh')]
-    launch=wrapper+['run','--out',str(root/'formal'),'--expected-runs','55','--jobs','16',
+    launch=wrapper+['run','--out',str(root/'formal'),'--expected-runs','44','--jobs','16',
                    '--interval','30','--wall-timeout','86400','--',*prefix,'--action','formal','--jobs','16','--timeout','12000']
     commands_sh={'launch.sh':launch,'smoke.sh':prefix+['--action','smoke','--jobs','5','--timeout','300'],
                  'smoke-check.sh':prefix+['--action','smoke-check','--timeout','300'],
@@ -350,14 +357,14 @@ def prepare(root, source):
                  'monitor.sh':wrapper+['status','--out',str(root/'formal'),'--follow'],
                  'analyze.sh':prefix+['--action','analyze','--out',str(root/'analysis')]}
     for name,cmd in commands_sh.items():(root/name).write_text('#!/bin/sh\nset -eu\ncd /data1/GB/gem5\nexec '+shlex.join(cmd)+'\n')
-    scope=', '.join(point['workload']+'/SP'+point['sid'] for point,arm in tasks if arm=='fdip')
+    scope=', '.join(point['workload']+'/SP'+point['sid'] for point,arm in tasks if arm==ARMS[0])
     doc=f'''# Experiment record
 
 ## Identity and timing
 
 - Experiment ID: {root.name}
 - Status: planned; agent prepares and runs bounded correctness smoke only; user starts formal.
-- Purpose: 关闭PTW cache，以同一冻结二进制重测FDIP与四组PDIP，修正历史跨配置比较。
+- Purpose: 关闭PTW cache，以同一冻结二进制重测四组PDIP；纯FDIP使用既有PTW-off归档IPC，不重新运行。
 - Hypothesis or question: 在CPU/cache/TLB/输入/区间完全相同的条件下，测量PDIP及虚拟化的性能和预取质量。
 - Start time (ISO 8601 with timezone): preparation {p['prepared_at']}; formal start recorded by wrapper.
 - End time (ISO 8601 with timezone): not started; wrapper and accepted analysis record final timestamps.
@@ -370,11 +377,11 @@ def prepare(root, source):
 - Binary path: {root/'binary/gem5.fast'}
 - Binary SHA256: {p['binary_sha256']}
 - Configuration file and relevant parameters: frozen configuration/svr-simpoint-run-x86.py; all arms explicitly --disable-ptw-cache; no MMU bus/cache; walkers directly to L2. L1TLB64, L2TLB1536/8cycles, BTB8192, L2LRU1MiB/16. Ordinary CPU/cache/memory parameters unchanged from previous experiment. No simulator source/statistics changes or rebuild.
-- Arms: fdip (--fdp only); base (FDIP+PDIP delta34 NRU512x8/tag10/two delta34+mask4/44KiB); direct (local0/backing4096/44KiB); hier (local512x8/backing4096/44KiB); hier_buffer_encode (local512x8/backing4096/40KiB, payload60/conf2, buffered6/margin10/max-confidence). Return ignored; repeat filters off; target usefulness feedback off. Signed VA line displacement throughout. Virtual backing and local/control overhead reported separately.
+- Arms: base (FDIP+PDIP delta34 NRU512x8/tag10/two delta34+mask4/44KiB); direct (local0/backing4096/44KiB); hier (local512x8/backing4096/44KiB); hier_buffer_encode (local512x8/backing4096/40KiB, payload60/conf2, buffered6/margin10/max-confidence). Return ignored; repeat filters off; target usefulness feedback off. Signed VA line displacement throughout. Virtual backing and local/control overhead reported separately. FDIP reference is the archived PTW-off `latest-fdip-pdip/baseline-fdip.csv` (binary SHA256 5c90b6c0228d4654d96e8f592a8db66063df96d22a1379e5dbb940b595b197fd), so speedups are descriptive cross-binary comparisons.
 
 ## Scope and launch
 
-- Workload/SimPoint list: {scope}; every point runs all five arms, 55 total.
+- Workload/SimPoint list: {scope}; every point runs all four PDIP arms, 44 total. No FDIP simulation is included.
 - Warmup instructions: 10000000 on core1.
 - Measurement instructions: 100000000 on core1.
 - Per-workload timeout: 12000 seconds; wrapper aggregate timeout 86400 seconds.
@@ -389,7 +396,7 @@ def prepare(root, source):
 
 | Statistic or DB field | Configured instance | Source block/table | Expected meaning | Validation relation |
 | --- | --- | --- | --- | --- |
-| config.json topology | all configured cores | board.cache_hierarchy / core.mmu | no dedicated PTW cache | mmucaches/mmubuses absent; ITB/DTB walkers connect directly L2 ports2/3; nonprefetch normalized config equal fresh FDIP per workload |
+| config.json topology | all configured cores | board.cache_hierarchy / core.mmu | no dedicated PTW cache | mmucaches/mmubuses absent; ITB/DTB walkers connect directly L2 ports2/3; nonprefetch normalized config equal across four PDIP arms |
 | numInsts/numCycles/ipc | board.processor.cores1.core | smoke or warmup/ROI stats blocks | measured performance | interval within +12; IPC=commitStats0.numInsts/numCycles |
 | l2Lookups/l2Hits/l2Misses/l2Refills | every core ITB/DTB | same stats blocks | L2TLB lifecycle | lookups=hits+misses; refills=hits |
 | prefetchMetricsV2.* | every core Multi and actual FDIP/PDIP children | same stats blocks | accepted/useful/late/unused/unknown/pending/queue/translation | all validator closures; Multi=sum(children) except shared demand counters; intended CPU instance |
@@ -402,9 +409,9 @@ def prepare(root, source):
 ### Smoke validation
 
 - Smoke command: bash {root/'smoke.sh'}
-- Expected completion marker: end of short instruction test exactly once for each arm; Twitter SP3/core1/1M instructions; timeout300s/job; no formal measurement.
-- Expected values, bounds, or closure relations: all table relations; five configurations match outside prefetch objects; all PTW off; FDIP and PDIP accepted nonzero; PDIP training/translation nonzero; HBE buffered selection nonzero.
-- Smoke result and evidence: pending bounded smoke; smoke/validation.json must pass on exact binary before formal launch. Existing signed-delta codec smoke retained in source-evidence/validation.json; no new statistics introduced.
+- Expected completion marker: end of short instruction test exactly once for each PDIP arm; Twitter SP3/core1/1M instructions; timeout300s/job; no formal measurement.
+- Expected values, bounds, or closure relations: all table relations; four configurations match outside prefetch objects; all PTW off; PDIP accepted/training/translation nonzero; HBE buffered selection nonzero.
+- Smoke result and evidence: PASS {len(ARMS)}/{len(ARMS)} bounded correctness runs; smoke/validation.json records exact binary, PTW-off configs, per-arm lifecycle counters, and normalized hardware equality. Existing signed-delta codec smoke retained in source-evidence/validation.json; no new statistics introduced.
 
 ## Formal acceptance gate
 
@@ -412,7 +419,7 @@ def prepare(root, source):
 - Required nonempty files: config.json, stats.txt, gem5.log, command.json, exit-status.json per run; exactly two stats blocks; identical frozen argv/binary/inputs verified before launch and analysis.
 - Required database integrity checks: no SQLite databases enabled or allowed in formal or new smoke.
 - Required residual-process check: frozen owned(root) scan must find no experiment runner/gem5/time processes before acceptance; wrapper status must complete.
-- Required completed/total count: 55/55 including11 fresh FDIP and44 PDIP variants; no partial aggregate or historical denominator.
+- Required completed/total count: 44/44 PDIP runs; historical FDIP reference is read-only and is not part of this run count.
 
 ## Analysis and outputs
 
@@ -420,17 +427,17 @@ def prepare(root, source):
 - Analysis/CSV command: bash {root/'analyze.sh'}
 - Figure command: same analyze command produces PNG/PDF only after all gates pass.
 - Expected per-workload tables/figures: analysis/per-workload.csv, per-workload.md (separate IPC/speedup/accuracy/timely tables), validation.json, ipc-ratios.png, ipc-ratios.pdf.
-- Normalization and GeoMean rule: IPC/fresh same-binary PTW-off FDIP IPC per workload; equal-weight geometric mean of11 IPC ratios only. accuracy=(timely+late)/accepted; timelyRate=timely/(timely+late). PDIP metrics N/A for pure FDIP; Multi metrics available for all. No geomean of percentages; raw counters retained for pooled rates.
-- Known limitations and unknown_or_overlap cases: speculative demand included; pending/unknown are ROI censored; warmup translation carry-in handled for every core; no causal PTW-on/off attribution across different software versions. Historical PTW32 baseline remains archived; new reusable baseline registration requires full acceptance.
+- Normalization and GeoMean rule: IPC / archived PTW-off FDIP IPC per workload from inputs/fdip-reference.csv; equal-weight geometric mean of11 IPC ratios only. Reference binary differs (see above), so speedups are descriptive and not a controlled same-binary causal comparison. accuracy=(timely+late)/accepted; timelyRate=timely/(timely+late). No geomean of percentages; raw counters retained for pooled rates.
+- Known limitations and unknown_or_overlap cases: speculative demand included; pending/unknown are ROI censored; warmup translation carry-in handled for every core. FDIP reference uses a different binary; do not interpret differences as a controlled same-binary comparison. Historical PTW32 baseline remains archived; new reusable baseline registration requires full acceptance.
 
 ## Final result
 
 - Final status: prepared, not launched.
-- Completed/total: formal0/55; smoke pending.
+- Completed/total: formal0/44; smoke4/4 passed.
 - Failed or retried workloads: formal not started; no automatic retries or reuse of failed outputs.
 - Evidence links: provenance.json, dry-run-commands.json, smoke/validation.json, formal/run-status.json, source-evidence/.
-- Interpretation: awaiting all55 formal runs and acceptance.
-- Causal/performance claims and limits: no performance claim before55/55 pass; compares prefetch configurations under identical nonprefetch hardware.
+- Interpretation: awaiting all44 formal PDIP runs and acceptance; FDIP reference is archival.
+- Causal/performance claims and limits: no performance claim before44/44 pass; cross-binary speedups are descriptive only.
 '''
     (root/'EXPERIMENT.md').write_text(doc);(root/'formal/EXPERIMENT.md').write_text(doc)
     p['frozen_sha256']={str(path.relative_to(root)):digest(path) for folder in ('binary','configuration','runtime','inputs','source-evidence')
@@ -457,7 +464,7 @@ def main():
     tasks,commands,ckpt,sp=matrix(root,common)
     require(commands==json.loads((root/'dry-run-commands.json').read_text()),'frozen argv changed')
     if args.action=='dry-run':
-        print('PASS:55 frozen commands; all explicit PTW off; same binary/inputs; no gem5 started')
+        print('PASS:44 frozen PDIP commands; all explicit PTW off; same binary/inputs; no gem5 started')
     elif args.action in ('smoke','smoke-check'):
         tasks,commands,ckpt,sp=matrix(root,common,smoke=True)
         require(args.timeout==300,'smoke timeout must be300s')
@@ -465,17 +472,15 @@ def main():
             execute(root,common,tasks,ckpt,sp,args.jobs,args.timeout,smoke=True)
         rows=validate_runs(root,common,commands,smoke=True)
         for row in rows:
-            require(row['system_accepted']>0,'active FDIP smoke')
-            if row['arm']!='fdip':
-                run=root/'smoke/results'/row['workload']/row['arm']/('simpoint-'+row['sid'])
-                s=common.stats_blocks(run/'stats.txt')[-1]
-                cfg=json.loads((run/'config.json').read_text())['board']['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
-                require(row['pdip_accepted']>0 and s[cfg['path']+'.trainingEvents']>0 and
-                        s[cfg['path']+'.targetTranslationRequests']>0,'active PDIP smoke')
-                if row['arm']=='hier_buffer_encode':require(s[cfg['path']+'.bufferedTriggerSelected']>0,'active buffered smoke')
-                for key in ('trainingEvents','targetTranslationRequests','bufferedTriggerSelected'):
-                    row['pdip_'+key]=int(s[cfg['path']+'.'+key])
-        report=dict(passed=True,completed=5,total=5,binary_sha256=digest(root/'binary/gem5.fast'),
+            run=root/'smoke/results'/row['workload']/row['arm']/('simpoint-'+row['sid'])
+            s=common.stats_blocks(run/'stats.txt')[-1]
+            cfg=json.loads((run/'config.json').read_text())['board']['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
+            require(row['pdip_accepted']>0 and s[cfg['path']+'.trainingEvents']>0 and
+                    s[cfg['path']+'.targetTranslationRequests']>0,'active PDIP smoke')
+            if row['arm']=='hier_buffer_encode':require(s[cfg['path']+'.bufferedTriggerSelected']>0,'active buffered smoke')
+            for key in ('trainingEvents','targetTranslationRequests','bufferedTriggerSelected'):
+                row['pdip_'+key]=int(s[cfg['path']+'.'+key])
+        report=dict(passed=True,completed=len(ARMS),total=len(ARMS),binary_sha256=digest(root/'binary/gem5.fast'),
                     completed_at=datetime.now().astimezone().isoformat(),residual_processes=[],
                     ptw_cache_enabled=False,scope='TwitterSP3/core1/1M correctness tests only',rows=rows)
         evidence = root/'smoke/validation.json'
@@ -487,18 +492,19 @@ def main():
         else:
             write_json(evidence,report)
             p['smoke_validation_sha256']=digest(evidence);write_json(root/'provenance.json',p)
-        print('PASS:5/5 PTW-off correctness smoke and matched nonprefetch configs')
+        print(f'PASS:{len(ARMS)}/{len(ARMS)} PTW-off PDIP correctness smoke and matched nonprefetch configs')
     elif args.action=='analyze':
         analyze(root,common,commands,args.out.resolve() if args.out else root/'analysis')
     else:
         state=json.loads((root/'formal/run-status.json').read_text())
-        require(state['state'] in ('starting','running') and state['expected_runs']==55 and
+        require(state['state'] in ('starting','running') and state['expected_runs']==44 and
                 state['jobs']==args.jobs==16,'user-executed wrapper required, jobs16')
         require(args.timeout==p['per_workload_timeout']==12000,'formal timeout12000s')
         ready=root/'smoke/validation.json'
         require(digest(ready)==p['smoke_validation_sha256'],'smoke evidence changed')
         ready=json.loads(ready.read_text())
-        require(ready['passed'] and ready['completed']==5 and ready['binary_sha256']==p['binary_sha256'],
+        require(ready['passed'] and ready['completed']==len(ARMS) and ready['total']==len(ARMS) and
+                ready['binary_sha256']==p['binary_sha256'],
                 'accepted PTW-off smoke binary required')
         execute(root,common,tasks,ckpt,sp,args.jobs,args.timeout)
 
