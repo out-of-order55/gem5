@@ -158,6 +158,15 @@ Base::metricsV2Demand(const PacketPtr &pkt, Tick arrival,
         pkt->cmd.isPrefetch() || pkt->req->isUncacheable() ||
         pkt->req->isCacheMaintenance())
         return;
+    const auto source = metricsV2->timelySource(
+        {blockAddress(pkt->getAddr()), pkt->isSecure()}, arrival, readable, ready);
+    if (source) {
+        auto evidence = std::make_shared<TimelyPrefetchSource>();
+        evidence->request = *source;
+        pkt->req->setExtension(evidence);
+    } else {
+        pkt->req->removeExtension<TimelyPrefetchSource>();
+    }
     metricsV2->demand({blockAddress(pkt->getAddr()), pkt->isSecure()},
                       arrival, readable, ready);
 }

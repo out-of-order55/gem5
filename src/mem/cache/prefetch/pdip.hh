@@ -445,7 +445,8 @@ class PriorityDirectedPrefetcher : public Base
                         o3::FTSeqNum ftn, uint8_t targetOffset,
                         bool btbMissTrigger, uint64_t windowToken,
                         EntryMeasurementPtr entryMeasurement,
-                        const FTQState *sourceState = nullptr);
+                        const FTQState *sourceState,
+                        PdipOverflowExtraTable::Token extraToken);
         PriorityDirectedPrefetcher &owner;
         const Addr addr;
         const FecCorrelation correlation;
@@ -455,6 +456,7 @@ class PriorityDirectedPrefetcher : public Base
         const bool btbMissTrigger;
         const bool resteerPath;
         const EntryMeasurementPtr entryMeasurement;
+        const PdipOverflowExtraTable::Token extraToken;
         uint64_t windowToken;
         const Addr repeatTriggerLine;
         const uint64_t repeatTriggerEpoch;
@@ -529,7 +531,8 @@ class PriorityDirectedPrefetcher : public Base
                  o3::FTSeqNum ftn, uint8_t targetOffset,
                  uint64_t windowToken,
                  const EntryMeasurementPtr &entryMeasurement,
-                 const FTQState *sourceState = nullptr);
+                 const FTQState *sourceState = nullptr,
+                 PdipOverflowExtraTable::Token extraToken = {});
     EntryMeasurementPtr createEntryMeasurement();
     void closePdipWindow(uint64_t windowToken);
     void closePdipLineWindows(Addr line);
@@ -680,11 +683,16 @@ class PriorityDirectedPrefetcher : public Base
     const bool sourceVirtualization;
     PdipOverflowExtraTable overflowExtraTable;
     unsigned overflowExtraUsefulAtReset = 0;
-    // Credit each cache-line fetch visit once, not once per instruction or
-    // micro-op decoded from the same Request. Keep both byte sources for
-    // instructions crossing a fetch/cache-line boundary.
-    std::array<std::vector<std::pair<RequestPtr, PdipMetadataKey>>,
-               o3::MaxThreads> overflowExtraLastFetchUses;
+    // Cache-hit attribution travels with the exact demand byte-source Request.
+    // Clone shares consumption state: macro/micro-ops and Request copies cannot
+    // reward the same accepted prefetch twice.
+    struct ExtraUseEvidence : Extension<Request, ExtraUseEvidence> {
+        RequestorID owner = Request::invldRequestorId;
+        PdipOverflowExtraTable::Token token;
+        std::shared_ptr<bool> consumed = std::make_shared<bool>(false);
+        std::unique_ptr<ExtensionBase> clone() const override
+        { return std::make_unique<ExtraUseEvidence>(*this); }
+    };
     unsigned pendingBackingSize;
     unsigned activeBackingSize = 0;
     bool metadataEnabled = true;
@@ -844,6 +852,7 @@ class PriorityDirectedPrefetcher : public Base
         bool countOutcomes = true;
         FecCorrelation correlation;
         EntryMeasurementPtr entryMeasurement;
+        PdipOverflowExtraTable::Token extraToken;
     };
     // Resident L1I lines filled by this PDIP instance. Entries are removed
     // on eviction. The trigger bit preserves whether the request was issued

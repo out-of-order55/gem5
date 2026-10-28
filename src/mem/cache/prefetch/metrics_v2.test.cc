@@ -30,6 +30,48 @@ void closure(const Tracker &t, uint32_t owner)
     EXPECT_EQ(d.episodes, t.total().timelyEpisodes + d.miss + d.unknown);
 }
 
+TEST(MetricsV2, TimelyFeedbackSelectsActualReadyFirstSupply)
+{
+    Tracker t;
+    EXPECT_FALSE(t.timelySource(Line, 30, true, 25)); // No accepted supply.
+    admit(t, 1, Pdip);
+    EXPECT_FALSE(t.timelySource(Line, 30, true, 25)); // Not filled.
+    t.response(1, Line, 20, 40, true, false, false, true);
+    EXPECT_FALSE(t.timelySource(Line, 30, true, 40)); // Filled, not ready.
+    EXPECT_FALSE(t.timelySource(Line, 40, false, 40)); // Not readable.
+    ASSERT_TRUE(t.timelySource(Line, 40, true, 40));
+    EXPECT_EQ(*t.timelySource(Line, 40, true, 40), 1U);
+    t.demand(Line, 40, true, 40);
+    EXPECT_FALSE(t.timelySource(Line, 50, true, 40)); // Never repeat reward.
+    t.remove(Line, Tracker::Removal::Eviction);
+    EXPECT_FALSE(t.timelySource(Line, 50, true, 40));
+    admit(t, 2, Fdip); // Same target, different issuing request/owner.
+    t.response(2, Line, 60, 65, true, false, false, true);
+    t.reset(); // Carry-in preserves real source identity.
+    ASSERT_TRUE(t.timelySource(Line, 70, true, 65));
+    EXPECT_EQ(*t.timelySource(Line, 70, true, 65), 2U);
+    t.demand(Line, 70, true, 65);
+    EXPECT_FALSE(t.timelySource(Line, 80, true, 65));
+    EXPECT_EQ(t.snapshot(Fdip).carryInTimely, 1U);
+}
+
+TEST(MetricsV2, LateFirstDemandNeverBecomesTimelyFeedback)
+{
+    Tracker t;
+    admit(t, 1, Pdip);
+    t.response(1, Line, 20, 40, true, false, false, true);
+    EXPECT_FALSE(t.timelySource(Line, 30, true, 40));
+    t.demand(Line, 30, true, 40);
+    EXPECT_FALSE(t.timelySource(Line, 50, true, 40));
+    EXPECT_EQ(t.snapshot(Pdip).lateReady, 1U);
+    t.remove(Line, Tracker::Removal::Eviction);
+    admit(t, 2, Pdip);
+    t.demand(Line, 55, false, 0); // Demand merged into prefetch MSHR.
+    t.response(2, Line, 60, 65, true, true, false, true);
+    EXPECT_FALSE(t.timelySource(Line, 70, true, 65));
+    closure(t, Pdip);
+}
+
 TEST(MetricsV2, ReadyUseIsOncePerGeneration)
 {
     Tracker t;

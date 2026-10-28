@@ -16,6 +16,8 @@ p.add_argument('--local-entries', type=int, default=64)
 p.add_argument('--backing-size', default='40KiB')
 p.add_argument('--overflow-extra-entries', type=int, default=0)
 p.add_argument('--payload-bits', type=int, default=60)
+p.add_argument('--with-fdip', action='store_true',
+               help='Exercise shared-cache ownership with FDIP plus PDIP')
 p.add_argument('--drain-ticks', type=int, default=0,
                help='Optional post-exit interval for metadata callbacks to settle')
 a = p.parse_args()
@@ -45,10 +47,18 @@ pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=a.pdip_mode =
     overflow_extra_entries=a.overflow_extra_entries,
     buffered_trigger_entries=6, pdip_key_mode='unified-trigger',
     training_probability=100, cache_snoop=True)
-s.cpu.icache.prefetcher = pdip
+children = [pdip]
+if a.with_fdip:
+    children.insert(0, FetchDirectedPrefetcher(cpu=s.cpu, cache_snoop=True))
+    s.cpu.icache.prefetcher = MultiPrefetcher(prefetchers=children)
+else:
+    s.cpu.icache.prefetcher = pdip
 pdip.registerCache(s.cpu.icache)
 pdip.registerMMU(s.cpu.mmu)
 pdip.registerFECCache(l2)
+for child in children[:-1]:
+    child.registerCache(s.cpu.icache)
+    child.registerMMU(s.cpu.mmu)
 s.cpu.icache.cpu_side = s.cpu.icache_port
 s.cpu.dcache.cpu_side = s.cpu.dcache_port
 s.xbar = SystemXBar(); s.l2bus = L2XBar()

@@ -4,9 +4,21 @@
 
 #include "mem/cache/prefetch/pdip_overflow_extra_table.hh"
 #include "mem/cache/prefetch/pdip_target_encoding.hh"
+#include "mem/cache/prefetch/pdip_request_lifecycle.hh"
 
 namespace gem5::prefetch
 {
+
+static PdipOverflowExtraTable::Token
+token(const PdipOverflowExtraTable &table, const PdipMetadataKey &key,
+       uint64_t delta)
+{
+    for (const auto &target : table.lookup(key))
+        if (target.deltaLines == delta)
+            return {key, delta, target.generation};
+    return {};
+}
+
 
 TEST(PdipOverflowExtraTableTest, CapacityAndLru)
 {
@@ -20,7 +32,7 @@ TEST(PdipOverflowExtraTableTest, CapacityAndLru)
     EXPECT_EQ(table.insert(b, 0x120),
               PdipOverflowExtraTable::InsertResult::Inserted);
     EXPECT_EQ(table.lookup(a).size(), 1U);
-    EXPECT_TRUE(table.touch(a, 0xfffffffffffffff0ULL));
+    EXPECT_TRUE(table.touch(token(table, a, 0xfffffffffffffff0ULL)));
     EXPECT_EQ(table.insert(c, 0x240),
               PdipOverflowExtraTable::InsertResult::Evicted);
     EXPECT_TRUE(table.lookup(b).empty());
@@ -86,8 +98,8 @@ TEST(PdipOverflowExtraTableTest, LookupIsReadOnlyAndOnlySelectedTargetsTouch)
     const auto selected = table.lookup(a);
     ASSERT_EQ(selected.size(), 3U);
     EXPECT_EQ(table.usefulSum(), 0U); // Lookup is not demand use.
-    table.touch(a, selected[0].deltaLines);
-    table.touch(a, selected[1].deltaLines);
+    table.touch(token(table, a, selected[0].deltaLines));
+    table.touch(token(table, a, selected[1].deltaLines));
     EXPECT_EQ(table.insert(c, 1), PdipOverflowExtraTable::InsertResult::Evicted);
     EXPECT_EQ(table.lookup(b).size(), 1U);
     const auto remaining = table.lookup(a);
@@ -109,18 +121,17 @@ TEST(PdipOverflowExtraTableTest, ReadOnlyLookupCannotSaveItsTarget)
     EXPECT_EQ(table.lookup(b).size(), 1U);
 }
 
-TEST(PdipOverflowExtraTableTest, FetchSaturatesAndProtectedVictimOnlyAges)
+TEST(PdipOverflowExtraTableTest, RewardSaturatesAndProtectedVictimOnlyAges)
 {
     PdipOverflowExtraTable table(1);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     const PdipMetadataKey b{0x2000, 1, 2, false};
     table.insert(a, uint64_t(-17));
-    auto fetch = a;
-    fetch.source -= 17 * 64;
+    const auto origin = token(table, a, uint64_t(-17));
     for (unsigned i = 0; i < 5; ++i) {
-        const auto result = table.fetched(fetch);
-        EXPECT_EQ(result.matched, 1U);
-        EXPECT_EQ(result.incremented, i < 3 ? 1U : 0U);
+        EXPECT_EQ(table.reward(origin), i < 3 ?
+            PdipOverflowExtraTable::RewardResult::Incremented :
+            PdipOverflowExtraTable::RewardResult::Saturated);
     }
     EXPECT_EQ(table.usefulSum(), 3U);
     EXPECT_EQ(table.insert(a, uint64_t(-17)),
@@ -145,9 +156,7 @@ TEST(PdipOverflowExtraTableTest, AllProtectedMakesExactlyOnePass)
     const PdipMetadataKey b{0x2000, 1, 2, false};
     const PdipMetadataKey c{0x3000, 1, 2, false};
     table.insert(a, 8); table.insert(b, 8);
-    auto fa = a; fa.source += 8 * 64;
-    auto fb = b; fb.source += 8 * 64;
-    table.fetched(fa); table.fetched(fb);
+    table.reward(token(table, a, 8)); table.reward(token(table, b, 8));
     EXPECT_EQ(table.insert(c, 8), PdipOverflowExtraTable::InsertResult::Deferred);
     EXPECT_EQ(table.lastAged(), 2U);
     EXPECT_EQ(table.usefulSum(), 0U);
@@ -156,24 +165,82 @@ TEST(PdipOverflowExtraTableTest, AllProtectedMakesExactlyOnePass)
     EXPECT_EQ(table.insert(c, 8), PdipOverflowExtraTable::InsertResult::Evicted);
 }
 
-TEST(PdipOverflowExtraTableTest, FetchMatchesTargetAndFullAddressSpace)
+TEST(PdipOverflowExtraTableTest, OnlyOriginalPairGenerationReceivesReward)
 {
+    using Result = PdipOverflowExtraTable::RewardResult;
     PdipOverflowExtraTable table(8);
     const PdipMetadataKey a{0x1000, 1, 2, false};
-    const PdipMetadataKey b{0x2000, 1, 2, false};
+    const PdipMetadataKey b{0x1800, 1, 2, false};
     auto other = a; other.addressSpace = 3;
     auto secure = a; secure.secure = true;
-    table.insert(a, 64); // Both a and b target VA 0x2000.
-    table.insert(b, 0);
-    table.insert(other, 64);
-    table.insert(secure, 64);
-    auto fetch = a; fetch.source = 0x2000;
-    const auto result = table.fetched(fetch);
-    EXPECT_EQ(result.matched, 2U);
-    EXPECT_EQ(result.incremented, 2U);
-    EXPECT_EQ(table.usefulSum(), 2U);
-    fetch.context = 9;
-    EXPECT_EQ(table.fetched(fetch).matched, 0U);
+    table.insert(a, 64); table.insert(b, 32); // Same target 0x2000.
+    table.insert(other, 64); table.insert(secure, 64);
+    const auto original = token(table, a, 64);
+    EXPECT_EQ(table.reward(original), Result::Incremented);
+    EXPECT_EQ(table.usefulSum(), 1U); // No reward to the other three pairs.
+    auto wrong = original; wrong.key.context = 9;
+    EXPECT_EQ(table.reward(wrong), Result::Stale);
+    wrong = original; wrong.deltaLines = 63;
+    EXPECT_EQ(table.reward(wrong), Result::Stale);
+    EXPECT_EQ(table.reward({}), Result::Stale);
+}
+
+TEST(PdipOverflowExtraTableTest, ReinsertedIdenticalPairRejectsOldRequest)
+{
+    using Result = PdipOverflowExtraTable::RewardResult;
+    PdipOverflowExtraTable table(1);
+    const PdipMetadataKey a{0x1000, 1, 2, false};
+    const PdipMetadataKey b{0x1800, 1, 2, false};
+    table.insert(a, 64);
+    const auto old = token(table, a, 64);
+    table.insert(b, 32); table.insert(a, 64);
+    EXPECT_FALSE(table.touch(old));
+    EXPECT_EQ(table.reward(old), Result::Stale);
+    EXPECT_EQ(table.usefulSum(), 0U);
+    const auto current = token(table, a, 64);
+    EXPECT_NE(current.generation, old.generation);
+    EXPECT_EQ(table.reward(current), Result::Incremented);
+}
+
+TEST(PdipOverflowExtraTableTest, OnlyTimelyExtraRequestCanProduceReward)
+{
+    struct Info { PdipOverflowExtraTable::Token extraToken; };
+    using Lifecycle = PdipRequestLifecycle<Info>;
+    using Outcome = Lifecycle::Outcome;
+    PdipOverflowExtraTable table(2);
+    const PdipMetadataKey a{0x1000, 1, 2, false};
+    table.insert(a, 64);
+    const auto origin = token(table, a, 64);
+    Lifecycle lifecycle;
+    lifecycle.queue(1, 0x2000, {origin});
+    EXPECT_TRUE(lifecycle.demand(0x2000, false).empty()); // Still queued.
+    lifecycle.drop(1);
+    EXPECT_TRUE(lifecycle.demand(0x2000, false).empty()); // Dropped.
+    lifecycle.queue(2, 0x2000, {origin}); lifecycle.accept(2);
+    EXPECT_TRUE(lifecycle.demand(0x2000, true).empty()); // Too late.
+    const auto late = lifecycle.fill(2, true, true);
+    ASSERT_EQ(late.size(), 1U); EXPECT_EQ(late[0].outcome, Outcome::Late);
+    EXPECT_TRUE(lifecycle.demand(0x2000, false).empty());
+    lifecycle.remove(0x2000, true);
+    lifecycle.queue(3, 0x2000, {}); lifecycle.accept(3);
+    lifecycle.fill(3, false, true); // Base PDIP has no extra token.
+    const auto base = lifecycle.demand(0x2000, false);
+    ASSERT_EQ(base.size(), 1U); EXPECT_FALSE(base[0].info.extraToken);
+    lifecycle.remove(0x2000, true);
+    lifecycle.queue(4, 0x2000, {origin}); lifecycle.accept(4);
+    lifecycle.fill(4, false, true);
+    lifecycle.reset(); // Warmup requests retain attribution during ROI.
+    const auto timely = lifecycle.demand(0x2000, false);
+    ASSERT_EQ(timely.size(), 1U); EXPECT_EQ(timely[0].outcome, Outcome::Timely);
+    EXPECT_FALSE(timely[0].measured);
+    EXPECT_EQ(table.reward(timely[0].info.extraToken),
+              PdipOverflowExtraTable::RewardResult::Incremented);
+    EXPECT_TRUE(lifecycle.demand(0x2000, false).empty()); // Only first use.
+    lifecycle.remove(0x2000, true);
+    lifecycle.queue(5, 0x2000, {origin}); lifecycle.accept(5);
+    lifecycle.fill(5, false, true); lifecycle.remove(0x2000, true);
+    EXPECT_TRUE(lifecycle.demand(0x2000, false).empty()); // Evicted unused.
+    EXPECT_EQ(table.usefulSum(), 1U);
 }
 
 TEST(PdipOverflowExtraTableTest, ScanAgesProtectedLruAndUsesNextZeroVictim)
@@ -184,9 +251,8 @@ TEST(PdipOverflowExtraTableTest, ScanAgesProtectedLruAndUsesNextZeroVictim)
     const PdipMetadataKey c{0x3000, 1, 2, false};
     const PdipMetadataKey d{0x4000, 1, 2, false};
     table.insert(a, 8); table.insert(b, 8); table.insert(c, 8);
-    auto fetch = a; fetch.source += 8 * 64;
-    table.fetched(fetch);
-    table.touch(b, 8); table.touch(c, 8); // Protected a is now LRU.
+    table.reward(token(table, a, 8));
+    table.touch(token(table, b, 8)); table.touch(token(table, c, 8)); // Protected a is now LRU.
     EXPECT_EQ(table.insert(d, 8), PdipOverflowExtraTable::InsertResult::Evicted);
     EXPECT_EQ(table.lastAged(), 1U);
     EXPECT_EQ(table.lookup(a).size(), 1U);

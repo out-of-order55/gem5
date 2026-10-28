@@ -71,6 +71,15 @@ class System;
 namespace prefetch
 {
 
+// The accepted prefetch Request supplying this first timely demand hit.
+// Sampled before cache access clears the prefetch marker or packet delays.
+struct TimelyPrefetchSource : Extension<Request, TimelyPrefetchSource>
+{
+    RequestPtr request;
+    std::unique_ptr<ExtensionBase> clone() const override
+    { return std::make_unique<TimelyPrefetchSource>(*this); }
+};
+
 class PdipWindowTracker
 {
   public:

@@ -3,6 +3,7 @@
 #define __MEM_CACHE_PREFETCH_PDIP_OVERFLOW_EXTRA_TABLE_HH__
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <list>
 #include <vector>
@@ -17,9 +18,19 @@ class PdipOverflowExtraTable
   public:
     struct Target {
         uint64_t deltaLines = 0;
+        uint64_t generation = 0;
+    };
+    // Capture at candidate creation, before a translation can complete.
+    // An old request must not reward a replacement or reinserted generation.
+    struct Token {
+        PdipMetadataKey key;
+        uint64_t deltaLines = 0;
+        uint64_t generation = 0;
+        explicit operator bool() const { return generation != 0; }
     };
 
     enum class InsertResult { Disabled, Inserted, Updated, Evicted, Deferred };
+    enum class RewardResult { Stale, Incremented, Saturated };
 
     explicit PdipOverflowExtraTable(unsigned capacity = 0)
       : capacity(std::min(capacity, 64U))
@@ -67,7 +78,8 @@ class PdipOverflowExtraTable
                 return InsertResult::Deferred;
             entries.erase(victim);
         }
-        entries.push_front({key, {delta_lines}, 0});
+        assert(nextGeneration != UINT64_MAX);
+        entries.push_front({key, {delta_lines, ++nextGeneration}, 0});
         return evicted ? InsertResult::Evicted : InsertResult::Inserted;
     }
 
@@ -80,10 +92,10 @@ class PdipOverflowExtraTable
         return matches;
     }
 
-    bool touch(const PdipMetadataKey &key, uint64_t delta_lines)
+    bool touch(const Token &token)
     {
         for (auto it = entries.begin(); it != entries.end(); ++it) {
-            if (it->key == key && it->target.deltaLines == delta_lines) {
+            if (matches(*it, token)) {
                 entries.splice(entries.begin(), entries, it);
                 return true;
             }
@@ -91,38 +103,19 @@ class PdipOverflowExtraTable
         return false;
     }
 
-    struct FetchResult {
-        unsigned matched = 0;
-        unsigned incremented = 0;
-    };
-
-    FetchResult fetched(const PdipMetadataKey &fetch_key,
-                        unsigned line_bits = 6)
+    RewardResult reward(const Token &token)
     {
-        FetchResult result;
-        std::vector<std::list<Entry>::iterator> used;
-        // A demand fetch rewards all resident correlations for this target
-        // in this address space, irrespective of which prefetcher supplied it.
-        // Preserve the relative order of entries rewarded by the same fetch.
-        for (auto it = entries.end(); it != entries.begin();) {
-            --it;
-            const uint64_t target = ((it->key.source >> line_bits) +
-                                    it->target.deltaLines) << line_bits;
-            if (it->key.addressSpace != fetch_key.addressSpace ||
-                it->key.context != fetch_key.context ||
-                it->key.secure != fetch_key.secure ||
-                target != fetch_key.source)
+        for (auto it = entries.begin(); it != entries.end(); ++it) {
+            if (!matches(*it, token))
                 continue;
-            ++result.matched;
+            entries.splice(entries.begin(), entries, it);
             if (it->useful < 3) {
                 ++it->useful;
-                ++result.incremented;
+                return RewardResult::Incremented;
             }
-            used.push_back(it);
+            return RewardResult::Saturated;
         }
-        for (auto it : used)
-            entries.splice(entries.begin(), entries, it);
-        return result;
+        return RewardResult::Stale;
     }
 
   private:
@@ -132,9 +125,17 @@ class PdipOverflowExtraTable
         uint8_t useful = 0;
     };
 
+    static bool matches(const Entry &entry, const Token &token)
+    {
+        return token && entry.key == token.key &&
+            entry.target.deltaLines == token.deltaLines &&
+            entry.target.generation == token.generation;
+    }
+
     const unsigned capacity;
     std::list<Entry> entries;
     unsigned agedOnLastInsert = 0;
+    uint64_t nextGeneration = 0;
 };
 
 }

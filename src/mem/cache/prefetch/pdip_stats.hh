@@ -60,6 +60,8 @@ struct PdipStats : public statistics::Group {
     statistics::Scalar overflowExtraFetchMatches;
     statistics::Scalar overflowExtraUsefulIncrements;
     statistics::Scalar overflowExtraUsefulSaturated;
+    statistics::Scalar overflowExtraFeedbackVersion;
+    statistics::Scalar overflowExtraUsefulStale;
     statistics::Scalar overflowExtraUsefulAtReset;
     statistics::Scalar overflowExtraUsefulAtDump;
     statistics::Scalar overflowExtraLookups;

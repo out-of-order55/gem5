@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <unordered_map>
 
 namespace gem5
@@ -135,6 +136,22 @@ class MetricsV2
         }
         supplies[line] = Supply{id, true, demand_seen};
         records.emplace(id, Record{owner, epoch, now});
+    }
+
+    // Read-only provenance for feedback, sampled immediately before demand().
+    // Use the same readable/whenReady gate and first-use generation as metrics.
+    std::optional<Identity> timelySource(Line line, uint64_t arrival,
+                                         bool satisfied, uint64_t ready) const
+    {
+        const auto supply = supplies.find(line);
+        if (!satisfied || ready > arrival || supply == supplies.end() ||
+            supply->second.demandSeen || !supply->second.hasRequest)
+            return std::nullopt;
+        const auto record = records.find(supply->second.id);
+        if (record == records.end() || !record->second.resident ||
+            record->second.finished)
+            return std::nullopt;
+        return supply->second.id;
     }
 
     /** One episode per generation, including coalesced misses. A satisfied

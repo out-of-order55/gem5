@@ -1014,6 +1014,7 @@ void
 PriorityDirectedPrefetcher::preDumpStats()
 {
     Base::preDumpStats();
+    stats.overflowExtraFeedbackVersion = 2;
     stats.overflowExtraCapacityAtDump = overflowExtraTable.getCapacity();
     stats.overflowExtraEntriesAtDump = overflowExtraTable.size();
     stats.overflowExtraUsefulAtReset = overflowExtraUsefulAtReset;
@@ -2243,11 +2244,15 @@ PdipStats::PdipStats(statistics::Group *parent)
       ADD_STAT(overflowExtraSelectedTouches, statistics::units::Count::get(),
                "Individual extra targets selected for candidates and touched in LRU"),
       ADD_STAT(overflowExtraFetchMatches, statistics::units::Count::get(),
-               "Resident target entries matched by actual Fetch-probe line visits"),
+               "First Fetch uses attributed to timely extra-issued prefetch requests"),
       ADD_STAT(overflowExtraUsefulIncrements, statistics::units::Count::get(),
-               "Fetch-useful counter increments below the two-bit saturation value"),
+               "Attributed timely extra prefetch rewards below two-bit saturation"),
       ADD_STAT(overflowExtraUsefulSaturated, statistics::units::Count::get(),
-               "Fetch matches already at the useful saturation value three"),
+               "Attributed extra prefetch rewards already at useful saturation three"),
+      ADD_STAT(overflowExtraFeedbackVersion, statistics::units::Count::get(),
+               "Extra useful feedback semantics: 2=request-attributed timely first Fetch use"),
+      ADD_STAT(overflowExtraUsefulStale, statistics::units::Count::get(),
+               "Attributed extra prefetch rewards rejected after pair generation changed"),
       ADD_STAT(overflowExtraUsefulAtReset, statistics::units::Count::get(),
                "Sum of extra-table useful counters at interval reset"),
       ADD_STAT(overflowExtraUsefulAtDump, statistics::units::Count::get(),

@@ -32,7 +32,9 @@ def validate(run):
             selected = int(block[prefix + 'targetAddressOverflowsVaSelected'])
             if pf['overflow_extra_entries']:
                 assert selected == sum(get(k) for k in ['Accepted', 'Updated', 'Evicted', 'Deferred'])
-            assert get('FetchMatches') == get('UsefulIncrements') + get('UsefulSaturated')
+            version = int(block.get(prefix + 'overflowExtraFeedbackVersion', 1))
+            stale = get('UsefulStale') if version >= 2 else 0
+            assert get('FetchMatches') == get('UsefulIncrements') + get('UsefulSaturated') + stale
             assert get('UsefulAtDump') == get('UsefulAtReset') + get('UsefulIncrements') - get('Aged')
             assert get('SelectedTouches') == get('Candidates')
             assert get('Hits') <= get('Lookups')
@@ -43,6 +45,7 @@ def validate(run):
             if not pf['overflow_extra_entries']:
                 assert all(get(k) == 0 for k in ['FetchMatches', 'UsefulIncrements', 'UsefulSaturated', 'Aged', 'Deferred', 'SelectedTouches'])
             row = dict(object=pf['path'], block=index, selected=selected,
+                       FeedbackVersion=version, UsefulStale=stale,
                        **{k: get(k) for k in ['Accepted', 'Updated', 'Evicted', 'Deferred',
                            'FetchMatches', 'UsefulIncrements', 'UsefulSaturated',
                            'Aged', 'UsefulAtReset', 'UsefulAtDump', 'SelectedTouches']})
@@ -64,9 +67,12 @@ if __name__ == '__main__':
     parser.add_argument('--run-dir', type=Path, required=True)
     parser.add_argument('--expect-activity', action='store_true')
     parser.add_argument('--expect-protection', action='store_true')
+    parser.add_argument('--expect-request-attribution', action='store_true')
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
     rows = validate(args.run_dir)
+    if args.expect_request_attribution:
+        assert all(x['FeedbackVersion'] == 2 for x in rows)
     if args.expect_activity:
         assert any(x['UsefulIncrements'] > 0 and x['SelectedTouches'] > 0 for x in rows)
     if args.expect_protection:

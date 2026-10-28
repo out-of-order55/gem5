@@ -357,36 +357,24 @@ PriorityDirectedPrefetcher::recordOverflowExtraTarget(Addr trigger, Addr target)
 void
 PriorityDirectedPrefetcher::recordOverflowExtraFetch(const o3::DynInstPtr &inst)
 {
-    if (!overflowExtraTable.getCapacity() || inst->threadNumber >= o3::MaxThreads)
+    if (!overflowExtraTable.getCapacity())
         return;
-    const auto tid = inst->threadNumber;
-    auto &previous = overflowExtraLastFetchUses[tid];
-    std::vector<std::pair<RequestPtr, PdipMetadataKey>> current;
-    auto consume = [&](const RequestPtr &request, Addr target, bool secure) {
-        auto key = metadataKey(target, tid);
-        key.secure = secure;
-        const auto use = std::make_pair(request, key);
-        if (std::find(current.begin(), current.end(), use) != current.end())
-            return;
-        current.push_back(use);
-        if (std::find(previous.begin(), previous.end(), use) != previous.end())
-            return;
-        const auto result = overflowExtraTable.fetched(key, lBlkSize);
-        stats.overflowExtraFetchMatches += result.matched;
-        stats.overflowExtraUsefulIncrements += result.incremented;
-        stats.overflowExtraUsefulSaturated += result.matched - result.incremented;
-    };
     for (const auto &request : inst->fecFetchRequests) {
-        if (!request || request->isPrefetch())
+        const auto evidence = request ?
+            request->getExtension<ExtraUseEvidence>() : nullptr;
+        if (!evidence || evidence->owner != requestorId || *evidence->consumed)
             continue;
-        const Addr target = request->hasVaddr() ? request->getVaddr() :
-            (request->hasPC() ? request->getPC() : MaxAddr);
-        if (target != MaxAddr)
-            consume(request, target, request->isSecure());
+        *evidence->consumed = true;
+        stats.overflowExtraFetchMatches++;
+        using Result = PdipOverflowExtraTable::RewardResult;
+        const auto result = overflowExtraTable.reward(evidence->token);
+        if (result == Result::Incremented)
+            stats.overflowExtraUsefulIncrements++;
+        else if (result == Result::Saturated)
+            stats.overflowExtraUsefulSaturated++;
+        else
+            stats.overflowExtraUsefulStale++;
     }
-    if (current.empty())
-        consume(nullptr, inst->pcState().instAddr(), false);
-    previous = std::move(current);
 }
 
 uint8_t
@@ -786,7 +774,8 @@ bool
 PriorityDirectedPrefetcher::enqueue(
     Addr address, Addr trigger, Addr origin_target, ThreadID tid,
     o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token,
-    const EntryMeasurementPtr &entry_measurement, const FTQState *source_state)
+    const EntryMeasurementPtr &entry_measurement, const FTQState *source_state,
+    PdipOverflowExtraTable::Token extra_token)
 {
     if (std::any_of(translationq.begin(), translationq.end(),
             [address, tid](const auto &request) {
@@ -805,7 +794,7 @@ PriorityDirectedPrefetcher::enqueue(
         state->cause == TriggerCause::BtbTargetMiss;
     translationq.emplace_back(*this, address, trigger, origin_target,
                               tid, ftn, target_offset, btb_miss_trigger,
-                              window_token, entry_measurement, state);
+                              window_token, entry_measurement, state, extra_token);
     metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
     metricsV2Begin(translationq.back().req, true);
     stats.targetTranslationRequests++;
@@ -940,12 +929,15 @@ PriorityDirectedPrefetcher::issueOverflowExtraTargets(
             break;
         const Addr address = displacedTargetAddress(
             trigger, target.deltaLines, lBlkSize);
-        if (overflowExtraTable.touch(key, target.deltaLines))
+        const PdipOverflowExtraTable::Token token{
+            key, target.deltaLines, target.generation};
+        if (overflowExtraTable.touch(token))
             stats.overflowExtraSelectedTouches++;
         stats.overflowExtraCandidates++;
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,
-                    window_pending ? window_token : 0, nullptr, source_state))
+                    window_pending ? window_token : 0, nullptr, source_state,
+                    token))
             window_pending = false;
         ++issued;
     }
@@ -1709,7 +1701,25 @@ PriorityDirectedPrefetcher::notifyDemandAccess(
     if (arg.pkt->isSecure())
         return;
     const Addr line = blockAddress(arg.pkt->getAddr());
-    recordRequestOutcomes(requestLifecycle.demand(line, miss));
+    const auto outcomes = requestLifecycle.demand(line, miss);
+    // Only an accepted extra request that filled before this first demand hit
+    // may produce a reward. Queued/dropped/late/base-PDIP/FDIP requests cannot.
+    // Do this independently of statistics epochs: warmup-originated prefetches
+    // can be effectively consumed during ROI.
+    const auto source = arg.pkt->req->getExtension<TimelyPrefetchSource>();
+    for (const auto &event : outcomes) {
+        if (event.outcome != RequestLifecycle::Outcome::Timely ||
+            !event.info.extraToken || !source ||
+            source->request != event.info.request)
+            continue;
+        panic_if(arg.pkt->req->getExtension<ExtraUseEvidence>(),
+                 "Multiple extra prefetch owners for one demand Request");
+        auto evidence = std::make_shared<ExtraUseEvidence>();
+        evidence->owner = requestorId;
+        evidence->token = event.info.extraToken;
+        arg.pkt->req->setExtension(evidence);
+    }
+    recordRequestOutcomes(outcomes);
     auto close = [this](uint64_t &token) {
         if (token) {
             closePdipWindow(token);
@@ -2420,6 +2430,7 @@ PriorityDirectedPrefetcher::getPacket()
     const bool btb_miss_trigger = pfq.front().btbMissTrigger;
     const FecCorrelation correlation = pfq.front().correlation;
     const auto entry_measurement = pfq.front().entryMeasurement;
+    const auto extra_token = pfq.front().extraToken;
     pfq.pop_front();
     PrefetchedLineInfo info;
     info.request = packet->req;
@@ -2428,6 +2439,7 @@ PriorityDirectedPrefetcher::getPacket()
     info.btbMissTrigger = btb_miss_trigger;
     info.correlation = correlation;
     info.entryMeasurement = entry_measurement;
+    info.extraToken = extra_token;
     if (window_token) {
         const Addr line = blockAddress(packet->getAddr());
         pdipWindowTokensByLine[line].push_back(window_token);
@@ -2467,12 +2479,13 @@ PriorityDirectedPrefetcher::PrefetchRequest::PrefetchRequest(
     PriorityDirectedPrefetcher &_owner, Addr _addr, Addr _trigger,
     Addr _origin_target, ThreadID _tid, o3::FTSeqNum _ftn,
     uint8_t _target_offset, bool _btb_miss_trigger, uint64_t _window_token,
-    EntryMeasurementPtr _entry_measurement, const FTQState *source_state)
+    EntryMeasurementPtr _entry_measurement, const FTQState *source_state,
+    PdipOverflowExtraTable::Token _extra_token)
     : owner(_owner), addr(_addr), correlation{_trigger, _origin_target},
       tid(_tid), ftn(_ftn),
       targetOffset(_target_offset), btbMissTrigger(_btb_miss_trigger),
       resteerPath(source_state && source_state->resteerPath),
-      entryMeasurement(_entry_measurement),
+      entryMeasurement(_entry_measurement), extraToken(_extra_token),
       windowToken(_window_token),
       repeatTriggerLine([&_owner, _ftn, _tid, source_state] {
           const auto *state = source_state ? source_state :
