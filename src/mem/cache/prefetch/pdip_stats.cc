@@ -1621,6 +1621,407 @@ PriorityDirectedPrefetcher::rollFecEpoch()
 }
 
 
+PriorityDirectedPrefetcher::LineHistoryClass
+PriorityDirectedPrefetcher::prepareFecObservation(MissState &miss)
+{
+    miss.coarse.lineRequest = miss.request;
+    const Addr physical_line = blockAddress(miss.address);
+    const auto line_history = fecLineHistory.find(physical_line);
+    const auto line_history_class = line_history == fecLineHistory.end() ||
+        line_history->second.fecEvents == 0 ?
+        LineHistoryClass::First : LineHistoryClass::Recurrent;
+    auto &coarse = miss.coarse;
+    const bool temporal = miss.missTick != MaxTick &&
+        miss.firstDecodeStallTick >= miss.missTick &&
+        miss.firstDecodeStallTick != MaxTick &&
+        miss.refillTick != MaxTick &&
+        miss.refillTick >= miss.firstDecodeStallTick;
+    coarse.service = miss.refillTick == MaxTick ? "refill_unobserved" :
+        (std::strcmp(coarse.itlb, "page_walk") == 0 ?
+            "page_walk_then_l1i_refill" : "l1i_refill");
+    const bool redirect = coarse.redirectTick != MaxTick &&
+        coarse.redirectTick <= coarse.translationStart &&
+        coarse.translationStart <= miss.missTick &&
+        blockAddress(coarse.redirectTarget) == miss.pc &&
+        std::strcmp(coarse.controlMode, "none") != 0;
+    const bool removed = coarse.lineFillTick != MaxTick &&
+        coarse.lineRemovalTick != MaxTick &&
+        coarse.lineFillTick <= coarse.lineRemovalTick &&
+        coarse.lineRemovalTick <= miss.missTick;
+    const bool late = !monitorOnly &&
+        std::strcmp(coarse.prefetch, "prefetch_late") == 0;
+    const bool unused_prefetch_removed = !monitorOnly && removed &&
+        std::strcmp(coarse.prefetch, "prefetched_line_evicted") == 0 &&
+        coarse.prefetchUseTick == MaxTick;
+    const bool itlb_blocked = coarse.itlbEvictionTick != MaxTick &&
+        coarse.itlbEvictionTick <= coarse.translationStart &&
+        coarse.itlbDecodeStallCycles > 0 &&
+        coarse.firstItlbDecodeStallTick >= coarse.translationStart &&
+        coarse.firstItlbDecodeStallTick <= coarse.translationEnd;
+    coarse.cause = fecCoarseCause(temporal, redirect, removed, late,
+                                 unused_prefetch_removed, itlb_blocked);
+    const unsigned candidates = unsigned(redirect) +
+        unsigned(removed && !unused_prefetch_removed) +
+        unsigned(late || unused_prefetch_removed) + unsigned(itlb_blocked);
+    coarse.confidence = !temporal || candidates == 0 ?
+        "insufficient_evidence" : candidates > 1 ? "overlap" :
+        "temporal_chain";
+    return line_history_class;
+}
+
+void
+PriorityDirectedPrefetcher::recordFecEvent(
+    const FTQState &state, const MissState &miss,
+    LineHistoryClass line_history_class, Addr trigger, bool valid_trigger,
+    bool training_eligible, bool sampled, bool trained)
+{
+    const auto cause = static_cast<size_t>(state.cause);
+    const ControlContext &event_control = miss.hasStallControl ?
+        miss.stallControl : miss.demandControl;
+    const uint64_t finalize_commit_inst = state.tid < o3::MaxThreads ?
+        committedInsts[state.tid] : 0;
+    const bool has_call = event_control.valid &&
+        event_control.currentCallPc != MaxAddr &&
+        event_control.lastCallCommitTick != MaxTick;
+    const uint64_t stall_commit_inst = miss.hasStallControl ?
+        miss.stallCommitInst : 0;
+    const uint64_t call_commit_inst = has_call ?
+        event_control.lastCallCommitInst : 0;
+    const auto ticks_to_cycles = [this](Tick end, Tick start) -> int64_t {
+        if (end == MaxTick || start == MaxTick || end < start)
+            return -1;
+        return static_cast<int64_t>((end - start) / clockPeriod());
+    };
+    const int64_t call_to_stall_instructions = has_call &&
+        miss.hasStallControl && stall_commit_inst >= call_commit_inst ?
+        static_cast<int64_t>(stall_commit_inst - call_commit_inst) : -1;
+    const int64_t call_to_stall_exclusive_instructions = has_call &&
+        miss.hasStallControl && stall_commit_inst >= call_commit_inst &&
+        event_control.completedChildInvocationInstructions <=
+            static_cast<uint64_t>(stall_commit_inst - call_commit_inst) ?
+        call_to_stall_instructions - static_cast<int64_t>(
+            event_control.completedChildInvocationInstructions) : -1;
+    const int64_t call_to_finalize_instructions = has_call &&
+        finalize_commit_inst >= call_commit_inst ?
+        static_cast<int64_t>(finalize_commit_inst - call_commit_inst) : -1;
+    const int64_t call_to_stall_cycles = has_call &&
+        miss.hasStallControl ?
+        ticks_to_cycles(miss.firstDecodeStallTick,
+                        event_control.lastCallCommitTick) : -1;
+    const int64_t call_to_finalize_cycles = has_call ?
+        ticks_to_cycles(curTick(), event_control.lastCallCommitTick) : -1;
+    if (eventTriggerTraining) {
+        debugKeySemantics("fec", state,
+            training_eligible ? trigger : MaxAddr,
+            blockAddress(miss.pc),
+            training_eligible, sampled, trained);
+    }
+    debugPassiveFecEvent(blockAddress(miss.address), trigger, miss.pc,
+        cause, false, miss.decodeStallCycles, miss.backendStalled,
+        miss.decodeStallCycles > highCostCycles, valid_trigger,
+        training_eligible, sampled, trained, state.insertTick,
+        miss.missTick, miss.refillTick, state.predictedTarget,
+        state.secondTarget, state.cfiType, state.predictedSuccessor,
+        state.previousCfi1, state.previousCfi2, state.pathHash,
+        state.triggerMetadata,
+        static_cast<uint8_t>(line_history_class), event_control,
+        miss.hasStallControl ? miss.firstDecodeStallTick : MaxTick,
+        stall_commit_inst, finalize_commit_inst,
+        call_to_stall_instructions,
+        call_to_stall_exclusive_instructions, call_to_stall_cycles,
+        call_to_finalize_instructions, call_to_finalize_cycles,
+        miss.coarse);
+}
+
+void
+PriorityDirectedPrefetcher::recordHighCostFec(
+    const FTQState &state, const MissState &miss)
+{
+    const auto cause = static_cast<size_t>(state.cause);
+    stats.highCostFecsByCause[cause]++;
+    if (state.btbMissDistance != NoBtbMissDistance) {
+        const auto bucket = state.btbMissDistance == 0 ?
+            BtbMissDistanceBucket::Direct :
+            state.btbMissDistance <= 3 ? BtbMissDistanceBucket::Ftq1To3 :
+            state.btbMissDistance <= 7 ? BtbMissDistanceBucket::Ftq4To7 :
+            BtbMissDistanceBucket::Ftq8To23;
+        stats.btbMissToHighCostFecDistance[static_cast<size_t>(bucket)]++;
+        if (bucket == BtbMissDistanceBucket::Direct)
+            stats.directBtbMissHighCostFecs++;
+    }
+    // This is an observational breakdown counter.  Unlike the training
+    // gate below, it must retain its IQ-empty meaning even when a run
+    // deliberately disables the backend-stall training filter.
+    if (miss.backendStalled)
+        stats.highCostIqEmptyFecsByCause[cause]++;
+    if (miss.backendStalled && state.btbMissDistance != NoBtbMissDistance) {
+        const auto bucket = state.btbMissDistance == 0 ?
+            BtbMissDistanceBucket::Direct :
+            state.btbMissDistance <= 3 ? BtbMissDistanceBucket::Ftq1To3 :
+            state.btbMissDistance <= 7 ? BtbMissDistanceBucket::Ftq4To7 :
+            BtbMissDistanceBucket::Ftq8To23;
+        stats.btbMissToHighCostIqEmptyFecDistance[static_cast<size_t>(bucket)]++;
+        if (bucket == BtbMissDistanceBucket::Direct)
+            stats.directBtbMissHighCostIqEmptyFecs++;
+    }
+}
+
+void
+PriorityDirectedPrefetcher::recordBtbTargetMiss(const o3::DynInstPtr &inst)
+{
+    const ThreadID tid = inst->threadNumber;
+    auto &target_fetches = pendingBtbTargetFetches[tid];
+    BtbRecoveryCohort recovery_cohort = BtbRecoveryCohort::Other;
+    const Addr pcLine = blockAddress(inst->pcState().instAddr());
+    auto mapping = fetchPcToPaddr[tid].find(pcLine);
+    if (mapping == fetchPcToPaddr[tid].end()) {
+        stats.btbMissesOnUnknownLines++;
+    } else {
+        stats.btbMissesOnKnownLines++;
+        auto prefetched = pdipPrefetchedLines.find(mapping->second);
+        if (prefetched != pdipPrefetchedLines.end()) {
+            recovery_cohort = BtbRecoveryCohort::PdipPrefetchFill;
+            stats.btbMissesOnPrefetchedLines++;
+            if (!prefetched->second.btbMissSeen) {
+                prefetched->second.btbMissSeen = true;
+                stats.pdipPrefetchFilledLinesWithBtbMiss++;
+            }
+            stats.btbMissesOnPrefetchedLineOffset[
+                std::min<uint8_t>(prefetched->second.targetOffset, 4)]++;
+            if (prefetched->second.btbMissTrigger) {
+                stats.btbMissesOnBtbMissTriggeredPdipLines++;
+                stats.btbMissesOnBtbMissTriggeredPdipLinesByOffset[
+                    std::min<uint8_t>(
+                        prefetched->second.targetOffset, 4)]++;
+                const auto branch_type =
+                    branch_prediction::getBranchType(inst->staticInst);
+                stats.btbMissesOnBtbMissTriggeredPdipLinesByBranchType[
+                    static_cast<size_t>(branch_type)]++;
+            }
+        } else if (auto cache_hit =
+                       pdipIcacheHitLines.find(mapping->second);
+                   cache_hit != pdipIcacheHitLines.end()) {
+            recovery_cohort = BtbRecoveryCohort::PdipIcacheHit;
+            stats.btbMissesOnNonPrefetchedLines++;
+            stats.btbMissesOnPdipIcacheHitLines++;
+            if (!cache_hit->second) {
+                cache_hit->second = true;
+                stats.pdipIcacheHitLinesWithBtbMiss++;
+            }
+        } else {
+            stats.btbMissesOnNonPrefetchedLines++;
+        }
+    }
+    auto &recoveries = pendingBtbRecoveries[tid];
+    recoveries.push_back({curTick(), recovery_cohort});
+    stats.btbRecoveryMaxPending = std::max<uint64_t>(
+        stats.btbRecoveryMaxPending.value(), recoveries.size());
+
+    switch (recovery_cohort) {
+      case BtbRecoveryCohort::PdipIcacheHit:
+        stats.btbTargetFetchDetectedPdipIcacheHit++;
+        break;
+      case BtbRecoveryCohort::PdipPrefetchFill:
+        stats.btbTargetFetchDetectedPdipPrefetchFill++;
+        break;
+      case BtbRecoveryCohort::Other:
+        stats.btbTargetFetchDetectedOther++;
+        break;
+    }
+    target_fetches.push_back(
+        {curTick(), MaxAddr, inst->seqNum, recovery_cohort, false});
+    stats.btbTargetFetchMaxPending = std::max<uint64_t>(
+        stats.btbTargetFetchMaxPending.value(), target_fetches.size());
+}
+
+void
+PriorityDirectedPrefetcher::recordObservedRedirect(
+    const std::pair<o3::DynInstPtr, Addr> &redirect)
+{
+    const auto &inst = redirect.first;
+    auto &evidence = coarseRedirects[inst->threadNumber];
+    evidence = RedirectEvidence{};
+    evidence.tick = curTick();
+    evidence.pc = inst->pcState().instAddr();
+    evidence.target = redirect.second;
+    const bool actual_taken = inst->isUncondCtrl() || inst->pcState().branching();
+    if (inst->isDirectCtrl() && inst->readPredTaken() != actual_taken)
+        evidence.mode = "direct_direction_change";
+    else if (inst->isIndirectCtrl() && actual_taken &&
+             inst->readPredTaken() &&
+             inst->readPredTarg().instAddr() != redirect.second)
+        evidence.mode = "indirect_target_change";
+    auto &fetches = pendingBtbTargetFetches[inst->threadNumber];
+    auto match = std::find_if(fetches.begin(), fetches.end(),
+        [&inst](const auto &pending) {
+            return pending.branchSeq == inst->seqNum;
+        });
+    for (auto it = fetches.begin(); it != fetches.end(); ++it) {
+        if (it == match)
+            continue;
+        if (it->redirected)
+            stats.btbTargetFetchSuperseded++;
+        else
+            stats.btbTargetFetchDetectedNotApplied++;
+    }
+    if (match == fetches.end()) {
+        fetches.clear();
+        return;
+    }
+
+    PendingBtbTargetFetch selected = *match;
+    fetches.clear();
+    selected.target = redirect.second;
+    selected.redirected = true;
+    switch (selected.cohort) {
+      case BtbRecoveryCohort::PdipIcacheHit:
+        stats.btbTargetFetchStartsPdipIcacheHit++;
+        break;
+      case BtbRecoveryCohort::PdipPrefetchFill:
+        stats.btbTargetFetchStartsPdipPrefetchFill++;
+        break;
+      case BtbRecoveryCohort::Other:
+        stats.btbTargetFetchStartsOther++;
+        break;
+    }
+    fetches.push_back(selected);
+}
+
+void
+PriorityDirectedPrefetcher::recordPrefetchedBranchCommit(
+    const o3::DynInstPtr &inst)
+{
+    if (inst->pdipPrefetchAtFetch && inst->isControl()) {
+        const size_t offset = std::min<uint8_t>(
+            inst->pdipPrefetchTargetOffset, 4);
+        const size_t branch_type = static_cast<size_t>(
+            branch_prediction::getBranchType(inst->staticInst));
+        stats.pdipPrefetchBranchCommits++;
+        stats.pdipPrefetchBranchCommitsByOffset[offset]++;
+        const bool mispredict = inst->pdipPrefetchMispredictObserved;
+        const char *mispredict_cause = "none";
+        size_t cause = static_cast<size_t>(TriggerCause::Resteer);
+        if (mispredict) {
+            cause = std::min<size_t>(inst->pdipPrefetchMispredictCause,
+                                     static_cast<size_t>(
+                                         TriggerCause::NumCauses) - 1);
+            switch (static_cast<TriggerCause>(cause)) {
+              case TriggerCause::DirectionMispredict:
+                mispredict_cause = "DirectionMispredict";
+                break;
+              case TriggerCause::BtbTargetMiss:
+                mispredict_cause = "BtbTargetMiss";
+                break;
+              case TriggerCause::Resteer:
+                mispredict_cause = "Resteer";
+                break;
+              default:
+                mispredict_cause = "Other";
+                break;
+            }
+            stats.pdipPrefetchBranchMispredicts++;
+            stats.pdipPrefetchBranchMispredictsByOffset[offset]++;
+            if (branch_type < enums::Num_BranchType)
+                stats.pdipPrefetchBranchMispredictsByBranchType[branch_type]++;
+            stats.pdipPrefetchBranchMispredictsByCause[cause]++;
+        } else {
+            stats.pdipPrefetchBranchCorrect++;
+        }
+        const char *branch_name = branch_type < enums::Num_BranchType ?
+            enums::BranchTypeStrings[branch_type] : "Unknown";
+        debugPdipPrefetchBranchEvent(inst, branch_name, mispredict_cause,
+                                      mispredict);
+    }
+}
+
+void
+PriorityDirectedPrefetcher::notifyFetch(const o3::DynInstPtr &inst)
+{
+    if (!enabled || !inst)
+        return;
+
+    // Bind a control instruction to the exact physical line which supplied
+    // its bytes.  A macro-op may straddle two fetch lines; matching the
+    // branch PC to the request's virtual line selects the correct residency
+    // instead of attributing the branch to the first byte source.
+    if (inst->isControl()) {
+        const ThreadID tid = inst->threadNumber;
+        const Addr branch_vline = blockAddress(inst->pcState().instAddr());
+        for (const auto &req : inst->fecFetchRequests) {
+            if (!req || !req->hasPaddr())
+                continue;
+            const Addr request_vline = req->hasVaddr() ?
+                blockAddress(req->getVaddr()) :
+                (req->hasPC() ? blockAddress(req->getPC()) : MaxAddr);
+            if (request_vline != branch_vline)
+                continue;
+            const Addr physical_line = blockAddress(req->getPaddr());
+            const auto resident = pdipPrefetchedLines.find(physical_line);
+            if (resident == pdipPrefetchedLines.end() ||
+                !resident->second.countOutcomes ||
+                resident->second.residencyId == 0)
+                continue;
+            const auto &info = resident->second;
+            inst->pdipPrefetchAtFetch = true;
+            inst->pdipPrefetchResidencyId = info.residencyId;
+            inst->pdipPrefetchPhysicalLine = physical_line;
+            inst->pdipPrefetchTargetOffset = info.targetOffset;
+            inst->pdipPrefetchIssueTick = info.issueTick;
+            inst->pdipPrefetchFillTick = info.fillTick;
+            inst->pdipPrefetchTrigger = info.correlation.trigger;
+            inst->pdipPrefetchCorrelationTarget = info.correlation.target;
+            break;
+        }
+        // Older fetch paths can omit the Request from a DynInst.  The
+        // observed VA-to-PA map is still safe because it is keyed by the
+        // branch's actual virtual line and is populated by the L1I probe.
+        if (!inst->pdipPrefetchAtFetch && tid < o3::MaxThreads) {
+            const auto mapping = fetchPcToPaddr[tid].find(branch_vline);
+            if (mapping != fetchPcToPaddr[tid].end()) {
+                const auto resident = pdipPrefetchedLines.find(mapping->second);
+                if (resident != pdipPrefetchedLines.end() &&
+                    resident->second.countOutcomes &&
+                    resident->second.residencyId != 0) {
+                    const auto &info = resident->second;
+                    inst->pdipPrefetchAtFetch = true;
+                    inst->pdipPrefetchResidencyId = info.residencyId;
+                    inst->pdipPrefetchPhysicalLine = mapping->second;
+                    inst->pdipPrefetchTargetOffset = info.targetOffset;
+                    inst->pdipPrefetchIssueTick = info.issueTick;
+                    inst->pdipPrefetchFillTick = info.fillTick;
+                    inst->pdipPrefetchTrigger = info.correlation.trigger;
+                    inst->pdipPrefetchCorrelationTarget =
+                        info.correlation.target;
+                }
+            }
+        }
+    }
+    auto &fetches = pendingBtbTargetFetches[inst->threadNumber];
+    for (auto it = fetches.begin(); it != fetches.end();) {
+        if (!it->redirected || inst->seqNum <= it->branchSeq ||
+            inst->pcState().instAddr() != it->target) {
+            ++it;
+            continue;
+        }
+        const uint64_t cycles = (curTick() - it->start) / clockPeriod();
+        switch (it->cohort) {
+          case BtbRecoveryCohort::PdipIcacheHit:
+            stats.btbTargetFetchSamplesPdipIcacheHit++;
+            stats.btbTargetFetchCyclesPdipIcacheHit += cycles;
+            break;
+          case BtbRecoveryCohort::PdipPrefetchFill:
+            stats.btbTargetFetchSamplesPdipPrefetchFill++;
+            stats.btbTargetFetchCyclesPdipPrefetchFill += cycles;
+            break;
+          case BtbRecoveryCohort::Other:
+            stats.btbTargetFetchSamplesOther++;
+            stats.btbTargetFetchCyclesOther += cycles;
+            break;
+        }
+        it = fetches.erase(it);
+    }
+}
+
 PdipStats::PdipStats(statistics::Group *parent)
     : statistics::Group(parent),
       ADD_STAT(ftqInsertions, statistics::units::Count::get(), "FTQ insertions"),

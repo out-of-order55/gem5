@@ -539,6 +539,15 @@ class PriorityDirectedPrefetcher : public Base
     void recordFinalizedFec(const FTQState &state, const MissState &miss,
                             size_t cause, LineHistoryClass lineHistoryClass,
                             const ControlContext &eventControl);
+    LineHistoryClass prepareFecObservation(MissState &miss);
+    void recordFecEvent(const FTQState &state, const MissState &miss,
+                        LineHistoryClass lineHistoryClass, Addr trigger,
+                        bool validTrigger, bool trainingEligible,
+                        bool sampled, bool trained);
+    void recordHighCostFec(const FTQState &state, const MissState &miss);
+    void recordBtbTargetMiss(const o3::DynInstPtr &inst);
+    void recordObservedRedirect(const std::pair<o3::DynInstPtr, Addr> &redirect);
+    void recordPrefetchedBranchCommit(const o3::DynInstPtr &inst);
     void recordFecLineObservation(Addr target);
     void recordCorrelationObservation(Addr trigger, Addr target);
     void recordActivePhysicalObservation(Addr trigger, Addr targetLine);
