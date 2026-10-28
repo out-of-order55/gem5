@@ -10,41 +10,6 @@
 namespace gem5::prefetch
 {
 
-PriorityDirectedPrefetcher::VirtualStats::VirtualStats(statistics::Group *p)
-    : statistics::Group(p, "virtualMetadata"),
-      ADD_STAT(fillMissingAddress, statistics::units::Count::get(), "Fills without source snapshot"),
-      ADD_STAT(fallbacks, statistics::units::Count::get(), "FTQ local misses"),
-      ADD_STAT(merged, statistics::units::Count::get(), "Operations merged into pending restore"),
-      ADD_STAT(writebackBypasses, statistics::units::Count::get(), "Restores bypassing pending writes"),
-      ADD_STAT(restores, statistics::units::Count::get(), "Backing read hits"),
-      ADD_STAT(restoreMisses, statistics::units::Count::get(), "Backing read misses"),
-      ADD_STAT(writes, statistics::units::Count::get(), "Completed backing writes"),
-      ADD_STAT(staleFeedback, statistics::units::Count::get(), "Feedback rejected by generation"),
-      ADD_STAT(requestFull, statistics::units::Count::get(), "Operations deferred/dropped at queue limit"),
-      ADD_STAT(localReplacements, statistics::units::Count::get(), "Local row replacements"),
-      ADD_STAT(dirtyEvictions, statistics::units::Count::get(), "Dirty rows queued to backing"),
-      ADD_STAT(restoreTicks, statistics::units::Tick::get(), "Read queue and service ticks"),
-      ADD_STAT(reconfigurations, statistics::units::Count::get(), "Completed reconfigurations"),
-      ADD_STAT(pausedOperations, statistics::units::Count::get(), "Operations skipped while disabled/busy"),
-      ADD_STAT(pendingAtDump, statistics::units::Count::get(), "Pending keys at dump"),
-      ADD_STAT(writebacksAtDump, statistics::units::Count::get(), "Writeback keys at dump"),
-      ADD_STAT(directResponses, statistics::units::Count::get(), "Completed asynchronous lookup callbacks"),
-      ADD_STAT(directHits, statistics::units::Count::get(), "Lookup callbacks with a returned record"),
-      ADD_STAT(directMisses, statistics::units::Count::get(), "Lookup callbacks without a returned record"),
-      ADD_STAT(directSquashed, statistics::units::Count::get(), "Returned records canceled by FTQ squash"),
-      ADD_STAT(directContextChanged, statistics::units::Count::get(), "Returned records canceled by address-space change"),
-      ADD_STAT(directIssued, statistics::units::Count::get(), "Returned records decoded directly for L1I prefetch"),
-      ADD_STAT(directWithoutFtq, statistics::units::Count::get(), "Direct decodes after original FTQ state retired"),
-      ADD_STAT(directPackets, statistics::units::Count::get(), "L2-lookup instruction prefetch packets dequeued to L1I"),
-      ADD_STAT(directFills, statistics::units::Count::get(), "L1I fills attributed to L2-lookup instruction prefetch packets"),
-      ADD_STAT(negativeHits, statistics::units::Count::get(), "Restores satisfied by a cached metadata absence"),
-      ADD_STAT(lookupDropped, statistics::units::Count::get(), "Lookup callbacks rejected at restore queue limits"),
-      ADD_STAT(retryAtReset, statistics::units::Count::get(), "Deferred updates at statistics reset"),
-      ADD_STAT(retryEnqueued, statistics::units::Count::get(), "Deferred update enqueues, including retries"),
-      ADD_STAT(retryDequeued, statistics::units::Count::get(), "Deferred update retry attempts"),
-      ADD_STAT(retryAtDump, statistics::units::Count::get(), "Deferred updates at statistics dump")
-{}
-
 void
 PriorityDirectedPrefetcher::startup()
 {
