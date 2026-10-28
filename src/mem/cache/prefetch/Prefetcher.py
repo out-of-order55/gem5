@@ -912,9 +912,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "the historical unified-trigger training semantics.",
     )
     target_address_bits = Param.Unsigned(
-        34, "Fixed raw virtual target width; wider VA targets are rejected"
+        34, "Fixed signed source-to-target cache-line displacement width"
     )
-    targets_per_entry = Param.Unsigned(2, "Maximum physical targets")
+    targets_per_entry = Param.Unsigned(2, "Maximum virtual targets")
     buffered_trigger_training = Param.Bool(
         False,
         "Select committed trigger events by their timestamp relative to each "
@@ -929,13 +929,13 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     target_mask_bits = Param.Unsigned(4, "Contiguous lines per target")
     source_relative_target_encoding = Param.Bool(
         False,
-        "Use query-relative XOR virtual target codes and translate before issue",
+        "Use variable-width signed line-displacement payload packing; default uses fixed signed 34-bit displacement",
     )
     target_encoding_payload_bits = Param.Unsigned(
         60, "Fixed destination payload bits for source-relative virtual PDIP targets"
     )
     target_encoding_confidence_bits = Param.Unsigned(
-        0, "Encoded-target confidence bits; raw VA34 has no confidence field"
+        0, "Encoded-target confidence bits; fixed delta34 has no confidence field"
     )
     target_encoding_usefulness_feedback = Param.Bool(
         False, "Update encoded target confidence from runtime outcomes"

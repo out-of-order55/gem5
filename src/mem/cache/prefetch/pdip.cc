@@ -175,7 +175,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP explicit trigger position requires 64-byte cache lines");
     fatal_if(pdipKeyMode != "baseline" && pdipKeyMode != "unified-trigger",
              "PDIP pdip_key_mode must be baseline or unified-trigger");
-    fatal_if(targetAddressBits != 34, "PDIP raw VA targets have a fixed 34-bit width");
+    fatal_if(targetAddressBits != 34, "PDIP fixed signed line-displacement target codes have a 34-bit width");
     fatal_if(targetMaskBits == 0 || targetMaskBits > 63,
              "PDIP target_mask_bits must be in [1, 63]");
     fatal_if(p.pdip_debug_mode != "full" &&
@@ -200,11 +200,11 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
          p.target_encoding_usefulness_feedback || rowReplacement != "nru" ||
          p.table_sets != 512 || p.table_assoc != 8 || tagBits != 10 || blkSize != 64 ||
          useTriggerPosition),
-        "Raw VA34 PDIP requires 512x8, two targets, mask4, no confidence "
+        "Fixed delta34 PDIP requires 512x8, two targets, mask4, no confidence "
         "or feedback, NRU and 64B line keys");
     fatal_if(!sourceRelativeTargetEncoding && sourceVirtualization &&
         p.backing_size != 44 * 1024,
-        "Raw VA34 virtualization requires 4096 backing rows in 44KiB");
+        "Fixed delta34 virtualization requires 4096 backing rows in 44KiB");
     fatal_if(sourceRelativeTargetEncoding && targetAddressBits <= lBlkSize,
              "PDIP target_address_bits must exceed the cache-line offset");
     fatal_if((tableSets & (tableSets - 1)) != 0 ||
@@ -486,8 +486,8 @@ PriorityDirectedPrefetcher::initDebugDb()
         "stats_epoch INTEGER NOT NULL, fec_epoch INTEGER NOT NULL,"
         "object TEXT NOT NULL, reason TEXT NOT NULL, target_domain TEXT NOT NULL,"
         "source INTEGER NOT NULL, target INTEGER NOT NULL,"
-        "target_physical_line INTEGER NOT NULL, xor_lines INTEGER NOT NULL,"
-        "xor_width INTEGER NOT NULL, required_bits INTEGER NOT NULL,"
+        "target_physical_line INTEGER NOT NULL, delta_lines INTEGER NOT NULL,"
+        "delta_width INTEGER NOT NULL, required_bits INTEGER NOT NULL,"
         "available_bits INTEGER NOT NULL, mask_bits INTEGER NOT NULL,"
         "confidence_bits INTEGER NOT NULL, selected INTEGER NOT NULL,"
         "metadata_replay INTEGER NOT NULL);"
@@ -1556,20 +1556,13 @@ PriorityDirectedPrefetcher::targetAddress(const Entry &entry,
                                           const Target &target,
                                           Addr trigger) const
 {
-    if (!sourceRelativeTargetEncoding)
-        return target.address;
-    const Addr trigger_line = blockAddress(trigger) >> lBlkSize;
-    // target.address is the zero-extended XOR delta between this lookup's
-    // trigger line and the target line.
-    return (trigger_line ^ target.address) << lBlkSize;
+    return displacedTargetAddress(trigger, target.address, lBlkSize);
 }
 
 unsigned
 PriorityDirectedPrefetcher::targetEncodingWidth(Addr source, Addr target) const
 {
-    const Addr difference = (blockAddress(source) >> lBlkSize) ^
-                            (blockAddress(target) >> lBlkSize);
-    return difference == 0 ? 0 : floorLog2(difference) + 1;
+    return signedTargetWidth(targetLineDisplacement(source, target, lBlkSize));
 }
 
 unsigned
@@ -1583,18 +1576,16 @@ void
 PriorityDirectedPrefetcher::recordTargetAddressOverflow(
     bool vaPayload, Addr trigger, Addr target, Addr physicalLine, int selected)
 {
-    // Raw34 rejects before metadata reads/sampling; encoded payload rejection
+    // Fixed34 rejects before metadata reads/sampling; variable payload rejection
     // retains its sampled flag. Both reasons are VA-domain failures.
     stats.targetAddressOverflows++;
     const Addr source = blockAddress(trigger);
     const Addr line = blockAddress(target);
-    const Addr xor_lines = vaPayload ?
-        (source >> lBlkSize) ^ (line >> lBlkSize) : 0;
-    const unsigned width = vaPayload ? targetEncodingWidth(source, line) :
-        (line == 0 ? 0 : floorLog2(line) + 1);
+    const Addr delta_lines = targetLineDisplacement(source, line, lBlkSize);
+    const unsigned width = targetEncodingWidth(source, line);
     const unsigned required = vaPayload ?
         width + targetMaskBits + targetEncodingConfidenceBits :
-        (target == 0 ? 0 : floorLog2(target) + 1);
+        width;
     if (vaPayload) {
         stats.targetAddressOverflowsVaPayload++;
         stats.targetAddressOverflowsVaSelected += selected == 1;
@@ -1615,9 +1606,9 @@ PriorityDirectedPrefetcher::recordTargetAddressOverflow(
         (unsigned long long)curTick(),
         (unsigned long long)tableEntryStatsEpoch,
         (unsigned long long)fecEpochIndex, name().c_str(),
-        vaPayload ? "va_xor_payload" : "va_raw_width", "VA",
+        vaPayload ? "va_delta_payload" : "va_delta34_width", "VA",
         (long long)source, (long long)line, (long long)physicalLine,
-        (long long)xor_lines, vaPayload ? width : 0, required,
+        (long long)delta_lines, width, required,
         vaPayload ? targetEncodingPayloadBits : targetAddressBits,
         vaPayload ? targetMaskBits : 0,
         vaPayload ? targetEncodingConfidenceBits : 0,
@@ -1718,8 +1709,8 @@ PriorityDirectedPrefetcher::setTargetEncodingWidth(Entry &entry,
 {
     if (!sourceRelativeTargetEncoding || entry.targetEncodingBits == code_bits)
         return;
-    // Stored XOR deltas are zero-extended when the common width grows, so
-    // no saved source VA is needed to preserve their values.
+    // In-memory codes are sign-extended; only serialization uses common width.
+    // Growing or shrinking that width therefore preserves negative values.
     entry.targetEncodingBits = code_bits;
 }
 
@@ -1728,12 +1719,7 @@ PriorityDirectedPrefetcher::recomputeTargetEncodingWidth(Entry &entry)
 {
     if (!sourceRelativeTargetEncoding)
         return;
-    unsigned code_bits = 0;
-    for (const auto &target : entry.targets) {
-        if (target.address != 0)
-            code_bits = std::max<unsigned>(code_bits,
-                static_cast<unsigned>(floorLog2(target.address) + 1));
-    }
+    const unsigned code_bits = encodedTargetWidth(entry.targets);
     setTargetEncodingWidth(entry, code_bits);
 }
 
@@ -1769,7 +1755,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
     if (sampled)
         *sampled = false;
     if (!sourceRelativeTargetEncoding &&
-        target >= (Addr(1) << targetAddressBits)) {
+        targetEncodingWidth(trigger, target) > targetAddressBits) {
         recordTargetAddressOverflow(false, trigger, target, targetPhysicalLine, -1);
         return false;
     }
@@ -2041,12 +2027,8 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
                     entry->targetEncodingBits,
                     targetEncodingWidth(trigger, target));
                 setTargetEncodingWidth(*entry, code_bits);
-                known.address = ((blockAddress(trigger) >> lBlkSize) ^
-                    (target >> lBlkSize)) &
-                    ((Addr(1) << code_bits) - 1);
-            } else {
-                known.address = target;
             }
+            known.address = targetLineDisplacement(trigger, target, lBlkSize);
             known.confidence = std::min<unsigned>(maxTargetConfidence(),
                                                    known.confidence + 1);
             entry->eventCount++;
@@ -2086,9 +2068,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
         entry->targets.erase(entry->targets.begin());
     }
     Target new_target;
-    new_target.address = sourceRelativeTargetEncoding ?
-        ((blockAddress(trigger) >> lBlkSize) ^ (target >> lBlkSize)) &
-            ((Addr(1) << entry->targetEncodingBits) - 1) : target;
+    new_target.address = targetLineDisplacement(trigger, target, lBlkSize);
     // A target added to an established trigger must be observed once more
     // before it is eligible for issue. The first target of a new trigger is
     // immediately usable so the predictor can bootstrap.
@@ -2994,7 +2974,8 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         }
         if (monitorOnly) {
             if (!sourceRelativeTargetEncoding &&
-                blockAddress(miss.pc) >= (Addr(1) << targetAddressBits))
+                targetEncodingWidth(training_trigger, blockAddress(miss.pc)) >
+                    targetAddressBits)
                 recordTargetAddressOverflow(false, training_trigger,
                     blockAddress(miss.pc), blockAddress(miss.address), -1);
             continue;
@@ -3017,7 +2998,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         }
         recordActivePhysicalObservation(table_training_key,
                                         blockAddress(miss.address));
-        // VA targets use the request-PC domain, with an optional XOR layout.
+        // VA targets use the request-PC domain, with fixed or variable-width signed displacement.
         // Raw VA lines retain every address bit and the fixed target count.
         // Both VA layouts translate only when issued to the physical L1I.
         bool sampled = false;
@@ -4913,19 +4894,19 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(lastTakenTriggers, statistics::units::Count::get(),
                "FEC blocks trained from a last-taken trigger"),
       ADD_STAT(targetAddressOverflows, statistics::units::Count::get(),
-               "FEC targets outside raw VA34 width or VA encoding payload"),
+               "FEC targets outside fixed signed line-displacement34 width or variable signed VA displacement payload"),
       ADD_STAT(targetAddressOverflowsVaWidth, statistics::units::Count::get(),
-               "Rejected raw VA targets outside the fixed 34-bit field"),
+               "Rejected signed source/target line displacements exceeding 34 bits"),
       ADD_STAT(targetAddressOverflowsVaPayload, statistics::units::Count::get(),
-               "Rejected VA XOR codes that cannot fit one target in the payload"),
+               "Rejected signed VA displacements that cannot fit one target in the payload"),
       ADD_STAT(targetAddressOverflowsVaSelected, statistics::units::Count::get(),
                "VA payload rejections with a positive training sample decision"),
       ADD_STAT(targetAddressOverflowDbRows, statistics::units::Count::get(),
                "Successfully inserted overflow rows in the full PDIP debug DB"),
       ADD_STAT(targetAddressOverflowVaWidths, statistics::units::Count::get(),
-               "VA payload rejection operations by exact XOR line code width"),
+               "VA payload rejection operations by exact signed line-displacement width"),
       ADD_STAT(targetAddressOverflowRawVaWidths, statistics::units::Count::get(),
-               "Raw VA34 rejection operations by full byte-address width"),
+               "Fixed delta34 rejection operations by exact signed line-displacement width"),
       ADD_STAT(targetAddressOverflowVaDirections, statistics::units::Count::get(),
                "VA payload rejections by source/target address bit63 (not privilege)"),
       ADD_STAT(criticalBlocks, statistics::units::Count::get(), "Trained FEC blocks"),

@@ -93,13 +93,13 @@ PriorityDirectedPrefetcher::packMetadata(const Entry &entry) const
         row.nru = entry.nru;
         row.tag = entry.tag;
         row.count = entry.targets.size();
-        panic_if(row.count > 2, "Too many raw VA34 PDIP targets");
+        panic_if(row.count > 2, "Too many fixed delta34 PDIP targets");
         for (unsigned i = 0; i < row.count; ++i)
             row.targets[i] = {entry.targets[i].address,
                              uint8_t(entry.targets[i].mask)};
         PdipRaw34Record packed;
         panic_if(!PdipRaw34Record::pack(row, packed),
-                 "Invalid raw VA34 PDIP row; refusing truncation");
+                 "Invalid fixed delta34 PDIP row; refusing truncation");
         PdipMetadataRecord record;
         std::copy(packed.bytes.begin(), packed.bytes.end(), record.bytes.begin());
         return record;
@@ -112,6 +112,11 @@ PriorityDirectedPrefetcher::packMetadata(const Entry &entry) const
              targetEncodingConfidenceBits) >
                  std::min<unsigned>(targetEncodingPayloadBits, 60),
         "Invalid PDIP metadata target layout");
+    panic_if(std::any_of(entry.targets.begin(), entry.targets.end(),
+        [&entry](const Target &target) {
+            return !target.address ||
+                signedTargetWidth(target.address) > entry.targetEncodingBits;
+        }), "PDIP signed displacement does not fit its stored width");
     PdipMetadataRecord record;
     record.targetCount(entry.targets.size());
     record.putBits(1, 1, entry.nru);
@@ -138,7 +143,7 @@ PriorityDirectedPrefetcher::unpackMetadata(Entry &entry,
         std::copy_n(record.bytes.begin(), PdipRaw34RecordBytes,
                     packed.bytes.begin());
         PdipRaw34Row row;
-        panic_if(!packed.unpack(row), "Corrupt raw VA34 PDIP record");
+        panic_if(!packed.unpack(row), "Corrupt fixed delta34 PDIP record");
         entry.valid = row.valid;
         entry.nru = row.nru;
         entry.tag = row.tag;
@@ -168,7 +173,9 @@ PriorityDirectedPrefetcher::unpackMetadata(Entry &entry,
     unsigned bit = 18;
     for (unsigned i = 0; i < target_count; ++i) {
         Target target;
-        target.address = record.getBits(bit, entry.targetEncodingBits);
+        target.address = signExtendTargetCode(
+            record.getBits(bit, entry.targetEncodingBits), entry.targetEncodingBits);
+        panic_if(!target.address, "Corrupt zero-displacement PDIP target");
         bit += entry.targetEncodingBits;
         target.mask = record.getBits(bit, targetMaskBits);
         bit += targetMaskBits;

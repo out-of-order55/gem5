@@ -89,7 +89,7 @@ def main() -> int:
     parser.add_argument("--call-cond-monitor", action="store_true",
                         help="Observe call first-taken conditional targets without issuing requests.")
     parser.add_argument("--pdip-target-encode", action="store_true",
-                        help="Enable XOR target encoding; default is bounded raw VA34.")
+                        help="Enable variable-width signed line-displacement payload encoding; default is fixed signed 34-bit displacement.")
     parser.add_argument("--pdip-source-virtualization", action="store_true",
                         help="Use a small source-resident PDIP L1 with L2 metadata backing.")
     parser.add_argument("--pdip-local-entries", type=int, default=512,
@@ -166,7 +166,7 @@ def main() -> int:
     if args.pdip_target_encode:
         pdip_options = (*pdip_options, '--pdip-source-relative-target-encoding')
     elif args.pdip_source_virtualization and args.pdip_backing_size != '44KiB':
-        parser.error('raw VA34 virtualization requires --pdip-backing-size 44KiB')
+        parser.error('fixed delta34 virtualization requires --pdip-backing-size 44KiB')
     if args.pdip_include_returns:
         pdip_options = (*pdip_options, "--pdip-include-returns")
     if args.ptw_cache_size is not None:

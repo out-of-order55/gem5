@@ -99,11 +99,7 @@ class PriorityDirectedPrefetcher {
     }
     void recordGlobalTargetState(const Entry &) {}
     void recomputeTargetEncodingWidth(Entry &entry) {
-        unsigned width = 0;
-        for (const auto &target : entry.targets)
-            if (target.address)
-                width = std::max(width, unsigned(64 -
-                    __builtin_clzll(target.address)));
+        const unsigned width = encodedTargetWidth(entry.targets);
         entry.targetEncodingBits = width;
     }
     Addr targetAddress(const Entry &, const Target &, Addr) const;
@@ -121,6 +117,8 @@ class PriorityDirectedPrefetcher {
 
 MAIN = r'''
 using gem5::PdipMetadataRecord;
+using gem5::prefetch::signExtendTargetCode;
+using gem5::prefetch::displacedTargetAddress;
 using Prefetcher = gem5::prefetch::PriorityDirectedPrefetcher;
 void require(bool ok, const char *what) {
     if (!ok) throw std::runtime_error(what);
@@ -141,10 +139,11 @@ int main() {
                 for (unsigned i = 0; i < count; ++i) {
                     uint64_t code = width ? ((uint64_t(1) << (width - 1)) |
                         ((i + 1) & ((uint64_t(1) << width) - 1))) : 0;
+                    code = signExtendTargetCode(code, width);
                     source.targets.push_back({code, uint64_t((i * 5) & 15),
                                                uint8_t(i & 3)});
                 }
-                if (count * (width + 6) > 60) {
+                if ((count && width == 0) || count * (width + 6) > 60) {
                     bool caught = false;
                     try { p.packMetadata(source); }
                     catch (const std::runtime_error &) { caught = true; }
@@ -179,7 +178,7 @@ int main() {
                     for (uint64_t trigger : {uint64_t(0x400000),
                                              uint64_t(0xffff800012340000)}) {
                         require(p.targetAddress(restored, b, trigger) ==
-                                (((trigger >> 6) ^ a.address) << 6),
+                                displacedTargetAddress(trigger, a.address),
                                 "compressed VA recovery changed");
                     }
                 }

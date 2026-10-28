@@ -159,7 +159,7 @@ class PriorityDirectedPrefetcher : public Base
     struct Target {
         // In the raw layout this is a bounded 34-bit virtual line address. In
         // source-relative mode it is the low targetEncodingBits bits of the
-        // XOR delta between trigger and target virtual lines. The lookup
+        // Signed displacement between trigger and target virtual lines. The lookup
         // trigger supplies the source line during decode.
         Addr address = 0;
         // Two bits are reserved in the EIP-style destination payload.  PDIP
@@ -624,7 +624,7 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned bufferedTriggerEntries;
     const Tick bufferedTriggerQueueMargin;
     const unsigned targetMaskBits;
-    // Every target is a VA. Encoding alone selects raw34 or XOR payload.
+    // Every target is a VA. Encoding selects fixed34 or variable signed-displacement payload.
     const bool sourceRelativeTargetEncoding;
     const unsigned targetEncodingPayloadBits;
     const unsigned targetEncodingConfidenceBits;

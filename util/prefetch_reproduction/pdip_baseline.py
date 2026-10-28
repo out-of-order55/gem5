@@ -46,9 +46,12 @@ EVENT_TRIGGER_BASELINE_PROFILE = (
 EVENT_TRIGGER_BASELINE_PARAMS = {
     **RAW_VA_BASELINE_PARAMS, 'event_trigger_training': True,
 }
-# Current default: bounded raw VA34, not PA and not full raw64.
+# Current default: signed source-to-target line displacement, preserving full VA.
+# v4 used absolute VA34; retain its definition as historical provenance.
 # Historical definitions above are read-only provenance for archived data.
-RAW34_BASELINE_VERSION = 'fdip-pdip-event-trigger-va34-44k-4096-v4'
+ABSOLUTE_VA34_BASELINE_VERSION = 'fdip-pdip-event-trigger-va34-44k-4096-v4'
+XOR34_BASELINE_VERSION = 'fdip-pdip-event-trigger-xor34-44k-4096-v5'
+RAW34_BASELINE_VERSION = 'fdip-pdip-event-trigger-delta34-44k-4096-v6'
 RAW34_BASELINE_PROFILE = (
     512, 8,
     ('--pdip-training-probability', '25', '--pdip-event-trigger-training',

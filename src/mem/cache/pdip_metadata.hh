@@ -15,7 +15,7 @@ namespace gem5
 {
 
 // The resident PDIP row is the same logical row used by the baseline table:
-// valid/tag/NRU (12 bits), a six-bit common XOR-code width, and the 60-bit
+// valid/tag/NRU (12 bits), a six-bit common signed-displacement width, and the 60-bit
 // target payload (two-bit confidence is included per target).  Set index is
 // implicit in the SRAM array, so it is not part of this number.
 constexpr unsigned PdipBaselineRecordBits = 78;
