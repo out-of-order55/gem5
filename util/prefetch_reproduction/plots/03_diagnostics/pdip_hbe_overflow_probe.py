@@ -21,6 +21,14 @@ import sys
 
 CAPACITIES = (16, 32, 64)
 MASK64 = (1 << 64)-1
+TWO_POINT_SCOPE = [('benchbase-voter', 3), ('kafka.final', 2)]
+ALL_POINT_SCOPE = [
+    ('verilator', 0), ('kafka.final', 2),
+    ('benchbase-tpcc2.no_security_features', 2), ('tomcat.dacapo-new', 1),
+    ('benchbase-ycsb', 3), ('benchbase-twitter', 3), ('benchbase-voter', 3),
+    ('benchbase-smallbank', 1), ('benchbase-tatp', 0),
+    ('benchbase-sibench', 0), ('benchbase-noop', 0),
+]
 
 
 def require(condition, reason):
@@ -60,8 +68,9 @@ def verify(root):
         if 'sha256' in item:
             require(digest(path) == item['sha256'], 'external hash mismatch: '+str(path))
     tasks = json.loads((root/'commands.json').read_text())
-    require([(t['workload'], t['sid']) for t in tasks] ==
-            [('benchbase-voter', 3), ('kafka.final', 2)], 'wrong workload scope')
+    scope = [(t['workload'], t['sid']) for t in tasks]
+    require(scope in (TWO_POINT_SCOPE, ALL_POINT_SCOPE)
+            and p['formal_expected'] == len(tasks), 'wrong workload scope')
     for task in tasks:
         c = task['command']
         require(c[0] == str(root/'binary/gem5.fast')
@@ -70,6 +79,11 @@ def verify(root):
                 'binary/config/output changed')
         require('--disable-ptw-cache' in c and '--ptw-cache-size' not in c,
                 'explicit PTW off required')
+        require(task['run'] == str(root/'formal/results'/task['workload']
+                                  /'hier_buffer_encode'/f"simpoint-{task['sid']}")
+                and c[c.index('--sid')+1] == str(task['sid'])
+                and c[c.index('--pdip-debug-db')+1] == str(Path(task['run'])/'pdip.sqlite'),
+                'workload destination or diagnostic DB changed')
         for flag, value in (('--warmup-insts', '1000000'),
                             ('--measurement-insts', '10000000'),
                             ('--pdip-debug-mode', 'full')):
@@ -243,6 +257,9 @@ def analyze(root, out):
     wrapper = json.loads((root/'formal/run-status.json').read_text())
     require(wrapper['state'] == 'complete' and wrapper['exit_code'] == 0,
             'wrapper has not completed successfully')
+    require(wrapper['expected_runs'] == len(tasks)
+            and wrapper['progress']['complete'] == len(tasks)
+            and wrapper['progress']['failed'] == 0, 'wrapper scope/completion mismatch')
     for proc in Path('/proc').iterdir():
         if not proc.name.isdecimal() or int(proc.name) == os.getpid():
             continue
@@ -255,7 +272,7 @@ def analyze(root, out):
                      and ({'gem5.fast', 'time'} & names
                           or ('pdip_hbe_overflow_probe.py' in names and 'run' in argv))),
                 'runner or gem5 process remains: '+proc.name)
-    # Collect and validate BOTH workloads before publishing any result.
+    # Validate the complete requested workload scope before publishing results.
     common, samples, db_checks = load_runtime(root), {}, []
     for task in tasks:
         run_dir = Path(task['run'])
@@ -268,10 +285,18 @@ def analyze(root, out):
         sampled = [e for e in events if e['selected']]
         counts = Counter((e['source'] & MASK64, e['target'] & MASK64) for e in events)
         selected_counts = Counter((e['source'] & MASK64, e['target'] & MASK64) for e in sampled)
+        run_dir = Path(task['run'])
+        pf = json.loads((run_dir/'config.json').read_text())['board']['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
+        candidates = int(common.stats_blocks(run_dir/'stats.txt')[-1][pf['path']+'.criticalBlocks'])
         summary.append(dict(workload=workload, sid=task['sid'], overflow_operations=len(events),
                             sampled_overflows=len(sampled), distinct_sources=len({k[0] for k in counts}),
                             distinct_target_vas=len({k[1] for k in counts}), distinct_va_pairs=len(counts),
-                            distinct_sampled_va_pairs=len(selected_counts)))
+                            distinct_sampled_va_pairs=len(selected_counts),
+                            candidate_operations=candidates,
+                            overflow_candidate_pct=100*len(events)/candidates if candidates else None,
+                            singleton_va_pairs=sum(n == 1 for n in counts.values()),
+                            singleton_sampled_va_pairs=sum(n == 1 for n in selected_counts.values()),
+                            sampled_unlimited_update_reuse_pct=100*(len(sampled)-len(selected_counts))/len(sampled) if sampled else None))
         for (source, target), count in counts.most_common():
             pairs.append(dict(workload=workload, source_va=f'0x{source:016x}',
                               target_va=f'0x{target:016x}', occurrences=count,
@@ -291,7 +316,7 @@ def analyze(root, out):
     write_csv(out/'distinct-pairs.csv', pairs, ['workload', 'source_va', 'target_va', 'occurrences', 'sampled_occurrences'])
     write_csv(out/'overflow-events.csv', event_rows,
               list(event_rows[0]) if event_rows else ['workload', 'id'])
-    report = dict(passed=True, completed=2, total=2, analyzed_at=datetime.now().astimezone().isoformat(),
+    report = dict(passed=True, completed=len(tasks), total=len(tasks), analyzed_at=datetime.now().astimezone().isoformat(),
                   db_checks=db_checks, summary=summary,
                   limits=['ROI cold-start fully associative LRU of VA pairs on rejected training operations.',
                           'All and sampled streams are separate models; neither is a prefetch lookup hit rate.',
@@ -316,7 +341,11 @@ def analyze(root, out):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
+    ncols = min(3, len(tasks))
+    nrows = (len(tasks)+ncols-1)//ncols
+    fig, axes = plt.subplots(nrows, ncols, figsize=(5.5*ncols, 3.8*nrows),
+                             sharey=True, squeeze=False)
+    axes = axes.flatten()
     for ax, task in zip(axes, tasks):
         for label in ('all_overflows', 'sampled_overflows'):
             rr = [r for r in curves if r['workload'] == task['workload'] and r['stream'] == label]
@@ -325,6 +354,8 @@ def analyze(root, out):
         ax.set_title(task['workload']); ax.set_xlabel('Extra-table entries (locality model)')
         ax.set_xticks(CAPACITIES); ax.set_ylim(0, 101); ax.grid(alpha=.25); ax.legend(fontsize=8)
     axes[0].set_ylabel('Rejected training update reuse (%)')
+    for ax in axes[len(tasks):]:
+        ax.set_visible(False)
     fig.suptitle('VA-pair recurrence only; not prefetch hit rate or IPC gain')
     fig.tight_layout()
     for ext in ('png', 'pdf'):
