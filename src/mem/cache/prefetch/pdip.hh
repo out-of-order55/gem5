@@ -548,6 +548,15 @@ class PriorityDirectedPrefetcher : public Base
     void recordBtbTargetMiss(const o3::DynInstPtr &inst);
     void recordObservedRedirect(const std::pair<o3::DynInstPtr, Addr> &redirect);
     void recordPrefetchedBranchCommit(const o3::DynInstPtr &inst);
+    void recordTrainingReinsertion(Addr trigger, Addr target, Addr physical);
+    void recordTrainingReplacement(const Entry &victim, Addr target,
+                                   Addr physical);
+    void recordTrainingAllocation(Addr trigger, Addr target, Addr physical,
+                                  bool selected);
+    void recordTrainingTarget(const Entry &entry, Addr trigger, Addr target,
+                              Addr physical, bool inserted);
+    void recordLookupReuse(Addr trigger);
+    EntryMeasurementPtr recordEntryLookup(Entry &entry, Addr trigger);
     void recordFecLineObservation(Addr target);
     void recordCorrelationObservation(Addr trigger, Addr target);
     void recordActivePhysicalObservation(Addr trigger, Addr targetLine);

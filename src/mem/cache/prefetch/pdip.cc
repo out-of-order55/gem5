@@ -29,30 +29,6 @@ namespace gem5
 namespace prefetch
 {
 
-namespace
-{
-
-
-
-size_t
-lifetimeGapBucket(uint64_t gap)
-{
-    if (gap == 0)
-        return 0;
-    if (gap == 1)
-        return 1;
-    if (gap <= 3)
-        return 2;
-    if (gap <= 7)
-        return 3;
-    if (gap <= 15)
-        return 4;
-    return 5;
-}
-
-
-} // anonymous namespace
-
 PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     : Base(p), cpu(p.cpu), cache(nullptr),
       fecCache(nullptr), enabled(p.enabled),
@@ -564,16 +540,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
             return false;
         entry->dirty = true;
     }
-    if (auto it = replacementShadow.find(trigger);
-        it != replacementShadow.end() && !it->second.reinserted) {
-        it->second.reinserted = true;
-        const uint64_t gap = fecEpochIndex - it->second.epoch;
-        stats.replacementVictimsReinserted++;
-        stats.admissionVictimReinsertGap[lifetimeGapBucket(gap)]++;
-        debugActiveLifecycleEvent("reinsert", trigger, target,
-                                 targetPhysicalLine, false, true, false,
-                                 false, false, false, false, false, true);
-    }
+    recordTrainingReinsertion(trigger, target, targetPhysicalLine);
     if (entry)
         stats.admissionConfirmedExistingTriggerUpdates++;
     if (!entry) {
@@ -666,41 +633,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
                     victim = set.begin();
                 }
             }
-            stats.tableReplacements++;
-            if (victim->valid) {
-                debugTriggerEvent("trigger_replace", victim->trigger);
-                ReplacementVictim record;
-                record.epoch = fecEpochIndex;
-                record.eventCount = victim->eventCount;
-                record.targetCount = victim->targets.size();
-                replacementShadow[victim->trigger] = record;
-                stats.replacementVictimsTotal++;
-                if (record.eventCount <= 4)
-                    stats.replacementVictimsOneToFourEvents++;
-                else if (record.eventCount <= 16)
-                    stats.replacementVictimsFiveToSixteenEvents++;
-                else
-                    stats.replacementVictimsSeventeenPlusEvents++;
-                debugActiveLifecycleEvent("replacement", victim->trigger,
-                                         target, targetPhysicalLine, false,
-                                         false, false, false, false, false,
-                                         true);
-            }
-            if (auto pending = admissionPendingFirstLookup.find(
-                    victim->trigger);
-                pending != admissionPendingFirstLookup.end()) {
-                const uint64_t gap = fecEpochIndex - pending->second;
-                stats.admissionEvictedBeforeFirstLookup++;
-                stats.admissionInsertionToEvictionGap[
-                    lifetimeGapBucket(gap)]++;
-                admissionPendingFirstLookup.erase(pending);
-                debugActiveLifecycleEvent("evicted_before_lookup",
-                                         victim->trigger, target,
-                                         targetPhysicalLine, false, false,
-                                         false, false, false, true);
-            }
-            if (insertionShadow.erase(victim->trigger))
-                stats.replacementDeadInsertions++;
+            recordTrainingReplacement(*victim, target, targetPhysicalLine);
         }
         entry = &*victim;
         entry->valid = true;
@@ -711,11 +644,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
         entry->eventCount = 0;
         entry->measurement = createEntryMeasurement();
         clearTargets(*entry);
-        stats.tableInsertions++;
-        insertionShadow[trigger] = fecEpochIndex;
-        admissionPendingFirstLookup[trigger] = fecEpochIndex;
-        debugActiveLifecycleEvent("row_allocate", trigger, target,
-                                 targetPhysicalLine, selected, true, true);
+        recordTrainingAllocation(trigger, target, targetPhysicalLine, selected);
     }
     entry->nru = false;
 
@@ -727,12 +656,8 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
                                                    known.confidence + 1);
             entry->eventCount++;
             stats.trainingEvents++;
-            recordGlobalTargetState(*entry);
-            debugActiveLifecycleEvent("target_update", trigger, target,
-                                     targetPhysicalLine, true, true, false,
-                                     false, true);
-            debugActiveLifecycleEvent("train_accept", trigger, target,
-                                     targetPhysicalLine, true, true);
+            recordTrainingTarget(*entry, trigger, target,
+                                 targetPhysicalLine, false);
             return true;
         }
     }
@@ -748,12 +673,8 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
                                                    known.confidence + 1);
             entry->eventCount++;
             stats.trainingEvents++;
-            recordGlobalTargetState(*entry);
-            debugActiveLifecycleEvent("target_update", trigger, target,
-                                     targetPhysicalLine, true, true, false,
-                                     false, true);
-            debugActiveLifecycleEvent("train_accept", trigger, target,
-                                     targetPhysicalLine, true, true);
+            recordTrainingTarget(*entry, trigger, target,
+                                 targetPhysicalLine, false);
             return true;
         }
 
@@ -778,12 +699,8 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
             entry->eventCount++;
             stats.trainingEvents++;
             enforceTargetEncodingCapacity(*entry);
-            recordGlobalTargetState(*entry);
-            debugActiveLifecycleEvent("target_update", trigger, target,
-                                     targetPhysicalLine, true, true, false,
-                                     false, true);
-            debugActiveLifecycleEvent("train_accept", trigger, target,
-                                     targetPhysicalLine, true, true);
+            recordTrainingTarget(*entry, trigger, target,
+                                 targetPhysicalLine, false);
             return true;
         }
     }
@@ -823,11 +740,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
     enforceTargetEncodingCapacity(*entry);
     entry->eventCount++;
     stats.trainingEvents++;
-    recordGlobalTargetState(*entry);
-    debugActiveLifecycleEvent("target_insert", trigger, target,
-                             targetPhysicalLine, true, true, false, true);
-    debugActiveLifecycleEvent("train_accept", trigger, target,
-                             targetPhysicalLine, true, true);
+    recordTrainingTarget(*entry, trigger, target, targetPhysicalLine, true);
     return true;
 }
 
@@ -959,20 +872,7 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         }
     }
     stats.tableLookups++;
-    if (auto it = replacementShadow.find(trigger);
-        it != replacementShadow.end() && !it->second.reused) {
-        it->second.reused = true;
-        const uint64_t gap = fecEpochIndex - it->second.epoch;
-        stats.replacementVictimsReused++;
-        stats.admissionVictimReuseGap[lifetimeGapBucket(gap)]++;
-        if (gap <= 1)
-            stats.replacementVictimsReusedWithin1Epoch++;
-        if (gap <= 4)
-            stats.replacementVictimsReusedWithin4Epochs++;
-        debugActiveLifecycleEvent("reuse", trigger, MaxAddr, MaxAddr,
-                                 false, false, false, false, false, false,
-                                 false, true);
-    }
+    recordLookupReuse(trigger);
     Entry *entry = find(trigger);
     if (!entry) {
         stats.predictorMisses++;
@@ -1018,36 +918,7 @@ PriorityDirectedPrefetcher::issueEntryTargets(Entry &row, Addr trigger,
     ThreadID tid, o3::FTSeqNum ftn, const FTQState *source_state)
 {
     Entry *entry = &row;
-    if (!entry->measurement ||
-        entry->measurement->statsEpoch != tableEntryStatsEpoch)
-        entry->measurement = createEntryMeasurement();
-    if (sourceVirtualization) {
-        entry->measurement->metadataKey = entry->metadataKey;
-        entry->measurement->generation = entry->generation;
-    }
-    if (!entry->measurement->used) {
-        entry->measurement->used = true;
-        stats.tableEntryGenerationsUsed++;
-    }
-    const auto entry_measurement = entry->measurement;
-    const auto first_lookup = activeFirstLookupTick.find(trigger);
-    const bool first_lookup_seen = first_lookup != activeFirstLookupTick.end();
-    if (!first_lookup_seen) {
-        activeFirstLookupTick[trigger] = curTick();
-        debugActiveLifecycleEvent("lookup", trigger, MaxAddr, MaxAddr,
-                                 false, false, false, false, false,
-                                 false, false, false, false, curTick());
-    }
-    if (auto pending = admissionPendingFirstLookup.find(trigger);
-        pending != admissionPendingFirstLookup.end()) {
-        const uint64_t gap = fecEpochIndex - pending->second;
-        stats.admissionConfirmationToFirstLookupGap[
-            lifetimeGapBucket(gap)]++;
-        admissionPendingFirstLookup.erase(pending);
-    }
-    if (entry && insertionShadow.erase(trigger))
-        stats.replacementUsefulInsertions++;
-    stats.predictorHits++;
+    const auto entry_measurement = recordEntryLookup(*entry, trigger);
     const uint64_t window_token = pdipWindowTracker ?
         pdipWindowTracker->open() : 0;
     if (window_token)

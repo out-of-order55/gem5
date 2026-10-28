@@ -36,6 +36,22 @@ namespace
 {
 
 size_t
+lifetimeGapBucket(uint64_t gap)
+{
+    if (gap == 0)
+        return 0;
+    if (gap == 1)
+        return 1;
+    if (gap <= 3)
+        return 2;
+    if (gap <= 7)
+        return 3;
+    if (gap <= 15)
+        return 4;
+    return 5;
+}
+
+size_t
 admissionCountBucket(uint64_t events)
 {
     if (events <= 1)
@@ -1381,6 +1397,140 @@ PriorityDirectedPrefetcher::recordFinalizedFec(
         if (bucket == BtbMissDistanceBucket::Direct)
             stats.directBtbMissFecs++;
     }
+}
+
+void
+PriorityDirectedPrefetcher::recordTrainingReinsertion(
+    Addr trigger, Addr target, Addr physical)
+{
+    if (auto it = replacementShadow.find(trigger);
+        it != replacementShadow.end() && !it->second.reinserted) {
+        it->second.reinserted = true;
+        const uint64_t gap = fecEpochIndex - it->second.epoch;
+        stats.replacementVictimsReinserted++;
+        stats.admissionVictimReinsertGap[lifetimeGapBucket(gap)]++;
+        debugActiveLifecycleEvent("reinsert", trigger, target, physical,
+                                 false, true, false, false, false, false,
+                                 false, false, true);
+    }
+}
+
+void
+PriorityDirectedPrefetcher::recordTrainingReplacement(
+    const Entry &victim, Addr target, Addr physical)
+{
+    stats.tableReplacements++;
+    if (victim.valid) {
+        debugTriggerEvent("trigger_replace", victim.trigger);
+        ReplacementVictim record;
+        record.epoch = fecEpochIndex;
+        record.eventCount = victim.eventCount;
+        record.targetCount = victim.targets.size();
+        replacementShadow[victim.trigger] = record;
+        stats.replacementVictimsTotal++;
+        if (record.eventCount <= 4)
+            stats.replacementVictimsOneToFourEvents++;
+        else if (record.eventCount <= 16)
+            stats.replacementVictimsFiveToSixteenEvents++;
+        else
+            stats.replacementVictimsSeventeenPlusEvents++;
+        debugActiveLifecycleEvent("replacement", victim.trigger, target,
+                                 physical, false, false, false, false,
+                                 false, false, true);
+    }
+    if (auto pending = admissionPendingFirstLookup.find(victim.trigger);
+        pending != admissionPendingFirstLookup.end()) {
+        const uint64_t gap = fecEpochIndex - pending->second;
+        stats.admissionEvictedBeforeFirstLookup++;
+        stats.admissionInsertionToEvictionGap[lifetimeGapBucket(gap)]++;
+        admissionPendingFirstLookup.erase(pending);
+        debugActiveLifecycleEvent("evicted_before_lookup", victim.trigger,
+                                 target, physical, false, false, false,
+                                 false, false, true);
+    }
+    if (insertionShadow.erase(victim.trigger))
+        stats.replacementDeadInsertions++;
+}
+
+void
+PriorityDirectedPrefetcher::recordTrainingAllocation(
+    Addr trigger, Addr target, Addr physical, bool selected)
+{
+    stats.tableInsertions++;
+    insertionShadow[trigger] = fecEpochIndex;
+    admissionPendingFirstLookup[trigger] = fecEpochIndex;
+    debugActiveLifecycleEvent("row_allocate", trigger, target, physical,
+                             selected, true, true);
+}
+
+void
+PriorityDirectedPrefetcher::recordTrainingTarget(
+    const Entry &entry, Addr trigger, Addr target, Addr physical, bool inserted)
+{
+    recordGlobalTargetState(entry);
+    if (inserted) {
+        debugActiveLifecycleEvent("target_insert", trigger, target, physical,
+                                 true, true, false, true);
+    } else {
+        debugActiveLifecycleEvent("target_update", trigger, target, physical,
+                                 true, true, false, false, true);
+    }
+    debugActiveLifecycleEvent("train_accept", trigger, target, physical,
+                             true, true);
+}
+
+void
+PriorityDirectedPrefetcher::recordLookupReuse(Addr trigger)
+{
+    if (auto it = replacementShadow.find(trigger);
+        it != replacementShadow.end() && !it->second.reused) {
+        it->second.reused = true;
+        const uint64_t gap = fecEpochIndex - it->second.epoch;
+        stats.replacementVictimsReused++;
+        stats.admissionVictimReuseGap[lifetimeGapBucket(gap)]++;
+        if (gap <= 1)
+            stats.replacementVictimsReusedWithin1Epoch++;
+        if (gap <= 4)
+            stats.replacementVictimsReusedWithin4Epochs++;
+        debugActiveLifecycleEvent("reuse", trigger, MaxAddr, MaxAddr,
+                                 false, false, false, false, false, false,
+                                 false, true);
+    }
+}
+
+PriorityDirectedPrefetcher::EntryMeasurementPtr
+PriorityDirectedPrefetcher::recordEntryLookup(Entry &entry, Addr trigger)
+{
+    if (!entry.measurement ||
+        entry.measurement->statsEpoch != tableEntryStatsEpoch)
+        entry.measurement = createEntryMeasurement();
+    if (sourceVirtualization) {
+        entry.measurement->metadataKey = entry.metadataKey;
+        entry.measurement->generation = entry.generation;
+    }
+    if (!entry.measurement->used) {
+        entry.measurement->used = true;
+        stats.tableEntryGenerationsUsed++;
+    }
+    const auto entry_measurement = entry.measurement;
+    const auto first_lookup = activeFirstLookupTick.find(trigger);
+    const bool first_lookup_seen = first_lookup != activeFirstLookupTick.end();
+    if (!first_lookup_seen) {
+        activeFirstLookupTick[trigger] = curTick();
+        debugActiveLifecycleEvent("lookup", trigger, MaxAddr, MaxAddr,
+                                 false, false, false, false, false,
+                                 false, false, false, false, curTick());
+    }
+    if (auto pending = admissionPendingFirstLookup.find(trigger);
+        pending != admissionPendingFirstLookup.end()) {
+        const uint64_t gap = fecEpochIndex - pending->second;
+        stats.admissionConfirmationToFirstLookupGap[lifetimeGapBucket(gap)]++;
+        admissionPendingFirstLookup.erase(pending);
+    }
+    if (insertionShadow.erase(trigger))
+        stats.replacementUsefulInsertions++;
+    stats.predictorHits++;
+    return entry_measurement;
 }
 
 void
