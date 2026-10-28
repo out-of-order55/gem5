@@ -349,6 +349,44 @@ PriorityDirectedPrefetcher::recordOverflowExtraTarget(Addr trigger, Addr target)
         stats.overflowExtraUpdated++;
     else if (result == Result::Evicted)
         stats.overflowExtraEvicted++;
+    else if (result == Result::Deferred)
+        stats.overflowExtraDeferred++;
+    stats.overflowExtraAged += overflowExtraTable.lastAged();
+}
+
+void
+PriorityDirectedPrefetcher::recordOverflowExtraFetch(const o3::DynInstPtr &inst)
+{
+    if (!overflowExtraTable.getCapacity() || inst->threadNumber >= o3::MaxThreads)
+        return;
+    const auto tid = inst->threadNumber;
+    auto &previous = overflowExtraLastFetchUses[tid];
+    std::vector<std::pair<RequestPtr, PdipMetadataKey>> current;
+    auto consume = [&](const RequestPtr &request, Addr target, bool secure) {
+        auto key = metadataKey(target, tid);
+        key.secure = secure;
+        const auto use = std::make_pair(request, key);
+        if (std::find(current.begin(), current.end(), use) != current.end())
+            return;
+        current.push_back(use);
+        if (std::find(previous.begin(), previous.end(), use) != previous.end())
+            return;
+        const auto result = overflowExtraTable.fetched(key, lBlkSize);
+        stats.overflowExtraFetchMatches += result.matched;
+        stats.overflowExtraUsefulIncrements += result.incremented;
+        stats.overflowExtraUsefulSaturated += result.matched - result.incremented;
+    };
+    for (const auto &request : inst->fecFetchRequests) {
+        if (!request || request->isPrefetch())
+            continue;
+        const Addr target = request->hasVaddr() ? request->getVaddr() :
+            (request->hasPC() ? request->getPC() : MaxAddr);
+        if (target != MaxAddr)
+            consume(request, target, request->isSecure());
+    }
+    if (current.empty())
+        consume(nullptr, inst->pcState().instAddr(), false);
+    previous = std::move(current);
 }
 
 uint8_t
@@ -902,6 +940,8 @@ PriorityDirectedPrefetcher::issueOverflowExtraTargets(
             break;
         const Addr address = displacedTargetAddress(
             trigger, target.deltaLines, lBlkSize);
+        if (overflowExtraTable.touch(key, target.deltaLines))
+            stats.overflowExtraSelectedTouches++;
         stats.overflowExtraCandidates++;
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,

@@ -571,6 +571,7 @@ class PriorityDirectedPrefetcher : public Base
     unsigned targetEncodingWidth(Addr source, Addr target) const;
     unsigned targetCapacity(unsigned code_bits) const;
     void recordOverflowExtraTarget(Addr trigger, Addr target);
+    void recordOverflowExtraFetch(const o3::DynInstPtr &inst);
     void recordTargetAddressOverflow(bool vaPayload, Addr trigger, Addr target,
                                     Addr physicalLine, int selected);
     uint8_t maxTargetConfidence() const;
@@ -678,6 +679,12 @@ class PriorityDirectedPrefetcher : public Base
     std::vector<std::vector<Entry>> table;
     const bool sourceVirtualization;
     PdipOverflowExtraTable overflowExtraTable;
+    unsigned overflowExtraUsefulAtReset = 0;
+    // Credit each cache-line fetch visit once, not once per instruction or
+    // micro-op decoded from the same Request. Keep both byte sources for
+    // instructions crossing a fetch/cache-line boundary.
+    std::array<std::vector<std::pair<RequestPtr, PdipMetadataKey>>,
+               o3::MaxThreads> overflowExtraLastFetchUses;
     unsigned pendingBackingSize;
     unsigned activeBackingSize = 0;
     bool metadataEnabled = true;

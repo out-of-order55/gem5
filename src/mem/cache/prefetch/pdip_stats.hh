@@ -54,6 +54,14 @@ struct PdipStats : public statistics::Group {
     statistics::Scalar overflowExtraAccepted;
     statistics::Scalar overflowExtraUpdated;
     statistics::Scalar overflowExtraEvicted;
+    statistics::Scalar overflowExtraDeferred;
+    statistics::Scalar overflowExtraAged;
+    statistics::Scalar overflowExtraSelectedTouches;
+    statistics::Scalar overflowExtraFetchMatches;
+    statistics::Scalar overflowExtraUsefulIncrements;
+    statistics::Scalar overflowExtraUsefulSaturated;
+    statistics::Scalar overflowExtraUsefulAtReset;
+    statistics::Scalar overflowExtraUsefulAtDump;
     statistics::Scalar overflowExtraLookups;
     statistics::Scalar overflowExtraHits;
     statistics::Scalar overflowExtraCandidates;

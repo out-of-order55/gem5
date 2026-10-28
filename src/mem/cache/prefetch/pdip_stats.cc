@@ -905,6 +905,7 @@ void
 PriorityDirectedPrefetcher::resetStats()
 {
     Base::resetStats();
+    overflowExtraUsefulAtReset = overflowExtraTable.usefulSum();
     metadataRetryStart = metadataRetries.size();
     metadataRetryAdds = metadataRetryTakes = 0;
     ++tableEntryStatsEpoch;
@@ -1015,6 +1016,8 @@ PriorityDirectedPrefetcher::preDumpStats()
     Base::preDumpStats();
     stats.overflowExtraCapacityAtDump = overflowExtraTable.getCapacity();
     stats.overflowExtraEntriesAtDump = overflowExtraTable.size();
+    stats.overflowExtraUsefulAtReset = overflowExtraUsefulAtReset;
+    stats.overflowExtraUsefulAtDump = overflowExtraTable.usefulSum();
     if (sourceVirtualization) {
         virtualStats.pendingAtDump = metadataPending.size();
         virtualStats.writebacksAtDump = metadataWritebacks.size();
@@ -2089,6 +2092,7 @@ PriorityDirectedPrefetcher::notifyFetch(const o3::DynInstPtr &inst)
 {
     if (!enabled || !inst)
         return;
+    recordOverflowExtraFetch(inst);
 
     // Bind a control instruction to the exact physical line which supplied
     // its bytes.  A macro-op may straddle two fetch lines; matching the
@@ -2229,9 +2233,25 @@ PdipStats::PdipStats(statistics::Group *parent)
       ADD_STAT(overflowExtraAccepted, statistics::units::Count::get(),
                "Sampled HBE overflow targets inserted into the L1 extra table"),
       ADD_STAT(overflowExtraUpdated, statistics::units::Count::get(),
-               "Repeated sampled HBE overflow targets refreshed in L1"),
+               "Repeated sampled HBE overflow targets refreshed in L1 without useful credit"),
       ADD_STAT(overflowExtraEvicted, statistics::units::Count::get(),
-               "L1 HBE overflow extra-table capacity evictions"),
+               "L1 HBE overflow extra-table zero-useful victims replaced"),
+      ADD_STAT(overflowExtraDeferred, statistics::units::Count::get(),
+               "Admissions deferred after one pass found no initially zero-useful victim"),
+      ADD_STAT(overflowExtraAged, statistics::units::Count::get(),
+               "Positive useful counters decremented while scanning replacement victims"),
+      ADD_STAT(overflowExtraSelectedTouches, statistics::units::Count::get(),
+               "Individual extra targets selected for candidates and touched in LRU"),
+      ADD_STAT(overflowExtraFetchMatches, statistics::units::Count::get(),
+               "Resident target entries matched by actual Fetch-probe line visits"),
+      ADD_STAT(overflowExtraUsefulIncrements, statistics::units::Count::get(),
+               "Fetch-useful counter increments below the two-bit saturation value"),
+      ADD_STAT(overflowExtraUsefulSaturated, statistics::units::Count::get(),
+               "Fetch matches already at the useful saturation value three"),
+      ADD_STAT(overflowExtraUsefulAtReset, statistics::units::Count::get(),
+               "Sum of extra-table useful counters at interval reset"),
+      ADD_STAT(overflowExtraUsefulAtDump, statistics::units::Count::get(),
+               "Sum of extra-table useful counters at stats dump"),
       ADD_STAT(overflowExtraLookups, statistics::units::Count::get(),
                "L1 HBE overflow extra-table lookups"),
       ADD_STAT(overflowExtraHits, statistics::units::Count::get(),
