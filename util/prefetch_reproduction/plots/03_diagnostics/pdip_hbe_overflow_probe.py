@@ -7,6 +7,7 @@ not a prefetch lookup simulation and does not estimate IPC or useful coverage.
 import argparse
 from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import copy
 from datetime import datetime
 import csv
 import hashlib
@@ -137,8 +138,14 @@ def validate_db(run_dir, common, formal=True):
             require(expected <= stats[cpu+'.thread_0.numInsts'] <= expected+12,
                     'warmup/ROI scope mismatch')
         from run_pdip_ptwoff_five_arm import check_sample
+        # The parent validator describes a stats-only arm and requires an
+        # empty DB path. Permit only our preflighted trace-path difference;
+        # the ORIGINAL board's configured DBs are checked below, unchanged.
+        stats_only_board = copy.deepcopy(board)
+        for cache in stats_only_board['cache_hierarchy']['l1icaches']:
+            cache['prefetcher']['prefetchers'][1]['pdip_debug_db'] = ''
         for i, stats in enumerate(blocks):
-            check_sample(board, stats, 'hier_buffer_encode',
+            check_sample(stats_only_board, stats, 'hier_buffer_encode',
                          prior=blocks[i-1] if i else None)
     stats, core1_events, db_checks = blocks[-1], [], []
     for core_index, cache in enumerate(board['cache_hierarchy']['l1icaches']):
@@ -151,6 +158,9 @@ def validate_db(run_dir, common, formal=True):
                 and pf['target_mask_bits'] == 4, 'HBE configuration mismatch')
         db_path = Path(pf['pdip_debug_db'])
         require(db_path.parent == run_dir and db_path.is_file(), 'missing configured DB')
+        if formal:
+            require(db_path == run_dir/f'pdip.sqlite.core{core_index}'
+                    and pf['pdip_debug_mode'] == 'full', 'unexpected diagnostic DB path/mode')
         conn = sqlite3.connect(db_path.resolve().as_uri()+'?mode=ro', uri=True)
         require(conn.execute('PRAGMA integrity_check').fetchall() == [('ok',)], 'SQLite integrity')
         conn.row_factory = sqlite3.Row
