@@ -90,6 +90,8 @@ def main() -> int:
                         help="Observe call first-taken conditional targets without issuing requests.")
     parser.add_argument("--pdip-target-encode", action="store_true",
                         help="Enable variable-width signed line-displacement payload encoding; default is fixed signed 34-bit displacement.")
+    parser.add_argument("--pdip-overflow-extra-entries", type=int, default=0,
+                        help="L1 HBE overflow target table entries (0 disables; maximum 64).")
     parser.add_argument("--pdip-source-virtualization", action="store_true",
                         help="Use a small source-resident PDIP L1 with L2 metadata backing.")
     parser.add_argument("--pdip-local-entries", type=int, default=512,
@@ -158,6 +160,11 @@ def main() -> int:
             parser.error("--pdip-local-entries must be divisible by --pdip-local-assoc")
         if args.pdip_mmio_base is None:
             parser.error("--pdip-mmio-base is required with --pdip-source-virtualization")
+    if args.pdip_overflow_extra_entries < 0 or args.pdip_overflow_extra_entries > 64:
+        parser.error("--pdip-overflow-extra-entries must be in [0, 64]")
+    if args.pdip_overflow_extra_entries and (
+            not args.pdip_source_virtualization or not args.pdip_target_encode):
+        parser.error("--pdip-overflow-extra-entries requires source virtualization and --pdip-target-encode")
     if args.pdip_debug_mode == "branch-events" and (
             configs != ["pdip"] or not args.pdip_debug_db or args.fec_monitor):
         parser.error("--pdip-debug-mode branch-events requires exactly "
@@ -183,6 +190,9 @@ def main() -> int:
                         "--pdip-local-assoc", str(args.pdip_local_assoc),
                         "--pdip-backing-size", args.pdip_backing_size,
                         "--pdip-mmio-base", hex(args.pdip_mmio_base))
+    if args.pdip_overflow_extra_entries:
+        pdip_options = (*pdip_options, "--pdip-overflow-extra-entries",
+                        str(args.pdip_overflow_extra_entries))
     if args.pdip_key_mode != "unified-trigger":
         parser.error("event-trigger baseline requires --pdip-key-mode "
                      "unified-trigger")

@@ -30,6 +30,7 @@
 #include "mem/cache/prefetch/repeat_trigger_filter.hh"
 #include "mem/cache/prefetch/pdip_request_lifecycle.hh"
 #include "mem/cache/prefetch/pdip_buffered_trigger.hh"
+#include "mem/cache/prefetch/pdip_overflow_extra_table.hh"
 #include "mem/cache/prefetch/phr_stability_monitor.hh"
 
 struct sqlite3;
@@ -157,10 +158,8 @@ class PriorityDirectedPrefetcher : public Base
     };
 
     struct Target {
-        // In the raw layout this is a bounded 34-bit virtual line address. In
-        // source-relative mode it is the low targetEncodingBits bits of the
-        // Signed displacement between trigger and target virtual lines. The lookup
-        // trigger supplies the source line during decode.
+        // Signed displacement between trigger and target virtual lines. The
+        // lookup trigger supplies the source line during decode.
         Addr address = 0;
         // Two bits are reserved in the EIP-style destination payload.  PDIP
         // uses this to retain the two most reliable bases at issue time.
@@ -518,6 +517,9 @@ class PriorityDirectedPrefetcher : public Base
                                bool &timely);
     void resolveBufferedTrigger(MissState &miss);
     void issueTargets(Addr trigger, ThreadID tid, o3::FTSeqNum ftn);
+    void issueOverflowExtraTargets(const PdipMetadataKey &key, Addr trigger,
+                                   ThreadID tid, o3::FTSeqNum ftn,
+                                   const FTQState *sourceState);
     void issueEntryTargets(Entry &entry, Addr trigger, ThreadID tid,
                            o3::FTSeqNum ftn,
                            const FTQState *sourceState = nullptr);
@@ -545,6 +547,7 @@ class PriorityDirectedPrefetcher : public Base
                      const BufferedPdipTrigger *buffered = nullptr) const;
     unsigned targetEncodingWidth(Addr source, Addr target) const;
     unsigned targetCapacity(unsigned code_bits) const;
+    void recordOverflowExtraTarget(Addr trigger, Addr target);
     void recordTargetAddressOverflow(bool vaPayload, Addr trigger, Addr target,
                                     Addr physicalLine, int selected);
     uint8_t maxTargetConfidence() const;
@@ -651,6 +654,7 @@ class PriorityDirectedPrefetcher : public Base
     Random::RandomPtr rng;
     std::vector<std::vector<Entry>> table;
     const bool sourceVirtualization;
+    PdipOverflowExtraTable overflowExtraTable;
     unsigned pendingBackingSize;
     unsigned activeBackingSize = 0;
     bool metadataEnabled = true;
@@ -919,6 +923,14 @@ class PriorityDirectedPrefetcher : public Base
         statistics::Scalar targetEncodingConfidenceIncrements;
         statistics::Scalar targetEncodingConfidenceDecrements;
         statistics::Scalar targetEncodingConfidenceInvalidations;
+        statistics::Scalar overflowExtraAccepted;
+        statistics::Scalar overflowExtraUpdated;
+        statistics::Scalar overflowExtraEvicted;
+        statistics::Scalar overflowExtraLookups;
+        statistics::Scalar overflowExtraHits;
+        statistics::Scalar overflowExtraCandidates;
+        statistics::Scalar overflowExtraCapacityAtDump;
+        statistics::Scalar overflowExtraEntriesAtDump;
         statistics::Vector targetEncodingModeEntries;
         statistics::Vector targetEncodingConfidenceByTargetCount;
         statistics::Vector targetEncodingGlobalTargetCount;

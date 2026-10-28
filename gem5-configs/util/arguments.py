@@ -403,6 +403,13 @@ parser.add_argument(
     help="Disable encoded target confidence updates from runtime outcomes.",
 )
 
+parser.add_argument(
+    "--pdip-overflow-extra-entries",
+    type=int,
+    default=0,
+    help="L1 HBE overflow target table entries (0 disables; maximum 64).",
+)
+
 parser.add_argument("--call-cond-monitor", action="store_true",
                     help="Observe call first-taken conditional targets without issuing prefetches.")
 parser.add_argument("--phr-stability-db", default="",

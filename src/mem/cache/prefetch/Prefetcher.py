@@ -943,6 +943,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     target_encoding_issue_all = Param.Bool(
         False, "Issue every stored encoded target without confidence gating"
     )
+    overflow_extra_entries = Param.Unsigned(
+        0, "L1 entries for sampled signed-displacement HBE overflow targets; max 64"
+    )
     row_replacement = Param.String(
         "nru",
         "PDIP row replacement: max-confidence, max-confidence-coverage, sum-confidence, or nru",

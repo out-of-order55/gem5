@@ -241,6 +241,7 @@ board = X86Board(
             args.pdip_target_encoding_usefulness_feedback
         ),
         pdip_target_encoding_issue_all=args.pdip_target_encoding_issue_all,
+        pdip_overflow_extra_entries=args.pdip_overflow_extra_entries,
         pdip_row_replacement=args.pdip_row_replacement,
         pdip_debug_db=args.pdip_debug_db,
         pdip_debug_mode=args.pdip_debug_mode,

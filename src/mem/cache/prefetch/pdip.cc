@@ -144,9 +144,15 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       latency(cyclesToTicks(p.latency)), pfqSize(p.pfq_size), tqSize(p.tq_size),
       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
       sourceVirtualization(p.source_virtualization),
+      overflowExtraTable(p.overflow_extra_entries),
       pendingBackingSize(p.backing_size),
       stats(this)
 {
+    fatal_if(p.overflow_extra_entries > 64,
+             "PDIP overflow extra table is limited to 64 L1 entries");
+    fatal_if(p.overflow_extra_entries &&
+             (!sourceVirtualization || !sourceRelativeTargetEncoding),
+             "PDIP overflow extra table requires source virtualization and HBE");
     fatal_if(sourceVirtualization && (!p.local_assoc ||
         p.local_entries % p.local_assoc),
         "PDIP local entries must be divisible by nonzero associativity");
@@ -1148,6 +1154,8 @@ void
 PriorityDirectedPrefetcher::preDumpStats()
 {
     Base::preDumpStats();
+    stats.overflowExtraCapacityAtDump = overflowExtraTable.getCapacity();
+    stats.overflowExtraEntriesAtDump = overflowExtraTable.size();
     if (sourceVirtualization) {
         virtualStats.pendingAtDump = metadataPending.size();
         virtualStats.writebacksAtDump = metadataWritebacks.size();
@@ -1620,6 +1628,22 @@ PriorityDirectedPrefetcher::recordTargetAddressOverflow(
     stats.targetAddressOverflowDbRows++;
 }
 
+void
+PriorityDirectedPrefetcher::recordOverflowExtraTarget(Addr trigger, Addr target)
+{
+    PdipMetadataKey key = metadataOperationKey;
+    key.source = blockAddress(trigger);
+    const auto result = overflowExtraTable.insert(
+        key, targetLineDisplacement(trigger, target, lBlkSize));
+    using Result = PdipOverflowExtraTable::InsertResult;
+    if (result == Result::Inserted)
+        stats.overflowExtraAccepted++;
+    else if (result == Result::Updated)
+        stats.overflowExtraUpdated++;
+    else if (result == Result::Evicted)
+        stats.overflowExtraEvicted++;
+}
+
 uint8_t
 PriorityDirectedPrefetcher::maxTargetConfidence() const
 {
@@ -1795,6 +1819,8 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
         targetCapacity(targetEncodingWidth(trigger, target)) == 0) {
         recordTargetAddressOverflow(true, trigger, target,
                                     targetPhysicalLine, int(selected));
+        if (selected && overflowExtraTable.getCapacity())
+            recordOverflowExtraTarget(trigger, target);
         return false;
     }
     recordCorrelationObservation(trigger, target);
@@ -2165,6 +2191,11 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         }
         metadataOperationKey = state->metadataKey;
         metadataOperationKey.source = blockAddress(trigger);
+    }
+    issueOverflowExtraTargets(sourceVirtualization ? metadataOperationKey :
+                              metadataKey(trigger, tid),
+                              trigger, tid, ftn, state);
+    if (sourceVirtualization) {
         if (!findMetadata(metadataOperationKey)) {
             if (metadataReplay)
                 return;
@@ -2230,6 +2261,38 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         return;
     }
     issueEntryTargets(*entry, trigger, tid, ftn);
+}
+
+void
+PriorityDirectedPrefetcher::issueOverflowExtraTargets(
+    const PdipMetadataKey &key, Addr trigger, ThreadID tid,
+    o3::FTSeqNum ftn, const FTQState *source_state)
+{
+    if (!overflowExtraTable.getCapacity())
+        return;
+    stats.overflowExtraLookups++;
+    const auto targets = overflowExtraTable.lookup(key);
+    if (targets.empty())
+        return;
+    stats.overflowExtraHits++;
+    const uint64_t window_token = pdipWindowTracker ?
+        pdipWindowTracker->open() : 0;
+    bool window_pending = window_token != 0;
+    size_t issued = 0;
+    for (const auto &target : targets) {
+        if (issued == targetsPerEntry)
+            break;
+        const Addr address = displacedTargetAddress(
+            trigger, target.deltaLines, lBlkSize);
+        stats.overflowExtraCandidates++;
+        stats.candidates++;
+        if (enqueue(address, trigger, address, tid, ftn, 0,
+                    window_pending ? window_token : 0, nullptr, source_state))
+            window_pending = false;
+        ++issued;
+    }
+    if (window_pending)
+        closePdipWindow(window_token);
 }
 
 void
@@ -4639,6 +4702,22 @@ PriorityDirectedPrefetcher::Stats::Stats(statistics::Group *parent)
       ADD_STAT(targetEncodingConfidenceInvalidations,
                statistics::units::Count::get(),
                "Encoded targets invalidated after confidence reaches zero"),
+      ADD_STAT(overflowExtraAccepted, statistics::units::Count::get(),
+               "Sampled HBE overflow targets inserted into the L1 extra table"),
+      ADD_STAT(overflowExtraUpdated, statistics::units::Count::get(),
+               "Repeated sampled HBE overflow targets refreshed in L1"),
+      ADD_STAT(overflowExtraEvicted, statistics::units::Count::get(),
+               "L1 HBE overflow extra-table capacity evictions"),
+      ADD_STAT(overflowExtraLookups, statistics::units::Count::get(),
+               "L1 HBE overflow extra-table lookups"),
+      ADD_STAT(overflowExtraHits, statistics::units::Count::get(),
+               "L1 HBE overflow extra-table lookups with a source match"),
+      ADD_STAT(overflowExtraCandidates, statistics::units::Count::get(),
+               "Overflow extra-table target candidates offered for translation"),
+      ADD_STAT(overflowExtraCapacityAtDump, statistics::units::Count::get(),
+               "Configured L1 HBE overflow extra-table capacity"),
+      ADD_STAT(overflowExtraEntriesAtDump, statistics::units::Count::get(),
+               "Resident L1 HBE overflow extra-table entries at stats dump"),
       ADD_STAT(targetEncodingModeEntries, statistics::units::Count::get(),
                "Live source-relative rows by 1/2/3/4-target encoding mode"),
       ADD_STAT(targetEncodingConfidenceByTargetCount,
