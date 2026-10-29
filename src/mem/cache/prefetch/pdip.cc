@@ -340,7 +340,8 @@ PriorityDirectedPrefetcher::targetCapacity(unsigned code_bits) const
 
 
 void
-PriorityDirectedPrefetcher::recordOverflowExtraTarget(Addr trigger, Addr target)
+PriorityDirectedPrefetcher::recordOverflowExtraTarget(
+    Addr trigger, Addr target, Addr targetPhysicalLine)
 {
     PdipMetadataKey key = metadataOperationKey;
     key.source = blockAddress(trigger);
@@ -356,6 +357,12 @@ PriorityDirectedPrefetcher::recordOverflowExtraTarget(Addr trigger, Addr target)
     else if (result == Result::Deferred)
         stats.overflowExtraDeferred++;
     stats.overflowExtraAged += overflowExtraTable.lastAged();
+    const bool accepted = result != Result::Deferred;
+    debugActiveLifecycleEvent(accepted ? "extra_train_accept" :
+                                          "extra_train_deferred",
+        trigger, target, targetPhysicalLine, true, accepted, false,
+        result == Result::Inserted || result == Result::Evicted,
+        result == Result::Updated);
 }
 
 void
@@ -544,7 +551,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
         recordTargetAddressOverflow(true, trigger, target,
                                     targetPhysicalLine, int(selected));
         if (selected && overflowExtraTable.getCapacity())
-            recordOverflowExtraTarget(trigger, target);
+            recordOverflowExtraTarget(trigger, target, targetPhysicalLine);
         return false;
     }
     recordCorrelationObservation(trigger, target);

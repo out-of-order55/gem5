@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 
@@ -56,6 +57,9 @@ def prepare(args, root):
             c[c.index(policy_flag) + 1] = args.extra_policy
         else:
             c.extend([policy_flag, args.extra_policy])
+        if args.collect_training_db:
+            c.extend(['--pdip-debug-db', str(run / 'pdip.sqlite'),
+                      '--pdip-debug-mode', 'full'])
         task['run'] = str(run)
     write(root / 'commands.json', tasks)
     inputs = json.loads((args.reference / 'inputs/external-inputs.json').read_text())
@@ -71,6 +75,7 @@ def prepare(args, root):
         reference=str(args.reference), jobs=args.jobs, timeout=args.timeout,
         warmup_insts=args.warmup_insts, measurement_insts=args.measurement_insts,
         extra_policy=args.extra_policy,
+        collect_training_db=args.collect_training_db,
         algorithm=('original pair LRU touched on training and all lookup matches; unconditional victim'
                    if args.extra_policy == 'original' else
                    'acceptance-only LRU; request-attributed timely useful2; zero-only victim; one bounded scan'),
@@ -91,6 +96,7 @@ def verify(root, args):
         assert [s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns] == x['identity'], x['path']
     assert args.warmup_insts == p['warmup_insts'] and args.measurement_insts == p['measurement_insts']
     assert args.extra_policy == p.get('extra_policy', 'useful2'), 'policy differs from prepared commands'
+    assert args.collect_training_db == p.get('collect_training_db', False), 'DB collection differs from prepared commands'
     tasks = json.loads((root / 'commands.json').read_text())
     assert len(tasks) == 11 and len({x['workload'] for x in tasks}) == 11
     return tasks
@@ -105,6 +111,17 @@ def check_run(run):
     assert len(blocks) == 2
     cpu = board['processor']['cores'][1]['core']['path']
     command = json.loads((run / 'command.json').read_text())
+    if '--pdip-debug-db' in command:
+        db_path = Path(command[command.index('--pdip-debug-db') + 1])
+        assert db_path.is_file() and db_path.stat().st_size > 0, 'PDIP training DB missing'
+        with sqlite3.connect(f'file:{db_path}?mode=ro', uri=True) as conn:
+            tables = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            assert 'active_lifecycle_events' in tables, 'PDIP lifecycle table missing'
+            accepted = conn.execute(
+                "SELECT COUNT(*) FROM active_lifecycle_events "
+                "WHERE action IN ('train_accept','extra_train_accept')").fetchone()[0]
+            assert accepted > 0, 'no accepted HBE/extra training relations recorded'
     for block, flag in zip(blocks, ['--warmup-insts', '--measurement-insts']):
         expected = int(command[command.index(flag) + 1])
         assert expected <= block[cpu + '.thread_0.numInsts'] <= expected + 12
@@ -171,6 +188,8 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--reference', type=Path, default=REFERENCE)
     parser.add_argument('--extra-policy', '--pdip-overflow-extra-policy', dest='extra_policy', choices=['original', 'useful2'], default='original')
+    parser.add_argument('--collect-training-db', action='store_true',
+                        help='Record accepted HBE and overflow-extra training relations in pdip.sqlite.')
     parser.add_argument('--jobs', type=int, default=16)
     parser.add_argument('--timeout', type=int, default=12000)
     parser.add_argument('--warmup-insts', type=int, default=10_000_000)

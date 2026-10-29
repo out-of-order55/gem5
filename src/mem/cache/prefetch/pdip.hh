@@ -573,7 +573,8 @@ class PriorityDirectedPrefetcher : public Base
                      const BufferedPdipTrigger *buffered = nullptr) const;
     unsigned targetEncodingWidth(Addr source, Addr target) const;
     unsigned targetCapacity(unsigned code_bits) const;
-    void recordOverflowExtraTarget(Addr trigger, Addr target);
+    void recordOverflowExtraTarget(Addr trigger, Addr target,
+                                   Addr targetPhysicalLine);
     void recordOverflowExtraFetch(const o3::DynInstPtr &inst);
     void recordTargetAddressOverflow(bool vaPayload, Addr trigger, Addr target,
                                     Addr physicalLine, int selected);
