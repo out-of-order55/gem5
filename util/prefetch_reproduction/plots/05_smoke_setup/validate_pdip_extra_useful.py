@@ -40,11 +40,19 @@ def validate(run):
             assert get('UsefulAtDump') == (get('UsefulAtReset') +
                 initial * (get('Accepted') + get('Evicted')) +
                 get('UsefulIncrements') - get('Aged'))
-            if replacement:
-                assert replacement == 1 and initial == 2
+            if replacement == 1:
+                assert initial == 2
+                assert pf.get("overflow_extra_policy", "useful2") == "useful2"
                 assert get('IssuedRequests') == get('SelectedTouches') + get('IssuedStale')
                 assert get('IssuedRequests') <= int(block[prefix + 'prefetchMetricsV2.accepted'])
+            elif replacement == 2:
+                assert pf['overflow_extra_policy'] == 'original' and initial == 0
+                assert all(get(k) == 0 for k in ['SelectedTouches', 'IssuedStale',
+                    'Aged', 'Deferred', 'FetchMatches', 'UsefulIncrements',
+                    'UsefulSaturated', 'UsefulStale', 'UsefulAtReset', 'UsefulAtDump'])
+                assert get('IssuedRequests') <= int(block[prefix + 'prefetchMetricsV2.accepted'])
             else:
+                assert replacement == 0
                 assert get('SelectedTouches') == get('Candidates')
             assert get('Hits') <= get('Lookups')
             assert get('Candidates') <= pf['targets_per_entry'] * get('Hits')

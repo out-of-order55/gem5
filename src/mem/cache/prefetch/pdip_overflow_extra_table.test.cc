@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 */
 
 #include <gtest/gtest.h>
+#include <utility>
 
 #include "mem/cache/prefetch/pdip_overflow_extra_table.hh"
 #include "mem/cache/prefetch/pdip_target_encoding.hh"
@@ -9,8 +10,107 @@
 namespace gem5::prefetch
 {
 
+TEST(PdipOverflowExtraOriginalTest, DefaultIsOriginalAndEvictsImmediately)
+{
+    PdipOverflowExtraTable table(1);
+    const PdipMetadataKey a{0x1000, 1, 2, false};
+    const PdipMetadataKey b{0x2000, 1, 2, false};
+    EXPECT_FALSE(table.usesUseful2());
+    EXPECT_EQ(table.initialUseful(), 0U);
+    table.insert(a, 8);
+    const auto target = table.lookup(a).front();
+    const PdipOverflowExtraTable::Token origin{a, 8, target.generation};
+    EXPECT_EQ(table.reward(origin), PdipOverflowExtraTable::RewardResult::Stale);
+    EXPECT_EQ(table.usefulSum(), 0U);
+    EXPECT_EQ(table.insert(b, 16), PdipOverflowExtraTable::InsertResult::Evicted);
+    EXPECT_EQ(table.lastAged(), 0U);
+    EXPECT_TRUE(table.lookup(a).empty());
+}
+
+TEST(PdipOverflowExtraOriginalTest, RetrainingTouchesButAcceptanceDoesNot)
+{
+    PdipOverflowExtraTable table(2);
+    const PdipMetadataKey key{0x1000, 1, 2, false};
+    table.insert(key, 8);
+    table.insert(key, 16);
+    table.insert(key, 8);
+    const auto targets = table.lookup(key);
+    ASSERT_EQ(targets.size(), 2U);
+    EXPECT_EQ(targets[0].deltaLines, 8U);
+    EXPECT_FALSE(table.touch({key, 16, targets[1].generation}));
+    EXPECT_EQ(table.lookup(key)[0].deltaLines, 8U);
+}
+
+TEST(PdipOverflowExtraOriginalTest, LookupTouchesAllPairsAndPreservesOrder)
+{
+    PdipOverflowExtraTable table(4);
+    const PdipMetadataKey a{0x1000, 1, 2, false};
+    const PdipMetadataKey b{0x2000, 1, 2, false};
+    const PdipMetadataKey c{0x3000, 1, 2, false};
+    table.insert(a, 8); table.insert(a, 16); table.insert(a, 24);
+    table.insert(b, 32);
+    const auto targets = table.lookup(a);
+    ASSERT_EQ(targets.size(), 3U);
+    EXPECT_EQ(targets[0].deltaLines, 24U);
+    EXPECT_EQ(targets[1].deltaLines, 16U);
+    EXPECT_EQ(targets[2].deltaLines, 8U);
+    // Even the last match, beyond a two-target issue limit, was touched.
+    EXPECT_EQ(table.insert(c, 40), PdipOverflowExtraTable::InsertResult::Evicted);
+    EXPECT_TRUE(table.lookup(b).empty());
+    EXPECT_EQ(table.lookup(a).size(), 3U);
+}
+
+TEST(PdipOverflowExtraOriginalTest, MatchesHistoricalTrainingLookupSequence)
+{
+    // Reference model of the original MRU-to-LRU pair list, independent of
+    // generation tracking and the useful2 path.
+    for (unsigned capacity : {0U, 1U, 4U, 64U}) {
+        PdipOverflowExtraTable table(capacity);
+        std::vector<std::pair<PdipMetadataKey, uint64_t>> reference;
+        uint32_t state = 781;
+        auto next = [&state]() { state = state * 1664525U + 1013904223U; return state; };
+        for (unsigned step = 0; step < 4000; ++step) {
+            const PdipMetadataKey key{(next() % 19) * 64, next() % 3,
+                                      uint16_t(next() % 2), false};
+            const uint64_t delta = (next() % 7) + 1;
+            if (next() & 8) {
+                using Result = PdipOverflowExtraTable::InsertResult;
+                Result expected = Result::Disabled;
+                if (capacity) {
+                    const auto pair = std::make_pair(key, delta);
+                    const auto found = std::find(reference.begin(), reference.end(), pair);
+                    if (found != reference.end()) {
+                        expected = Result::Updated;
+                        reference.erase(found);
+                    } else if (reference.size() == capacity) {
+                        expected = Result::Evicted;
+                        reference.pop_back();
+                    } else {
+                        expected = Result::Inserted;
+                    }
+                    reference.insert(reference.begin(), pair);
+                }
+                EXPECT_EQ(table.insert(key, delta), expected);
+            } else {
+                std::vector<std::pair<PdipMetadataKey, uint64_t>> hits, rest;
+                for (const auto &pair : reference)
+                    (pair.first == key ? hits : rest).push_back(pair);
+                const auto actual = table.lookup(key);
+                ASSERT_EQ(actual.size(), hits.size());
+                for (size_t i = 0; i < hits.size(); ++i)
+                    EXPECT_EQ(actual[i].deltaLines, hits[i].second);
+                hits.insert(hits.end(), rest.begin(), rest.end());
+                reference = hits;
+            }
+            EXPECT_EQ(table.size(), reference.size());
+            EXPECT_EQ(table.usefulSum(), 0U);
+            EXPECT_EQ(table.lastAged(), 0U);
+        }
+    }
+}
+
 static PdipOverflowExtraTable::Token
-token(const PdipOverflowExtraTable &table, const PdipMetadataKey &key,
+token(PdipOverflowExtraTable &table, const PdipMetadataKey &key,
        uint64_t delta)
 {
     for (const auto &target : table.lookup(key))
@@ -22,7 +122,7 @@ token(const PdipOverflowExtraTable &table, const PdipMetadataKey &key,
 
 TEST(PdipOverflowExtraTableTest, CapacityAndLru)
 {
-    PdipOverflowExtraTable table(2);
+    PdipOverflowExtraTable table(2, true);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     const PdipMetadataKey b{0x2000, 1, 2, false};
     const PdipMetadataKey c{0x3000, 1, 2, false};
@@ -43,7 +143,7 @@ TEST(PdipOverflowExtraTableTest, CapacityAndLru)
 
 TEST(PdipOverflowExtraTableTest, IsolatesAddressSpacesAndContexts)
 {
-    PdipOverflowExtraTable table(64);
+    PdipOverflowExtraTable table(64, true);
     const PdipMetadataKey first{0x1000, 1, 2, false};
     const PdipMetadataKey other_space{0x1000, 3, 2, false};
     const PdipMetadataKey other_context{0x1000, 1, 4, false};
@@ -64,7 +164,7 @@ TEST(PdipOverflowExtraTableTest, DeduplicatesAndDisabledCapacity)
     EXPECT_EQ(disabled.insert(key, 8),
               PdipOverflowExtraTable::InsertResult::Disabled);
 
-    PdipOverflowExtraTable table(64);
+    PdipOverflowExtraTable table(64, true);
     EXPECT_EQ(table.insert(key, 8),
               PdipOverflowExtraTable::InsertResult::Inserted);
     EXPECT_EQ(table.insert(key, 8),
@@ -74,7 +174,7 @@ TEST(PdipOverflowExtraTableTest, DeduplicatesAndDisabledCapacity)
 
 TEST(PdipOverflowExtraTableTest, LookupReturnsMostRecentTargetsFirst)
 {
-    PdipOverflowExtraTable table(4);
+    PdipOverflowExtraTable table(4, true);
     const PdipMetadataKey key{0x1000, 1, 2, false};
     table.insert(key, 8);
     table.insert(key, 16);
@@ -91,7 +191,7 @@ TEST(PdipOverflowExtraTableTest, LookupReturnsMostRecentTargetsFirst)
 
 TEST(PdipOverflowExtraTableTest, LookupIsReadOnlyAndOnlySelectedTargetsTouch)
 {
-    PdipOverflowExtraTable table(4);
+    PdipOverflowExtraTable table(4, true);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     const PdipMetadataKey b{0x2000, 1, 2, false};
     const PdipMetadataKey c{0x3000, 1, 2, false};
@@ -114,7 +214,7 @@ TEST(PdipOverflowExtraTableTest, LookupIsReadOnlyAndOnlySelectedTargetsTouch)
 
 TEST(PdipOverflowExtraTableTest, ReadOnlyLookupCannotSaveItsTarget)
 {
-    PdipOverflowExtraTable table(2);
+    PdipOverflowExtraTable table(2, true);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     const PdipMetadataKey b{0x2000, 1, 2, false};
     const PdipMetadataKey c{0x3000, 1, 2, false};
@@ -129,7 +229,7 @@ TEST(PdipOverflowExtraTableTest, ReadOnlyLookupCannotSaveItsTarget)
 
 TEST(PdipOverflowExtraTableTest, RewardSaturatesAndProtectedVictimOnlyAges)
 {
-    PdipOverflowExtraTable table(1);
+    PdipOverflowExtraTable table(1, true);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     const PdipMetadataKey b{0x2000, 1, 2, false};
     table.insert(a, uint64_t(-17));
@@ -157,7 +257,7 @@ TEST(PdipOverflowExtraTableTest, RewardSaturatesAndProtectedVictimOnlyAges)
 
 TEST(PdipOverflowExtraTableTest, AllProtectedMakesExactlyOnePass)
 {
-    PdipOverflowExtraTable table(2);
+    PdipOverflowExtraTable table(2, true);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     const PdipMetadataKey b{0x2000, 1, 2, false};
     const PdipMetadataKey c{0x3000, 1, 2, false};
@@ -177,7 +277,7 @@ TEST(PdipOverflowExtraTableTest, AllProtectedMakesExactlyOnePass)
 TEST(PdipOverflowExtraTableTest, OnlyOriginalPairGenerationReceivesReward)
 {
     using Result = PdipOverflowExtraTable::RewardResult;
-    PdipOverflowExtraTable table(8);
+    PdipOverflowExtraTable table(8, true);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     const PdipMetadataKey b{0x1800, 1, 2, false};
     auto other = a; other.addressSpace = 3;
@@ -197,7 +297,7 @@ TEST(PdipOverflowExtraTableTest, OnlyOriginalPairGenerationReceivesReward)
 TEST(PdipOverflowExtraTableTest, ReinsertedIdenticalPairRejectsOldRequest)
 {
     using Result = PdipOverflowExtraTable::RewardResult;
-    PdipOverflowExtraTable table(1);
+    PdipOverflowExtraTable table(1, true);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     const PdipMetadataKey b{0x1800, 1, 2, false};
     table.insert(a, 64);
@@ -219,7 +319,7 @@ TEST(PdipOverflowExtraTableTest, OnlyTimelyExtraRequestCanProduceReward)
     struct Info { PdipOverflowExtraTable::Token extraToken; };
     using Lifecycle = PdipRequestLifecycle<Info>;
     using Outcome = Lifecycle::Outcome;
-    PdipOverflowExtraTable table(2);
+    PdipOverflowExtraTable table(2, true);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     table.insert(a, 64);
     const auto origin = token(table, a, 64);
@@ -257,7 +357,7 @@ TEST(PdipOverflowExtraTableTest, OnlyTimelyExtraRequestCanProduceReward)
 
 TEST(PdipOverflowExtraTableTest, ScanAgesProtectedLruAndUsesNextZeroVictim)
 {
-    PdipOverflowExtraTable table(3);
+    PdipOverflowExtraTable table(3, true);
     const PdipMetadataKey a{0x1000, 1, 2, false};
     const PdipMetadataKey b{0x2000, 1, 2, false};
     const PdipMetadataKey c{0x3000, 1, 2, false};
@@ -276,7 +376,7 @@ TEST(PdipOverflowExtraTableTest, ScanAgesProtectedLruAndUsesNextZeroVictim)
 
 TEST(PdipOverflowExtraTableTest, RetrainingAndUsefulRewardDoNotTouchLru)
 {
-    PdipOverflowExtraTable table(4);
+    PdipOverflowExtraTable table(4, true);
     const PdipMetadataKey key{0x1000, 1, 2, false};
     table.insert(key, 8); table.insert(key, 16);
     const auto original = token(table, key, 8);

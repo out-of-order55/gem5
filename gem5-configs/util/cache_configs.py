@@ -153,6 +153,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_target_encoding_usefulness_feedback=False,
         pdip_target_encoding_issue_all=False,
         pdip_overflow_extra_entries=0,
+        pdip_overflow_extra_policy="original",
         pdip_source_virtualization=False,
         # The logical baseline remains 512x8; virtualization keeps only this
         # small source-resident L1 copy and backs records in the L2.
@@ -219,6 +220,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_mmio_base = pdip_mmio_base
         self._pdip_target_encoding_issue_all = pdip_target_encoding_issue_all
         self._pdip_overflow_extra_entries = pdip_overflow_extra_entries
+        self._pdip_overflow_extra_policy = pdip_overflow_extra_policy
         self._pdip_row_replacement = pdip_row_replacement
         self._pdip_debug_db = pdip_debug_db
         self._pdip_debug_mode = pdip_debug_mode
@@ -407,6 +409,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         backing_size=self._pdip_backing_size,
                         target_encoding_issue_all=self._pdip_target_encoding_issue_all,
                         overflow_extra_entries=self._pdip_overflow_extra_entries,
+                        overflow_extra_policy=self._pdip_overflow_extra_policy,
                         row_replacement=self._pdip_row_replacement,
                         pdip_debug_db=(
                             f"{self._pdip_debug_db}.core{i}"

@@ -410,6 +410,12 @@ parser.add_argument(
     help="L1 HBE overflow target table entries (0 disables; maximum 64).",
 )
 
+parser.add_argument(
+    "--pdip-overflow-extra-policy", choices=["original", "useful2"],
+    default="original",
+    help="Extra replacement policy: original training/lookup LRU (default), or useful2.",
+)
+
 parser.add_argument("--call-cond-monitor", action="store_true",
                     help="Observe call first-taken conditional targets without issuing prefetches.")
 parser.add_argument("--phr-stability-db", default="",

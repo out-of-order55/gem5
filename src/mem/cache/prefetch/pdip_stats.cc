@@ -1015,8 +1015,9 @@ PriorityDirectedPrefetcher::preDumpStats()
 {
     Base::preDumpStats();
     stats.overflowExtraFeedbackVersion = 2;
-    stats.overflowExtraReplacementVersion = 1;
-    stats.overflowExtraInitialUseful = PdipOverflowExtraTable::InitialUseful;
+    stats.overflowExtraReplacementVersion =
+        overflowExtraTable.usesUseful2() ? 1 : 2;
+    stats.overflowExtraInitialUseful = overflowExtraTable.initialUseful();
     stats.overflowExtraCapacityAtDump = overflowExtraTable.getCapacity();
     stats.overflowExtraEntriesAtDump = overflowExtraTable.size();
     stats.overflowExtraUsefulAtReset = overflowExtraUsefulAtReset;
@@ -2236,9 +2237,9 @@ PdipStats::PdipStats(statistics::Group *parent)
       ADD_STAT(overflowExtraAccepted, statistics::units::Count::get(),
                "Sampled HBE overflow targets inserted into the L1 extra table"),
       ADD_STAT(overflowExtraUpdated, statistics::units::Count::get(),
-               "Repeated sampled HBE overflow targets found without LRU touch or useful credit"),
+               "Repeated sampled HBE overflow pairs; only original policy refreshes LRU"),
       ADD_STAT(overflowExtraEvicted, statistics::units::Count::get(),
-               "L1 HBE overflow extra-table zero-useful victims replaced"),
+               "L1 HBE extra victims replaced: LRU in original, zero-useful in useful2"),
       ADD_STAT(overflowExtraDeferred, statistics::units::Count::get(),
                "Admissions deferred after one pass found no initially zero-useful victim"),
       ADD_STAT(overflowExtraAged, statistics::units::Count::get(),
@@ -2250,7 +2251,7 @@ PdipStats::PdipStats(statistics::Group *parent)
       ADD_STAT(overflowExtraIssuedStale, statistics::units::Count::get(),
                "Accepted extra requests whose original pair generation is no longer resident"),
       ADD_STAT(overflowExtraReplacementVersion, statistics::units::Count::get(),
-               "Replacement semantics: 1=initial useful two, acceptance-only LRU touches"),
+               "Replacement semantics: 1=useful2 acceptance-only LRU, 2=original training/lookup LRU"),
       ADD_STAT(overflowExtraInitialUseful, statistics::units::Count::get(),
                "Useful counter assigned to newly inserted extra pairs"),
       ADD_STAT(overflowExtraFetchMatches, statistics::units::Count::get(),

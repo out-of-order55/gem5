@@ -15,6 +15,7 @@ p.add_argument('--max-ticks', type=int, default=2_000_000_000)
 p.add_argument('--local-entries', type=int, default=64)
 p.add_argument('--backing-size', default='40KiB')
 p.add_argument('--overflow-extra-entries', type=int, default=0)
+p.add_argument('--overflow-extra-policy', choices=['original', 'useful2'], default='original')
 p.add_argument('--payload-bits', type=int, default=60)
 p.add_argument('--with-fdip', action='store_true',
                help='Exercise shared-cache ownership with FDIP plus PDIP')
@@ -45,6 +46,7 @@ pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=a.pdip_mode =
     pdip_debug_db=a.pdip_debug_db, target_encoding_payload_bits=a.payload_bits,
     target_encoding_confidence_bits=2 if a.pdip_mode in ('encoded', 'virtualized') else 0, buffered_trigger_training=a.pdip_mode != 'event',
     overflow_extra_entries=a.overflow_extra_entries,
+    overflow_extra_policy=a.overflow_extra_policy,
     buffered_trigger_entries=6, pdip_key_mode='unified-trigger',
     training_probability=100, cache_snoop=True)
 children = [pdip]

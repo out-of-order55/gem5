@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paired HBE versus HBE+useful2 extra64 short tests using the existing runner."""
+"""Paired HBE versus HBE+selectable extra64 short tests using the existing runner."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -49,6 +49,7 @@ def verify(root, args):
         s = Path(x['path']).stat()
         assert [s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns] == x['identity'], x['path']
     assert args.warmup_insts == p['warmup_insts'] and args.measurement_insts == p['measurement_insts']
+    assert args.extra_policy == p.get('extra_policy', 'useful2')
     tasks = json.loads((root / 'commands.json').read_text())
     assert len(tasks) == 22 and len({(x['workload'], x['arm']) for x in tasks}) == 22
     return tasks
@@ -163,7 +164,7 @@ def analyze(root, tasks, args):
     ax.bar(labels, values, color=['#267a4b' if x >= 0 else '#b94436' for x in values])
     ax.axhline(0, color='black', linewidth=0.7)
     ax.set_ylabel('IPC change vs HBE (%)')
-    ax.set_title('HBE + extra64 (target LRU + useful2) vs HBE; 1M warmup + 10M ROI')
+    ax.set_title('HBE + extra64 vs HBE; 1M warmup + 10M ROI')
     ax.tick_params(axis='x', labelrotation=45)
     for ext in ['png', 'pdf']:
         fig.savefig(root / ('comparison.' + ext), dpi=170)
@@ -175,6 +176,7 @@ def main():
     p.add_argument('action', choices=['prepare', 'run', 'analyze'])
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--reference', type=Path, default=base.REFERENCE)
+    p.add_argument('--extra-policy', '--pdip-overflow-extra-policy', dest='extra_policy', choices=['original', 'useful2'], default='original')
     p.add_argument('--jobs', type=int, default=16)
     p.add_argument('--timeout', type=int, default=12000)
     p.add_argument('--warmup-insts', type=int, default=1_000_000)

@@ -45,8 +45,9 @@ def validate_fs(run):
     assert not hierarchy.get('mmucaches') and not hierarchy.get('mmubuses')
     rows = validate(run)
     assert all(x['FeedbackVersion'] == 2 for x in rows)
-    assert all(x['ReplacementVersion'] == 1 and x['InitialUseful'] == 2 for x in rows)
-    assert any(x['UsefulIncrements'] > 0 for x in rows)
+    assert all((x['ReplacementVersion'], x['InitialUseful']) in [(1, 2), (2, 0)] for x in rows)
+    if rows[0]['ReplacementVersion'] == 1:
+        assert any(x['UsefulIncrements'] > 0 for x in rows)
     metrics = []
     for stats in stats_blocks(run / 'stats.txt'):
         core = config['processor']['cores'][1]['core']
@@ -87,7 +88,7 @@ def validate_fs(run):
     return result
 
 
-def run_case(root, binary, workload, name, entries, combined=False, reset=False):
+def run_case(root, binary, workload, name, entries, combined=False, reset=False, policy='original'):
     run = root / name
     run.mkdir()
     script = 'pdip_extra_useful_reset_smoke.py' if reset else 'pdip_source_virtualization_smoke.py'
@@ -95,6 +96,8 @@ def run_case(root, binary, workload, name, entries, combined=False, reset=False)
                '--binary', str(workload), '--overflow-extra-entries', str(entries),
                '--payload-bits', '12',
                '--max-ticks', '2000000000', '--pdip-debug-db', str(run / 'pdip.sqlite')]
+    if policy != 'original':
+        command.extend(['--overflow-extra-policy', policy])
     if combined:
         command.append('--with-fdip')
     write(run / 'command.json', command)
@@ -113,16 +116,19 @@ def run_case(root, binary, workload, name, entries, combined=False, reset=False)
     assert not any(x in text for x in ['fatal:', 'panic:', 'Traceback'])
     rows = validate(run)
     assert all(x['FeedbackVersion'] == 2 for x in rows)
-    assert all(x['ReplacementVersion'] == 1 and x['InitialUseful'] == 2 for x in rows)
+    expected = (1, 2) if policy == 'useful2' else (2, 0)
+    assert all((x['ReplacementVersion'], x['InitialUseful']) == expected for x in rows)
     if entries:
         assert any(x['IssuedRequests'] > 0 for x in rows)
-        assert any(x['SelectedTouches'] > 0 for x in rows)
+        if policy == 'useful2':
+            assert any(x['SelectedTouches'] > 0 for x in rows)
     if name == 'extra64':
         assert sum(x['UsefulIncrements'] for x in rows) > 0
     config = json.loads((run / 'config.json').read_text())
     pf = config['system']['cpu']['icache']['prefetcher']
     children = pf['prefetchers'] if combined else [pf]
     assert sum(x['type'] == 'FetchDirectedPrefetcher' for x in children) == int(combined)
+    assert all(pdip['overflow_extra_policy'] == policy for pdip in objects(config))
     metrics = []
     for index, stats in enumerate(stats_blocks(run / 'stats.txt')):
         counts = {}
@@ -165,10 +171,12 @@ def main():
         started_at=datetime.now().astimezone().isoformat(),
         binary_sha256=digest(binary), workload_sha256=digest(workload),
         source_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip(),
-        scope='six bounded SE tests, max 1M instructions / 2e9 ticks, timeout 120s, jobs 4; no formal performance claims'))
+        scope='twelve bounded SE tests, default original and explicit useful2, max 1M instructions / 2e9 ticks, timeout 120s, jobs 4; no formal performance claims'))
     cases = [('extra0', 0, False, False), ('extra1', 1, False, False),
              ('extra64', 64, False, False), ('reset-extra1', 1, False, True),
              ('combined-extra0', 0, True, False), ('combined-extra64', 64, True, False)]
+    cases = [(*case, 'useful2') for case in cases] + [
+        ('original-' + case[0], *case[1:], 'original') for case in cases]
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(lambda c: run_case(root, binary, workload, *c), cases))
     write(root / 'validation.json', dict(passed=True, complete=len(results), total=len(cases),

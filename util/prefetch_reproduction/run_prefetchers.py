@@ -92,6 +92,8 @@ def main() -> int:
                         help="Enable variable-width signed line-displacement payload encoding; default is fixed signed 34-bit displacement.")
     parser.add_argument("--pdip-overflow-extra-entries", type=int, default=0,
                         help="L1 HBE overflow target table entries (0 disables; maximum 64).")
+    parser.add_argument("--pdip-overflow-extra-policy", choices=["original", "useful2"],
+                        default="original", help="Extra policy (default: original).")
     parser.add_argument("--pdip-source-virtualization", action="store_true",
                         help="Use a small source-resident PDIP L1 with L2 metadata backing.")
     parser.add_argument("--pdip-local-entries", type=int, default=512,
@@ -193,6 +195,8 @@ def main() -> int:
     if args.pdip_overflow_extra_entries:
         pdip_options = (*pdip_options, "--pdip-overflow-extra-entries",
                         str(args.pdip_overflow_extra_entries))
+    pdip_options = (*pdip_options, "--pdip-overflow-extra-policy",
+                    args.pdip_overflow_extra_policy)
     if args.pdip_key_mode != "unified-trigger":
         parser.error("event-trigger baseline requires --pdip-key-mode "
                      "unified-trigger")

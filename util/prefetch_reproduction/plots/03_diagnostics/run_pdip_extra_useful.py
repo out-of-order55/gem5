@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reuse the known eleven HBE commands with a frozen useful/LRU binary."""
+"""Reuse the known eleven HBE commands with selectable extra replacement."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -51,6 +51,11 @@ def prepare(args, root):
         assert '--disable-ptw-cache' in c and '--ptw-cache-size' not in c
         assert '--pdip-debug-db' not in c
         assert c[c.index('--pdip-overflow-extra-entries') + 1] == '64'
+        policy_flag = '--pdip-overflow-extra-policy'
+        if policy_flag in c:
+            c[c.index(policy_flag) + 1] = args.extra_policy
+        else:
+            c.extend([policy_flag, args.extra_policy])
         task['run'] = str(run)
     write(root / 'commands.json', tasks)
     inputs = json.loads((args.reference / 'inputs/external-inputs.json').read_text())
@@ -65,10 +70,14 @@ def prepare(args, root):
         source_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip(),
         reference=str(args.reference), jobs=args.jobs, timeout=args.timeout,
         warmup_insts=args.warmup_insts, measurement_insts=args.measurement_insts,
-        algorithm='target-level LRU touched only on cache acceptance; request-attributed timely extra first-Fetch useful2; zero-only victim; one bounded scan',
+        extra_policy=args.extra_policy,
+        algorithm=('original pair LRU touched on training and all lookup matches; unconditional victim'
+                   if args.extra_policy == 'original' else
+                   'acceptance-only LRU; request-attributed timely useful2; zero-only victim; one bounded scan'),
         extra_feedback_version=2,
-        extra_replacement_version=1,
-        counter_initial=2, counter_saturation=3, formal_started=False))
+        extra_replacement_version=2 if args.extra_policy == 'original' else 1,
+        counter_initial=0 if args.extra_policy == 'original' else 2,
+        counter_saturation=0 if args.extra_policy == 'original' else 3, formal_started=False))
 
 
 def verify(root, args):
@@ -81,6 +90,7 @@ def verify(root, args):
         s = Path(x['path']).stat()
         assert [s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns] == x['identity'], x['path']
     assert args.warmup_insts == p['warmup_insts'] and args.measurement_insts == p['measurement_insts']
+    assert args.extra_policy == p.get('extra_policy', 'useful2'), 'policy differs from prepared commands'
     tasks = json.loads((root / 'commands.json').read_text())
     assert len(tasks) == 11 and len({x['workload'] for x in tasks}) == 11
     return tasks
@@ -89,7 +99,7 @@ def verify(root, args):
 def check_run(run):
     rows = validate(run)
     assert all(x['FeedbackVersion'] == 2 for x in rows), 'requires request-attributed extra feedback binary'
-    assert all(x['ReplacementVersion'] == 1 and x['InitialUseful'] == 2 for x in rows)
+    assert all((x['ReplacementVersion'], x['InitialUseful']) in [(1, 2), (2, 0)] for x in rows)
     board = json.loads((run / 'config.json').read_text())['board']
     blocks = common.stats_blocks(run / 'stats.txt')
     assert len(blocks) == 2
@@ -105,6 +115,8 @@ def check_run(run):
             assert core['core']['mmu'][side]['walker']['port']['peer'].startswith(hierarchy['l2buses'][index]['path'] + '.')
         pf = hierarchy['l1icaches'][index]['prefetcher']['prefetchers'][1]
         assert pf['overflow_extra_entries'] == 64 and pf['source_virtualization']
+        if '--pdip-overflow-extra-policy' in command:
+            assert pf['overflow_extra_policy'] == command[command.index('--pdip-overflow-extra-policy') + 1]
         assert pf['buffered_trigger_training'] and not pf['event_trigger_training']
         assert pf['source_relative_target_encoding'] and pf['target_encoding_payload_bits'] == 60
     log = (run / 'gem5.log').read_text(errors='replace')
@@ -158,6 +170,7 @@ def main():
     parser.add_argument('action', choices=['prepare', 'dry-run', 'run'])
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--reference', type=Path, default=REFERENCE)
+    parser.add_argument('--extra-policy', '--pdip-overflow-extra-policy', dest='extra_policy', choices=['original', 'useful2'], default='original')
     parser.add_argument('--jobs', type=int, default=16)
     parser.add_argument('--timeout', type=int, default=12000)
     parser.add_argument('--warmup-insts', type=int, default=10_000_000)

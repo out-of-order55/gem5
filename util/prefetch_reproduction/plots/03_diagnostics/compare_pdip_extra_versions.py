@@ -9,6 +9,26 @@ from pathlib import Path
 import run_pdip_extra_useful as base
 
 
+def without_extra_policy(value):
+    """Compare shared settings while reporting the selected policy separately."""
+    if isinstance(value, dict):
+        return {k: without_extra_policy(v) for k, v in value.items()
+                if k != 'overflow_extra_policy'}
+    if isinstance(value, list):
+        return [without_extra_policy(v) for v in value]
+    return value
+
+
+def without_policy_option(command):
+    result = command.copy()
+    flag = '--pdip-overflow-extra-policy'
+    if flag in result:
+        index = result.index(flag)
+        assert result[index + 1] in ['original', 'useful2']
+        del result[index:index + 2]
+    return result
+
+
 def read_run(task, is_new):
     run = Path(task['run'])
     log = (run / 'gem5.log').read_text(errors='replace')
@@ -72,13 +92,15 @@ def main():
         oc, nc = old['command'].copy(), new['command'].copy()
         oc[0] = nc[0] = 'BINARY'
         oc[1] = nc[1] = 'OUTDIR'
-        assert oc == nc
+        assert without_policy_option(oc) == without_policy_option(nc)
         ob, old_counts = read_run(old, False)
         nb, new_counts = read_run(new, True)
         assert ob['processor'] == nb['processor']
         for index in range(len(ob['cache_hierarchy']['l1icaches'])):
-            assert ob['cache_hierarchy']['l1icaches'][index]['prefetcher'] == nb['cache_hierarchy']['l1icaches'][index]['prefetcher']
+            assert without_extra_policy(ob['cache_hierarchy']['l1icaches'][index]['prefetcher']) == without_extra_policy(nb['cache_hierarchy']['l1icaches'][index]['prefetcher'])
         row = dict(workload=new['workload'], sid=new['sid'])
+        row['old_extra_policy'] = ob['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1].get('overflow_extra_policy', 'original')
+        row['new_extra_policy'] = nb['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1].get('overflow_extra_policy', 'useful2')
         row.update({'old_' + key: value for key, value in old_counts.items()})
         row.update({'new_' + key: value for key, value in new_counts.items()})
         row['ipc_change_pct'] = 100 * (new_counts['ipc'] / old_counts['ipc'] - 1)
@@ -99,7 +121,7 @@ def main():
                   old_root=str(args.old.resolve()), new_root=str(args.new.resolve()),
                   old_binary_sha256=json.loads((args.old / 'provenance.json').read_text())['binary_sha256'],
                   new_binary_sha256=json.loads((args.new / 'provenance.json').read_text())['binary_sha256'],
-                  checks='Matched commands except binary/outdir; matched frozen inputs, CPU and prefetch parameters; final ROI block; completion and admission/useful closures',
+                  checks='Matched commands except binary/outdir/extra policy; policy reported separately; matched frozen inputs, CPU and shared prefetch parameters; final ROI block; completion and admission/useful closures',
                   limits='Partial per-workload version comparison; no aggregate or GeoMean. Different binaries include replacement changes and statistics refactors; no isolated attribution to LRU or useful alone.',
                   analyzer_sha256=base.digest(Path(__file__)))
     base.write(args.out / 'comparison.json', report)

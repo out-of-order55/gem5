@@ -33,12 +33,14 @@ class PdipOverflowExtraTable
     enum class InsertResult { Disabled, Inserted, Updated, Evicted, Deferred };
     enum class RewardResult { Stale, Incremented, Saturated };
 
-    explicit PdipOverflowExtraTable(unsigned capacity = 0)
-      : capacity(std::min(capacity, 64U))
+    explicit PdipOverflowExtraTable(unsigned capacity = 0, bool useful2 = false)
+      : capacity(std::min(capacity, 64U)), useful2(useful2)
     {}
 
     unsigned size() const { return entries.size(); }
     unsigned getCapacity() const { return capacity; }
+    bool usesUseful2() const { return useful2; }
+    unsigned initialUseful() const { return useful2 ? InitialUseful : 0; }
     unsigned lastAged() const { return agedOnLastInsert; }
     unsigned usefulSum() const
     {
@@ -58,11 +60,15 @@ class PdipOverflowExtraTable
                 return entry.key == key && entry.target.deltaLines == delta_lines;
             });
         if (found != entries.end()) {
-            // Training recurrence is not a prefetch issue: preserve recency.
+            if (!useful2)
+                entries.splice(entries.begin(), entries, found);
+            // Useful2 ignores training recency; original refreshes it above.
             return InsertResult::Updated;
         }
         const bool evicted = entries.size() == capacity;
-        if (evicted) {
+        if (evicted && !useful2) {
+            entries.pop_back();
+        } else if (evicted) {
             // One bounded LRU-to-MRU pass per admission. A protected entry
             // gets one decrement, never an immediate decrement-and-evict.
             auto victim = entries.end();
@@ -80,21 +86,33 @@ class PdipOverflowExtraTable
             entries.erase(victim);
         }
         assert(nextGeneration != UINT64_MAX);
-        entries.push_front({key, {delta_lines, ++nextGeneration}, InitialUseful});
+        entries.push_front({key, {delta_lines, ++nextGeneration},
+                            uint8_t(initialUseful())});
         return evicted ? InsertResult::Evicted : InsertResult::Inserted;
     }
 
-    std::vector<Target> lookup(const PdipMetadataKey &key) const
+    std::vector<Target> lookup(const PdipMetadataKey &key)
     {
         std::vector<Target> matches;
-        for (const auto &entry : entries)
-            if (entry.key == key)
-                matches.push_back(entry.target);
+        std::vector<std::list<Entry>::iterator> hit_entries;
+        for (auto it = entries.begin(); it != entries.end(); ++it) {
+            if (it->key == key) {
+                matches.push_back(it->target);
+                if (!useful2)
+                    hit_entries.push_back(it);
+            }
+        }
+        // Original policy touches every matching pair, preserving their order,
+        // including targets beyond the caller's issue limit.
+        for (auto it = hit_entries.rbegin(); it != hit_entries.rend(); ++it)
+            entries.splice(entries.begin(), entries, *it);
         return matches;
     }
 
     bool touch(const Token &token)
     {
+        if (!useful2)
+            return false;
         for (auto it = entries.begin(); it != entries.end(); ++it) {
             if (matches(*it, token)) {
                 entries.splice(entries.begin(), entries, it);
@@ -106,6 +124,8 @@ class PdipOverflowExtraTable
 
     RewardResult reward(const Token &token)
     {
+        if (!useful2)
+            return RewardResult::Stale;
         for (auto it = entries.begin(); it != entries.end(); ++it) {
             if (!matches(*it, token))
                 continue;
@@ -133,6 +153,7 @@ class PdipOverflowExtraTable
     }
 
     const unsigned capacity;
+    const bool useful2;
     std::list<Entry> entries;
     unsigned agedOnLastInsert = 0;
     uint64_t nextGeneration = 0;

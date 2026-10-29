@@ -70,10 +70,14 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       latency(cyclesToTicks(p.latency)), pfqSize(p.pfq_size), tqSize(p.tq_size),
       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
       sourceVirtualization(p.source_virtualization),
-      overflowExtraTable(p.overflow_extra_entries),
+      overflowExtraTable(p.overflow_extra_entries,
+                         p.overflow_extra_policy == "useful2"),
       pendingBackingSize(p.backing_size),
       stats(this)
 {
+    fatal_if(p.overflow_extra_policy != "original" &&
+             p.overflow_extra_policy != "useful2",
+             "PDIP overflow_extra_policy must be original or useful2");
     fatal_if(p.overflow_extra_entries > 64,
              "PDIP overflow extra table is limited to 64 L1 entries");
     fatal_if(p.overflow_extra_entries &&
@@ -357,7 +361,7 @@ PriorityDirectedPrefetcher::recordOverflowExtraTarget(Addr trigger, Addr target)
 void
 PriorityDirectedPrefetcher::recordOverflowExtraFetch(const o3::DynInstPtr &inst)
 {
-    if (!overflowExtraTable.getCapacity())
+    if (!overflowExtraTable.getCapacity() || !overflowExtraTable.usesUseful2())
         return;
     for (const auto &request : inst->fecFetchRequests) {
         const auto evidence = request ?
@@ -1545,10 +1549,12 @@ PriorityDirectedPrefetcher::notifyPrefetchIssued(const PacketPtr &pkt)
         auto info = requestLifecycle.entries.at(id).info;
         if (info.extraToken) {
             stats.overflowExtraIssuedRequests++;
-            if (overflowExtraTable.touch(info.extraToken))
-                stats.overflowExtraSelectedTouches++;
-            else
-                stats.overflowExtraIssuedStale++;
+            if (overflowExtraTable.usesUseful2()) {
+                if (overflowExtraTable.touch(info.extraToken))
+                    stats.overflowExtraSelectedTouches++;
+                else
+                    stats.overflowExtraIssuedStale++;
+            }
         }
         info.physicalLine = line;
         info.issueTick = curTick();

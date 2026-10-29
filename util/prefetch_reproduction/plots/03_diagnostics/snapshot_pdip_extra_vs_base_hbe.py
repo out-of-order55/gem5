@@ -84,7 +84,9 @@ def main():
         exit_status = json.loads((run / 'exit-status.json').read_text())
         assert not exit_status.get('timed_out') and not exit_status.get('cancelled')
         feedback = base.validate(run)
-        assert all(r['FeedbackVersion'] == 2 and r['ReplacementVersion'] == 1 and r['InitialUseful'] == 2 for r in feedback)
+        assert all(r['FeedbackVersion'] == 2 and
+                   (r['ReplacementVersion'], r['InitialUseful']) in [(1, 2), (2, 0)]
+                   for r in feedback)
         refs = {}
         for arm in ['base', 'hier_buffer_encode']:
             ref = a.matrix / 'formal/results' / task['workload'] / arm / ('simpoint-' + str(task['sid']))
@@ -97,7 +99,7 @@ def main():
                 assert not op[1].get('overflow_extra_entries', 0)
                 if arm == 'hier_buffer_encode':
                     differences = {k for k in set(op[1]) | set(np[1]) if op[1].get(k) != np[1].get(k)}
-                    assert differences == {'overflow_extra_entries'}, differences
+                    assert differences - {'overflow_extra_policy'} == {'overflow_extra_entries'}, differences
             refs[arm] = ipc
         assert int(official[task['workload']]['sid']) == task['sid']
         assert float(official[task['workload']]['ipc']) == refs['base']
@@ -105,6 +107,7 @@ def main():
                    hbe_ipc=refs['hier_buffer_encode'], extra_ipc=counts['ipc'],
                    extra_vs_base_pct=100 * (counts['ipc'] / refs['base'] - 1),
                    extra_vs_hbe_pct=100 * (counts['ipc'] / refs['hier_buffer_encode'] - 1))
+        row['extra_policy'] = nc['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1].get('overflow_extra_policy', 'useful2')
         row.update({k: counts[k] for k in ['targetAddressOverflowsVaPayload',
                     'targetAddressOverflowsVaSelected', 'overflowExtraAccepted', 'overflowExtraUpdated',
                     'overflowExtraEvicted', 'overflowExtraDeferred', 'overflowExtraEntriesAtDump']})
@@ -126,7 +129,7 @@ def main():
                   current_binary_sha256=provenance['binary_sha256'],
                   reference_binary_sha256=historical['binary_sha256'],
                   base_measurement_version=registry['measurement_version'],
-                  checks='Completed ROI markers, exits, interval counts, useful/admission closure, same frozen input identities, CPU parameters and FDIP config; Base raw IPC matches registered CSV; HBE parameters differ only by extra capacity',
+                  checks='Completed ROI markers, exits, interval counts, useful/admission closure, same frozen input identities, CPU parameters and FDIP config; Base raw IPC matches registered CSV; HBE parameters differ only by extra capacity and reported extra policy',
                   limits='Partial per-workload snapshot; no aggregate or GeoMean. Historical Base/HBE use a different binary, so ratios are descriptive, not a same-binary ablation. Base and HBE differ in training, encoding, storage and virtualization by design.',
                   rows=rows)
     base.write(a.out / 'snapshot.json', report)
