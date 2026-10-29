@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Report completed extra runs against versioned Base/HBE references, no aggregate."""
+"""Report extra runs against Base/HBE; aggregate only with complete acceptance."""
 import argparse
 import csv
 from datetime import datetime
 import json
+import math
 from pathlib import Path
 import re
+import subprocess
 
 import compare_pdip_extra_versions as comparison
 
@@ -49,8 +51,12 @@ def main():
     p.add_argument('--matrix', type=Path, required=True)
     p.add_argument('--registry', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--complete', action='store_true')
     a = p.parse_args()
     status = json.loads((a.current / 'run-status.json').read_text())
+    if a.complete:
+        assert status['state'] == 'complete' and status['complete'] == status['expected'] == 11
+        assert not status['failed']
     registry = json.loads(a.registry.read_text())
     assert registry['status'] == 'validated' and registry['ptw_cache_enabled'] is False
     matrix_validation = json.loads((a.matrix / 'analysis/validation.json').read_text())
@@ -75,6 +81,8 @@ def main():
             pending.append(task['workload'])
             continue
         nc, counts = comparison.read_run(task, True)
+        exit_status = json.loads((run / 'exit-status.json').read_text())
+        assert not exit_status.get('timed_out') and not exit_status.get('cancelled')
         feedback = base.validate(run)
         assert all(r['FeedbackVersion'] == 2 and r['ReplacementVersion'] == 1 and r['InitialUseful'] == 2 for r in feedback)
         refs = {}
@@ -98,14 +106,18 @@ def main():
                    extra_vs_base_pct=100 * (counts['ipc'] / refs['base'] - 1),
                    extra_vs_hbe_pct=100 * (counts['ipc'] / refs['hier_buffer_encode'] - 1))
         row.update({k: counts[k] for k in ['targetAddressOverflowsVaPayload',
-                    'targetAddressOverflowsVaSelected', 'overflowExtraUpdated',
+                    'targetAddressOverflowsVaSelected', 'overflowExtraAccepted', 'overflowExtraUpdated',
                     'overflowExtraEvicted', 'overflowExtraDeferred', 'overflowExtraEntriesAtDump']})
         s = base.common.stats_blocks(run / 'stats.txt')[-1]
         prefix = nc['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]['path'] + '.overflowExtra'
-        for k in ['FetchMatches', 'IssuedRequests', 'SelectedTouches', 'IssuedStale']:
+        for k in ['FetchMatches', 'IssuedRequests', 'SelectedTouches', 'IssuedStale',
+                  'Candidates', 'UsefulIncrements', 'UsefulSaturated', 'UsefulStale',
+                  'UsefulAtReset', 'UsefulAtDump', 'Aged']:
             row['extra_' + k] = int(s[prefix + k])
         rows.append(row)
     assert rows
+    if a.complete:
+        assert len(rows) == len(tasks) == 11 and not pending
     a.out.mkdir(parents=True, exist_ok=False)
     with (a.out / 'per-workload.csv').open('w') as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
@@ -118,6 +130,36 @@ def main():
                   limits='Partial per-workload snapshot; no aggregate or GeoMean. Historical Base/HBE use a different binary, so ratios are descriptive, not a same-binary ablation. Base and HBE differ in training, encoding, storage and virtualization by design.',
                   rows=rows)
     base.write(a.out / 'snapshot.json', report)
+    if a.complete:
+        processes = subprocess.check_output(['ps', '-eo', 'pid,args'], text=True).splitlines()
+        residual = [x for x in processes if str(a.current.resolve() / 'binary/gem5.fast') in x
+                    or ('run_pdip_extra_useful.py run' in x and
+                        (str(a.current) in x or str(a.current.resolve()) in x))]
+        assert not residual, residual
+        geo = {key: 100 * (math.exp(sum(math.log(1 + r[key] / 100) for r in rows) / len(rows)) - 1)
+               for key in ['extra_vs_base_pct', 'extra_vs_hbe_pct']}
+        report.update(passed=True, geomean_change_pct=geo, residual_processes=residual,
+                      failed=[], retries=0, sqlite='Not enabled',
+                      completed_at=status['ended_at'],
+                      limits='All eleven fixed 10M+100M points accepted. Historical Base/HBE use a different binary; ratios are descriptive, not a same-binary ablation. No repeat trials. Base/HBE architecture differences are intentional.')
+        base.write(a.out / 'acceptance.json', report)
+        import matplotlib
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+        labels = [r['workload'].replace('benchbase-', '') for r in rows] + ['GeoMean']
+        fig, ax = plt.subplots(figsize=(13, 5))
+        for offset, key, label in [(-.2, 'extra_vs_base_pct', 'Current extra64 vs historical Base'),
+                                   (.2, 'extra_vs_hbe_pct', 'Current extra64 vs historical HBE')]:
+            ax.bar([i + offset for i in range(len(labels))], [r[key] for r in rows] + [geo[key]], .4, label=label)
+        ax.set_xticks(range(len(labels)), labels, rotation=40, ha='right')
+        ax.set_ylabel('IPC change (%)')
+        ax.set_title('11 fixed points: 10M warmup + 100M ROI; cross-binary comparison')
+        ax.axhline(0, color='black', linewidth=.7)
+        ax.legend()
+        fig.tight_layout()
+        for suffix in ['png', 'pdf']:
+            fig.savefig(a.out / ('ipc-comparison.' + suffix))
+        plt.close(fig)
     print(json.dumps(report, indent=2))
 
 
