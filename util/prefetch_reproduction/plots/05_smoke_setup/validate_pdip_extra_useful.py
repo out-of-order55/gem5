@@ -33,10 +33,19 @@ def validate(run):
             if pf['overflow_extra_entries']:
                 assert selected == sum(get(k) for k in ['Accepted', 'Updated', 'Evicted', 'Deferred'])
             version = int(block.get(prefix + 'overflowExtraFeedbackVersion', 1))
+            replacement = int(block.get(prefix + 'overflowExtraReplacementVersion', 0))
+            initial = get('InitialUseful') if replacement else 0
             stale = get('UsefulStale') if version >= 2 else 0
             assert get('FetchMatches') == get('UsefulIncrements') + get('UsefulSaturated') + stale
-            assert get('UsefulAtDump') == get('UsefulAtReset') + get('UsefulIncrements') - get('Aged')
-            assert get('SelectedTouches') == get('Candidates')
+            assert get('UsefulAtDump') == (get('UsefulAtReset') +
+                initial * (get('Accepted') + get('Evicted')) +
+                get('UsefulIncrements') - get('Aged'))
+            if replacement:
+                assert replacement == 1 and initial == 2
+                assert get('IssuedRequests') == get('SelectedTouches') + get('IssuedStale')
+                assert get('IssuedRequests') <= int(block[prefix + 'prefetchMetricsV2.accepted'])
+            else:
+                assert get('SelectedTouches') == get('Candidates')
             assert get('Hits') <= get('Lookups')
             assert get('Candidates') <= pf['targets_per_entry'] * get('Hits')
             assert get('CapacityAtDump') == pf['overflow_extra_entries']
@@ -44,7 +53,12 @@ def validate(run):
             assert 0 <= get('UsefulAtDump') <= 3 * get('EntriesAtDump')
             if not pf['overflow_extra_entries']:
                 assert all(get(k) == 0 for k in ['FetchMatches', 'UsefulIncrements', 'UsefulSaturated', 'Aged', 'Deferred', 'SelectedTouches'])
+                if replacement:
+                    assert get('IssuedRequests') == get('IssuedStale') == 0
             row = dict(object=pf['path'], block=index, selected=selected,
+                       ReplacementVersion=replacement, InitialUseful=initial,
+                       IssuedRequests=get('IssuedRequests') if replacement else None,
+                       IssuedStale=get('IssuedStale') if replacement else None,
                        FeedbackVersion=version, UsefulStale=stale,
                        **{k: get(k) for k in ['Accepted', 'Updated', 'Evicted', 'Deferred',
                            'FetchMatches', 'UsefulIncrements', 'UsefulSaturated',

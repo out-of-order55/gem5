@@ -65,9 +65,10 @@ def prepare(args, root):
         source_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip(),
         reference=str(args.reference), jobs=args.jobs, timeout=args.timeout,
         warmup_insts=args.warmup_insts, measurement_insts=args.measurement_insts,
-        algorithm='target-level LRU; request-attributed timely extra first-Fetch useful2; zero-only victim; one bounded scan',
+        algorithm='target-level LRU touched only on cache acceptance; request-attributed timely extra first-Fetch useful2; zero-only victim; one bounded scan',
         extra_feedback_version=2,
-        counter_initial=0, counter_saturation=3, formal_started=False))
+        extra_replacement_version=1,
+        counter_initial=2, counter_saturation=3, formal_started=False))
 
 
 def verify(root, args):
@@ -88,6 +89,7 @@ def verify(root, args):
 def check_run(run):
     rows = validate(run)
     assert all(x['FeedbackVersion'] == 2 for x in rows), 'requires request-attributed extra feedback binary'
+    assert all(x['ReplacementVersion'] == 1 and x['InitialUseful'] == 2 for x in rows)
     board = json.loads((run / 'config.json').read_text())['board']
     blocks = common.stats_blocks(run / 'stats.txt')
     assert len(blocks) == 2

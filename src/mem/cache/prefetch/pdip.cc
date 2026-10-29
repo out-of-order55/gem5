@@ -931,8 +931,6 @@ PriorityDirectedPrefetcher::issueOverflowExtraTargets(
             trigger, target.deltaLines, lBlkSize);
         const PdipOverflowExtraTable::Token token{
             key, target.deltaLines, target.generation};
-        if (overflowExtraTable.touch(token))
-            stats.overflowExtraSelectedTouches++;
         stats.overflowExtraCandidates++;
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,
@@ -1545,6 +1543,13 @@ PriorityDirectedPrefetcher::notifyPrefetchIssued(const PacketPtr &pkt)
         panic_if(!requestLifecycle.accept(id), "PDIP acceptance without queued identity");
         const Addr line = blockAddress(pkt->getAddr());
         auto info = requestLifecycle.entries.at(id).info;
+        if (info.extraToken) {
+            stats.overflowExtraIssuedRequests++;
+            if (overflowExtraTable.touch(info.extraToken))
+                stats.overflowExtraSelectedTouches++;
+            else
+                stats.overflowExtraIssuedStale++;
+        }
         info.physicalLine = line;
         info.issueTick = curTick();
         pdipIssuedLines[line] = info;

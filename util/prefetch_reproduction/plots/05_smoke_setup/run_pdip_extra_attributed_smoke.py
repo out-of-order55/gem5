@@ -45,6 +45,7 @@ def validate_fs(run):
     assert not hierarchy.get('mmucaches') and not hierarchy.get('mmubuses')
     rows = validate(run)
     assert all(x['FeedbackVersion'] == 2 for x in rows)
+    assert all(x['ReplacementVersion'] == 1 and x['InitialUseful'] == 2 for x in rows)
     assert any(x['UsefulIncrements'] > 0 for x in rows)
     metrics = []
     for stats in stats_blocks(run / 'stats.txt'):
@@ -80,8 +81,6 @@ def validate_fs(run):
             assert total['demandEpisodes'] == sum(c['timelyEpisodes'] for c in counts) + total['demandMissEpisodes'] + total['demandUnknownEpisodes']
             prefix = pdip['path'] + '.overflowExtra'
             assert stats[prefix + 'FetchMatches'] <= counts[1]['timelyUseful'] + counts[1]['carryInTimely']
-            if stats[prefix + 'SelectedTouches'] == 0:
-                assert stats[prefix + 'FetchMatches'] == 0
             metrics.append(dict(cache=cache['path'], children=counts, total=total))
     result = dict(passed=True, extra=rows, metrics=metrics)
     write(run / 'validation.json', result)
@@ -114,6 +113,10 @@ def run_case(root, binary, workload, name, entries, combined=False, reset=False)
     assert not any(x in text for x in ['fatal:', 'panic:', 'Traceback'])
     rows = validate(run)
     assert all(x['FeedbackVersion'] == 2 for x in rows)
+    assert all(x['ReplacementVersion'] == 1 and x['InitialUseful'] == 2 for x in rows)
+    if entries:
+        assert any(x['IssuedRequests'] > 0 for x in rows)
+        assert any(x['SelectedTouches'] > 0 for x in rows)
     if name == 'extra64':
         assert sum(x['UsefulIncrements'] for x in rows) > 0
     config = json.loads((run / 'config.json').read_text())

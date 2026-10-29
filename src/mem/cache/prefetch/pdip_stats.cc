@@ -1015,6 +1015,8 @@ PriorityDirectedPrefetcher::preDumpStats()
 {
     Base::preDumpStats();
     stats.overflowExtraFeedbackVersion = 2;
+    stats.overflowExtraReplacementVersion = 1;
+    stats.overflowExtraInitialUseful = PdipOverflowExtraTable::InitialUseful;
     stats.overflowExtraCapacityAtDump = overflowExtraTable.getCapacity();
     stats.overflowExtraEntriesAtDump = overflowExtraTable.size();
     stats.overflowExtraUsefulAtReset = overflowExtraUsefulAtReset;
@@ -2234,7 +2236,7 @@ PdipStats::PdipStats(statistics::Group *parent)
       ADD_STAT(overflowExtraAccepted, statistics::units::Count::get(),
                "Sampled HBE overflow targets inserted into the L1 extra table"),
       ADD_STAT(overflowExtraUpdated, statistics::units::Count::get(),
-               "Repeated sampled HBE overflow targets refreshed in L1 without useful credit"),
+               "Repeated sampled HBE overflow targets found without LRU touch or useful credit"),
       ADD_STAT(overflowExtraEvicted, statistics::units::Count::get(),
                "L1 HBE overflow extra-table zero-useful victims replaced"),
       ADD_STAT(overflowExtraDeferred, statistics::units::Count::get(),
@@ -2242,7 +2244,15 @@ PdipStats::PdipStats(statistics::Group *parent)
       ADD_STAT(overflowExtraAged, statistics::units::Count::get(),
                "Positive useful counters decremented while scanning replacement victims"),
       ADD_STAT(overflowExtraSelectedTouches, statistics::units::Count::get(),
-               "Individual extra targets selected for candidates and touched in LRU"),
+               "Resident extra pair generations touched in LRU on cache prefetch acceptance"),
+      ADD_STAT(overflowExtraIssuedRequests, statistics::units::Count::get(),
+               "Extra prefetch requests accepted by cache into a new MSHR"),
+      ADD_STAT(overflowExtraIssuedStale, statistics::units::Count::get(),
+               "Accepted extra requests whose original pair generation is no longer resident"),
+      ADD_STAT(overflowExtraReplacementVersion, statistics::units::Count::get(),
+               "Replacement semantics: 1=initial useful two, acceptance-only LRU touches"),
+      ADD_STAT(overflowExtraInitialUseful, statistics::units::Count::get(),
+               "Useful counter assigned to newly inserted extra pairs"),
       ADD_STAT(overflowExtraFetchMatches, statistics::units::Count::get(),
                "First Fetch uses attributed to timely extra-issued prefetch requests"),
       ADD_STAT(overflowExtraUsefulIncrements, statistics::units::Count::get(),

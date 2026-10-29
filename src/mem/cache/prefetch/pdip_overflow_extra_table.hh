@@ -16,6 +16,7 @@ namespace gem5::prefetch
 class PdipOverflowExtraTable
 {
   public:
+    static constexpr unsigned InitialUseful = 2;
     struct Target {
         uint64_t deltaLines = 0;
         uint64_t generation = 0;
@@ -57,7 +58,7 @@ class PdipOverflowExtraTable
                 return entry.key == key && entry.target.deltaLines == delta_lines;
             });
         if (found != entries.end()) {
-            entries.splice(entries.begin(), entries, found);
+            // Training recurrence is not a prefetch issue: preserve recency.
             return InsertResult::Updated;
         }
         const bool evicted = entries.size() == capacity;
@@ -79,7 +80,7 @@ class PdipOverflowExtraTable
             entries.erase(victim);
         }
         assert(nextGeneration != UINT64_MAX);
-        entries.push_front({key, {delta_lines, ++nextGeneration}, 0});
+        entries.push_front({key, {delta_lines, ++nextGeneration}, InitialUseful});
         return evicted ? InsertResult::Evicted : InsertResult::Inserted;
     }
 
@@ -108,7 +109,6 @@ class PdipOverflowExtraTable
         for (auto it = entries.begin(); it != entries.end(); ++it) {
             if (!matches(*it, token))
                 continue;
-            entries.splice(entries.begin(), entries, it);
             if (it->useful < 3) {
                 ++it->useful;
                 return RewardResult::Incremented;
