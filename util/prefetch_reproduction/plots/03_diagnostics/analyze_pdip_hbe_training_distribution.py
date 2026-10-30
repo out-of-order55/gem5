@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+import json
 from collections import Counter, defaultdict
 from pathlib import Path
 import sqlite3
@@ -12,6 +13,28 @@ ACCEPTED_ACTIONS = {
     "train_accept": "hbe",
     "extra_train_accept": "extra",
 }
+
+
+def select_databases(root):
+    """Use the configured ROI object; never pool warmup/background cores."""
+    configs = sorted(root.glob('results/*/*/simpoint-*/config.json'))
+    if not configs:
+        return sorted(root.rglob('pdip.sqlite'))
+    databases = []
+    for config in configs:
+        run = config.parent
+        status = json.loads((run / 'exit-status.json').read_text())
+        log = (run / 'gem5.log').read_text(errors='replace')
+        if not status.get('complete') or status.get('exit_code') != 0 or 'end of SimPoint interval' not in log:
+            print('Excluded incomplete workload: ' + str(run.relative_to(root)))
+            continue
+        board = json.loads(config.read_text())['board']
+        pf = board['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
+        db = Path(pf['pdip_debug_db'])
+        if not db.is_file():
+            raise ValueError('Configured ROI training database missing: ' + str(db))
+        databases.append(db)
+    return databases
 
 
 def write_csv(path, rows, columns):
@@ -36,6 +59,8 @@ def analyze_db(db_path, root):
     deferred = 0
 
     with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as conn:
+        if conn.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+            raise ValueError(f'{db_path}: SQLite integrity check failed')
         tables = {row[0] for row in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
         if "active_lifecycle_events" not in tables:
@@ -51,11 +76,15 @@ def analyze_db(db_path, root):
             if action == "extra_train_deferred":
                 deferred += 1
             tier = ACCEPTED_ACTIONS.get(action)
-            if tier is None or trigger is None or target is None or trigger < 0 or target < 0:
+            if tier is None or trigger is None or target is None or trigger == -1 or target == -1:
                 continue
+            # SQLite stores high-half uint64 addresses as signed int64.
+            trigger &= (1 << 64) - 1
+            target &= (1 << 64) - 1
             trigger_line = trigger // 64
             target_line = target // 64
-            physical_line = physical // 64 if physical is not None and physical >= 0 else -1
+            physical_line = ((physical & ((1 << 64) - 1)) // 64
+                             if physical is not None and physical != -1 else -1)
             for selected_tier in (tier, "combined"):
                 key = (workload, simpoint, selected_tier, trigger_line)
                 pair = (workload, simpoint, selected_tier, trigger_line,
@@ -79,7 +108,7 @@ def main():
     args = parser.parse_args()
     root = args.run_root.resolve()
     output = (args.output or root / "analysis-trigger-target").resolve()
-    databases = sorted(root.rglob("pdip.sqlite"))
+    databases = select_databases(root)
     if not databases:
         parser.error(f"no results/**/pdip.sqlite databases found under {root}")
 

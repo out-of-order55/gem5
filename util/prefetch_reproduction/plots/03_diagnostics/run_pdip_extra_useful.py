@@ -112,7 +112,8 @@ def check_run(run):
     cpu = board['processor']['cores'][1]['core']['path']
     command = json.loads((run / 'command.json').read_text())
     if '--pdip-debug-db' in command:
-        db_path = Path(command[command.index('--pdip-debug-db') + 1])
+        pf = board['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
+        db_path = Path(pf['pdip_debug_db'])
         assert db_path.is_file() and db_path.stat().st_size > 0, 'PDIP training DB missing'
         with sqlite3.connect(f'file:{db_path}?mode=ro', uri=True) as conn:
             tables = {row[0] for row in conn.execute(
@@ -122,6 +123,15 @@ def check_run(run):
                 "SELECT COUNT(*) FROM active_lifecycle_events "
                 "WHERE action IN ('train_accept','extra_train_accept')").fetchone()[0]
             assert accepted > 0, 'no accepted HBE/extra training relations recorded'
+            actions = dict(conn.execute(
+                "SELECT action,COUNT(*) FROM active_lifecycle_events GROUP BY action"))
+            prefix = pf['path'] + '.'
+            assert actions.get('train_accept', 0) == int(blocks[-1][prefix + 'trainingEvents'])
+            assert actions.get('extra_train_accept', 0) == sum(
+                int(blocks[-1][prefix + 'overflowExtra' + key])
+                for key in ('Accepted', 'Updated', 'Evicted'))
+            assert actions.get('extra_train_deferred', 0) == int(
+                blocks[-1][prefix + 'overflowExtraDeferred'])
     for block, flag in zip(blocks, ['--warmup-insts', '--measurement-insts']):
         expected = int(command[command.index(flag) + 1])
         assert expected <= block[cpu + '.thread_0.numInsts'] <= expected + 12
