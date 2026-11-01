@@ -48,6 +48,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       bufferedTriggerQueueMargin(cyclesToTicks(p.buffered_trigger_queue_margin)),
       targetMaskBits(p.target_mask_bits),
       sourceRelativeTargetEncoding(p.source_relative_target_encoding),
+      sharedBaseTargetEncoding(p.shared_base_target_encoding),
       targetEncodingPayloadBits(p.target_encoding_payload_bits),
       targetEncodingConfidenceBits(p.target_encoding_confidence_bits),
       // L2-only snapshots have no stable feedback generation yet. Keep
@@ -121,6 +122,9 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "PDIP branch-events debug mode cannot enable call-cond tracing");
     fatal_if(targetEncodingPayloadBits == 0 || targetEncodingPayloadBits > 64,
              "PDIP target_encoding_payload_bits must be in [1, 64]");
+    fatal_if(sharedBaseTargetEncoding && (!sourceRelativeTargetEncoding ||
+             targetEncodingPayloadBits > 60),
+             "Shared-base PDIP requires variable encoding and payload <= 60 bits");
     fatal_if((targetEncodingConfidenceBits == 0 && sourceRelativeTargetEncoding) ||
              targetEncodingConfidenceBits > 7,
              "PDIP target_encoding_confidence_bits must be in [1, 7]");
@@ -474,7 +478,10 @@ PriorityDirectedPrefetcher::recomputeTargetEncodingWidth(Entry &entry)
 {
     if (!sourceRelativeTargetEncoding)
         return;
-    const unsigned code_bits = encodedTargetWidth(entry.targets);
+    const unsigned code_bits = sharedBaseTargetEncoding ?
+        sharedTargetLayout(entry.targets, targetMaskBits,
+                           targetEncodingConfidenceBits).baseWidth :
+        encodedTargetWidth(entry.targets);
     setTargetEncodingWidth(entry, code_bits);
 }
 
@@ -483,6 +490,16 @@ PriorityDirectedPrefetcher::enforceTargetEncodingCapacity(Entry &entry)
 {
     if (!sourceRelativeTargetEncoding)
         return;
+    if (sharedBaseTargetEncoding) {
+        stats.targetEncodingVictimEvictions += pruneSharedTargets(entry.targets,
+            targetEncodingPayloadBits, targetMaskBits,
+            targetEncodingConfidenceBits);
+        recomputeTargetEncodingWidth(entry);
+        panic_if(!sharedTargetsFit(entry.targets, targetEncodingPayloadBits,
+            targetMaskBits, targetEncodingConfidenceBits),
+            "PDIP shared-base targets exceed the configured payload");
+        return;
+    }
     stats.targetEncodingVictimEvictions += pruneEncodedTargets(entry.targets,
         targetEncodingPayloadBits, targetMaskBits, targetEncodingConfidenceBits);
     recomputeTargetEncodingWidth(entry);
@@ -741,7 +758,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
             return true;
         }
     }
-    if (sourceRelativeTargetEncoding) {
+    if (sourceRelativeTargetEncoding && !sharedBaseTargetEncoding) {
         const unsigned code_bits = std::max<unsigned>(
             entry->targetEncodingBits,
             targetEncodingWidth(trigger, target));
@@ -762,8 +779,31 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
         setTargetEncodingWidth(*entry, std::max<unsigned>(
             entry->targetEncodingBits,
             targetEncodingWidth(trigger, target)));
-    } else if (entry->targets.size() == targetsPerEntry) {
+    } else if (!sourceRelativeTargetEncoding &&
+               entry->targets.size() == targetsPerEntry) {
         entry->targets.erase(entry->targets.begin());
+    }
+    if (sharedBaseTargetEncoding) {
+        // Preserve the existing admission policy: evict the lowest-confidence
+        // OLD slot until the incoming slot fits. Do not reject a new slot just
+        // because its initial confidence is lower than all existing slots.
+        Target incoming;
+        incoming.address = targetLineDisplacement(trigger, target, lBlkSize);
+        auto proposed = entry->targets;
+        proposed.push_back(incoming);
+        while (!sharedTargetsFit(proposed, targetEncodingPayloadBits,
+                                 targetMaskBits, targetEncodingConfidenceBits)) {
+            panic_if(entry->targets.empty(),
+                     "Unrepresentable shared-base target passed admission");
+            const auto victim = std::min_element(entry->targets.begin(),
+                entry->targets.end(), [](const Target &a, const Target &b) {
+                    return a.confidence < b.confidence;
+                });
+            entry->targets.erase(victim);
+            stats.targetEncodingVictimEvictions++;
+            proposed = entry->targets;
+            proposed.push_back(incoming);
+        }
     }
     Target new_target;
     new_target.address = targetLineDisplacement(trigger, target, lBlkSize);

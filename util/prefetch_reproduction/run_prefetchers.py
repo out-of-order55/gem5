@@ -90,6 +90,8 @@ def main() -> int:
                         help="Observe call first-taken conditional targets without issuing requests.")
     parser.add_argument("--pdip-target-encode", action="store_true",
                         help="Enable variable-width signed line-displacement payload encoding; default is fixed signed 34-bit displacement.")
+    parser.add_argument("--pdip-shared-base-target-encoding", action="store_true",
+                        help="Use shared target base; requires --pdip-target-encode.")
     parser.add_argument("--pdip-overflow-extra-entries", type=int, default=0,
                         help="L1 HBE overflow target table entries (0 disables; maximum 64).")
     parser.add_argument("--pdip-overflow-extra-policy", choices=["original", "useful2"],
@@ -172,8 +174,12 @@ def main() -> int:
         parser.error("--pdip-debug-mode branch-events requires exactly "
                      "--config pdip and --pdip-debug-db, without --fec-monitor")
     pdip_sets, pdip_assoc, pdip_options = RAW34_BASELINE_PROFILE
+    if args.pdip_shared_base_target_encoding and not args.pdip_target_encode:
+        parser.error("shared-base encoding requires --pdip-target-encode")
     if args.pdip_target_encode:
         pdip_options = (*pdip_options, '--pdip-source-relative-target-encoding')
+        if args.pdip_shared_base_target_encoding:
+            pdip_options = (*pdip_options, '--pdip-shared-base-target-encoding')
     elif args.pdip_source_virtualization and args.pdip_backing_size != '44KiB':
         parser.error('fixed delta34 virtualization requires --pdip-backing-size 44KiB')
     if args.pdip_include_returns:

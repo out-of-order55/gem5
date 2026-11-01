@@ -6,6 +6,7 @@
 #include "arch/generic/isa.hh"
 #include "cpu/thread_context.hh"
 #include "mem/cache/prefetch/pdip_raw34_layout.hh"
+#include "mem/cache/prefetch/pdip_target_encoding.hh"
 
 namespace gem5::prefetch
 {
@@ -69,6 +70,15 @@ PriorityDirectedPrefetcher::packMetadata(const Entry &entry) const
         std::copy(packed.bytes.begin(), packed.bytes.end(), record.bytes.begin());
         return record;
     }
+    if (sharedBaseTargetEncoding) {
+        PdipMetadataRecord record;
+        record.putBits(1, 1, entry.nru);
+        record.putBits(2, 10, entry.tag);
+        panic_if(!packSharedTargets(entry.targets, record,
+            targetEncodingPayloadBits, targetMaskBits,
+            targetEncodingConfidenceBits), "Invalid shared-base PDIP row");
+        return record;
+    }
     // The count needs three bits, while the payload must stay within the
     // fixed 60-bit region. Check before any write can run past the record.
     panic_if(entry.targets.size() > 4 || entry.targetEncodingBits > 63 ||
@@ -121,6 +131,19 @@ PriorityDirectedPrefetcher::unpackMetadata(Entry &entry,
             target.confidence = 0;
             entry.targets.push_back(target);
         }
+        entry.measurement = createEntryMeasurement();
+        entry.measurement->metadataKey = entry.metadataKey;
+        entry.measurement->generation = entry.generation;
+        entry.dirty = false;
+        return;
+    }
+    if (sharedBaseTargetEncoding) {
+        panic_if(!unpackSharedTargets(entry.targets, record,
+            targetEncodingPayloadBits, targetMaskBits,
+            targetEncodingConfidenceBits), "Corrupt shared-base PDIP row");
+        entry.nru = record.getBits(1, 1);
+        entry.tag = record.getBits(2, 10);
+        recomputeTargetEncodingWidth(entry);
         entry.measurement = createEntryMeasurement();
         entry.measurement->metadataKey = entry.metadataKey;
         entry.measurement->generation = entry.generation;

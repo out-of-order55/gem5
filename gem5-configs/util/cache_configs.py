@@ -148,6 +148,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_buffered_trigger_entries=6,
         pdip_buffered_trigger_queue_margin=10,
         pdip_source_relative_target_encoding=False,
+        pdip_shared_base_target_encoding=False,
         pdip_target_encoding_payload_bits=60,
         pdip_target_encoding_confidence_bits=2,
         pdip_target_encoding_usefulness_feedback=False,
@@ -207,6 +208,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             pdip_source_relative_target_encoding
         )
         self._pdip_target_encoding_payload_bits = pdip_target_encoding_payload_bits
+        self._pdip_shared_base_target_encoding = pdip_shared_base_target_encoding
         self._pdip_target_encoding_confidence_bits = (
             pdip_target_encoding_confidence_bits if pdip_source_relative_target_encoding else 0
         )
@@ -393,6 +395,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         source_relative_target_encoding=(
                             self._pdip_source_relative_target_encoding
                         ),
+                        shared_base_target_encoding=self._pdip_shared_base_target_encoding,
                         target_encoding_payload_bits=(
                             self._pdip_target_encoding_payload_bits
                         ),
@@ -433,6 +436,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         source_relative_target_encoding=(
                             self._pdip_source_relative_target_encoding
                         ),
+                        shared_base_target_encoding=self._pdip_shared_base_target_encoding,
                         target_encoding_payload_bits=self._pdip_target_encoding_payload_bits,
                         target_encoding_confidence_bits=self._pdip_target_encoding_confidence_bits,
                         target_encoding_usefulness_feedback=False,

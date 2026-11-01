@@ -231,6 +231,7 @@ board = X86Board(
         pdip_source_relative_target_encoding=(
             args.pdip_source_relative_target_encoding
         ),
+        pdip_shared_base_target_encoding=args.pdip_shared_base_target_encoding,
         pdip_target_encoding_payload_bits=(
             args.pdip_target_encoding_payload_bits
         ),

@@ -1220,7 +1220,12 @@ PriorityDirectedPrefetcher::preDumpStats()
             for (const auto &entry : set) {
                 if (!entry.valid || entry.targets.empty())
                     continue;
-                const unsigned capacity = targetCapacity(entry.targetEncodingBits);
+                const unsigned capacity = sharedBaseTargetEncoding ?
+                    entry.targets.size() : targetCapacity(entry.targetEncodingBits);
+                panic_if(sharedBaseTargetEncoding &&
+                    !sharedTargetsFit(entry.targets, targetEncodingPayloadBits,
+                        targetMaskBits, targetEncodingConfidenceBits),
+                    "PDIP live shared-base row exceeds its payload");
                 panic_if(capacity == 0 || entry.targets.size() > capacity,
                          "PDIP live encoded row exceeds its payload");
                 stats.targetEncodingModeEntries[capacity - 1]++;
@@ -2279,7 +2284,7 @@ PdipStats::PdipStats(statistics::Group *parent)
       ADD_STAT(overflowExtraEntriesAtDump, statistics::units::Count::get(),
                "Resident L1 HBE overflow extra-table entries at stats dump"),
       ADD_STAT(targetEncodingModeEntries, statistics::units::Count::get(),
-               "Live source-relative rows by 1/2/3/4-target encoding mode"),
+               "Live encoded rows by delta capacity or shared-base stored target count (1/2/3/4)"),
       ADD_STAT(targetEncodingConfidenceByTargetCount,
                statistics::units::Count::get(),
                "Live encoded target confidence by row target count"),

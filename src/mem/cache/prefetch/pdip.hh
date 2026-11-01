@@ -192,8 +192,9 @@ class PriorityDirectedPrefetcher : public Base
         // replacement state per way (rather than a software-sized LRU time).
         bool nru = false;
         unsigned eventCount = 0;
-        // Common source-relative code width for every destination in this
-        // entry. Zero denotes the legacy direct-address layout.
+        // Common delta width, or shared anchor width in shared-base mode.
+        // Targets remain full sign-extended trigger-relative deltas in memory;
+        // shared offsets are formed only at serialization.
         uint8_t targetEncodingBits = 0;
         EntryMeasurementPtr measurement;
         std::vector<Target> targets;
@@ -657,6 +658,7 @@ class PriorityDirectedPrefetcher : public Base
     const unsigned targetMaskBits;
     // Every target is a VA. Encoding selects fixed34 or variable signed-displacement payload.
     const bool sourceRelativeTargetEncoding;
+    const bool sharedBaseTargetEncoding;
     const unsigned targetEncodingPayloadBits;
     const unsigned targetEncodingConfidenceBits;
     const bool targetEncodingUsefulnessFeedback;

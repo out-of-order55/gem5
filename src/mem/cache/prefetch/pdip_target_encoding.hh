@@ -2,6 +2,7 @@
 #define __MEM_CACHE_PREFETCH_PDIP_TARGET_ENCODING_HH__
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 #include <vector>
 namespace gem5::prefetch
 {
@@ -38,6 +39,144 @@ inline unsigned encodedTargetCapacity(unsigned payload, unsigned width,
 {
     const unsigned per_target = width + mask + confidence;
     return per_target ? std::min(4U, payload / per_target) : 0;
+}
+
+// Same 80-bit encoded backing row: the existing six-bit header stores the
+// anchor width. Multi-target rows pay offset-width6 + anchor-index2 INSIDE
+// the 60-bit payload. Preserve vector order (confidence victim tie breaking).
+struct SharedTargetLayout
+{
+    unsigned anchor = 0;
+    unsigned baseWidth = 0;
+    unsigned offsetWidth = 0;
+    unsigned bits = 0;
+};
+
+template<class Target>
+SharedTargetLayout sharedTargetLayout(const std::vector<Target> &targets,
+                                     unsigned mask, unsigned confidence)
+{
+    SharedTargetLayout best;
+    if (targets.empty())
+        return best;
+    best.bits = ~0U;
+    for (unsigned anchor = 0; anchor < targets.size(); ++anchor) {
+        SharedTargetLayout candidate;
+        candidate.anchor = anchor;
+        candidate.baseWidth = signedTargetWidth(targets[anchor].address);
+        for (unsigned i = 0; i < targets.size(); ++i) {
+            if (i != anchor)
+                candidate.offsetWidth = std::max(candidate.offsetWidth,
+                    signedTargetWidth(targets[i].address -
+                                      targets[anchor].address));
+        }
+        candidate.bits = candidate.baseWidth +
+            (targets.size() - 1) * candidate.offsetWidth +
+            targets.size() * (mask + confidence) +
+            (targets.size() > 1 ? 8 : 0);
+        if (candidate.bits < best.bits)
+            best = candidate;
+    }
+    return best;
+}
+
+template<class Target>
+bool sharedTargetsFit(const std::vector<Target> &targets, unsigned payload,
+                      unsigned mask, unsigned confidence)
+{
+    const auto layout = sharedTargetLayout(targets, mask, confidence);
+    return targets.size() <= 4 && layout.baseWidth <= 63 &&
+        layout.offsetWidth <= 63 && layout.bits <= std::min(payload, 60U);
+}
+
+template<class Target>
+unsigned pruneSharedTargets(std::vector<Target> &targets, unsigned payload,
+                            unsigned mask, unsigned confidence)
+{
+    unsigned removed = 0;
+    while (!sharedTargetsFit(targets, payload, mask, confidence)) {
+        const auto victim = std::min_element(targets.begin(), targets.end(),
+            [](const Target &a, const Target &b) {
+                return a.confidence < b.confidence;
+            });
+        targets.erase(victim);
+        ++removed;
+    }
+    return removed;
+}
+
+template<class Target, class Record>
+bool packSharedTargets(const std::vector<Target> &targets, Record &record,
+                       unsigned payload, unsigned mask, unsigned confidence)
+{
+    if (!sharedTargetsFit(targets, payload, mask, confidence))
+        return false;
+    const auto layout = sharedTargetLayout(targets, mask, confidence);
+    for (const auto &target : targets) {
+        if (!target.address || (target.mask >> mask) ||
+            (uint64_t(target.confidence) >> confidence))
+            return false;
+    }
+    record.targetCount(targets.size());
+    record.putBits(12, 6, layout.baseWidth);
+    if (targets.empty())
+        return true;
+    unsigned bit = 18;
+    if (targets.size() > 1) {
+        record.putBits(bit, 6, layout.offsetWidth); bit += 6;
+        record.putBits(bit, 2, layout.anchor); bit += 2;
+    }
+    const uint64_t base = targets[layout.anchor].address;
+    record.putBits(bit, layout.baseWidth, base); bit += layout.baseWidth;
+    for (unsigned i = 0; i < targets.size(); ++i) {
+        if (i != layout.anchor) {
+            record.putBits(bit, layout.offsetWidth, targets[i].address - base);
+            bit += layout.offsetWidth;
+        }
+        record.putBits(bit, mask, targets[i].mask); bit += mask;
+        record.putBits(bit, confidence, targets[i].confidence); bit += confidence;
+    }
+    return true;
+}
+
+template<class Target, class Record>
+bool unpackSharedTargets(std::vector<Target> &targets, const Record &record,
+                         unsigned payload, unsigned mask, unsigned confidence)
+{
+    const unsigned count = record.targetCount();
+    const unsigned base_width = record.getBits(12, 6);
+    if (count > 4 || (!count && base_width) || (count && !base_width))
+        return false;
+    unsigned bit = 18, offset_width = 0, anchor = 0;
+    if (count > 1) {
+        offset_width = record.getBits(bit, 6); bit += 6;
+        anchor = record.getBits(bit, 2); bit += 2;
+        if (!offset_width || anchor >= count)
+            return false;
+    }
+    const uint64_t bits = (count ? base_width : 0) +
+        (count ? count - 1 : 0) * uint64_t(offset_width) +
+        uint64_t(count) * (mask + confidence) + (count > 1 ? 8 : 0);
+    if (bits > std::min(payload, 60U))
+        return false;
+    std::vector<Target> decoded(count);
+    const uint64_t base = signExtendTargetCode(
+        record.getBits(bit, base_width), base_width);
+    bit += base_width;
+    for (unsigned i = 0; i < count; ++i) {
+        decoded[i].address = base;
+        if (i != anchor) {
+            decoded[i].address += signExtendTargetCode(
+                record.getBits(bit, offset_width), offset_width);
+            bit += offset_width;
+        }
+        if (!decoded[i].address)
+            return false;
+        decoded[i].mask = record.getBits(bit, mask); bit += mask;
+        decoded[i].confidence = record.getBits(bit, confidence); bit += confidence;
+    }
+    targets = std::move(decoded);
+    return true;
 }
 template<class Target>
 unsigned encodedTargetWidth(const std::vector<Target> &targets)

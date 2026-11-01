@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <array>
+#include <random>
 #include "mem/cache/prefetch/pdip_target_encoding.hh"
 using namespace gem5::prefetch;
 struct TestTarget { uint64_t address; unsigned confidence; };
@@ -67,4 +69,126 @@ TEST(PdipTargetEncoding, RebaseAcrossSourceStaysCompact)
     EXPECT_EQ(encodedTargetWidth(targets), 5);
     EXPECT_EQ(pruneEncodedTargets(targets, 60, 4, 2), 0);
     EXPECT_EQ(targets.size(), 2);
+}
+
+namespace {
+struct SharedTarget {
+    uint64_t address = 0;
+    uint64_t mask = 0;
+    unsigned confidence = 0;
+};
+// Independent bounded bit envelope, including canary bytes after the 80 bits.
+struct SharedRecord {
+    std::array<uint8_t, 12> bytes{};
+    uint64_t getBits(unsigned offset, unsigned size) const {
+        uint64_t value = 0;
+        for (unsigned i = 0; i < size; ++i)
+            value |= uint64_t((bytes.at((offset+i)/8) >> ((offset+i)%8))&1) << i;
+        return value;
+    }
+    void putBits(unsigned offset, unsigned size, uint64_t value) {
+        for (unsigned i = 0; i < size; ++i) {
+            auto &byte = bytes.at((offset+i)/8);
+            const unsigned bit = (offset+i)%8;
+            byte = (byte & ~(1U << bit)) | (((value >> i)&1) << bit);
+        }
+    }
+    unsigned targetCount() const { return (getBits(0,1)<<2)|getBits(78,2); }
+    void targetCount(unsigned count) { putBits(0,1,count>>2);putBits(78,2,count); }
+};
+}
+
+TEST(PdipSharedBase, RandomRoundTripAndBitBudget)
+{
+    std::mt19937_64 rng(731);
+    unsigned accepted = 0;
+    for (unsigned trial = 0; trial < 10000; ++trial) {
+        std::vector<SharedTarget> targets;
+        const uint64_t base = (rng() % (1ULL << 30)) + 1;
+        const uint64_t signed_base = trial & 1 ? uint64_t(0)-base : base;
+        for (unsigned i = 0; i < trial % 5; ++i)
+            targets.push_back({signed_base + 7*i, rng()&15, unsigned(rng()&3)});
+        SharedRecord record;
+        record.bytes[10] = 0xA5; record.bytes[11] = 0x5A;
+        record.putBits(1,1,1); record.putBits(2,10,731);
+        const bool fits = sharedTargetsFit(targets,60,4,2);
+        ASSERT_EQ(packSharedTargets(targets,record,60,4,2),fits);
+        if (!fits) continue;
+        ++accepted;
+        EXPECT_EQ(record.bytes[10],0xA5); EXPECT_EQ(record.bytes[11],0x5A);
+        EXPECT_EQ(record.getBits(1,1),1); EXPECT_EQ(record.getBits(2,10),731);
+        std::vector<SharedTarget> restored;
+        ASSERT_TRUE(unpackSharedTargets(restored,record,60,4,2));
+        ASSERT_EQ(restored.size(),targets.size());
+        for (unsigned i=0;i<targets.size();++i) {
+            EXPECT_EQ(restored[i].address,targets[i].address);
+            EXPECT_EQ(restored[i].mask,targets[i].mask);
+            EXPECT_EQ(restored[i].confidence,targets[i].confidence);
+        }
+    }
+    EXPECT_GT(accepted,4000);
+}
+
+TEST(PdipSharedBase, ClustersRebaseAndAnchorRemoval)
+{
+    std::vector<SharedTarget> targets{{1ULL<<22,5,3},{(1ULL<<22)+10,10,2},
+                                      {(1ULL<<22)+20,15,1}};
+    EXPECT_TRUE(sharedTargetsFit(targets,60,4,2));
+    EXPECT_GT(targets.size()*(encodedTargetWidth(targets)+6),60);
+    auto layout = sharedTargetLayout(targets,4,2);
+    targets.erase(targets.begin()+layout.anchor);
+    targets[0].address -= 4; // Existing mask-rebase path changes the slot base.
+    SharedRecord record;
+    ASSERT_TRUE(packSharedTargets(targets,record,60,4,2));
+    std::vector<SharedTarget> restored;
+    ASSERT_TRUE(unpackSharedTargets(restored,record,60,4,2));
+    ASSERT_EQ(restored.size(),targets.size());
+    EXPECT_EQ(restored[0].address,targets[0].address);
+    EXPECT_EQ(restored[0].mask,targets[0].mask);
+    targets.push_back({1ULL<<50,0,0});
+    EXPECT_EQ(pruneSharedTargets(targets,60,4,2),1);
+    EXPECT_EQ(targets.size(),2);
+}
+
+TEST(PdipSharedBase, RejectCorruptLayoutsWithoutMutation)
+{
+    SharedRecord record;
+    record.targetCount(2); record.putBits(12,6,50);
+    record.putBits(18,6,30); record.putBits(24,2,0);
+    std::vector<SharedTarget> targets{{1,1,1}};
+    EXPECT_FALSE(unpackSharedTargets(targets,record,60,4,2));
+    EXPECT_EQ(targets.size(),1);
+    record.putBits(12,6,4); record.putBits(18,6,4);record.putBits(24,2,3);
+    EXPECT_FALSE(unpackSharedTargets(targets,record,60,4,2));
+    targets = {{0,0,0}};
+    EXPECT_FALSE(packSharedTargets(targets,record,60,4,2));
+    targets = {{1,16,0}};
+    EXPECT_FALSE(packSharedTargets(targets,record,60,4,2));
+}
+
+TEST(PdipSharedBase, FourSlotsAndPayloadBoundaries)
+{
+    std::vector<SharedTarget> targets{{1024,1,3},{1030,2,2},
+                                      {1036,4,1},{1042,8,0}};
+    const auto layout = sharedTargetLayout(targets,4,2);
+    EXPECT_LE(layout.bits,60);
+    SharedRecord record;
+    ASSERT_TRUE(packSharedTargets(targets,record,layout.bits,4,2));
+    EXPECT_FALSE(packSharedTargets(targets,record,layout.bits-1,4,2));
+    std::vector<SharedTarget> restored;
+    ASSERT_TRUE(unpackSharedTargets(restored,record,60,4,2));
+    ASSERT_EQ(restored.size(),4);
+    for (unsigned i=0;i<4;++i) {
+        EXPECT_EQ(restored[i].address,targets[i].address);
+        EXPECT_EQ(restored[i].mask,targets[i].mask);
+        EXPECT_EQ(restored[i].confidence,targets[i].confidence);
+    }
+    targets.push_back({1048,0,0});
+    EXPECT_FALSE(sharedTargetsFit(targets,60,4,2));
+    targets = {{uint64_t(0)-(1ULL<<53),15,3}};
+    ASSERT_TRUE(packSharedTargets(targets,record,60,4,2));
+    ASSERT_TRUE(unpackSharedTargets(restored,record,60,4,2));
+    EXPECT_EQ(restored[0].address,targets[0].address);
+    targets[0].address = 1ULL<<54;
+    EXPECT_FALSE(packSharedTargets(targets,record,60,4,2));
 }

@@ -377,6 +377,10 @@ parser.add_argument(
     default=60,
     help="Fixed destination payload bits for source-relative PDIP targets.",
 )
+parser.add_argument(
+    "--pdip-shared-base-target-encoding", action="store_true",
+    help="Use shared-base signed offsets; requires --pdip-source-relative-target-encoding.",
+)
 
 parser.add_argument(
     "--pdip-target-encoding-confidence-bits",

@@ -934,6 +934,10 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     target_encoding_payload_bits = Param.Unsigned(
         60, "Fixed destination payload bits for source-relative virtual PDIP targets"
     )
+    shared_base_target_encoding = Param.Bool(
+        False,
+        "Use a shared target base and signed slot offsets within the existing encoded row; requires source_relative_target_encoding",
+    )
     target_encoding_confidence_bits = Param.Unsigned(
         0, "Encoded-target confidence bits; fixed delta34 has no confidence field"
     )
