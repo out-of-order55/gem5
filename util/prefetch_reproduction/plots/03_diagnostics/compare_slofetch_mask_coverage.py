@@ -3,6 +3,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -118,6 +119,32 @@ def main():
     fig.tight_layout()
     fig.savefig(out/'coverage.png',dpi=180);fig.savefig(out/'coverage.pdf')
     fig.savefig(out/'coverage.svg')
+    normalized = []
+    fig2, axes2 = plt.subplots(2, 1, figsize=(16, 9))
+    series = [(-.30,'window8','SLOFetch 8-line'),(-.10,'window20','20-line window'),
+              (.10,'hbe60','HBE delta+mask'),(.30,'anchor60_header0','Shared-base+mask')]
+    for ax, metric in zip(axes2, ['unique', 'events']):
+        for offset, key, label in series:
+            ratios = [r[f'{key}_{metric}_coverage']/r[f'hbe60_{metric}_coverage'] for r in selected]
+            assert all(value > 0 for value in ratios)
+            gm = math.exp(sum(math.log(value) for value in ratios)/len(ratios))
+            for row, ratio in zip(selected, ratios):
+                normalized.append(dict(workload=row['workload'], metric=metric, encoding=key, ratio_to_hbe=ratio))
+            normalized.append(dict(workload='GeoMean', metric=metric, encoding=key, ratio_to_hbe=gm))
+            bars = ax.bar([i+offset for i in range(len(selected)+1)],ratios+[gm],width=.19,label=label)
+            for bar in bars:
+                ax.text(bar.get_x()+bar.get_width()/2,bar.get_height()+.01,f'{bar.get_height():.3f}',ha='center',va='bottom',rotation=90,fontsize=7)
+            print(f'GeoMean {metric} {key}: {gm:.6f}')
+        ax.set_xticks(range(len(selected)+1),[r['workload'].replace('benchbase-','').split('.')[0] for r in selected]+['GeoMean'],rotation=35,ha='right')
+        ax.set_ylim(0,1.30);ax.axhline(1,color='gray',linestyle='--',linewidth=.8)
+        ax.set_ylabel(metric+' coverage / HBE coverage');ax.grid(axis='y',alpha=.2);ax.set_axisbelow(True)
+        ax.legend(fontsize=8,ncol=4)
+    fig2.suptitle('Coverage normalized to HBE (HBE = 1), with equal-workload GeoMean\nHBE/shared-base: equal 60-bit target payload, both row headers excluded; static models',fontsize=11)
+    fig2.tight_layout()
+    for extension in ['png','pdf','svg']:
+        fig2.savefig(out/('coverage-normalized-geomean.'+extension),dpi=180)
+    with (out/'normalized-geomean.csv').open('w') as stream:
+        writer=csv.DictWriter(stream,fieldnames=list(normalized[0]));writer.writeheader();writer.writerows(normalized)
     for r in selected:
         print(r['workload'], ' '.join(f"{key}:{100*r[key+'_unique_coverage']:.1f}/{100*r[key+'_events_coverage']:.1f}" for key in ['window8','window20','anchor36_header15','anchor60_header15','anchor60_header0']))
     print(out)
