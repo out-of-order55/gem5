@@ -58,6 +58,14 @@ def main():
                 values[f'window{length}_{suffix}'] = window_score(counts, length, weighted)
         slots = clusters(counts)
         values['mask_slots'] = len(slots)
+        represented = set()
+        for k in range(1, min(4, len(slots))+1):
+            subset = slots[:k]
+            bits = k*(max(width(base-trigger) for base, _ in subset)+6)
+            if bits <= 60:
+                represented = set().union(*(s[1] for s in subset))
+        values['hbe60_unique'] = len(represented)
+        values['hbe60_events'] = sum(counts[t] for t in represented)
         # Two 6-bit width fields, 3-bit count; chosen anchor stored first.
         # 15 bits is a proposed concrete header, not the current hardware layout.
         for budget, header in [(36, 15), (60, 15), (60, 0)]:
@@ -77,7 +85,7 @@ def main():
     for (workload, tier), values in sorted(totals.items()):
         row = dict(workload=workload, tier=tier, **values)
         for name in list(values):
-            if name.startswith(('window', 'anchor')):
+            if name.startswith(('window', 'anchor', 'hbe')):
                 row[name+'_coverage'] = values[name]/values['events' if name.endswith('_events') else 'unique']
         summary.append(row)
     for name, rows in [('summary.csv',summary),('per-trigger.csv',detail)]:
@@ -91,20 +99,25 @@ def main():
         window='Offline oracle best window separately for unique-address and event-weighted objectives; unrestricted full VA base, no 20-bit reachability rejection. Window20 is a hypothetical 60-bit extension, not original SLOFetch.',
         masks='Static ascending five-line grouping, not online rebase/replacement replay; exact observed coverage, no invented mask bits.',
         anchor='Top-frequency cluster prefixes, at most four slots, offline best anchor; signed trigger-anchor plus common signed offsets. Each slot mask4+confidence2.',
+        hbe='Same static clusters and frequency prefixes; common signed trigger-relative width; up to four slots; 60-bit target payload including mask4+confidence2 per slot. Existing row headers outside this payload. Not observed live HBE coverage.',
         header='Concrete proposal: width6+width6+count3=15 bits. Anchor ordered first. No mode bit. Also report zero-header optimistic bound.',
         limits='Accepted events are policy-selected, not all future demands; frequency is not usefulness. No performance/accuracy claim.'),indent=2))
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     selected = [r for r in summary if r['tier']=='combined']
-    fig, axes = plt.subplots(2,1,figsize=(12,8))
+    fig, axes = plt.subplots(2,1,figsize=(15,9))
     for ax, metric in zip(axes,['unique','events']):
-        for offset,key,label in [(-.25,'window8','8-line oracle (36b)'),(0,'window20','20-line oracle (60b)'),(.25,'anchor60_header15','Multi-mask heuristic (60b)')]:
-            ax.bar([i+offset for i in range(len(selected))],[100*r[f'{key}_{metric}_coverage'] for r in selected],width=.25,label=label)
+        for offset,key,label in [(-.30,'window8','SLOFetch: 8-line oracle (36b)'),(-.10,'window20','20-line oracle (60b)'),(.10,'hbe60','HBE delta+mask model (60b payload)'),(.30,'anchor60_header15','Shared-base+mask (60b incl. 15b header)')]:
+            bars = ax.bar([i+offset for i in range(len(selected))],[100*r[f'{key}_{metric}_coverage'] for r in selected],width=.19,label=label)
+            for bar in bars:
+                ax.text(bar.get_x()+bar.get_width()/2,bar.get_height()+.7,f'{bar.get_height():.1f}',ha='center',va='bottom',rotation=90,fontsize=7)
         ax.set_xticks(range(len(selected)),[r['workload'].replace('benchbase-','').split('.')[0] for r in selected],rotation=35,ha='right')
-        ax.set_ylabel(metric+' coverage (%)');ax.set_ylim(0,100);ax.legend(fontsize=8)
+        ax.set_ylabel(metric+' coverage (%)');ax.set_ylim(0,105);ax.legend(fontsize=8,ncol=2);ax.grid(axis='y',alpha=.2);ax.set_axisbelow(True)
+    fig.suptitle('Static accepted-training coverage: combined HBE + extra relations\nOffline window oracles vs. frequency-ranked mask clusters; not runtime prefetch accuracy',fontsize=11)
     fig.tight_layout()
     fig.savefig(out/'coverage.png',dpi=180);fig.savefig(out/'coverage.pdf')
+    fig.savefig(out/'coverage.svg')
     for r in selected:
         print(r['workload'], ' '.join(f"{key}:{100*r[key+'_unique_coverage']:.1f}/{100*r[key+'_events_coverage']:.1f}" for key in ['window8','window20','anchor36_header15','anchor60_header15','anchor60_header0']))
     print(out)
