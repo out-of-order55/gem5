@@ -108,13 +108,13 @@ def main():
     selected = [r for r in summary if r['tier']=='combined']
     fig, axes = plt.subplots(2,1,figsize=(15,9))
     for ax, metric in zip(axes,['unique','events']):
-        for offset,key,label in [(-.30,'window8','SLOFetch: 8-line oracle (36b)'),(-.10,'window20','20-line oracle (60b)'),(.10,'hbe60','HBE delta+mask model (60b payload)'),(.30,'anchor60_header15','Shared-base+mask (60b incl. 15b header)')]:
+        for offset,key,label in [(-.30,'window8','SLOFetch: 8-line oracle (36b)'),(-.10,'window20','20-line oracle (60b)'),(.10,'hbe60','HBE delta+mask model (60b payload)'),(.30,'anchor60_header0','Shared-base+mask (60b payload)')]:
             bars = ax.bar([i+offset for i in range(len(selected))],[100*r[f'{key}_{metric}_coverage'] for r in selected],width=.19,label=label)
             for bar in bars:
                 ax.text(bar.get_x()+bar.get_width()/2,bar.get_height()+.7,f'{bar.get_height():.1f}',ha='center',va='bottom',rotation=90,fontsize=7)
         ax.set_xticks(range(len(selected)),[r['workload'].replace('benchbase-','').split('.')[0] for r in selected],rotation=35,ha='right')
         ax.set_ylabel(metric+' coverage (%)');ax.set_ylim(0,105);ax.legend(fontsize=8,ncol=2);ax.grid(axis='y',alpha=.2);ax.set_axisbelow(True)
-    fig.suptitle('Static accepted-training coverage: combined HBE + extra relations\nOffline window oracles vs. frequency-ranked mask clusters; not runtime prefetch accuracy',fontsize=11)
+    fig.suptitle('Static accepted-training coverage: combined HBE + extra relations\nHBE and shared-base: equal 60-bit target payload, row headers excluded for BOTH\nOffline models, not runtime prefetch accuracy or equal total-row storage',fontsize=11)
     fig.tight_layout()
     fig.savefig(out/'coverage.png',dpi=180);fig.savefig(out/'coverage.pdf')
     fig.savefig(out/'coverage.svg')
