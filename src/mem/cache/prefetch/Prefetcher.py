@@ -936,7 +936,7 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     )
     shared_base_target_encoding = Param.Bool(
         False,
-        "Use a shared target base and signed slot offsets within the existing encoded row; requires source_relative_target_encoding",
+        "Use a shared target base and signed slot offsets within the existing encoded row, no confidence or extra width/index fields; requires source_relative_target_encoding",
     )
     target_encoding_confidence_bits = Param.Unsigned(
         0, "Encoded-target confidence bits; fixed delta34 has no confidence field"

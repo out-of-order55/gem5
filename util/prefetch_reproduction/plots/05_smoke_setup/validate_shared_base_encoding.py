@@ -19,7 +19,7 @@ def stats(path):
     return result
 
 
-def check(run, full_system=False, shared=True):
+def check(run, full_system=False, shared=True, require_restore=True):
     config = json.loads((run/'config.json').read_text())
     if full_system:
         pf = config['board']['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
@@ -29,7 +29,9 @@ def check(run, full_system=False, shared=True):
     assert pf['source_relative_target_encoding']
     assert pf['target_encoding_payload_bits'] == 60
     assert pf['target_mask_bits'] == 4
-    assert pf['target_encoding_confidence_bits'] == 2
+    assert pf['target_encoding_confidence_bits'] == (0 if shared else 2)
+    if shared:
+        assert pf['row_replacement'] == 'nru'
     values = stats(run/'stats.txt')
     prefix = pf['path']+'.'
     def get(key):
@@ -40,6 +42,8 @@ def check(run, full_system=False, shared=True):
         for count, rows in enumerate(modes, 1):
             targets = sum(get(f'targetEncodingConfidenceByTargetCount::Targets{count}_Confidence{c}') for c in range(4))
             assert targets == count*rows, (count, targets, rows)
+            assert get(f'targetEncodingConfidenceByTargetCount::Targets{count}_Confidence0') == targets
+            assert all(get(f'targetEncodingConfidenceByTargetCount::Targets{count}_Confidence{c}') == 0 for c in range(1,4))
     assert sum(modes) <= get('tableEntriesResidentAtDump')
     assert get('trainingEvents') > 0
     assert get('targetTranslationSuccess') > 0
@@ -50,7 +54,8 @@ def check(run, full_system=False, shared=True):
                   translation_failures=get('targetTranslationFailures'))
     if full_system:
         assert get('virtualMetadata.writes') > 0
-        assert get('virtualMetadata.restores') > 0
+        if require_restore:
+            assert get('virtualMetadata.restores') > 0
         result.update(backing_writes=get('virtualMetadata.writes'),backing_restores=get('virtualMetadata.restores'))
         with sqlite3.connect('file:'+pf['pdip_debug_db']+'?mode=ro',uri=True) as conn:
             assert conn.execute('pragma integrity_check').fetchall() == [('ok',)]
@@ -69,8 +74,10 @@ def main():
         assert 'exiting with last active thread context (code 0)' in (args.root/(name+'.log')).read_text()
         results.append(check(args.root/name,shared=shared))
     assert 'end of SimPoint interval' in (args.root/'fs-shared.log').read_text()
-    results.append(check(args.root/'fs-shared-10k100k',full_system=True))
-    databases = list((args.root/'fs-shared-10k100k').glob('pdip.sqlite*'))
+    results.append(check(args.root/'fs-shared-10k100k',full_system=True,require_restore=False))
+    assert 'end of SimPoint interval' in (args.root/'fs-forced-restore.log').read_text()
+    results.append(check(args.root/'fs-forced-restore',full_system=True))
+    databases = list(args.root.glob('fs-*/pdip.sqlite*'))
     databases = [p for p in databases if '-wal' not in p.name and '-shm' not in p.name]
     for db in databases:
         with sqlite3.connect('file:'+str(db.resolve())+'?mode=ro',uri=True) as conn:

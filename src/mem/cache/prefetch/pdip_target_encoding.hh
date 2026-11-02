@@ -42,8 +42,8 @@ inline unsigned encodedTargetCapacity(unsigned payload, unsigned width,
 }
 
 // Same 80-bit encoded backing row: the existing six-bit header stores the
-// anchor width. Multi-target rows pay offset-width6 + anchor-index2 INSIDE
-// the 60-bit payload. Preserve vector order (confidence victim tie breaking).
+// anchor width. Confidence-free rows derive offset width from the budget and
+// serialize the anchor first. Legacy confidence rows retain their old header.
 struct SharedTargetLayout
 {
     unsigned anchor = 0;
@@ -80,11 +80,47 @@ SharedTargetLayout sharedTargetLayout(const std::vector<Target> &targets,
     return best;
 }
 
+// Confidence-free format: anchor is serialized first; no anchor index or
+// offset-width field. Width is determined by payload, count and base width.
+inline unsigned derivedSharedOffsetWidth(unsigned payload, unsigned count,
+                                         unsigned base, unsigned mask)
+{
+    const unsigned budget = std::min(payload, 60U);
+    if (count <= 1 || base + count * mask >= budget)
+        return 0;
+    return (budget - base - count * mask) / (count - 1);
+}
+
+template<class Target>
+SharedTargetLayout compactSharedLayout(const std::vector<Target> &targets,
+                                       unsigned payload, unsigned mask)
+{
+    SharedTargetLayout best;
+    if (targets.empty()) return best;
+    best.bits = ~0U;
+    for (unsigned a = 0; a < targets.size(); ++a) {
+        const unsigned b = signedTargetWidth(targets[a].address);
+        const unsigned o = derivedSharedOffsetWidth(payload, targets.size(), b, mask);
+        bool fits = b <= 63 && b + targets.size()*mask <= std::min(payload,60U);
+        for (unsigned i = 0; i < targets.size(); ++i)
+            if (i != a && signedTargetWidth(targets[i].address-targets[a].address) > o)
+                fits = false;
+        const unsigned bits = b + targets.size()*mask + (targets.size()-1)*o;
+        // Prefer a smaller anchor width, then its unsigned displacement,
+        // making the choice independent of vector order and pack/unpack.
+        if (fits && (best.bits == ~0U || b < best.baseWidth ||
+            (b == best.baseWidth && targets[a].address < targets[best.anchor].address)))
+            best = {a,b,o,bits};
+    }
+    return best;
+}
+
 template<class Target>
 bool sharedTargetsFit(const std::vector<Target> &targets, unsigned payload,
                       unsigned mask, unsigned confidence)
 {
-    const auto layout = sharedTargetLayout(targets, mask, confidence);
+    const auto layout = confidence ? sharedTargetLayout(targets, mask, confidence) :
+        compactSharedLayout(targets, payload, mask);
     return targets.size() <= 4 && layout.baseWidth <= 63 &&
         layout.offsetWidth <= 63 && layout.bits <= std::min(payload, 60U);
 }
@@ -97,7 +133,8 @@ unsigned pruneSharedTargets(std::vector<Target> &targets, unsigned payload,
     while (!sharedTargetsFit(targets, payload, mask, confidence)) {
         const auto victim = std::min_element(targets.begin(), targets.end(),
             [](const Target &a, const Target &b) {
-                return a.confidence < b.confidence;
+                return a.confidence != b.confidence ? a.confidence < b.confidence :
+                    a.address < b.address;
             });
         targets.erase(victim);
         ++removed;
@@ -111,7 +148,8 @@ bool packSharedTargets(const std::vector<Target> &targets, Record &record,
 {
     if (!sharedTargetsFit(targets, payload, mask, confidence))
         return false;
-    const auto layout = sharedTargetLayout(targets, mask, confidence);
+    const auto layout = confidence ? sharedTargetLayout(targets, mask, confidence) :
+        compactSharedLayout(targets, payload, mask);
     for (const auto &target : targets) {
         if (!target.address || (target.mask >> mask) ||
             (uint64_t(target.confidence) >> confidence))
@@ -122,13 +160,15 @@ bool packSharedTargets(const std::vector<Target> &targets, Record &record,
     if (targets.empty())
         return true;
     unsigned bit = 18;
-    if (targets.size() > 1) {
+    if (confidence && targets.size() > 1) {
         record.putBits(bit, 6, layout.offsetWidth); bit += 6;
         record.putBits(bit, 2, layout.anchor); bit += 2;
     }
     const uint64_t base = targets[layout.anchor].address;
     record.putBits(bit, layout.baseWidth, base); bit += layout.baseWidth;
-    for (unsigned i = 0; i < targets.size(); ++i) {
+    for (unsigned slot = 0; slot < targets.size(); ++slot) {
+        const unsigned i = confidence ? slot :
+            (slot == 0 ? layout.anchor : (slot <= layout.anchor ? slot-1 : slot));
         if (i != layout.anchor) {
             record.putBits(bit, layout.offsetWidth, targets[i].address - base);
             bit += layout.offsetWidth;
@@ -148,7 +188,9 @@ bool unpackSharedTargets(std::vector<Target> &targets, const Record &record,
     if (count > 4 || (!count && base_width) || (count && !base_width))
         return false;
     unsigned bit = 18, offset_width = 0, anchor = 0;
-    if (count > 1) {
+    if (!confidence && count > 1)
+        offset_width = derivedSharedOffsetWidth(payload, count, base_width, mask);
+    if (confidence && count > 1) {
         offset_width = record.getBits(bit, 6); bit += 6;
         anchor = record.getBits(bit, 2); bit += 2;
         if (!offset_width || anchor >= count)
@@ -156,7 +198,7 @@ bool unpackSharedTargets(std::vector<Target> &targets, const Record &record,
     }
     const uint64_t bits = (count ? base_width : 0) +
         (count ? count - 1 : 0) * uint64_t(offset_width) +
-        uint64_t(count) * (mask + confidence) + (count > 1 ? 8 : 0);
+        uint64_t(count) * (mask + confidence) + (confidence && count > 1 ? 8 : 0);
     if (bits > std::min(payload, 60U))
         return false;
     std::vector<Target> decoded(count);

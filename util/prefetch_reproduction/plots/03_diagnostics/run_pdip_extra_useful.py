@@ -63,6 +63,8 @@ def prepare(args, root):
         if args.shared_base:
             assert '--pdip-source-relative-target-encoding' in c
             c.append('--pdip-shared-base-target-encoding')
+            c[c.index('--pdip-target-encoding-confidence-bits')+1] = '0'
+            c[c.index('--pdip-row-replacement')+1] = 'nru'
         task['run'] = str(run)
     write(root / 'commands.json', tasks)
     inputs = json.loads((args.reference / 'inputs/external-inputs.json').read_text())

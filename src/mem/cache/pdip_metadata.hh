@@ -64,8 +64,10 @@ struct PdipMetadataKey
 // bit 0 target-count[2], bit 1 NRU, bits 2..11 tag, bits 12..17 code width,
 // bits 18..77 target payload, bits 78..79 target-count[1:0].
 // Shared-base mode reuses bits 12..17 for anchor width; for count > 1 the
-// payload begins with offset-width6 and anchor-index2, followed by the anchor
-// delta and per-slot signed offsets/masks/confidences. Record size is unchanged.
+// legacy confidence payload begins with offset-width6 and anchor-index2.
+// Confidence-free shared rows start directly with the anchor delta, then its
+// mask and remaining offset/mask pairs. Offset width follows from count, anchor
+// width and payload budget. Record size is unchanged.
 struct PdipMetadataRecord
 {
     // Transport envelope only; encoded backing still occupies exactly 10B.

@@ -210,7 +210,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_target_encoding_payload_bits = pdip_target_encoding_payload_bits
         self._pdip_shared_base_target_encoding = pdip_shared_base_target_encoding
         self._pdip_target_encoding_confidence_bits = (
-            pdip_target_encoding_confidence_bits if pdip_source_relative_target_encoding else 0
+            pdip_target_encoding_confidence_bits if pdip_source_relative_target_encoding and not pdip_shared_base_target_encoding else 0
         )
         self._pdip_target_encoding_usefulness_feedback = (
             pdip_target_encoding_usefulness_feedback
@@ -413,7 +413,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         target_encoding_issue_all=self._pdip_target_encoding_issue_all,
                         overflow_extra_entries=self._pdip_overflow_extra_entries,
                         overflow_extra_policy=self._pdip_overflow_extra_policy,
-                        row_replacement=self._pdip_row_replacement,
+                        row_replacement=("nru" if self._pdip_shared_base_target_encoding else self._pdip_row_replacement),
                         pdip_debug_db=(
                             f"{self._pdip_debug_db}.core{i}"
                             if self._pdip_debug_db else ""
@@ -441,7 +441,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         target_encoding_confidence_bits=self._pdip_target_encoding_confidence_bits,
                         target_encoding_usefulness_feedback=False,
                         call_cond_monitor=getattr(args, "call_cond_monitor", False),
-                        row_replacement=self._pdip_row_replacement,
+                        row_replacement=("nru" if self._pdip_shared_base_target_encoding else self._pdip_row_replacement),
                         event_trigger_training=self._pdip_event_trigger_training,
                         pdip_key_mode=self._pdip_key_mode,
                         phr_stability_db=(

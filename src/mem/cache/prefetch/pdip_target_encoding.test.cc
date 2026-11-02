@@ -192,3 +192,38 @@ TEST(PdipSharedBase, FourSlotsAndPayloadBoundaries)
     targets[0].address = 1ULL<<54;
     EXPECT_FALSE(packSharedTargets(targets,record,60,4,2));
 }
+
+TEST(PdipSharedBase, ConfidenceFreeDerivedWidths)
+{
+    std::mt19937_64 rng(20261102);
+    for (unsigned trial=0; trial<10000; ++trial) {
+        std::vector<SharedTarget> targets;
+        const uint64_t base = (trial & 1) ? uint64_t(0)-(1ULL<<24) : 1ULL<<24;
+        for (unsigned i=0;i<trial%5;++i)
+            targets.push_back({base+7*i,rng()&15,0});
+        SharedRecord record;
+        record.bytes[10]=0xA5;
+        const bool fits=sharedTargetsFit(targets,60,4,0);
+        ASSERT_EQ(packSharedTargets(targets,record,60,4,0),fits);
+        if (!fits) continue;
+        EXPECT_EQ(record.bytes[10],0xA5);
+        std::vector<SharedTarget> restored;
+        ASSERT_TRUE(unpackSharedTargets(restored,record,60,4,0));
+        const auto less=[](const SharedTarget &a,const SharedTarget &b) {
+            return a.address<b.address;
+        };
+        std::sort(targets.begin(),targets.end(),less);
+        std::sort(restored.begin(),restored.end(),less);
+        ASSERT_EQ(targets.size(),restored.size());
+        for(unsigned i=0;i<targets.size();++i) {
+            EXPECT_EQ(targets[i].address,restored[i].address);
+            EXPECT_EQ(targets[i].mask,restored[i].mask);
+            EXPECT_EQ(restored[i].confidence,0);
+        }
+    }
+    std::vector<SharedTarget> targets{{1ULL<<24,5,0},{(1ULL<<24)+10,10,0},
+                                      {(1ULL<<24)+20,15,0}};
+    EXPECT_TRUE(sharedTargetsFit(targets,60,4,0));
+    EXPECT_EQ(derivedSharedOffsetWidth(60,3,26,4),11);
+    EXPECT_FALSE(sharedTargetsFit(targets,20,4,0));
+}

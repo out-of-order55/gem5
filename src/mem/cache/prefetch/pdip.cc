@@ -50,13 +50,14 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       sourceRelativeTargetEncoding(p.source_relative_target_encoding),
       sharedBaseTargetEncoding(p.shared_base_target_encoding),
       targetEncodingPayloadBits(p.target_encoding_payload_bits),
-      targetEncodingConfidenceBits(p.target_encoding_confidence_bits),
+      targetEncodingConfidenceBits(p.shared_base_target_encoding ? 0 :
+                                   p.target_encoding_confidence_bits),
       // L2-only snapshots have no stable feedback generation yet. Keep
       // outcome feedback disabled for virtualization until that is modeled.
       targetEncodingUsefulnessFeedback(p.target_encoding_usefulness_feedback &&
-                                       !p.source_virtualization),
+                                       !p.source_virtualization && !p.shared_base_target_encoding),
       targetEncodingIssueAll(p.target_encoding_issue_all),
-      rowReplacement(p.row_replacement),
+      rowReplacement(p.shared_base_target_encoding ? "nru" : p.row_replacement),
       pdipDebugDb(p.pdip_debug_db),
       branchEventsOnly(p.pdip_debug_mode == "branch-events"),
       callCondMonitorEnabled(p.call_cond_monitor),
@@ -125,7 +126,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     fatal_if(sharedBaseTargetEncoding && (!sourceRelativeTargetEncoding ||
              targetEncodingPayloadBits > 60),
              "Shared-base PDIP requires variable encoding and payload <= 60 bits");
-    fatal_if((targetEncodingConfidenceBits == 0 && sourceRelativeTargetEncoding) ||
+    fatal_if((targetEncodingConfidenceBits == 0 && sourceRelativeTargetEncoding &&
+              !sharedBaseTargetEncoding) ||
              targetEncodingConfidenceBits > 7,
              "PDIP target_encoding_confidence_bits must be in [1, 7]");
     fatal_if(rowReplacement != "max-confidence" &&
@@ -479,8 +481,8 @@ PriorityDirectedPrefetcher::recomputeTargetEncodingWidth(Entry &entry)
     if (!sourceRelativeTargetEncoding)
         return;
     const unsigned code_bits = sharedBaseTargetEncoding ?
-        sharedTargetLayout(entry.targets, targetMaskBits,
-                           targetEncodingConfidenceBits).baseWidth :
+        compactSharedLayout(entry.targets, targetEncodingPayloadBits,
+                            targetMaskBits).baseWidth :
         encodedTargetWidth(entry.targets);
     setTargetEncodingWidth(entry, code_bits);
 }
@@ -494,6 +496,16 @@ PriorityDirectedPrefetcher::enforceTargetEncodingCapacity(Entry &entry)
         stats.targetEncodingVictimEvictions += pruneSharedTargets(entry.targets,
             targetEncodingPayloadBits, targetMaskBits,
             targetEncodingConfidenceBits);
+        // Canonical order prevents serialization from changing which mask
+        // consumes an overlapping training address after a restore.
+        std::sort(entry.targets.begin(), entry.targets.end(),
+            [](const Target &a, const Target &b) { return a.address < b.address; });
+        if (!entry.targets.empty()) {
+            const auto layout = compactSharedLayout(entry.targets,
+                targetEncodingPayloadBits, targetMaskBits);
+            std::rotate(entry.targets.begin(), entry.targets.begin()+layout.anchor,
+                        entry.targets.begin()+layout.anchor+1);
+        }
         recomputeTargetEncodingWidth(entry);
         panic_if(!sharedTargetsFit(entry.targets, targetEncodingPayloadBits,
             targetMaskBits, targetEncodingConfidenceBits),
@@ -548,7 +560,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
     // still recover after a workload phase change.
     unsigned effective_training_probability = trainingProbability;
     if (const Entry *existing = find(trigger); existing &&
-        sourceRelativeTargetEncoding) {
+        sourceRelativeTargetEncoding && targetEncodingConfidenceBits) {
         for (const auto &known : existing->targets) {
             if (targetAddress(*existing, known, trigger) == target &&
                 known.confidence == maxTargetConfidence()) {
@@ -784,9 +796,9 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
         entry->targets.erase(entry->targets.begin());
     }
     if (sharedBaseTargetEncoding) {
-        // Preserve the existing admission policy: evict the lowest-confidence
-        // OLD slot until the incoming slot fits. Do not reject a new slot just
-        // because its initial confidence is lower than all existing slots.
+        // No per-slot confidence or age bits: evict the old slot with the
+        // smallest unsigned trigger displacement, independent of anchor order.
+        // Always admit the representable incoming slot.
         Target incoming;
         incoming.address = targetLineDisplacement(trigger, target, lBlkSize);
         auto proposed = entry->targets;
@@ -797,7 +809,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
                      "Unrepresentable shared-base target passed admission");
             const auto victim = std::min_element(entry->targets.begin(),
                 entry->targets.end(), [](const Target &a, const Target &b) {
-                    return a.confidence < b.confidence;
+                    return a.address < b.address;
                 });
             entry->targets.erase(victim);
             stats.targetEncodingVictimEvictions++;
@@ -812,7 +824,7 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
     // immediately usable so the predictor can bootstrap.
     const bool established_trigger = entry->eventCount != 0 ||
         entry->targets.size() != 0;
-    new_target.confidence = !sourceRelativeTargetEncoding ? 0 : established_trigger ? 0 : 1;
+    new_target.confidence = !targetEncodingConfidenceBits ? 0 : established_trigger ? 0 : 1;
     entry->targets.push_back(new_target);
     enforceTargetEncodingCapacity(*entry);
     entry->eventCount++;
@@ -1013,7 +1025,8 @@ PriorityDirectedPrefetcher::issueEntryTargets(Entry &row, Addr trigger,
     selected_targets.reserve(entry->targets.size());
     for (const auto &target : entry->targets)
         selected_targets.push_back(&target);
-    if (sourceRelativeTargetEncoding && !targetEncodingIssueAll) {
+    if (sourceRelativeTargetEncoding && targetEncodingConfidenceBits &&
+        !targetEncodingIssueAll) {
         std::stable_sort(selected_targets.begin(), selected_targets.end(),
             [](const Target *left, const Target *right) {
                 return left->confidence > right->confidence;

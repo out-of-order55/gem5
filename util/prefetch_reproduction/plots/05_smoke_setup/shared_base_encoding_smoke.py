@@ -48,7 +48,7 @@ if args.arm == "pdip":
         table_assoc=8, tag_bits=10,
         source_relative_target_encoding=True,
         shared_base_target_encoding=not args.legacy_delta,
-        target_encoding_confidence_bits=2, target_encoding_payload_bits=60,
+        target_encoding_confidence_bits=2 if args.legacy_delta else 0, target_encoding_payload_bits=60,
         training_probability=100, high_cost_cycles=1,
         pdip_debug_db="", cache_snoop=not args.no_snoop,
     ))
