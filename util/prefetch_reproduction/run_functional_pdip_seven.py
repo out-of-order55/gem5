@@ -24,6 +24,9 @@ from pdip_baseline import RAW34_BASELINE_PROFILE
 
 ARMS = ('fdip', 'pdip', 'direct', 'hier', 'hbe', 'hbe-extra-old',
         'hbe-extra-shared')
+# User-selected functional scope; these three have no available checkpoints.
+DEFAULT_WORKLOADS = tuple(w for w in common.WORKLOADS
+                          if w not in ('xalan-final', 'dotty', 'speedometer2.0'))
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -119,7 +122,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path)
     parser.add_argument('--config', action='append', choices=ARMS)
-    parser.add_argument('--workload', action='append', choices=common.WORKLOADS)
+    parser.add_argument('--workload', action='append', choices=common.WORKLOADS,
+                        help='Override the default 13 functional workloads; repeat to select a subset.')
     parser.add_argument('--config-jobs', type=int, default=3)
     parser.add_argument('--jobs', type=int, default=16)
     parser.add_argument('--timeout', type=int, default=12000)
@@ -137,7 +141,7 @@ def main():
         parser.error('config-jobs must be 1..3; jobs must be 1..16')
     if min(args.timeout, args.warmup_insts, args.measurement_insts) < 1:
         parser.error('timeout, warmup and measurement must be positive')
-    arms, workloads = list(args.config or ARMS), list(args.workload or common.WORKLOADS)
+    arms, workloads = list(args.config or ARMS), list(args.workload or DEFAULT_WORKLOADS)
     if len(set(arms)) != len(arms) or len(set(workloads)) != len(workloads):
         parser.error('duplicate configurations/workloads are not allowed')
     mapping = json.loads(args.checkpoint_map.read_text()) if args.checkpoint_map else {}
