@@ -118,6 +118,16 @@ BaseCache::BaseCache(const BaseCacheParams &p, unsigned blk_size)
       system(p.system),
       stats(*this)
 {
+    metadataAssoc = p.pdip_metadata_assoc;
+    fatal_if(!metadataAssoc, "PDIP metadata associativity must be positive");
+    if (!p.pdip_metadata_trace.empty()) {
+        fatal_if(std::ifstream(p.pdip_metadata_trace).good(),
+                 "Refusing to overwrite PDIP metadata trace");
+        metadataTrace = std::make_unique<std::ofstream>(p.pdip_metadata_trace);
+        fatal_if(!metadataTrace->good(), "Cannot open PDIP metadata trace");
+        *metadataTrace << "sequence,event,tick,source,address_space,context,secure,hash,write,hit,payload,bytes,ways\n";
+        registerExitCallback([this] { metadataTrace->flush(); });
+    }
     if (!p.mshr_trace_db.empty()) {
         mshrTrace = std::make_unique<MshrTrace>(
             p.mshr_trace_db, name(), system, p.mshr_trace_mode);
@@ -168,6 +178,7 @@ void
 BaseCache::resetStats()
 {
     ClockedObject::resetStats();
+    tracePdipMetadata("reset");
     if (mshrTrace) mshrTrace->boundary("reset");
     if (capacityTrace) capacityTrace->boundary("reset");
 }
@@ -176,6 +187,8 @@ void
 BaseCache::preDumpStats()
 {
     ClockedObject::preDumpStats();
+    tracePdipMetadata("dump");
+    if (metadataTrace) metadataTrace->flush();
     metadataStats.reservedBytes = metadataBlocks.size() * blkSize;
     metadataStats.logicalRecordBits = metadataLogicalRecordBits;
     metadataStats.serializedRecordBytes = metadataRecordBytes;

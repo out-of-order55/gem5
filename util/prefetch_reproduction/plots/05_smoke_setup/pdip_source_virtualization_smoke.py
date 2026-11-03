@@ -14,6 +14,10 @@ p.add_argument('--pdip-debug-db', default='')
 p.add_argument('--max-ticks', type=int, default=2_000_000_000)
 p.add_argument('--local-entries', type=int, default=64)
 p.add_argument('--backing-size', default='40KiB')
+p.add_argument('--backing-assoc', type=int, default=16)
+p.add_argument('--backing-trace', default='')
+p.add_argument('--shared-base', action='store_true')
+p.add_argument('--reset-tick', type=int, default=0)
 p.add_argument('--overflow-extra-entries', type=int, default=0)
 p.add_argument('--overflow-extra-policy', choices=['original', 'useful2'], default='original')
 p.add_argument('--payload-bits', type=int, default=60)
@@ -37,14 +41,16 @@ s.cpu.icache = Cache(size='4KiB', assoc=2, tag_latency=2, data_latency=2,
 s.cpu.dcache = Cache(size='16KiB', assoc=2, tag_latency=2, data_latency=2,
     response_latency=1, mshrs=8, tgts_per_mshr=16)
 l2 = Cache(size='128KiB', assoc=16, tag_latency=8, data_latency=8,
-    response_latency=2, mshrs=16, tgts_per_mshr=20)
+    response_latency=2, mshrs=16, tgts_per_mshr=20,
+    pdip_metadata_assoc=a.backing_assoc, pdip_metadata_trace=a.backing_trace)
 s.l2 = l2
 pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=a.pdip_mode == 'virtualized',
     local_entries=a.local_entries, local_assoc=8, backing_size=a.backing_size,
     source_relative_target_encoding=a.pdip_mode in ('encoded', 'virtualized'),
     event_trigger_training=a.pdip_mode == 'event',
     pdip_debug_db=a.pdip_debug_db, target_encoding_payload_bits=a.payload_bits,
-    target_encoding_confidence_bits=2 if a.pdip_mode in ('encoded', 'virtualized') else 0, buffered_trigger_training=a.pdip_mode != 'event',
+    shared_base_target_encoding=a.shared_base,
+    target_encoding_confidence_bits=0 if a.shared_base else (2 if a.pdip_mode in ('encoded', 'virtualized') else 0), buffered_trigger_training=a.pdip_mode != 'event',
     overflow_extra_entries=a.overflow_extra_entries,
     overflow_extra_policy=a.overflow_extra_policy,
     buffered_trigger_entries=6, pdip_key_mode='unified-trigger',
@@ -76,6 +82,12 @@ s.cpu.interrupts[0].int_responder = s.xbar.mem_side_ports
 s.system_port = s.xbar.cpu_side_ports
 s.memory = SimpleMemory(range=s.mem_ranges[0], latency='80ns'); s.memory.port = s.xbar.mem_side_ports
 r = Root(full_system=False, system=s); m5.instantiate()
+if a.reset_tick:
+    first = m5.simulate(a.reset_tick)
+    if first.getCause() != 'simulate() limit reached':
+        raise RuntimeError('workload exited before reset')
+    m5.stats.dump()
+    m5.stats.reset()
 e = m5.simulate(a.max_ticks)
 print(f'PDIP virtualization smoke exit: {e.getCause()} (code {e.getCode()})')
 if e.getCode(): raise RuntimeError('smoke exited with nonzero code')

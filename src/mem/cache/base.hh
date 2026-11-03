@@ -48,6 +48,7 @@
 
 #include <cassert>
 #include <cstdint>
+#include <fstream>
 #include <string>
 
 #include "base/addr_range.hh"
@@ -1194,7 +1195,8 @@ class BaseCache : public ClockedObject
     bool resizePdipMetadata(unsigned bytes);
     void configurePdipMetadataRecord(bool raw_targets);
     unsigned pdipMetadataRecordCapacity(unsigned bytes) const
-    { return (bytes / metadataRecordBytes / 16) * 16; }
+    { const auto ways = metadataRaw34Targets ? 16 : metadataAssoc;
+      return (bytes / metadataRecordBytes / ways) * ways; }
     unsigned pdipMetadataSize() const { return metadataActiveBytes; }
     unsigned pdipCacheSize() const { return tags->getSize(); }
     bool pdipMetadataIdle() const
@@ -1216,6 +1218,12 @@ class BaseCache : public ClockedObject
     Tick metadataNormalUntil = 0;
     unsigned metadataActiveBytes = 0;
     unsigned metadataRecordBytes = PdipMetadataRecordBytes;
+    unsigned metadataAssoc = 16;
+    std::unique_ptr<std::ofstream> metadataTrace;
+    uint64_t metadataTraceSequence = 0;
+    void tracePdipMetadata(const char *event, const PdipMetadataKey *key = nullptr,
+                          bool write = false, bool hit = false,
+                          PdipMetadataResult record = {});
     unsigned metadataLogicalRecordBits = PdipBaselineRecordBits;
     bool metadataRaw34Targets = false;
     EventFunctionWrapper metadataEvent{

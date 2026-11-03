@@ -85,6 +85,8 @@ class BaseCache(ClockedObject):
 
     size = Param.MemorySize("Capacity")
     assoc = Param.Unsigned("Associativity")
+    pdip_metadata_assoc = Param.Unsigned(16, "Encoded PDIP backing associativity")
+    pdip_metadata_trace = Param.String("", "Optional ordered encoded L2 metadata CSV")
 
     tag_latency = Param.Cycles("Tag lookup latency")
     data_latency = Param.Cycles("Data access latency")

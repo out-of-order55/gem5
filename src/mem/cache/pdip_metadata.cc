@@ -10,6 +10,31 @@
 namespace gem5
 {
 
+void
+BaseCache::tracePdipMetadata(const char *event, const PdipMetadataKey *key,
+    bool write, bool hit, PdipMetadataResult record)
+{
+    if (!metadataTrace) return;
+    auto &out = *metadataTrace;
+    out << ++metadataTraceSequence << ',' << event << ',' << curTick() << ',';
+    if (key) {
+        out << key->source << ',' << key->addressSpace << ',' << key->context
+            << ',' << key->secure << ',' << key->hash();
+    } else {
+        out << "0,0,0,0,0";
+    }
+    out << ',' << write << ',' << hit << ',';
+    if (record) {
+        static const char hex[] = "0123456789abcdef";
+        for (unsigned i = 0; i < metadataRecordBytes; ++i) {
+            const auto byte = record->bytes[i];
+            out << hex[byte >> 4] << hex[byte & 15];
+        }
+    }
+    out << ',' << metadataActiveBytes << ',' << metadataAssoc << '\n';
+    fatal_if(!out.good(), "Failed writing PDIP metadata trace");
+}
+
 BaseCache::MetadataStats::MetadataStats(statistics::Group *parent)
     : statistics::Group(parent, "pdipMetadata"),
       ADD_STAT(reads, statistics::units::Count::get(), "Record reads"),
@@ -40,6 +65,8 @@ BaseCache::configurePdipMetadataRecord(bool raw_targets)
     fatal_if(!metadataBlocks.empty() || !pdipMetadataIdle(),
              "PDIP record layout must be configured before reserving backing");
     metadataRaw34Targets = raw_targets;
+    fatal_if(raw_targets && (metadataTrace || metadataAssoc != 16),
+             "Configurable PDIP backing ways/trace require encoded targets");
     metadataRecordBytes = raw_targets ? PdipRawRecordBytes : PdipMetadataRecordBytes;
     metadataLogicalRecordBits = raw_targets ? PdipRawRecordBits : PdipBaselineRecordBits;
     metadataStats.logicalRecordBits = metadataLogicalRecordBits;
@@ -107,6 +134,7 @@ BaseCache::resizePdipMetadata(unsigned bytes)
     metadataKeys.assign(metadataRaw34Targets ? 0 : slots, {});
     metadataValid.assign(metadataRaw34Targets ? 0 : slots, false);
     metadataActiveBytes = bytes;
+    tracePdipMetadata("resize");
     return true;
 }
 
@@ -204,11 +232,12 @@ BaseCache::servicePdipMetadata()
             }
         }
     } else {
-    const unsigned sets = slots / 16;
-    const unsigned first = (request.key.hash() % sets) * 16;
+    const unsigned sets = slots / metadataAssoc;
+    panic_if(!sets, "PDIP backing has no metadata sets");
+    const unsigned first = (request.key.hash() % sets) * metadataAssoc;
     unsigned slot = first, victim = first;
     bool hit = false;
-    for (unsigned i = first; i < first + 16; ++i) {
+    for (unsigned i = first; i < first + metadataAssoc; ++i) {
         if (metadataValid[i] && metadataKeys[i] == request.key) {
             slot = i; hit = true; break;
         }
@@ -233,6 +262,8 @@ BaseCache::servicePdipMetadata()
     }
     if (hit || request.write)
         metadataAges[slot] = ++metadataAge;
+    tracePdipMetadata("access", &request.key, bool(request.write), hit,
+                      request.write ? request.write : result);
     }
     metadataStats.bytes += metadataRecordBytes;
     ++metadataInflight;

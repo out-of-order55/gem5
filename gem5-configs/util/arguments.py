@@ -338,6 +338,10 @@ parser.add_argument("--pdip-source-virtualization", action="store_true",
 parser.add_argument("--pdip-local-entries", type=int, default=512,
                     help="Local metadata entries; 0 selects direct L2 virtualization.")
 parser.add_argument("--pdip-local-assoc", type=int, default=8)
+parser.add_argument("--pdip-backing-assoc", type=int, default=16,
+                    help="Encoded L2 metadata ways (independent of L1/L2 cache ways).")
+parser.add_argument("--pdip-backing-trace", action="store_true",
+                    help="Write ordered L2 metadata CSV for each core in outdir.")
 parser.add_argument("--pdip-backing-size", default="44KiB",
                     help="L2 metadata reservation: 0 or 4KiB..256KiB in 512B increments.")
 parser.add_argument("--pdip-mmio-base", type=lambda value: int(value, 0),

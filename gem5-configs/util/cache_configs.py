@@ -535,6 +535,12 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             traced.capacity_trace_db = args.capacity_trace_db
             traced.capacity_trace_history_entries = args.capacity_trace_history_entries
         for core_id, l2 in enumerate(self.l2caches):
+            l2.pdip_metadata_assoc = args.pdip_backing_assoc
+            if args.pdip_backing_trace:
+                import m5
+                from pathlib import Path
+                l2.pdip_metadata_trace = str(Path(m5.options.outdir) /
+                                              f"pdip-l2-core{core_id}.csv")
             if args.l2_rp == "drrip":
                 l2.replacement_policy = make_drrip(l2)
             if args.l2_rp == "emissary":
