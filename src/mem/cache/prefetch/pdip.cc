@@ -140,17 +140,19 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
         (targetAddressBits != 34 || targetsPerEntry != 2 ||
          targetMaskBits != 4 || targetEncodingConfidenceBits != 0 ||
          p.target_encoding_usefulness_feedback || rowReplacement != "nru" ||
-         p.table_sets != 512 || p.table_assoc != 8 || tagBits != 10 || blkSize != 64 ||
+         (sourceVirtualization && p.table_sets != 512) ||
+         p.table_assoc != 8 || tagBits != 10 || blkSize != 64 ||
          useTriggerPosition),
-        "Fixed delta34 PDIP requires 512x8, two targets, mask4, no confidence "
+        "Fixed delta34 PDIP requires 8 ways (512 sets when virtualized), two targets, mask4, no confidence "
         "or feedback, NRU and 64B line keys");
     fatal_if(!sourceRelativeTargetEncoding && sourceVirtualization &&
         p.backing_size != 44 * 1024,
         "Fixed delta34 virtualization requires 4096 backing rows in 44KiB");
     fatal_if(sourceRelativeTargetEncoding && targetAddressBits <= lBlkSize,
              "PDIP target_address_bits must exceed the cache-line offset");
-    fatal_if((tableSets & (tableSets - 1)) != 0 ||
-             (keyTableSets & (keyTableSets - 1)) != 0,
+    fatal_if((sourceVirtualization || sourceRelativeTargetEncoding) &&
+             ((tableSets & (tableSets - 1)) != 0 ||
+              (keyTableSets & (keyTableSets - 1)) != 0),
              "PDIP table_sets and logical key sets must be powers of two");
     fatal_if(fecPromotionDenominator == 0,
              "PDIP fec_promotion_denominator must be non-zero");
@@ -233,6 +235,8 @@ PriorityDirectedPrefetcher::nextPrefetchReadyTime() const
 size_t
 PriorityDirectedPrefetcher::setIndex(Addr trigger) const
 {
+    if (!sourceVirtualization && !sourceRelativeTargetEncoding)
+        return (trigger >> lBlkSize) % tableSets;
     return (trigger >> lBlkSize) & (tableSets - 1);
 }
 
@@ -242,7 +246,9 @@ PriorityDirectedPrefetcher::tag(Addr trigger) const
     // Index bits and tag bits must not overlap. The previous encoding used
     // the low block-address bits for both, aliasing nearly every large binary.
     const unsigned key_sets = sourceVirtualization ? keyTableSets : tableSets;
-    const Addr raw = trigger >> (lBlkSize + floorLog2(key_sets));
+    // Quotient/remainder also works for non-power-of-two base-table sizes.
+    // For powers of two this is identical to the original bit slicing.
+    const Addr raw = (trigger >> lBlkSize) / key_sets;
     return raw & ((Addr(1) << tagBits) - 1);
 }
 

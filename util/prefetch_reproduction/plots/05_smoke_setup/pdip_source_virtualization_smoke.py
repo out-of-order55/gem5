@@ -10,6 +10,7 @@ p = argparse.ArgumentParser()
 p.add_argument('--binary', required=True)
 p.add_argument('--pdip-mode', default='virtualized',
                choices=['buffered', 'event', 'encoded', 'virtualized'])
+p.add_argument('--table-sets', type=int, default=512)
 p.add_argument('--pdip-debug-db', default='')
 p.add_argument('--max-ticks', type=int, default=2_000_000_000)
 p.add_argument('--local-entries', type=int, default=64)
@@ -45,6 +46,7 @@ l2 = Cache(size='128KiB', assoc=16, tag_latency=8, data_latency=8,
     pdip_metadata_assoc=a.backing_assoc, pdip_metadata_trace=a.backing_trace)
 s.l2 = l2
 pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=a.pdip_mode == 'virtualized',
+    table_sets=a.table_sets, table_assoc=8,
     local_entries=a.local_entries, local_assoc=8, backing_size=a.backing_size,
     source_relative_target_encoding=a.pdip_mode in ('encoded', 'virtualized'),
     event_trigger_training=a.pdip_mode == 'event',
