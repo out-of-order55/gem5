@@ -98,6 +98,8 @@ def prepare(a):
                 remove(c, flag)
             for flag, value in [('--pdip-backing-size', str(size)+'B'),
                                 ('--pdip-backing-assoc', ways),
+                                ('--pdip-local-entries', a.local_entries),
+                                ('--pdip-local-assoc', a.local_assoc),
                                 ('--warmup-insts', a.warmup_insts),
                                 ('--measurement-insts', a.measurement_insts)]:
                 option(c, flag, value)
@@ -106,8 +108,8 @@ def prepare(a):
             assert c[c.index('--pdip-target-encoding-confidence-bits')+1] == '0'
             assert c[c.index('--pdip-overflow-extra-entries')+1] == '64'
             assert c[c.index('--pdip-overflow-extra-policy')+1] == 'original'
-            assert c[c.index('--pdip-local-entries')+1] == '512'
-            assert c[c.index('--pdip-local-assoc')+1] == '8'
+            assert c[c.index('--pdip-local-entries')+1] == str(a.local_entries)
+            assert c[c.index('--pdip-local-assoc')+1] == str(a.local_assoc)
             if a.trace and (size, ways) == (40960, 16):
                 c.append('--pdip-backing-trace')
             t.update(arm=arm, bytes=size, ways=ways, entries=size//10//ways*ways, run=str(run))
@@ -130,6 +132,7 @@ def prepare(a):
             'src/mem/cache/Cache.py','src/mem/cache/base.hh','src/mem/cache/base.cc','src/mem/cache/pdip_metadata.cc')},
         reference=str(a.reference.resolve()), warmup=a.warmup_insts, measurement=a.measurement_insts,
         created_at=stamp(), geometry=geometries, total=len(tasks), retries=0,
+        local_entries=a.local_entries, local_assoc=a.local_assoc,
         source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=REPO,text=True).strip(),
         scope='11 fixed points; fixed L1/new codec/extra64; variable L2 reservation and metadata ways; PTW off',
         latency_limit='Metadata access latency is unchanged across ways; no circuit timing/energy model.'))
@@ -170,7 +173,7 @@ def check(t, p):
             assert l2['pdip_metadata_assoc'] == t['ways']
             assert pf['backing_size'] == t['bytes']
             assert pf['shared_base_target_encoding'] and pf['target_encoding_confidence_bits'] == 0
-            assert pf['local_entries'] == 512 and pf['local_assoc'] == 8
+            assert pf['local_entries'] == p.get('local_entries', 512) and pf['local_assoc'] == p.get('local_assoc', 8)
             assert pf['overflow_extra_entries'] == 64 and pf['overflow_extra_policy'] == 'original'
             assert pf['buffered_trigger_training'] and not pf['event_trigger_training']
             for side in ('itb','dtb'):
@@ -347,6 +350,8 @@ def main():
     p.add_argument('--smoke-validation',type=Path,help='Passed four-case same-binary smoke validation.json (required by prepare).')
     p.add_argument('--sizes-kib',type=int,nargs='+',default=[4,8,16,24,32,40])
     p.add_argument('--ways',type=int,nargs='+',default=[4,8,16,32])
+    p.add_argument('--local-entries',type=int,default=512)
+    p.add_argument('--local-assoc',type=int,default=8)
     p.add_argument('--trace',action='store_true',help='Collect baseline backing streams, including warmup, on both cores.')
     p.add_argument('--jobs',type=int,default=16)
     p.add_argument('--timeout',type=int,default=12000)
@@ -356,6 +361,8 @@ def main():
     a=p.parse_args()
     if not 1<=a.jobs<=16 or min(a.timeout,a.warmup_insts,a.measurement_insts)<=0 or min(a.loss_budgets)<0:
         p.error('invalid jobs/timeout/interval/loss budgets')
+    if a.local_entries < a.local_assoc or a.local_entries % a.local_assoc or any(v <= 0 or v & (v-1) for v in (a.local_entries, a.local_assoc)):
+        p.error('local entries and associativity must be compatible positive powers of two')
     if a.action=='prepare': prepare(a)
     elif a.action=='run': run(a)
     else: analyze(a)
