@@ -1200,7 +1200,12 @@ class BaseCache : public ClockedObject
     unsigned pdipMetadataSize() const { return metadataActiveBytes; }
     unsigned pdipCacheSize() const { return tags->getSize(); }
     bool pdipMetadataIdle() const
-    { return metadataRequests.empty() && metadataInflight == 0; }
+    { return metadataRequests.empty() && !metadataTransaction && metadataInflight == 0; }
+    unsigned pdipMetadataSet(Addr source) const
+    {
+        return metadataRaw34Targets ? ((source >> 6) % 512) :
+            pdipEncodedSet(source, pdipMetadataRecordCapacity(metadataActiveBytes) / metadataAssoc);
+    }
 
   private:
     struct MetadataRequest {
@@ -1210,10 +1215,16 @@ class BaseCache : public ClockedObject
     };
     std::deque<MetadataRequest> metadataRequests;
     std::vector<CacheBlk *> metadataBlocks;
-    std::vector<uint64_t> metadataAges;
-    std::vector<PdipMetadataKey> metadataKeys;
-    std::vector<bool> metadataValid;
-    uint64_t metadataAge = 0;
+    // One bounded transaction uses the shared L2 data port. There is no
+    // searchable full-key/age directory for resident backing records.
+    struct MetadataTransaction {
+        MetadataRequest request;
+        std::vector<unsigned> readLines, writeLines;
+        unsigned nextRead = 0, nextWrite = 0;
+        bool evaluated = false;
+        PdipMetadataResult result;
+    };
+    std::unique_ptr<MetadataTransaction> metadataTransaction;
     unsigned metadataInflight = 0;
     Tick metadataNormalUntil = 0;
     unsigned metadataActiveBytes = 0;
@@ -1229,6 +1240,7 @@ class BaseCache : public ClockedObject
     EventFunctionWrapper metadataEvent{
         [this] { servicePdipMetadata(); }, name() + ".pdipMetadata", false, 10};
     void servicePdipMetadata();
+    PdipMetadataResult evaluatePdipMetadata(const MetadataRequest &request);
     PdipMetadataRecord readPdipMetadataRecord(unsigned slot) const;
     void writePdipMetadataRecord(unsigned slot,
                                   const PdipMetadataRecord &record);
@@ -1236,6 +1248,8 @@ class BaseCache : public ClockedObject
         MetadataStats(statistics::Group *parent);
         statistics::Scalar reads, writes, hits, misses, evictions;
         statistics::Scalar normalPriorityWaits, bytes, reservedBytes;
+        statistics::Scalar dataReadLines, dataWriteLines;
+        statistics::Scalar transactionsStarted, transactionsCompleted;
         statistics::Scalar logicalRecordBits, serializedRecordBytes,
             capacityRecords;
         statistics::Scalar resizeWritebacks;

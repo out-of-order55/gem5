@@ -180,6 +180,9 @@ class PriorityDirectedPrefetcher : public Base
     };
     using EntryMeasurementPtr = std::shared_ptr<EntryMeasurement>;
     struct Entry {
+        // 37-bit identity for a 32-set local table and canonical 48-bit VA.
+        // Full source copies below support simulator callbacks/measurement.
+        uint64_t localFullTag = 0;
         PdipMetadataKey metadataKey;
         uint32_t generation = 0;
         bool sourceResident = false;
@@ -713,7 +716,7 @@ class PriorityDirectedPrefetcher : public Base
     PdipMetadataKey metadataKey(Addr source, ThreadID tid) const;
     PdipMetadataRecord packMetadata(const Entry &entry) const;
     void unpackMetadata(Entry &entry, const PdipMetadataRecord &record);
-    void writebackMetadata(Entry &entry);
+    void writebackMetadata(Entry &entry, unsigned local_set);
     void restoreMetadata(const PdipMetadataKey &key,
         std::function<void()> callback = {},
         std::function<void(const Entry &)> lookup = {},

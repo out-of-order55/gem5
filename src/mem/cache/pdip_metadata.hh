@@ -108,6 +108,30 @@ struct PdipMetadataRecord
     }
 };
 
+// A backing row identifies a source by its current backing set and short tag.
+// Context/security are intentionally not part of this single-context model.
+inline unsigned pdipEncodedSet(uint64_t source, unsigned sets)
+{
+    return (source >> 6) % sets;
+}
+
+inline unsigned pdipEncodedTag(uint64_t source, unsigned sets)
+{
+    return ((source >> 6) / sets) & 0x3ff;
+}
+
+inline uint64_t pdipLocalFullTag(uint64_t source, unsigned sets)
+{
+    return ((source & ((uint64_t(1) << 48) - 1)) >> 6) / sets;
+}
+
+inline uint64_t pdipLocalSource(uint64_t tag, unsigned set, unsigned sets)
+{
+    uint64_t source = (tag * sets + set) << 6;
+    if (source & (uint64_t(1) << 47)) source |= 0xffff000000000000ULL;
+    return source;
+}
+
 // Snapshotted before translation, and retained through MSHR coalescing.
 struct PdipSourceAddress : public Extension<Request, PdipSourceAddress>
 {

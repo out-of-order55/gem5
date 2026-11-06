@@ -18,6 +18,8 @@ p.add_argument('--backing-size', default='40KiB')
 p.add_argument('--backing-assoc', type=int, default=16)
 p.add_argument('--backing-trace', default='')
 p.add_argument('--shared-base', action='store_true')
+p.add_argument('--fixed-delta34', action='store_true',
+               help='Fixed 11B delta34 backing, event training, no HBE')
 p.add_argument('--reset-tick', type=int, default=0)
 p.add_argument('--overflow-extra-entries', type=int, default=0)
 p.add_argument('--overflow-extra-policy', choices=['original', 'useful2'], default='original')
@@ -48,11 +50,11 @@ s.l2 = l2
 pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=a.pdip_mode == 'virtualized',
     table_sets=a.table_sets, table_assoc=8,
     local_entries=a.local_entries, local_assoc=8, backing_size=a.backing_size,
-    source_relative_target_encoding=a.pdip_mode in ('encoded', 'virtualized'),
-    event_trigger_training=a.pdip_mode == 'event',
+    source_relative_target_encoding=not a.fixed_delta34 and a.pdip_mode in ('encoded', 'virtualized'),
+    event_trigger_training=a.fixed_delta34 or a.pdip_mode == 'event',
     pdip_debug_db=a.pdip_debug_db, target_encoding_payload_bits=a.payload_bits,
     shared_base_target_encoding=a.shared_base,
-    target_encoding_confidence_bits=0 if a.shared_base else (2 if a.pdip_mode in ('encoded', 'virtualized') else 0), buffered_trigger_training=a.pdip_mode != 'event',
+    target_encoding_confidence_bits=0 if a.shared_base or a.fixed_delta34 else (2 if a.pdip_mode in ('encoded', 'virtualized') else 0), buffered_trigger_training=not a.fixed_delta34 and a.pdip_mode != 'event',
     overflow_extra_entries=a.overflow_extra_entries,
     overflow_extra_policy=a.overflow_extra_policy,
     buffered_trigger_entries=6, pdip_key_mode='unified-trigger',

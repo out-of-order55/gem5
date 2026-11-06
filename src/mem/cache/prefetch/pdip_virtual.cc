@@ -26,9 +26,12 @@ PriorityDirectedPrefetcher::startup()
 PdipMetadataKey
 PriorityDirectedPrefetcher::metadataKey(Addr source, ThreadID tid) const
 {
-    auto *tc = cpu->getContext(tid);
-    return {blockAddress(source), tc->getIsaPtr()->getExecutingAddressSpaceId(),
-            uint16_t(tc->contextId()), false};
+    const auto line = blockAddress(source);
+    const auto reconstructed = pdipLocalSource(
+        pdipLocalFullTag(line, 32), (line >> 6) % 32, 32);
+    fatal_if(reconstructed != line,
+             "PDIP virtualization requires canonical 48-bit virtual addresses");
+    return {line, 0, 0, false};
 }
 
 PriorityDirectedPrefetcher::Entry *
@@ -42,7 +45,8 @@ PriorityDirectedPrefetcher::findMetadata(const PdipMetadataKey &key)
                 &*metadataUpdateEntry : nullptr;
     }
     for (auto &entry : table[setIndex(key.source)]) {
-        if (entry.valid && entry.metadataKey == key) {
+        if (entry.valid && entry.localFullTag ==
+                pdipLocalFullTag(key.source, tableSets)) {
             entry.nru = false;
             return &entry;
         }
@@ -142,7 +146,10 @@ PriorityDirectedPrefetcher::unpackMetadata(Entry &entry,
             targetEncodingPayloadBits, targetMaskBits,
             targetEncodingConfidenceBits), "Corrupt shared-base PDIP row");
         entry.nru = record.getBits(1, 1);
-        entry.tag = record.getBits(2, 10);
+        // The backing short tag belongs to its own set geometry. A local
+        // row is identified/re-written using the original request source.
+        entry.tag = tag(entry.metadataKey.source);
+        entry.valid = record.targetCount() != 0;
         recomputeTargetEncodingWidth(entry);
         entry.measurement = createEntryMeasurement();
         entry.measurement->metadataKey = entry.metadataKey;
@@ -154,7 +161,8 @@ PriorityDirectedPrefetcher::unpackMetadata(Entry &entry,
         targetEncodingConfidenceBits, targetEncodingPayloadBits),
         "Corrupt PDIP metadata target layout");
     entry.nru = record.getBits(1, 1);
-    entry.tag = record.getBits(2, 10);
+    entry.tag = tag(entry.metadataKey.source);
+    entry.valid = record.targetCount() != 0;
     entry.targetEncodingBits = record.getBits(12, 6);
     const unsigned target_count = record.targetCount();
     entry.targets.clear();
@@ -178,10 +186,19 @@ PriorityDirectedPrefetcher::unpackMetadata(Entry &entry,
 }
 
 void
-PriorityDirectedPrefetcher::writebackMetadata(Entry &entry)
+PriorityDirectedPrefetcher::writebackMetadata(Entry &entry, unsigned local_set)
 {
     if (!entry.valid || !entry.dirty)
         return;
+    if (tableSets) {
+        // The local set is implicit in the selected physical row, rather
+        // than recovered from a duplicate full-source directory.
+        const auto source = pdipLocalSource(entry.localFullTag,
+            local_set, tableSets);
+        panic_if(source != entry.metadataKey.source,
+                 "PDIP local full tag cannot reconstruct canonical source");
+        entry.metadataKey = {source, 0, 0, false};
+    }
     if (!metadataWritebacks.count(entry.metadataKey) &&
         metadataWritebacks.size() >= 64) {
         virtualStats.requestFull++;
@@ -230,7 +247,7 @@ PriorityDirectedPrefetcher::allocateMetadata(const PdipMetadataKey &key)
     }
     if (victim->valid) {
         virtualStats.localReplacements++;
-        writebackMetadata(*victim);
+        writebackMetadata(*victim, setIndex(key.source));
     }
     invalidateMetadataMiss(key);
     *victim = Entry{};
@@ -238,6 +255,7 @@ PriorityDirectedPrefetcher::allocateMetadata(const PdipMetadataKey &key)
     victim->trigger = key.source;
     victim->tag = tag(key.source);
     victim->metadataKey = key;
+    victim->localFullTag = pdipLocalFullTag(key.source, tableSets);
     panic_if(metadataGeneration == UINT32_MAX, "PDIP generation exhausted");
     victim->generation = ++metadataGeneration;
     victim->sourceResident = metadataResidencies.count(key);
@@ -257,7 +275,9 @@ PriorityDirectedPrefetcher::scheduleMetadata()
 void
 PriorityDirectedPrefetcher::invalidateMetadataMiss(const PdipMetadataKey &key)
 {
-    metadataMisses.erase(key);
+    // A different full source may alias this source's backing set/tag.
+    // Conservatively invalidate all cached misses when backing changes.
+    metadataMisses.clear();
     // A response to an older read must not cache absence after a newer
     // allocation/writeback, even if that write has already completed.
     ++metadataMissEpoch;
@@ -525,19 +545,19 @@ PriorityDirectedPrefetcher::serviceMetadata()
         // Serialize read-modify-write transactions for each key. Waiting
         // lookups still pay an L2 read after the newest write completes.
         if (!tableSets && metadataWritebacks.count(key)) continue;
-        if (!sourceRelativeTargetEncoding) {
+        {
             // Short tags intentionally alias full source addresses. Serialize
             // each backing set's RMWs, including different full keys, rather
             // than allowing two old snapshots to overwrite one another.
-            const unsigned set = pdipRaw34Set(key.source);
+            const unsigned set = fecCache->pdipMetadataSet(key.source);
             const bool write_busy = std::any_of(metadataWritebacks.begin(),
-                metadataWritebacks.end(), [set](const auto &item) {
-                    return pdipRaw34Set(item.first.source) == set;
+                metadataWritebacks.end(), [this, set](const auto &item) {
+                    return fecCache->pdipMetadataSet(item.first.source) == set;
                 });
             const bool read_busy = std::any_of(metadataPending.begin(),
-                metadataPending.end(), [&key, set](const auto &item) {
+                metadataPending.end(), [this, &key, set](const auto &item) {
                     return !(item.first == key) && item.second.submitted &&
-                        pdipRaw34Set(item.first.source) == set;
+                        fecCache->pdipMetadataSet(item.first.source) == set;
                 });
             if (write_busy || read_busy) continue;
         }

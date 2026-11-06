@@ -44,7 +44,11 @@ BaseCache::MetadataStats::MetadataStats(statistics::Group *parent)
       ADD_STAT(evictions, statistics::units::Count::get(), "Lost backing records"),
       ADD_STAT(normalPriorityWaits, statistics::units::Count::get(),
                "Cycles deferred for normal requests, MSHRs or writebacks"),
-      ADD_STAT(bytes, statistics::units::Byte::get(), "Metadata port bytes"),
+      ADD_STAT(bytes, statistics::units::Byte::get(), "Actual 64B metadata data-array transfer bytes (read and write)"),
+      ADD_STAT(dataReadLines, statistics::units::Count::get(), "Metadata data-array 64B reads"),
+      ADD_STAT(dataWriteLines, statistics::units::Count::get(), "Metadata data-array 64B writes"),
+      ADD_STAT(transactionsStarted, statistics::units::Count::get(), "Started backing transactions"),
+      ADD_STAT(transactionsCompleted, statistics::units::Count::get(), "Completed backing transactions"),
       ADD_STAT(reservedBytes, statistics::units::Byte::get(), "Reserved data bytes"),
       ADD_STAT(logicalRecordBits, statistics::units::Bit::get(),
                "Configured logical PDIP row width"),
@@ -123,16 +127,12 @@ BaseCache::resizePdipMetadata(unsigned bytes)
         if (!writeBuffer.isEmpty())
             return false;
     }
-    metadataAges.assign(metadataRaw34Targets ? 0 : pdipMetadataRecordCapacity(bytes), 0);
     for (auto *blk : metadataBlocks)
         std::memset(blk->data, 0, blkSize);
     metadataStats.reservedBytes = bytes;
     const unsigned slots = pdipMetadataRecordCapacity(bytes);
     metadataStats.capacityRecords = slots;
-    // Raw VA34 mode stores short tags, valid and NRU inside the 11B records.
-    // It must not obtain free full-source/context tags or an age directory.
-    metadataKeys.assign(metadataRaw34Targets ? 0 : slots, {});
-    metadataValid.assign(metadataRaw34Targets ? 0 : slots, false);
+    // Both layouts keep identity and replacement state in data records.
     metadataActiveBytes = bytes;
     tracePdipMetadata("resize");
     return true;
@@ -153,7 +153,7 @@ BaseCache::pdipMetadataAccess(const PdipMetadataKey &key,
 void
 BaseCache::servicePdipMetadata()
 {
-    if (metadataRequests.empty())
+    if (metadataInflight || (!metadataTransaction && metadataRequests.empty()))
         return;
     // Arbitration runs after ordinary request events at this tick. It shares
     // the L2 tag/data pipeline; ongoing normal traffic always wins admission.
@@ -162,8 +162,59 @@ BaseCache::servicePdipMetadata()
         schedule(metadataEvent, clockEdge(Cycles(1)));
         return;
     }
-    auto request = std::move(metadataRequests.front());
-    metadataRequests.pop_front();
+    if (!metadataTransaction) {
+        metadataTransaction = std::make_unique<MetadataTransaction>();
+        auto &tx = *metadataTransaction;
+        tx.request = std::move(metadataRequests.front());
+        metadataRequests.pop_front();
+        const unsigned ways = metadataRaw34Targets ? prefetch::PdipRaw34Ways : metadataAssoc;
+        const unsigned first = pdipMetadataSet(tx.request.key.source) * ways;
+        const unsigned begin = first * metadataRecordBytes / blkSize;
+        const unsigned end = ((first + ways) * metadataRecordBytes - 1) / blkSize;
+        for (unsigned line = begin; line <= end; ++line)
+            tx.readLines.push_back(line);
+        metadataStats.transactionsStarted++;
+    }
+    auto &tx = *metadataTransaction;
+    if (tx.nextRead == tx.readLines.size() && !tx.evaluated) {
+        tx.result = evaluatePdipMetadata(tx.request);
+        tx.evaluated = true;
+    }
+    if (tx.evaluated && tx.nextWrite == tx.writeLines.size()) {
+        auto request = std::move(tx.request);
+        auto result = std::move(tx.result);
+        metadataTransaction.reset();
+        metadataStats.transactionsCompleted++;
+        request.callback(result);
+        if (!metadataRequests.empty() && !metadataEvent.scheduled())
+            schedule(metadataEvent, clockEdge(Cycles(1)));
+        return;
+    }
+    // Every touched 64B line is a distinct, non-overlapping data-port
+    // operation. The transaction buffer is not searchable by later requests.
+    if (tx.nextRead < tx.readLines.size()) {
+        ++tx.nextRead;
+        metadataStats.dataReadLines++;
+    } else {
+        ++tx.nextWrite;
+        metadataStats.dataWriteLines++;
+    }
+    metadataStats.bytes += blkSize;
+    ++metadataInflight;
+    const Tick done = clockEdge((sequentialAccess ?
+        lookupLatency + dataLatency : std::max(lookupLatency, dataLatency)) +
+        responseLatency);
+    auto *event = new EventFunctionWrapper([this] {
+        --metadataInflight;
+        if (!metadataEvent.scheduled())
+            schedule(metadataEvent, clockEdge(Cycles(1)));
+    }, name() + ".pdipMetadataDataResponse", true);
+    schedule(event, std::max(done, clockEdge(Cycles(1))));
+}
+
+PdipMetadataResult
+BaseCache::evaluatePdipMetadata(const MetadataRequest &request)
+{
     const unsigned slots = pdipMetadataRecordCapacity(metadataBlocks.size() * blkSize);
     PdipMetadataResult result;
     if (metadataRaw34Targets) {
@@ -234,51 +285,58 @@ BaseCache::servicePdipMetadata()
     } else {
     const unsigned sets = slots / metadataAssoc;
     panic_if(!sets, "PDIP backing has no metadata sets");
-    const unsigned first = (request.key.hash() % sets) * metadataAssoc;
-    unsigned slot = first, victim = first;
-    bool hit = false;
-    for (unsigned i = first; i < first + metadataAssoc; ++i) {
-        if (metadataValid[i] && metadataKeys[i] == request.key) {
-            slot = i; hit = true; break;
-        }
-        if (metadataAges[i] < metadataAges[victim])
-            victim = i;
+    const unsigned first = pdipEncodedSet(request.key.source, sets) * metadataAssoc;
+    const unsigned tag = pdipEncodedTag(request.key.source, sets);
+    std::vector<PdipMetadataRecord> rows;
+    unsigned hit_way = metadataAssoc, invalid_way = metadataAssoc, nru_way = metadataAssoc;
+    for (unsigned way = 0; way < metadataAssoc; ++way) {
+        rows.push_back(readPdipMetadataRecord(first + way));
+        const auto &row = rows.back();
+        const bool valid = row.targetCount() != 0;
+        panic_if(row.targetCount() > 4, "Invalid encoded backing target count");
+        if (valid && row.getBits(2, 10) == tag && hit_way == metadataAssoc)
+            hit_way = way;
+        if (!valid && invalid_way == metadataAssoc) invalid_way = way;
+        if (valid && row.getBits(1, 1) && nru_way == metadataAssoc) nru_way = way;
     }
+    const bool hit = hit_way != metadataAssoc;
     if (request.write) {
-        slot = hit ? slot : victim;
-        metadataStats.evictions += !hit && metadataAges[slot] != 0;
-        writePdipMetadataRecord(slot, *request.write);
-        metadataKeys[slot] = request.key;
-        metadataValid[slot] = true;
+        // Empty target payload invalidates an existing matching record;
+        // it must not evict another source or allocate an empty way.
+        if (request.write->targetCount() || hit) {
+            unsigned way = hit ? hit_way : invalid_way;
+            if (way == metadataAssoc) {
+                way = nru_way;
+                if (way == metadataAssoc) {
+                    for (unsigned i = 0; i < metadataAssoc; ++i) {
+                        rows[i].putBits(1, 1, 1);
+                        writePdipMetadataRecord(first + i, rows[i]);
+                    }
+                    way = 0;
+                }
+            }
+            metadataStats.evictions += !hit && rows[way].targetCount() != 0;
+            auto incoming = *request.write;
+            incoming.putBits(2, 10, tag);
+            incoming.putBits(1, 1, 0);
+            writePdipMetadataRecord(first + way, incoming);
+        }
         metadataStats.writes++;
     } else {
         metadataStats.reads++;
         if (hit) {
-            result = readPdipMetadataRecord(slot);
+            rows[hit_way].putBits(1, 1, 0);
+            writePdipMetadataRecord(first + hit_way, rows[hit_way]);
+            result = rows[hit_way];
             metadataStats.hits++;
         } else {
             metadataStats.misses++;
         }
     }
-    if (hit || request.write)
-        metadataAges[slot] = ++metadataAge;
     tracePdipMetadata("access", &request.key, bool(request.write), hit,
                       request.write ? request.write : result);
     }
-    metadataStats.bytes += metadataRecordBytes;
-    ++metadataInflight;
-    const Tick done = clockEdge((sequentialAccess ?
-        lookupLatency + dataLatency : std::max(lookupLatency, dataLatency)) +
-        responseLatency);
-    // One request/cycle, with the configured cache hit latency to completion.
-    auto *event = new EventFunctionWrapper(
-        [this, callback = std::move(request.callback), result]() mutable {
-            --metadataInflight;
-            callback(result);
-        }, name() + ".pdipMetadataResponse", true);
-    schedule(event, std::max(done, clockEdge(Cycles(1))));
-    if (!metadataRequests.empty())
-        schedule(metadataEvent, clockEdge(Cycles(1)));
+    return result;
 }
 
 PdipMetadataRecord
@@ -301,6 +359,15 @@ void
 BaseCache::writePdipMetadataRecord(unsigned slot,
     const PdipMetadataRecord &record)
 {
+    panic_if(!metadataTransaction, "Backing write outside a data transaction");
+    const auto previous = readPdipMetadataRecord(slot);
+    for (unsigned byte = 0; byte < metadataRecordBytes; ++byte) {
+        if (previous.bytes[byte] == record.bytes[byte]) continue;
+        const unsigned line = (slot * metadataRecordBytes + byte) / blkSize;
+        auto &lines = metadataTransaction->writeLines;
+        if (std::find(lines.begin(), lines.end(), line) == lines.end())
+            lines.push_back(line);
+    }
     const unsigned bit_base = slot * metadataRecordBytes * 8;
     for (unsigned bit = 0; bit < metadataRecordBytes * 8; ++bit) {
         const unsigned absolute = bit_base + bit;
