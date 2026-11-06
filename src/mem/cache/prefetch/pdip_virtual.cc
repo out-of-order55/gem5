@@ -27,16 +27,16 @@ PdipMetadataKey
 PriorityDirectedPrefetcher::metadataKey(Addr source, ThreadID tid) const
 {
     const auto line = blockAddress(source);
-    const auto reconstructed = pdipLocalSource(
-        pdipLocalFullTag(line, 32), (line >> 6) % 32, 32);
-    fatal_if(reconstructed != line,
-             "PDIP virtualization requires canonical 48-bit virtual addresses");
+    // A speculative FTQ can carry a non-canonical PC. Keep its provenance
+    // intact here; table admission rejects it before any tag truncation.
     return {line, 0, 0, false};
 }
 
 PriorityDirectedPrefetcher::Entry *
 PriorityDirectedPrefetcher::findMetadata(const PdipMetadataKey &key)
 {
+    if (!pdipCanonical48(key.source))
+        return nullptr;
     if (!tableSets) {
         // An L2 update can reuse the normal training code while its response
         // is being consumed. No FTQ lookup may hit this transient object.
@@ -391,6 +391,8 @@ PriorityDirectedPrefetcher::restoreMetadata(const PdipMetadataKey &key,
     std::function<void()> callback,
     std::function<void(const Entry &)> lookup, bool allocate_on_miss)
 {
+    if (!pdipCanonical48(key.source))
+        return;
     if (!sourceVirtualization || !metadataEnabled || metadataReconfiguring ||
         !activeBackingSize) {
         if (callback)
@@ -494,6 +496,8 @@ PriorityDirectedPrefetcher::sourceMetadataFill(const RequestPtr &req,
     }
     auto key = snapshot->key;
     key.source = blockAddress(key.source);
+    if (!pdipCanonical48(key.source))
+        return;
     metadataResidencies.insert_or_assign(key, blockAddress(physical));
     if (auto *entry = findMetadata(key)) {
         entry->sourceResident = true;

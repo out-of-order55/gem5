@@ -110,6 +110,14 @@ struct PdipMetadataRecord
 
 // A backing row identifies a source by its current backing set and short tag.
 // Context/security are intentionally not part of this single-context model.
+inline bool pdipCanonical48(uint64_t source)
+{
+    // FTQ predictions may temporarily contain non-canonical wrong-path PCs.
+    // A 37-bit local tag cannot represent them without aliasing valid VAs.
+    const auto high = source >> 47;
+    return high == 0 || high == 0x1ffff;
+}
+
 inline unsigned pdipEncodedSet(uint64_t source, unsigned sets)
 {
     return (source >> 6) % sets;

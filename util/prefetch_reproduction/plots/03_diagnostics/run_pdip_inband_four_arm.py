@@ -94,7 +94,7 @@ def prepare(a):
     files += sorted((REPO/'gem5-configs/util').glob('*.py'))
     sources = [REPO/p for p in ('src/mem/cache/base.hh', 'src/mem/cache/pdip_metadata.hh',
         'src/mem/cache/pdip_metadata.cc','src/mem/cache/prefetch/pdip.hh',
-        'src/mem/cache/prefetch/pdip_virtual.cc')]
+        'src/mem/cache/prefetch/pdip.cc','src/mem/cache/prefetch/pdip_virtual.cc')]
     base.write(root/'provenance.json', dict(
         binary_sha256=base.digest(root/'binary/gem5.fast'),
         commands_sha256=base.digest(root/'commands.json'),
@@ -208,6 +208,12 @@ def run(a):
              p['warmup'],p['measurement'],t['sid'])
         if ok:
             check(t,p)
+        else:
+            log = Path(t['run'])/'gem5.log'
+            lines = log.read_text(errors='replace').splitlines() if log.exists() else []
+            errors = [line for line in lines if 'fatal:' in line or 'panic:' in line]
+            raise RuntimeError(errors[0] if errors else
+                               'gem5 failed or was cancelled; see '+str(log))
         return ok
     with ThreadPoolExecutor(max_workers=a.jobs) as pool:
         futures = {pool.submit(execute,t):t for t in tasks}

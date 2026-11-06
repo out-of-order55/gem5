@@ -544,6 +544,8 @@ PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
     }
     if (sampled)
         *sampled = false;
+    if (sourceVirtualization && !pdipCanonical48(trigger))
+        return false;
     if (!sourceRelativeTargetEncoding &&
         targetEncodingWidth(trigger, target) > targetAddressBits) {
         recordTargetAddressOverflow(false, trigger, target, targetPhysicalLine, -1);
@@ -895,6 +897,11 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
 {
     if (trigger == MaxAddr)
         return;
+    if (sourceVirtualization && !pdipCanonical48(trigger)) {
+        warn_once("Skipping non-canonical speculative PDIP source %#x; "
+                  "the local full tag supports canonical 48-bit VAs", trigger);
+        return;
+    }
     if (monitorOnly)
         return;
     const auto *state = findFTQByNum(ftn, tid);

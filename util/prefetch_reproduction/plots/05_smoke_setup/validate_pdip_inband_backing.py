@@ -47,6 +47,7 @@ MAIN = r'''
 int main() {
  using namespace gem5;
  for(uint64_t a:{0ULL,0x7fffffffffc0ULL,0xffff800000000000ULL,0xffffffff81a00000ULL}) {
+  assert(pdipCanonical48(a));
   auto t=pdipLocalFullTag(a,32);
   assert(t<(1ULL<<37));
   assert(pdipLocalSource(t,(a>>6)%32,32)==a);
@@ -56,6 +57,13 @@ int main() {
    auto line=a>>6;
    assert((line/sets)*sets+pdipEncodedSet(a,sets)==line);
   }
+ }
+ for(uint64_t a:{0x0000800000000000ULL,0xffff7fffffffffc0ULL,
+                 0x1234000000400000ULL,0x8000000000400000ULL,
+                 0x1357005100fc0ULL}) {
+  assert(!pdipCanonical48(a));
+  // Truncating these addresses would alias a different canonical trigger.
+  assert(pdipLocalSource(pdipLocalFullTag(a,32),(a>>6)%32,32)!=a);
  }
  for(unsigned ways:{4U,8U,16U,32U}) {
   BaseCache c;c.metadataAssoc=ways;
