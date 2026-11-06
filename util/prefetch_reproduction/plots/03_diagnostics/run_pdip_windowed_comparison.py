@@ -146,7 +146,28 @@ def commands_for(source, kind, binary, out, window, test_insts=None,
 
 
 def parse_blocks(path):
-    return common.stats_blocks(Path(path))
+    # Window dumps are large. Retain only fields used by validation/analysis.
+    exact = set(COUNTERS.values()) | {L2+'.pdipMetadata.writes'}
+    prefixes = (CPU+'.rename.status::', CPU+'.bac.status::', CPU+'.commit.')
+    blocks, current = [], None
+    with Path(path).open(errors='replace') as stream:
+        for line in stream:
+            if 'Begin Simulation Statistics' in line:
+                if current is not None:
+                    raise ValueError('nested stats block')
+                current = {}
+            elif 'End Simulation Statistics' in line:
+                if current is None:
+                    raise ValueError('stats block end without begin')
+                blocks.append(current)
+                current = None
+            elif current is not None:
+                fields = line.split(None, 2)
+                if len(fields) >= 2 and (fields[0] in exact or fields[0].startswith(prefixes)):
+                    current[fields[0]] = float(fields[1])
+    if current is not None:
+        raise ValueError('unterminated stats block')
+    return blocks
 
 
 def check_window_run(task, window, warmup):
@@ -196,6 +217,17 @@ def check_window_run(task, window, warmup):
         for name, stat in COUNTERS.items():
             if stat in block:
                 row[name] = block[stat]
+        # Both status vectors use statistics::nozero (rename.cc/bac.cc).
+        # Require evidence of the intended vector before accepting a missing
+        # bucket as zero; missing objects must still fail validation.
+        for name, prefix in (('rename_blocked_cycles', CPU+'.rename.status::'),
+                             ('ftq_locked_cycles', CPU+'.bac.status::')):
+            if name not in row and any(k.startswith(prefix) for k in block):
+                row[name] = 0.0
+        # commit.cc registers branchMispredicts with prereq(self).
+        if ('branch_mispredicts' not in row and
+                any(k.startswith(CPU+'.commit.') for k in block)):
+            row['branch_mispredicts'] = 0.0
         for required in ('user_insts', 'icache_stall_cycles', 'branch_mispredicts',
                          'rename_blocked_cycles', 'ftq_locked_cycles',
                          'dram_bytes_read', 'dram_bytes_written', 'fdip_accepted',
