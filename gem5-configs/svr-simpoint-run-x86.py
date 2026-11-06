@@ -91,6 +91,10 @@ fdp_prefetcher_enabled = (
 )
 
 measurement_interval = args.measurement_insts or SIMPOINT_INTERVAL
+if args.stats_window_insts < 0:
+    raise ValueError("--stats-window-insts must be nonnegative")
+if args.stats_window_insts and measurement_interval <= 0:
+    raise ValueError("windowed stats require a positive measurement interval")
 
 processor = SimpleProcessor(
     cpu_type=CPUTypes.O3,
@@ -283,21 +287,73 @@ board.set_kernel_disk_workload(
 
 def max_insts():
     if args.test_insts:
+        if args.stats_window_insts:
+            remaining = args.test_insts
+            pending_window = min(args.stats_window_insts, remaining)
+            window_id = 0
+            while True:
+                m5.stats.dump(roots=[
+                    cpu,
+                    board.cache_hierarchy.l2caches[MEASUREMENT_CORE],
+                    board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[0],
+                    board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1],
+                    board.memory,
+                ], message=f"ROI_WINDOW index={window_id} expected_insts={pending_window}")
+                print(f"ROI_WINDOW index={window_id} expected_insts={pending_window}")
+                remaining -= pending_window
+                if remaining <= 0:
+                    print("end of short instruction test")
+                    yield True
+                    return
+                m5.stats.reset()
+                window_id += 1
+                pending_window = min(args.stats_window_insts, remaining)
+                measurement_core._set_inst_stop_any_thread(pending_window, True)
+                yield False
         print("end of short instruction test")
         yield True
         return
 
     warmed_up = False
+    window_remaining = measurement_interval
+    pending_window = 0
+    window_id = 0
     while True:
         if warmed_up:
-            print("end of SimPoint interval")
-            yield True
+            if args.stats_window_insts:
+                m5.stats.dump(roots=[
+                    cpu,
+                    board.cache_hierarchy.l2caches[MEASUREMENT_CORE],
+                    board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[0],
+                    board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1],
+                    board.memory,
+                ], message=f"ROI_WINDOW index={window_id} expected_insts={pending_window}")
+                print(f"ROI_WINDOW index={window_id} expected_insts={pending_window}")
+                window_remaining -= pending_window
+                if window_remaining <= 0:
+                    print("end of SimPoint interval")
+                    yield True
+                    return
+                m5.stats.reset()
+                window_id += 1
+                pending_window = min(args.stats_window_insts, window_remaining)
+                measurement_core._set_inst_stop_any_thread(pending_window, True)
+                yield False
+                continue
+            else:
+                print("end of SimPoint interval")
+                yield True
+                return
 
         print("end of warmup, starting to simulate SimPoint")
         warmed_up = True
-        measurement_core._set_inst_stop_any_thread(measurement_interval, True)
         m5.stats.dump()
         m5.stats.reset()
+        if args.stats_window_insts:
+            pending_window = min(args.stats_window_insts, window_remaining)
+            measurement_core._set_inst_stop_any_thread(pending_window, True)
+        else:
+            measurement_core._set_inst_stop_any_thread(measurement_interval, True)
         yield False
 
 
@@ -307,11 +363,16 @@ simulator = Simulator(
 )
 
 if args.test_insts:
+    if args.stats_window_insts:
+        measurement_core._set_inst_stop_any_thread(
+            min(args.stats_window_insts, args.test_insts), False
+        )
+    else:
+        measurement_core._set_inst_stop_any_thread(args.test_insts, False)
     print(
         f"Starting SimPoint {args.sid} short test: instructions={args.test_insts}, "
         f"PDIP {'enabled' if args.pdip else 'disabled'}"
     )
-    measurement_core._set_inst_stop_any_thread(args.test_insts, False)
 else:
     warmup_interval = args.warmup_insts or simpoint_info.get_warmup_list()[args.sid]
     if warmup_interval == 0:

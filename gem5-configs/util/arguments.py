@@ -150,6 +150,16 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--stats-window-insts",
+    type=int,
+    default=0,
+    help=(
+        "Dump selected measurement-core/cache/memory statistics every N "
+        "committed instructions during the ROI; 0 disables windowed dumps."
+    ),
+)
+
+parser.add_argument(
     "--simpoint-interval",
     type=int,
     default=200_000_000,
