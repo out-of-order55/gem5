@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the five selected PDIP arms on eleven fixed SimPoints via common.run_configs."""
+"""Run five PDIP arms on eleven fixed SimPoints in one shared worker pool."""
 
 import argparse
 from datetime import datetime
@@ -29,16 +29,17 @@ def main():
     parser.add_argument('--out', type=Path)
     parser.add_argument('--binary', type=Path, default=common.GEM5_BIN)
     parser.add_argument('--template', type=Path, default=TEMPLATE)
-    parser.add_argument('--jobs', type=int, default=16)
+    parser.add_argument('--jobs', type=int, default=48,
+                        help='Global concurrency across all five arms (1..48).')
     parser.add_argument('--timeout', type=int, default=24000)
     parser.add_argument('--warmup-insts', type=int, default=10000000)
     parser.add_argument('--measurement-insts', type=int, default=100000000)
     parser.add_argument('--dry-run', action='store_true',
                         help='Print all commands without writing outputs or launching gem5.')
     args = parser.parse_args()
-    if not 1 <= args.jobs <= 16 or min(args.timeout, args.warmup_insts,
+    if not 1 <= args.jobs <= 48 or min(args.timeout, args.warmup_insts,
                                      args.measurement_insts) <= 0:
-        parser.error('jobs must be 1..16; timeout and instruction counts must be positive')
+        parser.error('jobs must be 1..48; timeout and instruction counts must be positive')
     root = (args.out or REPO / 'results/prefetch_reproduction/06_running' /
             ('pdip-pipeline-five-10m100m-' +
              datetime.now().strftime('%Y%m%d-%H%M%S-%f'))).resolve()
@@ -59,18 +60,31 @@ def main():
         assert '--disable-ptw-cache' in opts and '--ptw-cache-size' not in opts
         options[arm] = tuple(opts)
     settings = dict(points=points, arms=ARMS, expected_runs=55,
-                    options=options, jobs=args.jobs, timeout=args.timeout,
+                    options=options, jobs=args.jobs, scheduling='global-shared-pool',
+                    timeout=args.timeout,
                     warmup_insts=args.warmup_insts,
                     measurement_insts=args.measurement_insts,
                     binary_source=str(args.binary.resolve()), template=str(args.template.resolve()))
-    if args.dry_run:
-        common.GEM5_BIN = args.binary.resolve()
-        commands = [common.command_for_paper(
-            root / arm, workload, 'pdip', Path('/data2'), Path('/data2'),
+    task_list = [(workload, arm, sid)
+                 for workload, sid in points.items() for arm in ARMS]
+    original_command = common.command_for_paper
+
+    def command_for_arm(output, workload, arm, checkpoint_root, simpoint_root,
+                        *unused, simpoint_id=0, **kwargs):
+        command = original_command(
+            output, workload, 'pdip', checkpoint_root, simpoint_root,
             512, 8, 8192, 'lru', False, 'simpoint', 0,
             args.warmup_insts, args.measurement_insts,
-            simpoint_id=sid, pdip_options=options[arm])
-            for arm in ARMS for workload, sid in points.items()]
+            simpoint_id=simpoint_id, pdip_options=options[arm])
+        old_output = str(output / workload / 'pdip' / f'simpoint-{simpoint_id}')
+        run_output = str(output / workload / arm / f'simpoint-{simpoint_id}')
+        return [part.replace(old_output, run_output) for part in command]
+
+    if args.dry_run:
+        common.GEM5_BIN = args.binary.resolve()
+        commands = [command_for_arm(root, workload, arm, Path('/data2'),
+                                   Path('/data2'), simpoint_id=sid)
+                    for workload, arm, sid in task_list]
         print(json.dumps(dict(output=str(root), settings=settings,
                               commands=commands, launched=False), indent=2))
         return 0
@@ -86,30 +100,30 @@ def main():
         ['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip())
     write_json(root / 'settings.json', settings)
     write_json(root / 'launch-command.json', sys.argv)
-    status = dict(state='running', started_at=stamp(),
-                  configs={arm: dict(state='pending') for arm in ARMS})
+    status = dict(state='running', started_at=stamp(), expected_runs=len(task_list),
+                  jobs=args.jobs)
     write_json(root / 'run-status.json', status)
     print('Output: ' + str(root), flush=True)
-    for arm in ARMS:
-        status['configs'][arm] = dict(state='running', started_at=stamp())
+    try:
+        checkpoint_root, simpoint_root = common.prepare_paper_inputs(
+            root, list(points), 'simpoint')
+        # Arm names identify output directories; the underlying prefetcher is PDIP.
+        common.command_for_paper = command_for_arm
+        failures = common.run_paper_tasks(
+            root, task_list, checkpoint_root, simpoint_root,
+            512, 8, 8192, 'lru', False,
+            jobs_limit=args.jobs, timeout=args.timeout, force=False,
+            warmup_insts=args.warmup_insts,
+            measurement_insts=args.measurement_insts)
+        status.update(failed_runs=failures)
+        if failures:
+            raise RuntimeError(f'{failures}/{len(task_list)} tasks failed or cancelled')
+    except BaseException as error:
+        status.update(state='failed', error=repr(error), ended_at=stamp())
         write_json(root / 'run-status.json', status)
-        print('Starting: ' + arm, flush=True)
-        try:
-            common.run_configs(
-                root / arm, ['pdip'], workloads=list(points),
-                simpoint_selection=points, checkpoint_kind='simpoint',
-                pdip_sets=512, pdip_assoc=8, btb_entries=8192, l2_rp='lru',
-                jobs=args.jobs, timeout=args.timeout,
-                warmup_insts=args.warmup_insts,
-                measurement_insts=args.measurement_insts,
-                pdip_options=options[arm])
-        except BaseException as error:
-            status['configs'][arm].update(state='failed', error=repr(error), ended_at=stamp())
-            status.update(state='failed', ended_at=stamp())
-            write_json(root / 'run-status.json', status)
-            raise
-        status['configs'][arm].update(state='finished', ended_at=stamp())
-        write_json(root / 'run-status.json', status)
+        raise
+    finally:
+        common.command_for_paper = original_command
     status.update(state='finished', ended_at=stamp(),
                   acceptance='Runner finished; result analysis and acceptance remain separate.')
     write_json(root / 'run-status.json', status)
