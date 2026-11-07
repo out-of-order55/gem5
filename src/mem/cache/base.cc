@@ -517,9 +517,6 @@ BaseCache::handleTimingReqMiss(PacketPtr pkt, MSHR *mshr, CacheBlk *blk,
 void
 BaseCache::recvTimingReq(PacketPtr pkt)
 {
-    if (!metadataBlocks.empty())
-        metadataNormalUntil = std::max(metadataNormalUntil,
-            clockEdge(Cycles(1)) + pkt->headerDelay);
     if (prefetcher) {
         const auto *supply = tags->findBlock({pkt->getAddr(), pkt->isSecure()});
         const bool readable = supply && supply->isValid() &&
@@ -553,6 +550,14 @@ BaseCache::recvTimingReq(PacketPtr pkt)
         // Note that lat is passed by reference here. The function
         // access() will set the lat value.
         satisfied = access(pkt, blk, lat, writebacks);
+
+        if (!metadataBlocks.empty() && blk && blk->isValid()) {
+            const unsigned way = blk->getWay();
+            if (way < metadataNormalWayUntil.size())
+                metadataNormalWayUntil[way] = std::max(
+                    metadataNormalWayUntil[way],
+                    clockEdge(Cycles(1)) + pkt->headerDelay);
+        }
 
         // After the evicted blocks are selected, they must be forwarded
         // to the write buffer to ensure they logically precede anything
@@ -619,9 +624,6 @@ BaseCache::handleUncacheableWriteResp(PacketPtr pkt)
 void
 BaseCache::recvTimingResp(PacketPtr pkt)
 {
-    if (!metadataBlocks.empty())
-        metadataNormalUntil = std::max(metadataNormalUntil,
-            clockEdge(Cycles(1)) + pkt->headerDelay + pkt->payloadDelay);
     assert(pkt->isResponse());
 
     // all header delay should be paid for by the crossbar, unless

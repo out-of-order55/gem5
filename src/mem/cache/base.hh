@@ -49,6 +49,8 @@
 #include <cassert>
 #include <cstdint>
 #include <fstream>
+#include <memory>
+#include <set>
 #include <string>
 
 #include "base/addr_range.hh"
@@ -1200,7 +1202,8 @@ class BaseCache : public ClockedObject
     unsigned pdipMetadataSize() const { return metadataActiveBytes; }
     unsigned pdipCacheSize() const { return tags->getSize(); }
     bool pdipMetadataIdle() const
-    { return metadataRequests.empty() && !metadataTransaction && metadataInflight == 0; }
+    { return metadataRequests.empty() && metadataTransactions.empty() &&
+             metadataInflight == 0; }
     unsigned pdipMetadataSet(Addr source) const
     {
         return metadataRaw34Targets ? ((source >> 6) % 512) :
@@ -1215,18 +1218,24 @@ class BaseCache : public ClockedObject
     };
     std::deque<MetadataRequest> metadataRequests;
     std::vector<CacheBlk *> metadataBlocks;
-    // One bounded transaction uses the shared L2 data port. There is no
-    // searchable full-key/age directory for resident backing records.
+    // Transactions share a one-line-per-cycle L2 data pipeline. Resident
+    // backing records have no searchable full-key/age directory.
     struct MetadataTransaction {
         MetadataRequest request;
+        unsigned set = 0;
         std::vector<unsigned> readLines, writeLines;
         unsigned nextRead = 0, nextWrite = 0;
+        unsigned pendingReads = 0, pendingWrites = 0;
         bool evaluated = false;
+        bool callbackSent = false;
         PdipMetadataResult result;
     };
-    std::unique_ptr<MetadataTransaction> metadataTransaction;
+    std::deque<std::shared_ptr<MetadataTransaction>> metadataTransactions;
+    std::set<unsigned> metadataLockedSets;
+    std::set<unsigned> metadataLockedLines;
     unsigned metadataInflight = 0;
-    Tick metadataNormalUntil = 0;
+    std::vector<Tick> metadataNormalWayUntil;
+    bool metadataPreferWrite = false;
     unsigned metadataActiveBytes = 0;
     unsigned metadataRecordBytes = PdipMetadataRecordBytes;
     unsigned metadataAssoc = 16;
@@ -1240,9 +1249,9 @@ class BaseCache : public ClockedObject
     EventFunctionWrapper metadataEvent{
         [this] { servicePdipMetadata(); }, name() + ".pdipMetadata", false, 10};
     void servicePdipMetadata();
-    PdipMetadataResult evaluatePdipMetadata(const MetadataRequest &request);
+    PdipMetadataResult evaluatePdipMetadata(MetadataTransaction &tx);
     PdipMetadataRecord readPdipMetadataRecord(unsigned slot) const;
-    void writePdipMetadataRecord(unsigned slot,
+    void writePdipMetadataRecord(MetadataTransaction &tx, unsigned slot,
                                   const PdipMetadataRecord &record);
     struct MetadataStats : statistics::Group {
         MetadataStats(statistics::Group *parent);
