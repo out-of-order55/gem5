@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run five PDIP arms on eleven fixed SimPoints in one shared worker pool."""
+"""Run five PDIP arms or a shared-base backing sweep in one shared worker pool."""
 
 import argparse
 from datetime import datetime
@@ -34,14 +34,30 @@ def main():
     parser.add_argument('--timeout', type=int, default=24000)
     parser.add_argument('--warmup-insts', type=int, default=10000000)
     parser.add_argument('--measurement-insts', type=int, default=100000000)
+    parser.add_argument('--sizes-kib', type=int, nargs='+',
+                        help='Sweep HBE shared-base/extra64 backing sizes with --ways.')
+    parser.add_argument('--ways', type=int, nargs='+',
+                        help='Backing associativities for --sizes-kib; local table stays 256/8.')
     parser.add_argument('--dry-run', action='store_true',
                         help='Print all commands without writing outputs or launching gem5.')
     args = parser.parse_args()
     if not 1 <= args.jobs <= 48 or min(args.timeout, args.warmup_insts,
                                      args.measurement_insts) <= 0:
         parser.error('jobs must be 1..48; timeout and instruction counts must be positive')
+    if bool(args.sizes_kib) != bool(args.ways):
+        parser.error('--sizes-kib and --ways must be provided together')
+    geometries = {}
+    if args.sizes_kib:
+        if (any(size < 4 or size > 256 for size in args.sizes_kib) or
+                any(way not in (4, 8, 16) for way in args.ways)):
+            parser.error('backing sizes must be 4..256 KiB and ways must be 4, 8 or 16')
+        geometries = {f'l2-{size}k-w{way}': (size, way)
+                      for size in sorted(set(args.sizes_kib))
+                      for way in sorted(set(args.ways))}
+    arms = tuple(geometries) if geometries else ARMS
+    prefix = 'pdip-shared-backing-' if geometries else 'pdip-pipeline-five-'
     root = (args.out or REPO / 'results/prefetch_reproduction/06_running' /
-            ('pdip-pipeline-five-10m100m-' +
+            (prefix + '10m100m-' +
              datetime.now().strftime('%Y%m%d-%H%M%S-%f'))).resolve()
     if root.exists():
         parser.error('output already exists; choose a fresh directory: ' + str(root))
@@ -53,20 +69,24 @@ def main():
     if not args.binary.is_file() or not Path(common.GEM5_CONFIG).is_file():
         parser.error('gem5 binary or configuration script is missing')
     options = {}
-    for arm in ARMS:
-        opts = list(arm_options(arm))
+    for arm in arms:
+        opts = list(arm_options('hbe-extra-shared' if geometries else arm))
         opts[opts.index('--pdip-local-entries') + 1] = '0' if arm == 'direct' else '256'
-        opts += ['--pdip-backing-assoc', '16']
+        size, ways = geometries.get(arm, (None, 16))
+        if size is not None:
+            opts[opts.index('--pdip-backing-size') + 1] = f'{size}KiB'
+        opts += ['--pdip-backing-assoc', str(ways)]
         assert '--disable-ptw-cache' in opts and '--ptw-cache-size' not in opts
         options[arm] = tuple(opts)
-    settings = dict(points=points, arms=ARMS, expected_runs=55,
+    settings = dict(points=points, arms=arms, expected_runs=len(points)*len(arms),
+                    backing_geometries_kib_ways=geometries,
                     options=options, jobs=args.jobs, scheduling='global-shared-pool',
                     timeout=args.timeout,
                     warmup_insts=args.warmup_insts,
                     measurement_insts=args.measurement_insts,
                     binary_source=str(args.binary.resolve()), template=str(args.template.resolve()))
     task_list = [(workload, arm, sid)
-                 for workload, sid in points.items() for arm in ARMS]
+                 for workload, sid in points.items() for arm in arms]
     original_command = common.command_for_paper
 
     def command_for_arm(output, workload, arm, checkpoint_root, simpoint_root,
