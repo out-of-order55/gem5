@@ -29,6 +29,8 @@ def main():
     parser.add_argument('--out', type=Path)
     parser.add_argument('--binary', type=Path, default=common.GEM5_BIN)
     parser.add_argument('--template', type=Path, default=TEMPLATE)
+    parser.add_argument('--resume-incomplete', type=Path,
+                        help='Rerun only tasks not accepted in an earlier matrix output.')
     parser.add_argument('--jobs', type=int, default=48,
                         help='Global concurrency across all five arms (1..48).')
     parser.add_argument('--timeout', type=int, default=24000)
@@ -87,6 +89,42 @@ def main():
                     binary_source=str(args.binary.resolve()), template=str(args.template.resolve()))
     task_list = [(workload, arm, sid)
                  for workload, sid in points.items() for arm in arms]
+    skipped = 0
+    if args.resume_incomplete:
+        source = args.resume_incomplete.resolve()
+        source_settings = json.loads((source / 'settings.json').read_text())
+        if source_settings.get('points') != points or tuple(source_settings.get('arms', ())) != arms:
+            parser.error('resume source workload points or backing geometries do not match')
+        for key in ('options', 'warmup_insts', 'measurement_insts'):
+            previous = source_settings.get(key)
+            current = settings[key]
+            if key == 'options':
+                current = {arm: list(opts) for arm, opts in current.items()}
+            if previous != current:
+                parser.error('resume source configuration mismatch: ' + key)
+        if source_settings.get('binary_sha256') != hashlib.sha256(args.binary.read_bytes()).hexdigest():
+            parser.error('resume binary does not match the previous experiment binary')
+        pending = []
+        for workload, arm, sid in task_list:
+            run = source / workload / arm / f'simpoint-{sid}'
+            try:
+                status = json.loads((run / 'exit-status.json').read_text())
+                accepted = (status.get('complete') and status.get('exit_code') == 0
+                            and not status.get('timed_out') and not status.get('cancelled')
+                            and 'end of SimPoint interval' in
+                            (run / 'gem5.log').read_text(errors='replace')
+                            and (run / 'stats.txt').is_file()
+                            and (run / 'stats.txt').stat().st_size > 0)
+            except (OSError, ValueError):
+                accepted = False
+            if accepted:
+                skipped += 1
+            else:
+                pending.append((workload, arm, sid))
+        task_list = pending
+        settings.update(resume_source=str(source), skipped_completed=skipped,
+                        original_expected_runs=settings['expected_runs'],
+                        expected_runs=len(task_list))
     original_command = common.command_for_paper
 
     def command_for_arm(output, workload, arm, checkpoint_root, simpoint_root,
@@ -106,6 +144,9 @@ def main():
                                    Path('/data2'), simpoint_id=sid)
                     for workload, arm, sid in task_list]
         print(json.dumps(dict(output=str(root), settings=settings,
+                              resume_source=str(args.resume_incomplete.resolve())
+                              if args.resume_incomplete else None,
+                              skipped_accepted=skipped, scheduled_runs=len(task_list),
                               commands=commands, launched=False), indent=2))
         return 0
     root.mkdir(parents=True, exist_ok=False)
