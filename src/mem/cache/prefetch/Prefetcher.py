@@ -967,7 +967,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "", "SQLite database for full PDIP lifecycle debug tracing"
     )
     pdip_debug_mode = Param.String(
-        "full", "PDIP SQLite schema mode: full or branch-events"
+        "full", "PDIP SQLite schema mode: full, branch-events, or sampled-pairs; "
+        "sampled-pairs requires buffered monitor-only and records fixed-probability "
+        "VA pairs without predictor updates or PDIP requests"
     )
     training_probability = Param.Percent(25, "Probability of learning a target")
     min_free_mshrs = Param.Unsigned(2, "MSHRs reserved for demand fetches")

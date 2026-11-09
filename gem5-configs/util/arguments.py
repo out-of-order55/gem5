@@ -464,10 +464,11 @@ parser.add_argument(
 
 parser.add_argument(
     "--pdip-debug-mode",
-    choices=("full", "branch-events"),
+    choices=("full", "branch-events", "sampled-pairs"),
     default="full",
     help=("PDIP SQLite trace schema: full keeps the existing diagnostic tables; "
-          "branch-events records only committed PDIP-filled-line branch events."),
+          "branch-events records only committed PDIP-filled-line branch events; "
+          "sampled-pairs observes buffered sampled VA pairs only, without training."),
 )
 
 parser.add_argument(

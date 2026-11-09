@@ -121,7 +121,7 @@ void
 PriorityDirectedPrefetcher::debugCallFrameOpen(ThreadID tid,
                                                 const CallFrame &frame)
 {
-    if (!debugDb || branchEventsOnly || !monitorOnly)
+    if (!debugDb || branchEventsOnly || sampledPairsOnly || !monitorOnly)
         return;
     char *sql = sqlite3_mprintf(
         "INSERT INTO passive_call_frames(frame_id,thread_id,parent_frame_id,"
@@ -142,7 +142,7 @@ PriorityDirectedPrefetcher::debugCallFrameClose(
     Tick return_tick, uint64_t return_commit_inst,
     uint64_t inclusive_instructions, uint64_t exclusive_instructions)
 {
-    if (!debugDb || branchEventsOnly || !monitorOnly)
+    if (!debugDb || branchEventsOnly || sampledPairsOnly || !monitorOnly)
         return;
     char *sql = sqlite3_mprintf(
         "UPDATE passive_call_frames SET return_inst_pc=%lld,"
@@ -164,7 +164,7 @@ PriorityDirectedPrefetcher::debugPdipPrefetchBranchEvent(
     const o3::DynInstPtr &inst, const char *branch_type,
     const char *mispredict_cause, bool mispredict)
 {
-    if (!debugDb || !inst || !inst->pdipPrefetchAtFetch)
+    if (!debugDb || sampledPairsOnly || !inst || !inst->pdipPrefetchAtFetch)
         return;
 
     const char *lifecycle = mispredict ?
@@ -314,6 +314,19 @@ PriorityDirectedPrefetcher::initDebugDb()
         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
     fatal_if(rc != SQLITE_OK, "Cannot open PDIP debug database %s: %s",
              pdipDebugDb.c_str(), debugDb ? sqlite3_errmsg(debugDb) : "unknown");
+    if (sampledPairsOnly) {
+        const char *schema =
+            "PRAGMA journal_mode=WAL;PRAGMA synchronous=OFF;"
+            "CREATE TABLE IF NOT EXISTS sampled_trigger_targets("
+            "id INTEGER PRIMARY KEY,tick INTEGER NOT NULL,"
+            "tid INTEGER NOT NULL,trigger_addr INTEGER NOT NULL,"
+            "target_addr INTEGER NOT NULL);";
+        fatal_if(sqlite3_exec(debugDb, schema, nullptr, nullptr, nullptr) !=
+                     SQLITE_OK,
+                 "Cannot create PDIP sampled-pairs table: %s",
+                 sqlite3_errmsg(debugDb));
+        return;
+    }
     const char *branch_schema =
         "PRAGMA journal_mode=WAL;"
         "PRAGMA synchronous=OFF;"
@@ -598,9 +611,26 @@ PriorityDirectedPrefetcher::closeDebugDb()
 
 
 void
+PriorityDirectedPrefetcher::recordSampledPair(
+    ThreadID tid, Addr trigger, Addr target)
+{
+    panic_if(!sampledPairsOnly || !debugDb,
+             "PDIP sampled pair recorded outside its SQL mode");
+    char *sql = sqlite3_mprintf(
+        "INSERT INTO sampled_trigger_targets(tick,tid,trigger_addr,target_addr) "
+        "VALUES(%llu,%d,%lld,%lld);",
+        (unsigned long long)curTick(), int(tid),
+        (long long)trigger, (long long)target);
+    const int rc = sqlite3_exec(debugDb, sql, nullptr, nullptr, nullptr);
+    sqlite3_free(sql);
+    fatal_if(rc != SQLITE_OK, "PDIP sampled pair insert failed: %s",
+             sqlite3_errmsg(debugDb));
+}
+
+void
 PriorityDirectedPrefetcher::debugTriggerEvent(const char *action, Addr trigger)
 {
-    if (!debugDb || branchEventsOnly)
+    if (!debugDb || branchEventsOnly || sampledPairsOnly)
         return;
     char *sql = sqlite3_mprintf(
         "INSERT INTO trigger_events VALUES(NULL,%llu,%llu,%llu,'%q');",
@@ -703,7 +733,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
     int64_t call_to_finalize_instructions, int64_t call_to_finalize_cycles,
     const CoarseEvidence &coarse)
 {
-    if (!debugDb || branchEventsOnly)
+    if (!debugDb || branchEventsOnly || sampledPairsOnly)
         return;
     static constexpr std::array<const char *,
         static_cast<size_t>(TriggerCause::NumCauses)> names = {
@@ -763,7 +793,7 @@ PriorityDirectedPrefetcher::debugPassiveFecEvent(
 void
 PriorityDirectedPrefetcher::flushPassiveFecEvents()
 {
-    if (!debugDb || branchEventsOnly)
+    if (!debugDb || branchEventsOnly || sampledPairsOnly)
         return;
     static constexpr std::array<const char *,
         static_cast<size_t>(TriggerCause::NumCauses)> names = {
@@ -923,7 +953,11 @@ PriorityDirectedPrefetcher::resetStats()
         callCondMonitor->reset();
     if (lineMonitor)
         lineMonitor->reset();
-    if (debugDb && branchEventsOnly) {
+    if (debugDb && sampledPairsOnly) {
+        fatal_if(sqlite3_exec(debugDb, "DELETE FROM sampled_trigger_targets;",
+                     nullptr, nullptr, nullptr) != SQLITE_OK,
+                 "PDIP sampled pair reset failed: %s", sqlite3_errmsg(debugDb));
+    } else if (debugDb && branchEventsOnly) {
         sqlite3_exec(debugDb, "DELETE FROM pdip_prefetch_branch_events;",
                      nullptr, nullptr, nullptr);
     } else if (debugDb) {
@@ -1646,7 +1680,7 @@ PriorityDirectedPrefetcher::recordTargetAddressOverflow(
         stats.targetAddressOverflowsVaWidth++;
         stats.targetAddressOverflowRawVaWidths[width]++;
     }
-    if (!debugDb || branchEventsOnly)
+    if (!debugDb || branchEventsOnly || sampledPairsOnly)
         return;
     char *sql = sqlite3_mprintf(
         "INSERT INTO pdip_target_overflow_events VALUES(NULL,"
@@ -2554,6 +2588,14 @@ PdipStats::PdipStats(statistics::Group *parent)
       ADD_STAT(targetAddressOverflowVaDirections, statistics::units::Count::get(),
                "VA payload rejections by source/target address bit63 (not privilege)"),
       ADD_STAT(criticalBlocks, statistics::units::Count::get(), "Trained FEC blocks"),
+      ADD_STAT(samplePairCandidates, statistics::units::Count::get(),
+               "Eligible non-self buffered VA pairs before fixed-probability sampling"),
+      ADD_STAT(samplePairSelected, statistics::units::Count::get(),
+               "Sampled buffered VA pairs written once to sampled_trigger_targets"),
+      ADD_STAT(samplePairRejected, statistics::units::Count::get(),
+               "Buffered VA pair candidates rejected by sampling"),
+      ADD_STAT(samplePairSelfLines, statistics::units::Count::get(),
+               "Eligible buffered pairs excluded because source and target share a line"),
       ADD_STAT(trainingEvents, statistics::units::Count::get(), "Predictor updates"),
       ADD_STAT(predictorHits, statistics::units::Count::get(), "Predictor hits"),
       ADD_STAT(predictorMisses, statistics::units::Count::get(), "Predictor misses"),

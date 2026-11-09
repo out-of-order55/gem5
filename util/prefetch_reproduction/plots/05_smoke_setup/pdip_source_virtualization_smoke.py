@@ -12,6 +12,9 @@ p.add_argument('--pdip-mode', default='virtualized',
                choices=['buffered', 'event', 'encoded', 'virtualized'])
 p.add_argument('--table-sets', type=int, default=512)
 p.add_argument('--pdip-debug-db', default='')
+p.add_argument('--sampled-pairs', action='store_true',
+               help='Only sample buffered VA pairs; no table updates or PDIP requests')
+p.add_argument('--training-probability', type=int, default=100)
 p.add_argument('--max-ticks', type=int, default=2_000_000_000)
 p.add_argument('--local-entries', type=int, default=64)
 p.add_argument('--backing-size', default='40KiB')
@@ -29,6 +32,8 @@ p.add_argument('--with-fdip', action='store_true',
 p.add_argument('--drain-ticks', type=int, default=0,
                help='Optional post-exit interval for metadata callbacks to settle')
 a = p.parse_args()
+if a.sampled_pairs and (a.pdip_mode != 'buffered' or not a.pdip_debug_db):
+    p.error('--sampled-pairs requires --pdip-mode buffered and --pdip-debug-db')
 
 s = System(mem_mode='timing', mem_ranges=[AddrRange('256MiB')], cache_line_size=64)
 s.clk_domain = SrcClockDomain(clock='1GHz', voltage_domain=VoltageDomain())
@@ -48,6 +53,8 @@ l2 = Cache(size='128KiB', assoc=16, tag_latency=8, data_latency=8,
     pdip_metadata_assoc=a.backing_assoc, pdip_metadata_trace=a.backing_trace)
 s.l2 = l2
 pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=a.pdip_mode == 'virtualized',
+    monitor_only=a.sampled_pairs,
+    pdip_debug_mode='sampled-pairs' if a.sampled_pairs else 'full',
     table_sets=a.table_sets, table_assoc=8,
     local_entries=a.local_entries, local_assoc=8, backing_size=a.backing_size,
     source_relative_target_encoding=not a.fixed_delta34 and a.pdip_mode in ('encoded', 'virtualized'),
@@ -58,7 +65,7 @@ pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=a.pdip_mode =
     overflow_extra_entries=a.overflow_extra_entries,
     overflow_extra_policy=a.overflow_extra_policy,
     buffered_trigger_entries=6, pdip_key_mode='unified-trigger',
-    training_probability=100, cache_snoop=True)
+    training_probability=a.training_probability, cache_snoop=True)
 children = [pdip]
 if a.with_fdip:
     children.insert(0, FetchDirectedPrefetcher(cpu=s.cpu, cache_snoop=True))

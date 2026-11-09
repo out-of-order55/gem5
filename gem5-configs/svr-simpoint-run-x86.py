@@ -50,6 +50,15 @@ if args.pdip_debug_mode == "branch-events" and (
         "--pdip-debug-mode branch-events requires --pdip and --pdip-debug-db "
         "and excludes --fec-monitor"
     )
+if args.pdip_debug_mode == "sampled-pairs" and (
+        not args.pdip_monitor_only or not args.pdip_debug_db or
+        not args.pdip_buffered_trigger_training or args.fec_monitor or
+        args.pdip_source_virtualization or args.mshr_trace_db or
+        args.phr_stability_db or args.capacity_trace_db or args.call_cond_monitor):
+    raise ValueError(
+        "sampled-pairs requires buffered --pdip-monitor-only and --pdip-debug-db, "
+        "without virtualization or other database monitors"
+    )
 if args.test_insts and (args.warmup_insts or args.measurement_insts):
     raise ValueError(
         "--test-insts cannot be combined with --warmup-insts or "

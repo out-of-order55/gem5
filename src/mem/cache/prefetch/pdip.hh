@@ -636,6 +636,7 @@ class PriorityDirectedPrefetcher : public Base
                                       const char *mispredict_cause,
                                       bool mispredict);
     void flushPassiveFecEvents();
+    void recordSampledPair(ThreadID tid, Addr trigger, Addr target);
 
     std::vector<ProbeListenerPtr<>> listeners;
     BaseCPU *cpu;
@@ -669,6 +670,7 @@ class PriorityDirectedPrefetcher : public Base
     const std::string rowReplacement;
     const std::string pdipDebugDb;
     const bool branchEventsOnly;
+    const bool sampledPairsOnly;
     const bool callCondMonitorEnabled;
     const unsigned trainingProbability;
     const unsigned minFreeMSHRs;

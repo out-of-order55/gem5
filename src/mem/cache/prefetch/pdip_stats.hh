@@ -200,6 +200,10 @@ struct PdipStats : public statistics::Group {
     statistics::Vector targetAddressOverflowRawVaWidths;
     statistics::Vector targetAddressOverflowVaDirections;
     statistics::Scalar criticalBlocks;
+    statistics::Scalar samplePairCandidates;
+    statistics::Scalar samplePairSelected;
+    statistics::Scalar samplePairRejected;
+    statistics::Scalar samplePairSelfLines;
     statistics::Scalar trainingEvents;
     statistics::Scalar predictorHits;
     statistics::Scalar predictorMisses;

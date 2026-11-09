@@ -56,6 +56,23 @@ def write_quick_points(path: Path, rows: list[dict[str, str]]) -> None:
         writer.writerows(rows)
 
 
+def load_points(path: Path) -> dict[str, int]:
+    """Select explicit workload/SimPoint pairs, without selecting on speedup."""
+    points = {}
+    with path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        if not {"workload", "sid"}.issubset(reader.fieldnames or ()):
+            raise ValueError("--points requires workload,sid columns")
+        for row in reader:
+            work, sid = row["workload"], int(row["sid"])
+            if work not in RUNNER_WORKLOADS or sid < 0 or work in points:
+                raise ValueError(f"invalid or duplicate point: {work}/{sid}")
+            points[work] = sid
+    if not points:
+        raise ValueError("--points is empty")
+    return points
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint-kind", choices=CHECKPOINT_KINDS,
@@ -115,6 +132,12 @@ def main() -> int:
         help=("Override per-core page-table data cache capacity. Default: "
               "32KiB for both target layouts."),
     )
+    parser.add_argument("--disable-ptw-cache", action="store_true")
+    parser.add_argument("--l2-tlb-entries", type=int, default=None)
+    parser.add_argument("--l2-tlb-latency", type=int, default=8)
+    parser.add_argument("--pdip-training-probability", type=int, default=25)
+    parser.add_argument("--pdip-buffered-trigger-entries", type=int, default=6)
+    parser.add_argument("--pdip-buffered-trigger-queue-margin", type=int, default=10)
     parser.add_argument(
         "--pdip-key-mode",
         choices=("baseline", "unified-trigger"),
@@ -131,11 +154,13 @@ def main() -> int:
         help="Write full PDIP lifecycle SQLite trace per SimPoint.",
     )
     parser.add_argument(
-        "--pdip-debug-mode", choices=("full", "branch-events"),
+        "--pdip-debug-mode", choices=("full", "branch-events", "sampled-pairs"),
         default="full",
         help="PDIP SQLite schema mode when --pdip-debug-db is enabled.",
     )
     parser.add_argument("--max-weight-only", action="store_true")
+    parser.add_argument("--points", type=Path,
+                        help="CSV of workload,sid; compatible with baseline-pdip.csv.")
     parser.add_argument(
         "--quick-points", type=Path,
         help=("Select one highest-speedup complete SimPoint per workload from "
@@ -143,6 +168,14 @@ def main() -> int:
     )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    if not 0 <= args.pdip_training_probability <= 100:
+        parser.error("--pdip-training-probability must be in [0, 100]")
+    if args.pdip_buffered_trigger_entries < 1 or args.pdip_buffered_trigger_queue_margin < 0:
+        parser.error("buffer entries must be positive and margin non-negative")
+    if args.disable_ptw_cache and args.ptw_cache_size:
+        parser.error("--disable-ptw-cache conflicts with --ptw-cache-size")
+    if args.points and (args.quick_points or args.non_paper):
+        parser.error("--points cannot be combined with --quick-points or --non-paper")
     if (args.jobs < 1 or args.timeout < 0 or args.btb_entries < 1
             or args.victim_btb_entries < 0
             or args.warmup_insts < 1
@@ -174,6 +207,28 @@ def main() -> int:
         parser.error("--pdip-debug-mode branch-events requires exactly "
                      "--config pdip and --pdip-debug-db, without --fec-monitor")
     pdip_sets, pdip_assoc, pdip_options = RAW34_BASELINE_PROFILE
+    options = list(pdip_options)
+    options[options.index('--pdip-training-probability') + 1] = str(args.pdip_training_probability)
+    if args.disable_ptw_cache:
+        index = options.index('--ptw-cache-size')
+        del options[index:index + 2]
+        options.append('--disable-ptw-cache')
+    if args.pdip_debug_mode == "sampled-pairs":
+        if (configs != ["pdip-monitor"] or not args.pdip_debug_db or
+                args.fec_monitor or args.mshr_trace_db or
+                args.pdip_source_virtualization or args.call_cond_monitor):
+            parser.error("sampled-pairs requires exactly --config pdip-monitor "
+                         "and --pdip-debug-db, without other SQL monitors or virtualization")
+        options.remove('--pdip-event-trigger-training')
+        options += ['--pdip-buffered-trigger-training',
+                    '--pdip-buffered-trigger-entries', str(args.pdip_buffered_trigger_entries),
+                    '--pdip-buffered-trigger-queue-margin', str(args.pdip_buffered_trigger_queue_margin)]
+    pdip_options = tuple(options)
+    if args.l2_tlb_entries is not None:
+        if args.l2_tlb_entries < 0 or args.l2_tlb_latency < 0:
+            parser.error("L2 TLB entries and latency must be non-negative")
+        pdip_options += ('--l2-tlb-entries', str(args.l2_tlb_entries),
+                         '--l2-tlb-latency', str(args.l2_tlb_latency))
     if args.pdip_shared_base_target_encoding and not args.pdip_target_encode:
         parser.error("shared-base encoding requires --pdip-target-encode")
     if args.pdip_target_encode:
@@ -229,6 +284,8 @@ def main() -> int:
            else "prefetchers")
     )
     simpoint_selection = None
+    if args.points:
+        simpoint_selection = load_points(args.points.resolve())
     if args.quick_points:
         simpoint_selection, selected_points = load_quick_points(args.quick_points.resolve())
         output.mkdir(parents=True, exist_ok=True)

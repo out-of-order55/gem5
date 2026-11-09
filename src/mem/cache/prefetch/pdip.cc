@@ -60,6 +60,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       rowReplacement(p.shared_base_target_encoding ? "nru" : p.row_replacement),
       pdipDebugDb(p.pdip_debug_db),
       branchEventsOnly(p.pdip_debug_mode == "branch-events"),
+      sampledPairsOnly(p.pdip_debug_mode == "sampled-pairs"),
       callCondMonitorEnabled(p.call_cond_monitor),
       trainingProbability(p.training_probability),
       minFreeMSHRs(p.min_free_mshrs),
@@ -117,8 +118,13 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
     fatal_if(targetMaskBits == 0 || targetMaskBits > 63,
              "PDIP target_mask_bits must be in [1, 63]");
     fatal_if(p.pdip_debug_mode != "full" &&
-             p.pdip_debug_mode != "branch-events",
-             "PDIP pdip_debug_mode must be full or branch-events");
+             p.pdip_debug_mode != "branch-events" && !sampledPairsOnly,
+             "PDIP pdip_debug_mode must be full, branch-events or sampled-pairs");
+    fatal_if(sampledPairsOnly && (!monitorOnly || !bufferedTriggerTraining ||
+             sourceVirtualization || pdipDebugDb.empty() ||
+             callCondMonitorEnabled || !p.phr_stability_db.empty()),
+             "PDIP sampled-pairs requires buffered monitor-only, a database, "
+             "no source virtualization and no other SQL monitors");
     fatal_if(branchEventsOnly && callCondMonitorEnabled,
              "PDIP branch-events debug mode cannot enable call-cond tracing");
     fatal_if(targetEncodingPayloadBits == 0 || targetEncodingPayloadBits > 64,
@@ -1264,7 +1270,7 @@ PriorityDirectedPrefetcher::notifyFTQInsert(const o3::FetchTargetPtr &ft)
         // Evidence belongs only to the first FTQ produced after this redirect.
         applied_redirect.consumed = true;
     }
-    if (monitorOnly && debugDb) {
+    if (monitorOnly && debugDb && !sampledPairsOnly) {
         const auto history = passiveTargetHistory.find(trigger);
         if (history != passiveTargetHistory.end()) {
             uint64_t best_count = 0;
@@ -1440,12 +1446,12 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
             recordFecEvent(state, miss, line_history_class, trigger,
                            valid_trigger, training_eligible, sampled, trained);
         };
-        if (monitorOnly) {
+        if (monitorOnly && !sampledPairsOnly) {
             record_fec_event(state.trigger, state.trigger != MaxAddr, false);
             if (debugDb && state.trigger != MaxAddr)
                 passiveTargetHistory[state.trigger][miss.pc]++;
         }
-        if (monitorOnly && state.trigger != MaxAddr)
+        if (monitorOnly && !sampledPairsOnly && state.trigger != MaxAddr)
             recordCorrelationObservation(state.trigger, miss.address);
         recordFinalizedFec(state, miss, cause, line_history_class,
                            event_control);
@@ -1492,6 +1498,25 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         if (training_trigger == MaxAddr) {
             if (!monitorOnly)
                 record_fec_event(training_trigger, false, false);
+            continue;
+        }
+        if (sampledPairsOnly) {
+            // Use the same committed buffered trigger and fallback as HBE,
+            // but observe before any codec admission or predictor update.
+            const Addr key = blockAddress(trainingKey(
+                state, training_trigger, buffered_trigger));
+            const Addr target = blockAddress(miss.pc);
+            if (key == target) {
+                stats.samplePairSelfLines++;
+                continue;
+            }
+            stats.samplePairCandidates++;
+            if (sample(trainingProbability)) {
+                recordSampledPair(state.tid, key, target);
+                stats.samplePairSelected++;
+            } else {
+                stats.samplePairRejected++;
+            }
             continue;
         }
         if (monitorOnly) {

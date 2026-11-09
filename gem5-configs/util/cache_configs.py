@@ -429,6 +429,11 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         use_virtual_addresses=False,
                         cpu=cpu.core,
                         monitor_only=True,
+                        buffered_trigger_training=self._pdip_buffered_trigger_training,
+                        buffered_trigger_entries=self._pdip_buffered_trigger_entries,
+                        buffered_trigger_queue_margin=self._pdip_buffered_trigger_queue_margin,
+                        training_probability=self._pdip_training_probability,
+                        ignore_returns=not self._pdip_include_returns,
                         source_virtualization=self._pdip_source_virtualization,
                         local_entries=self._pdip_local_entries,
                         local_assoc=self._pdip_local_assoc,
@@ -454,6 +459,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                             f"{args.pdip_debug_db}.core{i}"
                             if args.pdip_debug_db else ""
                         ),
+                        pdip_debug_mode=self._pdip_debug_mode,
                     )
                     monitor.registerCache(self.l1icaches[i])
                     if self._pdip_source_virtualization:
