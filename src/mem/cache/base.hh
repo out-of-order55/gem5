@@ -1196,7 +1196,8 @@ class BaseCache : public ClockedObject
     bool pdipMetadataAccess(const PdipMetadataKey &key,
         PdipMetadataResult write, PdipMetadataCallback callback);
     bool resizePdipMetadata(unsigned bytes);
-    void configurePdipMetadataRecord(bool raw_targets);
+    void configurePdipMetadataRecord(bool raw_targets, bool e2dv = false,
+        unsigned logical_sets = 0, unsigned logical_ways = 0);
     unsigned pdipMetadataRecordCapacity(unsigned bytes) const
     { const auto ways = metadataRaw34Targets ? 16 : metadataAssoc;
       return (bytes / metadataRecordBytes / ways) * ways; }
@@ -1210,11 +1211,9 @@ class BaseCache : public ClockedObject
     bool pdipMetadataIdle() const
     { return metadataRequests.empty() && metadataTransactions.empty() &&
              metadataInflight == 0; }
-    unsigned pdipMetadataSet(Addr source) const
-    {
-        return metadataRaw34Targets ? ((source >> 6) % 512) :
-            pdipEncodedSet(source, pdipMetadataRecordCapacity(metadataActiveBytes) / metadataAssoc);
-    }
+    unsigned pdipMetadataSet(Addr source) const;
+    unsigned pdipMetadataLogicalSet(Addr source) const;
+    bool pdipMetadataE2dv() const { return metadataE2dv; }
 
   private:
     struct MetadataRequest {
@@ -1246,6 +1245,10 @@ class BaseCache : public ClockedObject
     unsigned metadataActiveBytes = 0;
     unsigned metadataRecordBytes = PdipMetadataRecordBytes;
     unsigned metadataAssoc = 16;
+    bool metadataE2dv = false;
+    unsigned metadataLogicalSets = 0;
+    unsigned metadataLogicalWays = 0;
+    unsigned metadataPhysicalSets = 0;
     std::unique_ptr<std::ofstream> metadataTrace;
     uint64_t metadataTraceSequence = 0;
     void tracePdipMetadata(const char *event, const PdipMetadataKey *key = nullptr,

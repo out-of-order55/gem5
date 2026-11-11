@@ -892,6 +892,16 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     table_sets = Param.Unsigned(512, "Number of predictor sets")
     table_assoc = Param.Unsigned(8, "Ways per predictor set")
     source_virtualization = Param.Bool(False, "Source-resident metadata in L2")
+    e2dv_enabled = Param.Bool(
+        False,
+        "Use E2DV static S/W mapping for source-virtualized shared-base PDIP",
+    )
+    e2dv_sets = Param.Unsigned(
+        256, "E2DV logical PDIP set count; must divide physical L2 sets",
+    )
+    e2dv_ways = Param.Unsigned(
+        16, "E2DV logical PDIP entries per set; six entries per Super-Line",
+    )
     local_entries = Param.Unsigned(
         512, "Virtualized local entries; 0 selects direct L2 without a local table"
     )

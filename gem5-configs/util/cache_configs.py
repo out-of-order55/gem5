@@ -156,6 +156,9 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_overflow_extra_entries=0,
         pdip_overflow_extra_policy="original",
         pdip_source_virtualization=False,
+        pdip_e2dv=False,
+        pdip_e2dv_sets=256,
+        pdip_e2dv_ways=16,
         # The logical baseline remains 512x8; virtualization keeps only this
         # small source-resident L1 copy and backs records in the L2.
         pdip_local_entries=512,
@@ -216,6 +219,9 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
             pdip_target_encoding_usefulness_feedback
         )
         self._pdip_source_virtualization = pdip_source_virtualization
+        self._pdip_e2dv = pdip_e2dv
+        self._pdip_e2dv_sets = pdip_e2dv_sets
+        self._pdip_e2dv_ways = pdip_e2dv_ways
         self._pdip_local_entries = pdip_local_entries
         self._pdip_local_assoc = pdip_local_assoc
         self._pdip_backing_size = pdip_backing_size
@@ -407,6 +413,9 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                             and not self._pdip_source_virtualization
                         ),
                         source_virtualization=self._pdip_source_virtualization,
+                        e2dv_enabled=self._pdip_e2dv,
+                        e2dv_sets=self._pdip_e2dv_sets,
+                        e2dv_ways=self._pdip_e2dv_ways,
                         local_entries=self._pdip_local_entries,
                         local_assoc=self._pdip_local_assoc,
                         backing_size=self._pdip_backing_size,
@@ -438,6 +447,9 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         training_probability=self._pdip_training_probability,
                         ignore_returns=not self._pdip_include_returns,
                         source_virtualization=self._pdip_source_virtualization,
+                        e2dv_enabled=self._pdip_e2dv,
+                        e2dv_sets=self._pdip_e2dv_sets,
+                        e2dv_ways=self._pdip_e2dv_ways,
                         local_entries=self._pdip_local_entries,
                         local_assoc=self._pdip_local_assoc,
                         backing_size=self._pdip_backing_size,

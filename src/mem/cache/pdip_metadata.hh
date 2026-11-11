@@ -130,6 +130,19 @@ inline unsigned pdipEncodedTag(uint64_t source, unsigned sets)
     return ((source >> 6) / sets) & 0x3ff;
 }
 
+// Keep the serialized 10-bit tag stable when the active backing geometry
+// changes. The existing base/delta target payload remains untouched.
+inline unsigned pdipStableTag(uint64_t source)
+{
+    uint64_t x = source >> 6;
+    x ^= x >> 30;
+    x *= 0xbf58476d1ce4e5b9ULL;
+    x ^= x >> 27;
+    x *= 0x94d049bb133111ebULL;
+    x ^= x >> 31;
+    return x & 0x3ff;
+}
+
 inline uint64_t pdipLocalFullTag(uint64_t source, unsigned sets)
 {
     return ((source & ((uint64_t(1) << 48) - 1)) >> 6) / sets;

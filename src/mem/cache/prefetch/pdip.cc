@@ -79,12 +79,19 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       overflowExtraTable(p.overflow_extra_entries,
                          p.overflow_extra_policy == "useful2"),
       pendingBackingSize(p.backing_size),
+      e2dvEnabled(p.e2dv_enabled),
+      e2dvSets(p.e2dv_sets),
+      e2dvWays(p.e2dv_ways),
       stats(this)
 {
     fatal_if(pgoEnabled && (!sourceVirtualization ||
         !sharedBaseTargetEncoding || p.local_entries ||
         p.overflow_extra_entries || p.backing_size != 320 * 1024 || monitorOnly),
         "PGO requires direct shared-base HBE, local=0, extra=0 and 320KiB backing");
+    fatal_if(e2dvEnabled && (!sourceVirtualization || !sourceRelativeTargetEncoding ||
+        !sharedBaseTargetEncoding || !e2dvSets || !e2dvWays ||
+        (e2dvSets & (e2dvSets - 1)) || e2dvWays > 24 || pgoEnabled),
+        "E2DV requires source virtualization, shared-base encoding, and valid S/W");
     fatal_if(p.overflow_extra_policy != "original" &&
              p.overflow_extra_policy != "useful2",
              "PDIP overflow_extra_policy must be original or useful2");

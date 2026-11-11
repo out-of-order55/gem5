@@ -345,6 +345,12 @@ parser.add_argument(
 
 parser.add_argument("--pdip-source-virtualization", action="store_true",
                     help="Keep PDIP metadata source-resident with an L2 backing table.")
+parser.add_argument("--pdip-e2dv", action="store_true",
+                    help="Enable configurable E2DV S/W mapping for virtualized PDIP.")
+parser.add_argument("--pdip-e2dv-sets", type=int, default=256,
+                    help="E2DV logical PDIP set count (must divide physical L2 sets).")
+parser.add_argument("--pdip-e2dv-ways", type=int, default=16,
+                    help="E2DV logical PDIP entries per set (1..24).")
 parser.add_argument("--pdip-local-entries", type=int, default=512,
                     help="Local metadata entries; 0 selects direct L2 virtualization.")
 parser.add_argument("--pdip-local-assoc", type=int, default=8)

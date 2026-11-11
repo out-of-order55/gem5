@@ -717,6 +717,9 @@ class PriorityDirectedPrefetcher : public Base
         { return std::make_unique<ExtraUseEvidence>(*this); }
     };
     unsigned pendingBackingSize;
+    const bool e2dvEnabled;
+    const unsigned e2dvSets;
+    const unsigned e2dvWays;
     unsigned activeBackingSize = 0;
     bool metadataEnabled = true;
     bool metadataReconfiguring = false;

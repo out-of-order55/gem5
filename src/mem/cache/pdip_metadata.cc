@@ -64,11 +64,22 @@ BaseCache::MetadataStats::MetadataStats(statistics::Group *parent)
 }
 
 void
-BaseCache::configurePdipMetadataRecord(bool raw_targets)
+BaseCache::configurePdipMetadataRecord(bool raw_targets, bool e2dv,
+    unsigned logical_sets, unsigned logical_ways)
 {
     fatal_if(!metadataBlocks.empty() || !pdipMetadataIdle(),
              "PDIP record layout must be configured before reserving backing");
     metadataRaw34Targets = raw_targets;
+    metadataE2dv = e2dv;
+    metadataLogicalSets = logical_sets;
+    metadataLogicalWays = logical_ways;
+    if (metadataE2dv) {
+        fatal_if(metadataRaw34Targets || !metadataLogicalSets ||
+                 !metadataLogicalWays ||
+                 (metadataLogicalSets & (metadataLogicalSets - 1)),
+                 "E2DV requires encoded targets and power-of-two S/W geometry");
+        metadataAssoc = metadataLogicalWays;
+    }
     fatal_if(raw_targets && (metadataTrace || metadataAssoc != 16),
              "Configurable PDIP backing ways/trace require encoded targets");
     metadataRecordBytes = raw_targets ? PdipRawRecordBytes : PdipMetadataRecordBytes;
@@ -92,14 +103,39 @@ BaseCache::resizePdipMetadata(unsigned bytes)
         return false;
     std::vector<CacheBlk *> blocks;
     tags->forEachBlk([&](CacheBlk &blk) { blocks.push_back(&blk); });
+    metadataPhysicalSets = 0;
+    unsigned physicalWays = 0;
+    for (auto *blk : blocks)
+        metadataPhysicalSets = std::max(metadataPhysicalSets, blk->getSet() + 1);
+    for (auto *blk : blocks)
+        physicalWays = std::max(physicalWays, blk->getWay() + 1);
+    if (metadataE2dv) {
+        fatal_if(metadataPhysicalSets < metadataLogicalSets ||
+                 metadataPhysicalSets % metadataLogicalSets,
+                 "E2DV S must divide the physical L2 set count");
+    }
     std::sort(blocks.begin(), blocks.end(), [](CacheBlk *a, CacheBlk *b) {
         return std::make_pair(a->getWay(), a->getSet()) <
                std::make_pair(b->getWay(), b->getSet());
     });
     const unsigned count = bytes / blkSize;
+    if (metadataE2dv) {
+        const unsigned stride = metadataPhysicalSets / metadataLogicalSets;
+        const unsigned reservedWays = (metadataLogicalWays + 5) / 6;
+        const unsigned requiredLines = metadataLogicalSets * reservedWays;
+        fatal_if(count != requiredLines,
+                 "E2DV backing must equal S*ceil(W/6) 64B Super-Lines");
+        std::vector<CacheBlk *> selected;
+        for (auto *blk : blocks)
+            if (blk->getSet() % stride == 0 && blk->getWay() < reservedWays)
+                selected.push_back(blk);
+        fatal_if(count > selected.size(),
+                 "E2DV backing exceeds selected physical L2 sets/ways");
+        blocks = std::move(selected);
+    }
     // Keep at least one ordinary way in every physical set.
     if (count) {
-        const unsigned max_way = blocks.back()->getWay();
+        const unsigned max_way = physicalWays - 1;
         fatal_if(blocks[count - 1]->getWay() >= max_way,
                  "PDIP reservation would consume every way of an L2 set");
         metadataNormalWayUntil.resize(max_way + 1, 0);
@@ -132,6 +168,9 @@ BaseCache::resizePdipMetadata(unsigned bytes)
         std::memset(blk->data, 0, blkSize);
     metadataStats.reservedBytes = bytes;
     const unsigned slots = pdipMetadataRecordCapacity(bytes);
+    if (metadataE2dv)
+        fatal_if(slots < metadataLogicalSets * metadataLogicalWays,
+                 "E2DV backing is smaller than S*W records");
     metadataStats.capacityRecords = slots;
     // Both layouts keep identity and replacement state in data records.
     metadataActiveBytes = bytes;
@@ -381,8 +420,10 @@ BaseCache::evaluatePdipMetadata(MetadataTransaction &tx)
     } else {
     const unsigned sets = slots / metadataAssoc;
     panic_if(!sets, "PDIP backing has no metadata sets");
-    const unsigned first = pdipEncodedSet(request.key.source, sets) * metadataAssoc;
-    const unsigned tag = pdipEncodedTag(request.key.source, sets);
+    const unsigned first = pdipMetadataLogicalSet(request.key.source) *
+        metadataAssoc;
+    const unsigned tag = metadataE2dv ? pdipStableTag(request.key.source) :
+        pdipEncodedTag(request.key.source, sets);
     std::vector<PdipMetadataRecord> rows;
     unsigned hit_way = metadataAssoc, invalid_way = metadataAssoc, nru_way = metadataAssoc;
     for (unsigned way = 0; way < metadataAssoc; ++way) {
@@ -450,6 +491,26 @@ BaseCache::readPdipMetadataRecord(unsigned slot) const
             record.bytes[bit / 8] |= uint8_t(1U << (bit % 8));
     }
     return record;
+}
+
+unsigned
+BaseCache::pdipMetadataLogicalSet(Addr source) const
+{
+    if (metadataE2dv)
+        return pdipEncodedSet(source, metadataLogicalSets);
+    return metadataRaw34Targets ? ((source >> 6) % 512) :
+        pdipEncodedSet(source,
+            pdipMetadataRecordCapacity(metadataActiveBytes) / metadataAssoc);
+}
+
+unsigned
+BaseCache::pdipMetadataSet(Addr source) const
+{
+    const unsigned logical = pdipMetadataLogicalSet(source);
+    if (!metadataE2dv)
+        return logical;
+    const unsigned stride = metadataPhysicalSets / metadataLogicalSets;
+    return logical * stride;
 }
 
 void
