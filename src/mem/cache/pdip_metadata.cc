@@ -65,17 +65,19 @@ BaseCache::MetadataStats::MetadataStats(statistics::Group *parent)
 
 void
 BaseCache::configurePdipMetadataRecord(bool raw_targets, bool e2dv,
-    unsigned logical_sets, unsigned logical_ways)
+    unsigned logical_sets, unsigned logical_ways, bool shared_tail)
 {
     fatal_if(!metadataBlocks.empty() || !pdipMetadataIdle(),
              "PDIP record layout must be configured before reserving backing");
     metadataRaw34Targets = raw_targets;
     metadataE2dv = e2dv;
+    metadataSharedTail = shared_tail;
+    fatal_if(shared_tail && !e2dv, "Shared tail requires E2DV mapping");
     metadataLogicalSets = logical_sets;
     metadataLogicalWays = logical_ways;
     if (metadataE2dv) {
         fatal_if(metadataRaw34Targets || !metadataLogicalSets ||
-                 !metadataLogicalWays ||
+                 !metadataLogicalWays || metadataLogicalWays > 24 ||
                  (metadataLogicalSets & (metadataLogicalSets - 1)),
                  "E2DV requires encoded targets and power-of-two S/W geometry");
         metadataAssoc = metadataLogicalWays;
@@ -96,9 +98,11 @@ BaseCache::resizePdipMetadata(unsigned bytes)
              "Raw VA34 PDIP backing must contain exactly 4096 rows in 44KiB");
     fatal_if(blkSize != 64 || typeid(*tags) != typeid(BaseSetAssoc) || compressor,
              "PDIP metadata requires uncompressed 64B set-associative L2");
-    fatal_if(bytes && (bytes < 4096 || bytes > 327680 || bytes % 512 ||
+    const unsigned granularity = metadataSharedTail ? 64 : 512;
+    const unsigned minimum = metadataSharedTail ? 64 : 4096;
+    fatal_if(bytes && (bytes < minimum || bytes > 327680 || bytes % granularity ||
              bytes >= tags->getSize()),
-             "Invalid PDIP backing capacity: require 0 or 4KiB..320KiB in 512B increments");
+             "Invalid PDIP backing capacity (shared tail uses 64B granularity)");
     if (!pdipMetadataIdle() || !mshrQueue.isEmpty() || !writeBuffer.isEmpty())
         return false;
     std::vector<CacheBlk *> blocks;
@@ -121,14 +125,20 @@ BaseCache::resizePdipMetadata(unsigned bytes)
     const unsigned count = bytes / blkSize;
     if (metadataE2dv) {
         const unsigned stride = metadataPhysicalSets / metadataLogicalSets;
-        const unsigned reservedWays = (metadataLogicalWays + 5) / 6;
-        const unsigned requiredLines = metadataLogicalSets * reservedWays;
-        fatal_if(count != requiredLines,
-                 "E2DV backing must equal S*ceil(W/6) 64B Super-Lines");
+        const unsigned fullWays = metadataLogicalWays / 6;
+        const unsigned requiredLines = pdipE2dvLineCount(metadataLogicalSets,
+            metadataLogicalWays, metadataSharedTail);
+        const unsigned tailLines = requiredLines - metadataLogicalSets * fullWays;
+        fatal_if(count && count != requiredLines,
+                 "E2DV backing must match the configured Super-Line layout");
         std::vector<CacheBlk *> selected;
-        for (auto *blk : blocks)
-            if (blk->getSet() % stride == 0 && blk->getWay() < reservedWays)
+        for (auto *blk : blocks) {
+            const unsigned logicalSet = blk->getSet() / stride;
+            if (blk->getSet() % stride == 0 &&
+                (blk->getWay() < fullWays ||
+                 (blk->getWay() == fullWays && logicalSet < tailLines)))
                 selected.push_back(blk);
+        }
         fatal_if(count > selected.size(),
                  "E2DV backing exceeds selected physical L2 sets/ways");
         blocks = std::move(selected);
@@ -168,7 +178,7 @@ BaseCache::resizePdipMetadata(unsigned bytes)
         std::memset(blk->data, 0, blkSize);
     metadataStats.reservedBytes = bytes;
     const unsigned slots = pdipMetadataRecordCapacity(bytes);
-    if (metadataE2dv)
+    if (metadataE2dv && bytes)
         fatal_if(slots < metadataLogicalSets * metadataLogicalWays,
                  "E2DV backing is smaller than S*W records");
     metadataStats.capacityRecords = slots;
@@ -203,9 +213,13 @@ BaseCache::servicePdipMetadata()
         tx->set = set;
         if (metadataE2dv) {
             const unsigned first = pdipMetadataLogicalSet(it->key.source) * ways;
-            for (unsigned way = 0; way < ways; way += 6)
-                tx->readLines.push_back(
-                    pdipMetadataRecordOffset(first + way) / blkSize);
+            for (unsigned way = 0; way < ways; ++way) {
+                const unsigned line =
+                    pdipMetadataRecordOffset(first + way) / blkSize;
+                if (std::find(tx->readLines.begin(), tx->readLines.end(), line) ==
+                    tx->readLines.end())
+                    tx->readLines.push_back(line);
+            }
         } else {
             const unsigned first = set * ways;
             const unsigned begin = first * metadataRecordBytes / blkSize;
@@ -504,7 +518,8 @@ unsigned
 BaseCache::pdipMetadataRecordOffset(unsigned slot) const
 {
     const unsigned offset = metadataE2dv ?
-        pdipE2dvRecordOffset(slot, metadataLogicalSets, metadataLogicalWays) :
+        pdipE2dvRecordOffset(slot, metadataLogicalSets, metadataLogicalWays,
+                            metadataSharedTail) :
         slot * metadataRecordBytes;
     panic_if(offset + metadataRecordBytes > metadataBlocks.size() * blkSize,
              "PDIP metadata record is outside reserved backing");
@@ -540,6 +555,9 @@ BaseCache::writePdipMetadataRecord(MetadataTransaction &tx, unsigned slot,
     for (unsigned byte = 0; byte < metadataRecordBytes; ++byte) {
         if (previous.bytes[byte] == record.bytes[byte]) continue;
         const unsigned line = (offset + byte) / blkSize;
+        panic_if(std::find(tx.readLines.begin(), tx.readLines.end(), line) ==
+                     tx.readLines.end() || !metadataLockedLines.count(line),
+                 "PDIP write must hold its backing line lock");
         auto &lines = tx.writeLines;
         if (std::find(lines.begin(), lines.end(), line) == lines.end())
             lines.push_back(line);

@@ -720,6 +720,7 @@ class PriorityDirectedPrefetcher : public Base
     const bool e2dvEnabled;
     const unsigned e2dvSets;
     const unsigned e2dvWays;
+    const bool e2dvSharedTail;
     unsigned activeBackingSize = 0;
     bool metadataEnabled = true;
     bool metadataReconfiguring = false;

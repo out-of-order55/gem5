@@ -902,6 +902,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     e2dv_ways = Param.Unsigned(
         16, "E2DV logical PDIP entries per set; six entries per Super-Line",
     )
+    e2dv_shared_tail = Param.Bool(
+        False, "Share incomplete E2DV Super-Lines across logical sets",
+    )
     local_entries = Param.Unsigned(
         512, "Virtualized local entries; 0 selects direct L2 without a local table"
     )

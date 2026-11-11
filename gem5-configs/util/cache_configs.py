@@ -159,6 +159,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_e2dv=False,
         pdip_e2dv_sets=256,
         pdip_e2dv_ways=16,
+        pdip_e2dv_shared_tail=False,
         # The logical baseline remains 512x8; virtualization keeps only this
         # small source-resident L1 copy and backs records in the L2.
         pdip_local_entries=512,
@@ -222,6 +223,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._pdip_e2dv = pdip_e2dv
         self._pdip_e2dv_sets = pdip_e2dv_sets
         self._pdip_e2dv_ways = pdip_e2dv_ways
+        self._pdip_e2dv_shared_tail = pdip_e2dv_shared_tail
         self._pdip_local_entries = pdip_local_entries
         self._pdip_local_assoc = pdip_local_assoc
         self._pdip_backing_size = pdip_backing_size
@@ -416,6 +418,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         e2dv_enabled=self._pdip_e2dv,
                         e2dv_sets=self._pdip_e2dv_sets,
                         e2dv_ways=self._pdip_e2dv_ways,
+                        **({"e2dv_shared_tail": True}
+                           if self._pdip_e2dv_shared_tail else {}),
                         local_entries=self._pdip_local_entries,
                         local_assoc=self._pdip_local_assoc,
                         backing_size=self._pdip_backing_size,
@@ -450,6 +454,8 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                         e2dv_enabled=self._pdip_e2dv,
                         e2dv_sets=self._pdip_e2dv_sets,
                         e2dv_ways=self._pdip_e2dv_ways,
+                        **({"e2dv_shared_tail": True}
+                           if self._pdip_e2dv_shared_tail else {}),
                         local_entries=self._pdip_local_entries,
                         local_assoc=self._pdip_local_assoc,
                         backing_size=self._pdip_backing_size,

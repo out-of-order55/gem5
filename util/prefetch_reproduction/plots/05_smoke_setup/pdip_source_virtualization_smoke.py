@@ -21,6 +21,9 @@ p.add_argument('--backing-size', default='40KiB')
 p.add_argument('--backing-assoc', type=int, default=16)
 p.add_argument('--backing-trace', default='')
 p.add_argument('--shared-base', action='store_true')
+p.add_argument('--e2dv-sets', type=int, default=0)
+p.add_argument('--e2dv-ways', type=int, default=16)
+p.add_argument('--e2dv-shared-tail', action='store_true')
 p.add_argument('--fixed-delta34', action='store_true',
                help='Fixed 11B delta34 backing, event training, no HBE')
 p.add_argument('--reset-tick', type=int, default=0)
@@ -34,6 +37,8 @@ p.add_argument('--drain-ticks', type=int, default=0,
 a = p.parse_args()
 if a.sampled_pairs and (a.pdip_mode != 'buffered' or not a.pdip_debug_db):
     p.error('--sampled-pairs requires --pdip-mode buffered and --pdip-debug-db')
+if a.e2dv_shared_tail and not a.e2dv_sets:
+    p.error('--e2dv-shared-tail requires --e2dv-sets')
 
 s = System(mem_mode='timing', mem_ranges=[AddrRange('256MiB')], cache_line_size=64)
 s.clk_domain = SrcClockDomain(clock='1GHz', voltage_domain=VoltageDomain())
@@ -53,6 +58,9 @@ l2 = Cache(size='128KiB', assoc=16, tag_latency=8, data_latency=8,
     pdip_metadata_assoc=a.backing_assoc, pdip_metadata_trace=a.backing_trace)
 s.l2 = l2
 pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=a.pdip_mode == 'virtualized',
+    **(dict(e2dv_enabled=True, e2dv_sets=a.e2dv_sets,
+            e2dv_ways=a.e2dv_ways, e2dv_shared_tail=a.e2dv_shared_tail)
+       if a.e2dv_sets else {}),
     monitor_only=a.sampled_pairs,
     pdip_debug_mode='sampled-pairs' if a.sampled_pairs else 'full',
     table_sets=a.table_sets, table_assoc=8,

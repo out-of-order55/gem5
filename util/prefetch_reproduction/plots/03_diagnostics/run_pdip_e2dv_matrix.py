@@ -3,7 +3,6 @@
 
 import argparse
 import json
-import math
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -17,15 +16,18 @@ sys.path.insert(0, str(ROOT / "util/prefetch_reproduction"))
 from common import PAPER_TO_GEM5
 
 
-def backing_kib(sets, ways):
-    lines = sets * math.ceil(ways / 6)
-    return lines * 64 // 1024
+def backing_bytes(sets, ways, shared_tail=False):
+    full, tail = divmod(ways, 6)
+    lines = (sets * full + (sets * tail + 5) // 6 if shared_tail else
+             sets * ((ways + 5) // 6))
+    return lines * 64
 
 
-def command(task, binary, output, sets, ways, warmup, measurement):
+def command(task, binary, output, sets, ways, warmup, measurement,
+            shared_tail=False):
     run = output / f"S{sets}W{ways}" / task["workload"] / f"simpoint-{task['sid']}"
     workload = PAPER_TO_GEM5.get(task["workload"], task["workload"])
-    return run, [
+    argv = [
         str(binary), f"--outdir={run}", str(CONFIG),
         "--mode", "eval", "--workload", workload,
         "--sid", str(task["sid"]), "--kernel", task["kernel"],
@@ -35,7 +37,7 @@ def command(task, binary, output, sets, ways, warmup, measurement):
         "--pdip-source-relative-target-encoding",
         "--pdip-shared-base-target-encoding", "--pdip-e2dv",
         "--pdip-e2dv-sets", str(sets), "--pdip-e2dv-ways", str(ways),
-        "--pdip-backing-size", f"{backing_kib(sets, ways)}KiB",
+        "--pdip-backing-size", f"{backing_bytes(sets, ways, shared_tail)}B",
         "--pdip-mmio-base", "0x100000000000",
         "--pdip-table-sets", "512", "--pdip-table-assoc", "8",
         "--pdip-local-entries", "512", "--pdip-local-assoc", "8",
@@ -44,6 +46,9 @@ def command(task, binary, output, sets, ways, warmup, measurement):
         "--warmup-insts", str(warmup),
         "--measurement-insts", str(measurement),
     ]
+    if shared_tail:
+        argv.append("--pdip-e2dv-shared-tail")
+    return run, argv
 
 
 def run_one(item, timeout):
@@ -75,6 +80,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--sets", type=int, nargs="+", default=[64, 128, 256, 512, 1024])
     parser.add_argument("--ways", type=int, nargs="+", default=[6, 12, 18, 24])
+    parser.add_argument("--pdip-e2dv-shared-tail", action="store_true",
+                        help="Pack incomplete Super-Lines across logical sets")
     parser.add_argument("--warmup-insts", type=int, default=10_000_000)
     parser.add_argument("--measurement-insts", type=int, default=100_000_000)
     parser.add_argument("--timeout", type=int, default=12_000)
@@ -105,13 +112,15 @@ def main():
         for ways in args.ways:
             for task in tasks:
                 jobs.append(command(task, args.binary.resolve(), output, sets, ways,
-                                    args.warmup_insts, args.measurement_insts))
+                                    args.warmup_insts, args.measurement_insts,
+                                    args.pdip_e2dv_shared_tail))
     output.mkdir(parents=True)
     (output / "commands.json").write_text(json.dumps(
         [{"run": str(run), "argv": argv} for run, argv in jobs], indent=2) + "\n")
     (output / "matrix.json").write_text(json.dumps({
         "created_at": datetime.now().astimezone().isoformat(),
         "sets": args.sets, "ways": args.ways, "tasks": len(tasks),
+        "shared_tail": args.pdip_e2dv_shared_tail,
         "warmup_insts": args.warmup_insts,
         "measurement_insts": args.measurement_insts,
         "timeout": args.timeout, "jobs": args.jobs,

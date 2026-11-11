@@ -347,6 +347,8 @@ parser.add_argument("--pdip-source-virtualization", action="store_true",
                     help="Keep PDIP metadata source-resident with an L2 backing table.")
 parser.add_argument("--pdip-e2dv", action="store_true",
                     help="Enable configurable E2DV S/W mapping for virtualized PDIP.")
+parser.add_argument("--pdip-e2dv-shared-tail", action="store_true",
+                    help="Share incomplete E2DV Super-Lines across logical sets.")
 parser.add_argument("--pdip-e2dv-sets", type=int, default=256,
                     help="E2DV logical PDIP set count (must divide physical L2 sets).")
 parser.add_argument("--pdip-e2dv-ways", type=int, default=16,
@@ -359,7 +361,8 @@ parser.add_argument("--pdip-backing-assoc", type=int, default=16,
 parser.add_argument("--pdip-backing-trace", action="store_true",
                     help="Write ordered L2 metadata CSV for each core in outdir.")
 parser.add_argument("--pdip-backing-size", default="44KiB",
-                    help="L2 metadata reservation: 0 or 4KiB..320KiB in 512B increments.")
+                    help="L2 metadata reservation: 0 or 4KiB..320KiB in 512B increments; "
+                         "E2DV shared tail allows 64B increments from 64B.")
 parser.add_argument("--pdip-mmio-base", type=lambda value: int(value, 0),
                     default=None,
                     help="Base address for per-core PDIP metadata MMIO (required with source virtualization).")

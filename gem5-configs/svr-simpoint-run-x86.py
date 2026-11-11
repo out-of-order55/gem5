@@ -232,6 +232,7 @@ board = X86Board(
         pdip_e2dv=getattr(args, "pdip_e2dv", False),
         pdip_e2dv_sets=getattr(args, "pdip_e2dv_sets", 256),
         pdip_e2dv_ways=getattr(args, "pdip_e2dv_ways", 16),
+        pdip_e2dv_shared_tail=getattr(args, "pdip_e2dv_shared_tail", False),
         pdip_local_entries=getattr(args, "pdip_local_entries", 512),
         pdip_local_assoc=getattr(args, "pdip_local_assoc", 8),
         pdip_backing_size=getattr(args, "pdip_backing_size", "44KiB"),

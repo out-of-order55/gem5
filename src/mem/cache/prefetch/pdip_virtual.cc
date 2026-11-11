@@ -19,7 +19,7 @@ PriorityDirectedPrefetcher::startup()
         return;
     fatal_if(!fecCache, "Source-virtualized PDIP requires registered L2 backing cache");
     fecCache->configurePdipMetadataRecord(!sourceRelativeTargetEncoding,
-        e2dvEnabled, e2dvSets, e2dvWays);
+        e2dvEnabled, e2dvSets, e2dvWays, e2dvSharedTail);
     if (pgoEnabled) {
         fatal_if(fecCache->pdipMetadataWays() != 16 ||
                  (pgoSamples != 32 && pgoSamples != 64),
@@ -701,10 +701,14 @@ PriorityDirectedPrefetcher::metadataControlWrite(unsigned offset, uint64_t value
         return;
     }
     const auto size = pendingBackingSize;
+    const unsigned minimum = e2dvSharedTail ? 64 : 4096;
+    const unsigned granularity = e2dvSharedTail ? 64 : 512;
     if (metadataSizeError || (!sourceRelativeTargetEncoding && size &&
             size != PdipRaw34TableBytes) || (size &&
-            (size < 4096 || size > 327680 || size % 512 ||
-             !fecCache || size >= fecCache->pdipCacheSize()))) {
+            (size < minimum || size > 327680 || size % granularity ||
+             !fecCache || size >= fecCache->pdipCacheSize() ||
+             (e2dvEnabled && size !=
+                pdipE2dvLineCount(e2dvSets, e2dvWays, e2dvSharedTail) * 64)))) {
         metadataConfigError = true;
         return;
     }

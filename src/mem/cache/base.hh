@@ -1197,11 +1197,13 @@ class BaseCache : public ClockedObject
         PdipMetadataResult write, PdipMetadataCallback callback);
     bool resizePdipMetadata(unsigned bytes);
     void configurePdipMetadataRecord(bool raw_targets, bool e2dv = false,
-        unsigned logical_sets = 0, unsigned logical_ways = 0);
+        unsigned logical_sets = 0, unsigned logical_ways = 0,
+        bool shared_tail = false);
     unsigned pdipMetadataRecordCapacity(unsigned bytes) const
     { if (metadataE2dv)
-          return bytes / (((metadataLogicalWays + 5) / 6) * 64) *
-              metadataLogicalWays;
+          return bytes / (pdipE2dvLineCount(metadataLogicalSets,
+              metadataLogicalWays, metadataSharedTail) * 64) *
+              metadataLogicalSets * metadataLogicalWays;
       const auto ways = metadataRaw34Targets ? 16 : metadataAssoc;
       return (bytes / metadataRecordBytes / ways) * ways; }
     PdipPgo *pdipPgoMonitor() const { return pdipPgo.get(); }
@@ -1249,6 +1251,7 @@ class BaseCache : public ClockedObject
     unsigned metadataRecordBytes = PdipMetadataRecordBytes;
     unsigned metadataAssoc = 16;
     bool metadataE2dv = false;
+    bool metadataSharedTail = false;
     unsigned metadataLogicalSets = 0;
     unsigned metadataLogicalWays = 0;
     unsigned metadataPhysicalSets = 0;

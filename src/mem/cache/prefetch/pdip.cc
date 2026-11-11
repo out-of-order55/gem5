@@ -82,8 +82,11 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       e2dvEnabled(p.e2dv_enabled),
       e2dvSets(p.e2dv_sets),
       e2dvWays(p.e2dv_ways),
+      e2dvSharedTail(p.e2dv_shared_tail),
       stats(this)
 {
+    fatal_if(e2dvSharedTail && !e2dvEnabled,
+             "E2DV shared tail requires e2dv_enabled");
     fatal_if(pgoEnabled && (!sourceVirtualization ||
         !sharedBaseTargetEncoding || p.local_entries ||
         p.overflow_extra_entries || p.backing_size != 320 * 1024 || monitorOnly),

@@ -21,19 +21,32 @@ namespace gem5
 constexpr unsigned PdipBaselineRecordBits = 78;
 
 // The packed data record is 80 bits (10 bytes): the 77 baseline bits other
-// than valid, plus a three-bit target count (0..4). Source/context identity
-// and validity live in the L2 metadata tag side-array; duplicating valid in
-// the data record would leave too few bits for the count. Generation is
-// assigned anew when a row is restored into the L1 table. This layout is not
-// compatible with the old, truncated two-bit count format.
+// than valid, plus a three-bit target count (0..4). Zero count means invalid;
+// short tag and NRU are stored in the record, with no full-key directory.
+// Generation is assigned anew when a row is restored into the L1 table.
+// This layout is not compatible with the old, truncated two-bit count format.
 constexpr unsigned PdipMetadataRecordBytes = 10;
 
 // Reserved blocks are ordered by physical way, then logical set. Each
 // Super-Line holds six whole records; its last four bytes remain unused.
-inline unsigned pdipE2dvRecordOffset(unsigned slot, unsigned sets, unsigned ways)
+inline unsigned
+pdipE2dvLineCount(unsigned sets, unsigned ways, bool shared_tail = false)
+{
+    return shared_tail ? sets * (ways / 6) + (sets * (ways % 6) + 5) / 6 :
+        sets * ((ways + 5) / 6);
+}
+
+inline unsigned
+pdipE2dvRecordOffset(unsigned slot, unsigned sets, unsigned ways,
+                     bool shared_tail = false)
 {
     const unsigned set = slot / ways;
     const unsigned way = slot % ways;
+    if (shared_tail && way >= (ways / 6) * 6) {
+        const unsigned tail_slot = set * (ways % 6) + way % 6;
+        return (sets * (ways / 6) + tail_slot / 6) * 64 +
+            (tail_slot % 6) * PdipMetadataRecordBytes;
+    }
     return ((way / 6) * sets + set) * 64 +
         (way % 6) * PdipMetadataRecordBytes;
 }
