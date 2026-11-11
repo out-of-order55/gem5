@@ -19,6 +19,13 @@ PriorityDirectedPrefetcher::startup()
         return;
     fatal_if(!fecCache, "Source-virtualized PDIP requires registered L2 backing cache");
     fecCache->configurePdipMetadataRecord(!sourceRelativeTargetEncoding);
+    if (pgoEnabled) {
+        fatal_if(fecCache->pdipMetadataWays() != 16 ||
+                 (pgoSamples != 32 && pgoSamples != 64),
+                 "PGO profiling backing must be 2048x16 (320KiB)");
+        fecCache->configurePdipPgo(pgoSamples, pgoSeed, pgoBytes, pgoWays,
+            cpu->instRequestorId(), cpu->dataRequestorId(), cpu->clockPeriod());
+    }
     metadataReconfiguring = true;
     scheduleMetadata();
 }
@@ -350,7 +357,10 @@ PriorityDirectedPrefetcher::completeDirectMetadataRead(
     Entry decoded;
     decoded.metadataKey = key;
     decoded.trigger = key.source;
-    if (result) unpackMetadata(decoded, *result);
+    if (result) {
+        unpackMetadata(decoded, *result);
+        decoded.pgoWay = result->pgoWay;
+    }
     for (auto &lookup : lookups) {
         virtualStats.directResponses++;
         if (result) {
@@ -657,6 +667,9 @@ PriorityDirectedPrefetcher::metadataControlRead(unsigned offset) const
       case 8: return pendingBackingSize;
       case 16: return activeBackingSize;
       case 24: return metadataReconfiguring | (uint64_t(metadataConfigError) << 1);
+      case 32: return pgoReadIndex;
+      case 40: return pgoEnabled ? fecCache->pdipPgoMonitor()->readWord(pgoReadIndex) : 0;
+      case 48: return pgoEnabled && fecCache->pdipPgoMonitor()->frozen;
       default: return 0;
     }
 }
@@ -664,9 +677,15 @@ PriorityDirectedPrefetcher::metadataControlRead(unsigned offset) const
 void
 PriorityDirectedPrefetcher::metadataControlWrite(unsigned offset, uint64_t value)
 {
+    if (pgoEnabled && offset == 32) { pgoReadIndex = value; return; }
+    if (pgoEnabled && offset == 48 && value <= 1) {
+        fecCache->pdipPgoMonitor()->frozen = value;
+        return;
+    }
     if (metadataReconfiguring) { metadataConfigError = true; return; }
     if (offset == 8) {
-        metadataSizeError = value > UINT32_MAX;
+        metadataSizeError = value > UINT32_MAX ||
+            (pgoEnabled && value != 320 * 1024);
         if (metadataSizeError) { metadataConfigError = true; return; }
         pendingBackingSize = value;
         return;
@@ -683,7 +702,7 @@ PriorityDirectedPrefetcher::metadataControlWrite(unsigned offset, uint64_t value
     const auto size = pendingBackingSize;
     if (metadataSizeError || (!sourceRelativeTargetEncoding && size &&
             size != PdipRaw34TableBytes) || (size &&
-            (size < 4096 || size > 262144 || size % 512 ||
+            (size < 4096 || size > 327680 || size % 512 ||
              !fecCache || size >= fecCache->pdipCacheSize()))) {
         metadataConfigError = true;
         return;

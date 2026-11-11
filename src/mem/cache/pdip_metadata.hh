@@ -70,6 +70,8 @@ struct PdipMetadataKey
 // width and payload budget. Record size is unchanged.
 struct PdipMetadataRecord
 {
+    // Observation-only read-response coordinate; never serialized in backing.
+    unsigned pgoWay = UINT32_MAX;
     // Transport envelope only; encoded backing still occupies exactly 10B.
     std::array<uint8_t, PdipRawRecordBytes> bytes{};
     uint64_t getBits(unsigned offset, unsigned size) const

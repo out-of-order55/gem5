@@ -85,9 +85,9 @@ BaseCache::resizePdipMetadata(unsigned bytes)
              "Raw VA34 PDIP backing must contain exactly 4096 rows in 44KiB");
     fatal_if(blkSize != 64 || typeid(*tags) != typeid(BaseSetAssoc) || compressor,
              "PDIP metadata requires uncompressed 64B set-associative L2");
-    fatal_if(bytes && (bytes < 4096 || bytes > 262144 || bytes % 512 ||
+    fatal_if(bytes && (bytes < 4096 || bytes > 327680 || bytes % 512 ||
              bytes >= tags->getSize()),
-             "Invalid PDIP backing capacity: require 0 or 4KiB..256KiB in 512B increments");
+             "Invalid PDIP backing capacity: require 0 or 4KiB..320KiB in 512B increments");
     if (!pdipMetadataIdle() || !mshrQueue.isEmpty() || !writeBuffer.isEmpty())
         return false;
     std::vector<CacheBlk *> blocks;
@@ -424,6 +424,7 @@ BaseCache::evaluatePdipMetadata(MetadataTransaction &tx)
             rows[hit_way].putBits(1, 1, 0);
             writePdipMetadataRecord(tx, first + hit_way, rows[hit_way]);
             result = rows[hit_way];
+            if (pdipPgo) result->pgoWay = hit_way;
             metadataStats.hits++;
         } else {
             metadataStats.misses++;
@@ -477,3 +478,25 @@ BaseCache::writePdipMetadataRecord(MetadataTransaction &tx, unsigned slot,
     }
 }
 } // namespace gem5
+
+namespace gem5
+{
+void
+BaseCache::configurePdipPgo(unsigned samples, unsigned seed,
+    const std::vector<unsigned> &bytes, const std::vector<unsigned> &ways,
+    RequestorID inst, RequestorID data, Tick period)
+{
+    fatal_if(pdipPgo || blkSize != 64 || compressor ||
+        typeid(*tags) != typeid(BaseSetAssoc),
+        "PGO requires one monitor on conventional uncompressed 64B L2");
+    unsigned nsets = 0, nways = 0;
+    tags->forEachBlk([&](CacheBlk &b) {
+        nsets = std::max(nsets, b.getSet() + 1);
+        nways = std::max(nways, b.getWay() + 1);
+    });
+    fatal_if(nways != 16 || (nsets & (nsets - 1)),
+             "PGO requires power-of-two sets and 16-way L2");
+    pdipPgo = std::make_unique<PdipPgo>(this, nsets, nways, samples, seed,
+        bytes, ways, inst, data, period);
+}
+}

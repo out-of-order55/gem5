@@ -69,6 +69,7 @@
 #include "mem/cache/mshr_queue.hh"
 #include "mem/cache/mshr_trace.hh"
 #include "mem/cache/pdip_metadata.hh"
+#include "mem/cache/pdip_pgo.hh"
 #include "mem/cache/tags/base.hh"
 #include "mem/cache/write_queue.hh"
 #include "mem/packet.hh"
@@ -1199,6 +1200,11 @@ class BaseCache : public ClockedObject
     unsigned pdipMetadataRecordCapacity(unsigned bytes) const
     { const auto ways = metadataRaw34Targets ? 16 : metadataAssoc;
       return (bytes / metadataRecordBytes / ways) * ways; }
+    PdipPgo *pdipPgoMonitor() const { return pdipPgo.get(); }
+    void configurePdipPgo(unsigned samples, unsigned seed,
+        const std::vector<unsigned> &bytes, const std::vector<unsigned> &ways,
+        RequestorID inst, RequestorID data, Tick period);
+    unsigned pdipMetadataWays() const { return metadataAssoc; }
     unsigned pdipMetadataSize() const { return metadataActiveBytes; }
     unsigned pdipCacheSize() const { return tags->getSize(); }
     bool pdipMetadataIdle() const
@@ -1217,6 +1223,7 @@ class BaseCache : public ClockedObject
         PdipMetadataCallback callback;
     };
     std::deque<MetadataRequest> metadataRequests;
+    std::unique_ptr<PdipPgo> pdipPgo;
     std::vector<CacheBlk *> metadataBlocks;
     // Transactions share a one-line-per-cycle L2 data pipeline. Resident
     // backing records have no searchable full-key/age directory.

@@ -73,11 +73,18 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       latency(cyclesToTicks(p.latency)), pfqSize(p.pfq_size), tqSize(p.tq_size),
       rng(Random::genRandom()), table(tableSets, std::vector<Entry>(tableAssoc)),
       sourceVirtualization(p.source_virtualization),
+      pgoEnabled(p.pgo_enabled), pgoSamples(p.pgo_sample_sets),
+      pgoSeed(p.pgo_sample_seed), pgoBytes(p.pgo_candidate_bytes),
+      pgoWays(p.pgo_candidate_ways),
       overflowExtraTable(p.overflow_extra_entries,
                          p.overflow_extra_policy == "useful2"),
       pendingBackingSize(p.backing_size),
       stats(this)
 {
+    fatal_if(pgoEnabled && (!sourceVirtualization ||
+        !sharedBaseTargetEncoding || p.local_entries ||
+        p.overflow_extra_entries || p.backing_size != 320 * 1024 || monitorOnly),
+        "PGO requires direct shared-base HBE, local=0, extra=0 and 320KiB backing");
     fatal_if(p.overflow_extra_policy != "original" &&
              p.overflow_extra_policy != "useful2",
              "PDIP overflow_extra_policy must be original or useful2");
@@ -403,6 +410,18 @@ PriorityDirectedPrefetcher::recordOverflowExtraFetch(const o3::DynInstPtr &inst)
             stats.overflowExtraUsefulSaturated++;
         else
             stats.overflowExtraUsefulStale++;
+    }
+}
+
+void
+PriorityDirectedPrefetcher::recordPgoCommit(const o3::DynInstPtr &inst)
+{
+    for (const auto &req : inst->fecFetchRequests) {
+        auto e = req ? req->getExtension<PgoUseEvidence>() : nullptr;
+        if (!e || e->owner != requestorId || *e->consumed) continue;
+        *e->consumed = true;
+        if (e->epoch == requestStatsEpoch)
+            fecCache->pdipPgoMonitor()->reward(e->set, e->way, e->service);
     }
 }
 
@@ -852,7 +871,7 @@ PriorityDirectedPrefetcher::enqueue(
     Addr address, Addr trigger, Addr origin_target, ThreadID tid,
     o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token,
     const EntryMeasurementPtr &entry_measurement, const FTQState *source_state,
-    PdipOverflowExtraTable::Token extra_token)
+    PdipOverflowExtraTable::Token extra_token, unsigned pgo_way)
 {
     if (std::any_of(translationq.begin(), translationq.end(),
             [address, tid](const auto &request) {
@@ -872,6 +891,12 @@ PriorityDirectedPrefetcher::enqueue(
     translationq.emplace_back(*this, address, trigger, origin_target,
                               tid, ftn, target_offset, btb_miss_trigger,
                               window_token, entry_measurement, state, extra_token);
+    if (pgoEnabled && pgo_way != UINT32_MAX) {
+        auto origin = std::make_shared<PdipPgoSource>();
+        origin->set = pdipEncodedSet(trigger, 2048);
+        origin->way = pgo_way;
+        translationq.back().req->setExtension(origin);
+    }
     metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
     metricsV2Begin(translationq.back().req, true);
     stats.targetTranslationRequests++;
@@ -1075,7 +1100,7 @@ PriorityDirectedPrefetcher::issueEntryTargets(Entry &row, Addr trigger,
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,
                     window_pending ? window_token : 0, entry_measurement,
-                    source_state))
+                    source_state, {}, entry->pgoWay))
             window_pending = false;
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
             if (target->mask & (Addr(1) << bit)) {
@@ -1085,7 +1110,7 @@ PriorityDirectedPrefetcher::issueEntryTargets(Entry &row, Addr trigger,
                             trigger, address, tid, ftn,
                             static_cast<uint8_t>(bit + 1),
                             window_pending ? window_token : 0,
-                            entry_measurement, source_state))
+                            entry_measurement, source_state, {}, entry->pgoWay))
                     window_pending = false;
             }
         }
@@ -1466,6 +1491,8 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
         // PDIP calls an FEC high-cost only when it causes more than ten
         // decode-starvation cycles (not ten or more).
         const bool high_cost = miss.decodeStallCycles > highCostCycles;
+        if (pgoEnabled && high_cost)
+            fecCache->pdipPgoMonitor()->fec(miss.request, miss.decodeStallCycles);
         if (!high_cost) {
             stats.filteredLowCost++;
             if (!monitorOnly)
@@ -1828,6 +1855,21 @@ PriorityDirectedPrefetcher::notifyDemandAccess(
         evidence->token = event.info.extraToken;
         arg.pkt->req->setExtension(evidence);
     }
+    if (pgoEnabled && source && source->request) {
+        auto origin = source->request->getExtension<PdipPgoSource>();
+        for (const auto &event : outcomes) {
+            if (!origin || event.outcome != RequestLifecycle::Outcome::Timely ||
+                event.info.request != source->request) continue;
+            auto evidence = std::make_shared<PgoUseEvidence>();
+            evidence->owner = requestorId;
+            evidence->set = origin->set; evidence->way = origin->way;
+            evidence->epoch = requestStatsEpoch;
+            if (auto service = source->request->getExtension<PdipPgoService>())
+                evidence->service = service->service;
+            arg.pkt->req->setExtension(evidence);
+            fecCache->pdipPgoMonitor()->evidence();
+        }
+    }
     recordRequestOutcomes(outcomes);
     auto close = [this](uint64_t &token) {
         if (token) {
@@ -1904,10 +1946,15 @@ PriorityDirectedPrefetcher::notifyFill(const CacheAccessProbeArg &arg)
     }
     uintptr_t accepted_id = 0;
     bool demand_serviced = false;
-    auto record_refill = [this, &accepted_id, &demand_serviced](PacketPtr target) {
+    auto record_refill = [this, &arg, &accepted_id, &demand_serviced](PacketPtr target) {
         if (sourceVirtualization && target && target->req &&
             target->req->isInstFetch() && target->req->hasPaddr())
             sourceMetadataFill(target->req, target->req->getPaddr());
+        if (pgoEnabled && target && target->req &&
+            !target->req->getExtension<PdipPgoService>() && arg.pkt->req) {
+            if (auto service = arg.pkt->req->getExtension<PdipPgoService>())
+                target->req->setExtension(std::make_shared<PdipPgoService>(*service));
+        }
         if (target && target->req &&
             target->req->requestorId() == requestorId) {
             const auto id = reinterpret_cast<uintptr_t>(target->req.get());
@@ -2389,6 +2436,7 @@ PriorityDirectedPrefetcher::notifyCommit(const o3::DynInstPtr &inst)
     }
 
     recordPrefetchedBranchCommit(inst);
+    if (pgoEnabled) recordPgoCommit(inst);
 
     const ThreadID tid = inst->threadNumber;
     if (bufferedTriggerTraining &&

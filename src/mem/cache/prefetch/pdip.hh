@@ -183,6 +183,7 @@ class PriorityDirectedPrefetcher : public Base
         // 37-bit identity for a 32-set local table and canonical 48-bit VA.
         // Full source copies below support simulator callbacks/measurement.
         uint64_t localFullTag = 0;
+        unsigned pgoWay = UINT32_MAX;
         PdipMetadataKey metadataKey;
         uint32_t generation = 0;
         bool sourceResident = false;
@@ -536,7 +537,8 @@ class PriorityDirectedPrefetcher : public Base
                  uint64_t windowToken,
                  const EntryMeasurementPtr &entryMeasurement,
                  const FTQState *sourceState = nullptr,
-                 PdipOverflowExtraTable::Token extraToken = {});
+                 PdipOverflowExtraTable::Token extraToken = {},
+                 unsigned pgoWay = UINT32_MAX);
     EntryMeasurementPtr createEntryMeasurement();
     void closePdipWindow(uint64_t windowToken);
     void closePdipLineWindows(Addr line);
@@ -689,6 +691,19 @@ class PriorityDirectedPrefetcher : public Base
     Random::RandomPtr rng;
     std::vector<std::vector<Entry>> table;
     const bool sourceVirtualization;
+    const bool pgoEnabled;
+    unsigned pgoSamples, pgoSeed;
+    std::vector<unsigned> pgoBytes, pgoWays;
+    uint64_t pgoReadIndex = 0;
+    struct PgoUseEvidence : Extension<Request, PgoUseEvidence> {
+        RequestorID owner = Request::invldRequestorId;
+        unsigned set = 0, way = 0, service = 2;
+        Tick epoch = 0;
+        std::shared_ptr<bool> consumed = std::make_shared<bool>(false);
+        std::unique_ptr<ExtensionBase> clone() const override
+        { return std::make_unique<PgoUseEvidence>(*this); }
+    };
+    void recordPgoCommit(const o3::DynInstPtr &inst);
     PdipOverflowExtraTable overflowExtraTable;
     unsigned overflowExtraUsefulAtReset = 0;
     // Cache-hit attribution travels with the exact demand byte-source Request.

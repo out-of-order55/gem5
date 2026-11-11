@@ -178,6 +178,7 @@ void
 BaseCache::resetStats()
 {
     ClockedObject::resetStats();
+    if (pdipPgo) pdipPgo->reset();
     tracePdipMetadata("reset");
     if (mshrTrace) mshrTrace->boundary("reset");
     if (capacityTrace) capacityTrace->boundary("reset");
@@ -187,6 +188,7 @@ void
 BaseCache::preDumpStats()
 {
     ClockedObject::preDumpStats();
+    if (pdipPgo) pdipPgo->sync();
     tracePdipMetadata("dump");
     if (metadataTrace) metadataTrace->flush();
     metadataStats.reservedBytes = metadataBlocks.size() * blkSize;
@@ -517,6 +519,7 @@ BaseCache::handleTimingReqMiss(PacketPtr pkt, MSHR *mshr, CacheBlk *blk,
 void
 BaseCache::recvTimingReq(PacketPtr pkt)
 {
+    const Tick pgoArrival = curTick();
     if (prefetcher) {
         const auto *supply = tags->findBlock({pkt->getAddr(), pkt->isSecure()});
         const bool readable = supply && supply->isValid() &&
@@ -571,6 +574,8 @@ BaseCache::recvTimingReq(PacketPtr pkt)
     // In case of a hit we are neglecting response latency.
     // In case of a miss we are neglecting forward latency.
     Tick request_time = clockEdge(lat);
+    if (pdipPgo)
+        pdipPgo->access(pkt, satisfied, request_time - pgoArrival);
     // Here we reset the timing of the packet.
     pkt->headerDelay = pkt->payloadDelay = 0;
 

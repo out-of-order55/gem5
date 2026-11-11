@@ -821,6 +821,9 @@ Cache::serviceMSHRTargets(MSHR *mshr, const PacketPtr pkt, CacheBlk *blk)
                 stats.cmdStats(tgt_pkt)
                     .missLatency[tgt_pkt->req->requestorId()] +=
                     completion_time - target.recvTime;
+                if (pdipPgoMonitor())
+                    pdipPgoMonitor()->missResponse(tgt_pkt->req,
+                                         completion_time - target.recvTime);
 
                 if (tgt_pkt->cmd == MemCmd::LockedRMWReadReq) {
                     // We're going to leave a target in the MSHR until the
@@ -1271,6 +1274,8 @@ Cache::recvTimingSnoopReq(PacketPtr pkt)
     if (!inRange(pkt->getAddr())) {
         return;
     }
+    if (pdipPgoMonitor() && pkt->isInvalidate())
+        pdipPgoMonitor()->stack.invalidate(pkt->getAddr() / blkSize, pkt->isSecure());
     if (capacityTrace && pkt->isInvalidate())
         capacityTrace->invalidate(pkt->getBlockAddr(blkSize), pkt->isSecure());
 
@@ -1389,6 +1394,8 @@ Cache::recvAtomicSnoop(PacketPtr pkt)
     if (!inRange(pkt->getAddr())) {
         return 0;
     }
+    if (pdipPgoMonitor() && pkt->isInvalidate())
+        pdipPgoMonitor()->stack.invalidate(pkt->getAddr() / blkSize, pkt->isSecure());
     if (capacityTrace && pkt->isInvalidate())
         capacityTrace->invalidate(pkt->getBlockAddr(blkSize), pkt->isSecure());
 

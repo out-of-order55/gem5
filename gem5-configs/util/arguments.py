@@ -353,7 +353,7 @@ parser.add_argument("--pdip-backing-assoc", type=int, default=16,
 parser.add_argument("--pdip-backing-trace", action="store_true",
                     help="Write ordered L2 metadata CSV for each core in outdir.")
 parser.add_argument("--pdip-backing-size", default="44KiB",
-                    help="L2 metadata reservation: 0 or 4KiB..256KiB in 512B increments.")
+                    help="L2 metadata reservation: 0 or 4KiB..320KiB in 512B increments.")
 parser.add_argument("--pdip-mmio-base", type=lambda value: int(value, 0),
                     default=None,
                     help="Base address for per-core PDIP metadata MMIO (required with source virtualization).")
@@ -570,6 +570,11 @@ parser.add_argument(
     "--fdip-repeat-trigger-filter", action="store_true",
     help="Suppress FDIP candidates on its last-issued virtual line until another line issues or FetchSquash.",
 )
+
+parser.add_argument("--pdip-pgo", action="store_true",
+                    help="Counter-only PGO; requires 320KiB/16-way direct shared-base HBE, local/extra=0")
+parser.add_argument("--pdip-pgo-sample-sets", type=int, choices=(32, 64), default=64)
+parser.add_argument("--pdip-pgo-sample-seed", type=int, default=1)
 
 args = parser.parse_args()
 

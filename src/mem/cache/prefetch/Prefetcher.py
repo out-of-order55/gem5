@@ -852,7 +852,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     type = "PriorityDirectedPrefetcher"
     cxx_class = "gem5::prefetch::PriorityDirectedPrefetcher"
     cxx_header = "mem/cache/prefetch/pdip.hh"
-    cxx_exports = [PyBindMethod("setCache"), PyBindMethod("setFECCache")]
+    cxx_exports = [PyBindMethod("setCache"), PyBindMethod("setFECCache"),
+                   PyBindMethod("metadataControlRead"),
+                   PyBindMethod("metadataControlWrite")]
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -971,6 +973,15 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "sampled-pairs requires buffered monitor-only and records fixed-probability "
         "VA pairs without predictor updates or PDIP requests"
     )
+    pgo_enabled = Param.Bool(False, "Counter-only max-table PGO profiling")
+    pgo_sample_sets = Param.Unsigned(64, "Stratified sampled L2 physical sets")
+    pgo_sample_seed = Param.Unsigned(1, "Fixed PGO sample selection seed")
+    pgo_candidate_bytes = VectorParam.Unsigned(
+        [size * 1024 for size in (4, 8, 16, 24, 32, 40, 80) for _ in (4, 8, 16)],
+        "Candidate backing reservations in bytes")
+    pgo_candidate_ways = VectorParam.Unsigned(
+        [way for _ in (4, 8, 16, 24, 32, 40, 80) for way in (4, 8, 16)],
+        "Candidate logical associativity, paired with candidate_bytes")
     training_probability = Param.Percent(25, "Probability of learning a target")
     min_free_mshrs = Param.Unsigned(2, "MSHRs reserved for demand fetches")
     high_cost_cycles = Param.Unsigned(
