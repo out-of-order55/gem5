@@ -27,6 +27,16 @@ constexpr unsigned PdipBaselineRecordBits = 78;
 // assigned anew when a row is restored into the L1 table. This layout is not
 // compatible with the old, truncated two-bit count format.
 constexpr unsigned PdipMetadataRecordBytes = 10;
+
+// Reserved blocks are ordered by physical way, then logical set. Each
+// Super-Line holds six whole records; its last four bytes remain unused.
+inline unsigned pdipE2dvRecordOffset(unsigned slot, unsigned sets, unsigned ways)
+{
+    const unsigned set = slot / ways;
+    const unsigned way = slot % ways;
+    return ((way / 6) * sets + set) * 64 +
+        (way % 6) * PdipMetadataRecordBytes;
+}
 // Raw targets are bounded 34-bit VAs, with two mask4 targets and no
 // confidence. Explicit valid/tag10/NRU plus payload = 88 bits = 11 bytes.
 // Occupancy uses guaranteed-zero address alignment bits, not extra storage.

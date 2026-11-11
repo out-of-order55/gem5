@@ -1199,7 +1199,10 @@ class BaseCache : public ClockedObject
     void configurePdipMetadataRecord(bool raw_targets, bool e2dv = false,
         unsigned logical_sets = 0, unsigned logical_ways = 0);
     unsigned pdipMetadataRecordCapacity(unsigned bytes) const
-    { const auto ways = metadataRaw34Targets ? 16 : metadataAssoc;
+    { if (metadataE2dv)
+          return bytes / (((metadataLogicalWays + 5) / 6) * 64) *
+              metadataLogicalWays;
+      const auto ways = metadataRaw34Targets ? 16 : metadataAssoc;
       return (bytes / metadataRecordBytes / ways) * ways; }
     PdipPgo *pdipPgoMonitor() const { return pdipPgo.get(); }
     void configurePdipPgo(unsigned samples, unsigned seed,
@@ -1260,6 +1263,7 @@ class BaseCache : public ClockedObject
         [this] { servicePdipMetadata(); }, name() + ".pdipMetadata", false, 10};
     void servicePdipMetadata();
     PdipMetadataResult evaluatePdipMetadata(MetadataTransaction &tx);
+    unsigned pdipMetadataRecordOffset(unsigned slot) const;
     PdipMetadataRecord readPdipMetadataRecord(unsigned slot) const;
     void writePdipMetadataRecord(MetadataTransaction &tx, unsigned slot,
                                   const PdipMetadataRecord &record);

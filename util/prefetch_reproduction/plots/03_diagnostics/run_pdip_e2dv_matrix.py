@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
@@ -12,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 CONFIG = ROOT / "gem5-configs/svr-simpoint-run-x86.py"
+sys.path.insert(0, str(ROOT / "util/prefetch_reproduction"))
+from common import PAPER_TO_GEM5
 
 
 def backing_kib(sets, ways):
@@ -21,9 +24,10 @@ def backing_kib(sets, ways):
 
 def command(task, binary, output, sets, ways, warmup, measurement):
     run = output / f"S{sets}W{ways}" / task["workload"] / f"simpoint-{task['sid']}"
+    workload = PAPER_TO_GEM5.get(task["workload"], task["workload"])
     return run, [
         str(binary), f"--outdir={run}", str(CONFIG),
-        "--mode", "eval", "--workload", task["workload"],
+        "--mode", "eval", "--workload", workload,
         "--sid", str(task["sid"]), "--kernel", task["kernel"],
         "--disk", task["disk"], "--checkpoint-dir", task["checkpoint_dir"],
         "--simpoint-dir", task["simpoint_dir"],
@@ -32,6 +36,7 @@ def command(task, binary, output, sets, ways, warmup, measurement):
         "--pdip-shared-base-target-encoding", "--pdip-e2dv",
         "--pdip-e2dv-sets", str(sets), "--pdip-e2dv-ways", str(ways),
         "--pdip-backing-size", f"{backing_kib(sets, ways)}KiB",
+        "--pdip-mmio-base", "0x100000000000",
         "--pdip-table-sets", "512", "--pdip-table-assoc", "8",
         "--pdip-local-entries", "512", "--pdip-local-assoc", "8",
         "--pdip-backing-assoc", "16", "--btb-entries", "8192",
@@ -48,7 +53,10 @@ def run_one(item, timeout):
     try:
         proc = subprocess.run(argv, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                               timeout=timeout)
-        status = {"returncode": proc.returncode, "complete": proc.returncode == 0,
+        log.flush()
+        complete = (proc.returncode == 0 and
+                    "end of SimPoint interval" in (run / "gem5.log").read_text())
+        status = {"returncode": proc.returncode, "complete": complete,
                   "argv": argv}
     except subprocess.TimeoutExpired:
         status = {"returncode": None, "complete": False, "timeout": True,
@@ -78,6 +86,8 @@ def main():
         parser.error(f"refusing to reuse output directory: {args.out}")
     if not args.binary.is_file():
         parser.error(f"binary does not exist: {args.binary}")
+    if not args.tasks_json.is_file():
+        parser.error(f"task file does not exist: {args.tasks_json}")
     if args.jobs < 1 or args.timeout < 1:
         parser.error("jobs and timeout must be positive")
     if any(s < 1 or s & (s - 1) for s in args.sets):

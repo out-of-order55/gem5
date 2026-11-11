@@ -201,11 +201,18 @@ BaseCache::servicePdipMetadata()
         const unsigned set = pdipMetadataSet(it->key.source);
         auto tx = std::make_shared<MetadataTransaction>();
         tx->set = set;
-        const unsigned first = set * ways;
-        const unsigned begin = first * metadataRecordBytes / blkSize;
-        const unsigned end = ((first + ways) * metadataRecordBytes - 1) / blkSize;
-        for (unsigned line = begin; line <= end; ++line)
-            tx->readLines.push_back(line);
+        if (metadataE2dv) {
+            const unsigned first = pdipMetadataLogicalSet(it->key.source) * ways;
+            for (unsigned way = 0; way < ways; way += 6)
+                tx->readLines.push_back(
+                    pdipMetadataRecordOffset(first + way) / blkSize);
+        } else {
+            const unsigned first = set * ways;
+            const unsigned begin = first * metadataRecordBytes / blkSize;
+            const unsigned end = ((first + ways) * metadataRecordBytes - 1) / blkSize;
+            for (unsigned line = begin; line <= end; ++line)
+                tx->readLines.push_back(line);
+        }
         const bool lineBusy = std::any_of(tx->readLines.begin(),
             tx->readLines.end(), [this](unsigned line) {
                 return metadataLockedLines.count(line) != 0;
@@ -481,7 +488,7 @@ PdipMetadataRecord
 BaseCache::readPdipMetadataRecord(unsigned slot) const
 {
     PdipMetadataRecord record;
-    const unsigned bit_base = slot * metadataRecordBytes * 8;
+    const unsigned bit_base = pdipMetadataRecordOffset(slot) * 8;
     for (unsigned bit = 0; bit < metadataRecordBytes * 8; ++bit) {
         const unsigned absolute = bit_base + bit;
         const unsigned byte = absolute / 8;
@@ -491,6 +498,17 @@ BaseCache::readPdipMetadataRecord(unsigned slot) const
             record.bytes[bit / 8] |= uint8_t(1U << (bit % 8));
     }
     return record;
+}
+
+unsigned
+BaseCache::pdipMetadataRecordOffset(unsigned slot) const
+{
+    const unsigned offset = metadataE2dv ?
+        pdipE2dvRecordOffset(slot, metadataLogicalSets, metadataLogicalWays) :
+        slot * metadataRecordBytes;
+    panic_if(offset + metadataRecordBytes > metadataBlocks.size() * blkSize,
+             "PDIP metadata record is outside reserved backing");
+    return offset;
 }
 
 unsigned
@@ -518,14 +536,15 @@ BaseCache::writePdipMetadataRecord(MetadataTransaction &tx, unsigned slot,
     const PdipMetadataRecord &record)
 {
     const auto previous = readPdipMetadataRecord(slot);
+    const unsigned offset = pdipMetadataRecordOffset(slot);
     for (unsigned byte = 0; byte < metadataRecordBytes; ++byte) {
         if (previous.bytes[byte] == record.bytes[byte]) continue;
-        const unsigned line = (slot * metadataRecordBytes + byte) / blkSize;
+        const unsigned line = (offset + byte) / blkSize;
         auto &lines = tx.writeLines;
         if (std::find(lines.begin(), lines.end(), line) == lines.end())
             lines.push_back(line);
     }
-    const unsigned bit_base = slot * metadataRecordBytes * 8;
+    const unsigned bit_base = offset * 8;
     for (unsigned bit = 0; bit < metadataRecordBytes * 8; ++bit) {
         const unsigned absolute = bit_base + bit;
         const unsigned byte = absolute / 8;
