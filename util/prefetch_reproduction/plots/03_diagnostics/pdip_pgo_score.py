@@ -98,6 +98,24 @@ def profile_from_bank(words):
                 miss_count=latency[2::4], miss_ticks=latency[3::4])
 
 
+def validate_use_closure(profile, stats, prefetcher):
+    """PGO counts first uses in this epoch, including warmup-originated supply.
+
+    MetricsV2 separates these uses by the prefetch's acceptance epoch. PGO's
+    demand/retirement epoch counters must therefore include carryInTimely in
+    their upper bound. This does not change either counter's semantics.
+    """
+    prefix = prefetcher + '.prefetchMetricsV2.'
+    current = stats[prefix + 'timelyUseful']
+    carry = stats[prefix + 'carryInTimely']
+    retired, evidence = profile['retired_useful'], profile['timely_evidence']
+    if not 0 <= retired <= evidence <= current + carry:
+        raise ValueError(
+            f'{prefetcher}: PGO use closure failed: retired={retired}, '
+            f'evidence={evidence}, timelyUseful={current}, carryInTimely={carry}; '
+            'require 0 <= retired <= evidence <= timelyUseful + carryInTimely')
+
+
 def score(profile, penalty_weight=1.0):
     p = profile
     assert p['physical_ways'] == 16 and p['cpu_period'] > 0

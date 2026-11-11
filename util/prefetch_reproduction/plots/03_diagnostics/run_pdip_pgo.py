@@ -9,9 +9,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import traceback
 
 import run_pdip_extra_useful as base
-from pdip_pgo_score import profile_from_stats, score, stats_blocks
+from pdip_pgo_score import profile_from_stats, score, stats_blocks, validate_use_closure
 
 REPO = base.REPO
 REFERENCE = REPO/'results/prefetch_reproduction/06_running/pdip-shared-base-noconf-extra64-all11-10m100m-20261102-114947'
@@ -137,7 +138,7 @@ def check(task, provenance):
             p = profile_from_stats(block,l2['path']+'.pdipPgo')
             assert len(p['bytes']) == 21
             assert sum(p['fec_count'])+p['unknown_fec'] == block[pf['path']+'.highCostFecsByCause::total']
-            assert p['retired_useful'] <= p['timely_evidence'] <= block[pf['path']+'.prefetchMetricsV2.timelyUseful']
+            validate_use_closure(p, block, pf['path'])
             score(p)  # mask, bank and geometry invariants; not selection acceptance
             meta = l2['path']+'.pdipMetadata.'
             assert block[meta+'reservedBytes'] == 327680
@@ -177,7 +178,10 @@ def run(a):
                 ok = future.result()
             except Exception as error:
                 ok = False
-                status['failure_reasons'][t['workload']] = repr(error)
+                detail = traceback.format_exc()
+                status['failure_reasons'][t['workload']] = detail
+                print(f"[{t['workload']}] validation failed:\n{detail}",
+                      file=sys.stderr, flush=True)
             if ok:
                 status['complete'] += 1
             else:

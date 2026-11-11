@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'03_diagnostics'))
-from pdip_pgo_score import score
+from pdip_pgo_score import score, validate_use_closure
 
 
 class ScoreTest(unittest.TestCase):
@@ -43,6 +43,35 @@ class ScoreTest(unittest.TestCase):
         self.p['depth'][0][15] = 1
         self.p['miss_count'][0] = 0
         self.assertFalse(score(self.p)[0]['valid'])
+
+
+class UseClosureTest(unittest.TestCase):
+    prefix = 'test.pdip'
+
+    def counts(self, current, carry):
+        return {self.prefix + '.prefetchMetricsV2.timelyUseful': current,
+                self.prefix + '.prefetchMetricsV2.carryInTimely': carry}
+
+    def test_warmup_prefetch_consumed_after_reset(self):
+        # Regression: Tomcat1M+10M completed, but the old bound rejected it.
+        profile = dict(retired_useful=9356, timely_evidence=15450)
+        validate_use_closure(profile, self.counts(15449, 1), self.prefix)
+
+    def test_same_epoch_and_empty_profile(self):
+        validate_use_closure(dict(retired_useful=10, timely_evidence=12),
+                             self.counts(12, 0), self.prefix)
+        validate_use_closure(dict(retired_useful=0, timely_evidence=0),
+                             self.counts(0, 0), self.prefix)
+
+    def test_unexplained_use_is_still_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'carryInTimely=0'):
+            validate_use_closure(dict(retired_useful=9356, timely_evidence=15450),
+                                 self.counts(15449, 0), self.prefix)
+
+    def test_retirement_cannot_exceed_evidence(self):
+        with self.assertRaisesRegex(ValueError, 'retired=13, evidence=12'):
+            validate_use_closure(dict(retired_useful=13, timely_evidence=12),
+                                 self.counts(12, 5), self.prefix)
 
 
 if __name__ == '__main__':

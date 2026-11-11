@@ -6,7 +6,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'03_diagnostics'))
-from pdip_pgo_score import profile_from_bank, profile_from_stats, score, stats_blocks
+from pdip_pgo_score import (profile_from_bank, profile_from_stats, score,
+                            stats_blocks, validate_use_closure)
 
 
 def validate(run):
@@ -31,7 +32,7 @@ def validate(run):
         assert list(zip(p['bytes'], p['ways'])) == [(s*1024, w) for s in (4,8,16,24,32,40,80) for w in (4,8,16)]
         prefix = pf['path']+'.'
         assert sum(p['fec_count']) + p['unknown_fec'] == block[prefix+'highCostFecsByCause::total']
-        assert p['retired_useful'] <= p['timely_evidence'] <= block[prefix+'prefetchMetricsV2.timelyUseful']
+        validate_use_closure(p, block, pf['path'])
         assert p['unknown_useful'] == p['unknown_fec'] == 0
         assert sum(map(sum, p['depth'])) + p['sampled_cold'] <= p['sampled_references']
         for i in range(21):
