@@ -3,6 +3,18 @@
 These instructions apply to the whole repository. A more specific `AGENTS.md`
 may add stricter rules for a subdirectory, but it must not weaken these rules.
 
+## Mathematical output
+
+- Whenever a response contains a formula or mathematical notation, first invoke
+  the `math-unicode` skill by reading
+  `.agents/skills/math-unicode/SKILL.md` and follow its formatting rules.
+  This is mandatory regardless of the display surface; it overrides the
+  upstream skill's restriction to terminals without native math rendering.
+- Use readable Unicode math without LaTeX delimiters or commands by default.
+  Preserve raw LaTeX or code syntax when the user explicitly requests it or
+  when writing to a file or tool that requires that syntax; still load the
+  skill before preparing such output.
+
 ## Protect the worktree
 
 - Before changing files, inspect the current branch, commit, and `git status`.
