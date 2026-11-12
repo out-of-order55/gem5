@@ -23,9 +23,58 @@ def backing_bytes(sets, ways, shared_tail=False):
     return lines * 64
 
 
+def set_option(argv, flag, value):
+    if flag in argv:
+        argv[argv.index(flag) + 1] = str(value)
+    else:
+        argv.extend((flag, str(value)))
+
+
+def load_hbe_references(paths):
+    """Later manifests replace earlier workload inputs (e.g. corrected disks)."""
+    references = {}
+    for path in paths:
+        for row in json.loads(path.read_text()):
+            if row.get("arm") != "hbe":
+                continue
+            argv = row["command"]
+            required = ("--pdip", "--pdip-source-virtualization",
+                        "--pdip-shared-base-target-encoding",
+                        "--pdip-buffered-trigger-training", "--disable-ptw-cache")
+            if not all(flag in argv for flag in required):
+                raise ValueError(f"not a PTW-off buffered HBE reference: {path}")
+            if ("--pdip-e2dv" in argv or "--pdip-event-trigger-training" in argv or
+                    "--ptw-cache-size" in argv):
+                raise ValueError(f"incompatible HBE reference: {path}")
+            references[row["workload"]] = row
+    if not references:
+        raise ValueError("no HBE arm found in reference manifests")
+    return references
+
+
+def reference_command(task, binary, run, warmup, measurement, reference):
+    argv = list(reference["command"])
+    if (task["workload"] != reference["workload"] or
+            str(task["sid"]) != str(reference["sid"])):
+        raise ValueError("HBE reference workload/SimPoint mismatch")
+    argv[:3] = [str(binary), f"--outdir={run}", str(CONFIG)]
+    set_option(argv, "--warmup-insts", warmup)
+    set_option(argv, "--measurement-insts", measurement)
+    return argv
+
+
 def command(task, binary, output, sets, ways, warmup, measurement,
-            shared_tail=False):
+            shared_tail=False, reference=None):
     run = output / f"S{sets}W{ways}" / task["workload"] / f"simpoint-{task['sid']}"
+    if reference is not None:
+        argv = reference_command(task, binary, run, warmup, measurement, reference)
+        argv.extend(("--pdip-e2dv", "--pdip-e2dv-sets", str(sets),
+                     "--pdip-e2dv-ways", str(ways)))
+        set_option(argv, "--pdip-backing-size",
+                   f"{backing_bytes(sets, ways, shared_tail)}B")
+        if shared_tail:
+            argv.append("--pdip-e2dv-shared-tail")
+        return run, argv
     workload = PAPER_TO_GEM5.get(task["workload"], task["workload"])
     argv = [
         str(binary), f"--outdir={run}", str(CONFIG),
@@ -74,8 +123,14 @@ def run_one(item, timeout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tasks-json", type=Path, required=True,
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--tasks-json", type=Path,
                         help="JSON list with workload, sid, kernel, disk, checkpoint_dir, simpoint_dir")
+    inputs.add_argument("--hbe-reference-commands", type=Path, nargs="+",
+                        help="HBE commands.json manifests; inherit all non-E2DV options. "
+                             "Later manifests override earlier workload inputs")
+    parser.add_argument("--include-hbe-baseline", action="store_true",
+                        help="Rerun each inherited HBE reference with the same binary")
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--sets", type=int, nargs="+", default=[64, 128, 256, 512, 1024])
@@ -93,18 +148,27 @@ def main():
         parser.error(f"refusing to reuse output directory: {args.out}")
     if not args.binary.is_file():
         parser.error(f"binary does not exist: {args.binary}")
-    if not args.tasks_json.is_file():
-        parser.error(f"task file does not exist: {args.tasks_json}")
+    if args.include_hbe_baseline and not args.hbe_reference_commands:
+        parser.error("--include-hbe-baseline requires --hbe-reference-commands")
     if args.jobs < 1 or args.timeout < 1:
         parser.error("jobs and timeout must be positive")
     if any(s < 1 or s & (s - 1) for s in args.sets):
         parser.error("all S values must be positive powers of two")
     if any(w < 1 or w > 24 for w in args.ways):
         parser.error("all W values must be in 1..24")
-    tasks = json.loads(args.tasks_json.read_text())
-    required = {"workload", "sid", "kernel", "disk", "checkpoint_dir", "simpoint_dir"}
-    if not tasks or any(not required <= set(task) for task in tasks):
-        parser.error(f"each task must contain {sorted(required)}")
+    references = {}
+    try:
+        if args.hbe_reference_commands:
+            references = load_hbe_references(args.hbe_reference_commands)
+            tasks = [{"workload": name, "sid": row["sid"]}
+                     for name, row in references.items()]
+        else:
+            tasks = json.loads(args.tasks_json.read_text())
+            required = {"workload", "sid", "kernel", "disk", "checkpoint_dir", "simpoint_dir"}
+            if not tasks or any(not required <= set(task) for task in tasks):
+                parser.error(f"each task must contain {sorted(required)}")
+    except (OSError, ValueError, KeyError) as error:
+        parser.error(str(error))
 
     output = args.out.resolve()
     jobs = []
@@ -113,7 +177,14 @@ def main():
             for task in tasks:
                 jobs.append(command(task, args.binary.resolve(), output, sets, ways,
                                     args.warmup_insts, args.measurement_insts,
-                                    args.pdip_e2dv_shared_tail))
+                                    args.pdip_e2dv_shared_tail,
+                                    references.get(task["workload"])))
+    if args.include_hbe_baseline:
+        for task in tasks:
+            run = output / "HBE40K" / task["workload"] / f"simpoint-{task['sid']}"
+            jobs.append((run, reference_command(
+                task, args.binary.resolve(), run, args.warmup_insts,
+                args.measurement_insts, references[task["workload"]])))
     output.mkdir(parents=True)
     (output / "commands.json").write_text(json.dumps(
         [{"run": str(run), "argv": argv} for run, argv in jobs], indent=2) + "\n")
@@ -121,6 +192,8 @@ def main():
         "created_at": datetime.now().astimezone().isoformat(),
         "sets": args.sets, "ways": args.ways, "tasks": len(tasks),
         "shared_tail": args.pdip_e2dv_shared_tail,
+        "hbe_reference_commands": [str(p.resolve()) for p in args.hbe_reference_commands or []],
+        "include_hbe_baseline": args.include_hbe_baseline,
         "warmup_insts": args.warmup_insts,
         "measurement_insts": args.measurement_insts,
         "timeout": args.timeout, "jobs": args.jobs,
