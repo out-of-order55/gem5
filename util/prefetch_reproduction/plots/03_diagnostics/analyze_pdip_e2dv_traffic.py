@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report ROI metadata-array traffic and ordinary L2/L3 payload separately."""
+"""Report ROI metadata-array traffic, L2/L3 payload and DRAM burst bytes."""
 import argparse
 import json
 from datetime import datetime
@@ -26,6 +26,17 @@ def metrics(run, matrix):
     key = bus+'.pktSize_'+l2+'.mem_side_port::'+h['l3cache']['path']+'.cpu_side_port'
     payload = int(s[key])
     assert payload >= 0 and payload <= s[bus+'.pktSize::total']
+    controllers = b['memory']['mem_ctrl']
+    if isinstance(controllers, dict):
+        controllers = [controllers]
+    dram_reads = dram_writes = 0
+    for ctrl in controllers:
+        dram = ctrl['dram']; dq = dram['path']+'.'
+        burst_bytes = dram['device_bus_width']*dram['devices_per_rank']*dram['burst_length']//8
+        rd = int(s[dq+'dramBytesRead']); wr = int(s[dq+'dramBytesWritten'])
+        assert rd == int(s[dq+'readBursts'])*burst_bytes, run
+        assert wr == int(s[dq+'writeBursts'])*burst_bytes, run
+        dram_reads += rd; dram_writes += wr
     transactions = int(s[q+'transactionsStarted'])
     row = dict(ipc=perf['ipc'], instructions=perf['instructions'], cycles=perf['cycles'],
                roi_seconds=seconds, metadata_read_bytes=read_bytes,
@@ -41,6 +52,10 @@ def metrics(run, matrix):
                metadata_normal_priority_wait_events=int(s[q+'normalPriorityWaits']),
                l2_l3_payload_bytes=payload, l2_l3_payload_MiB=payload/2**20,
                l2_l3_payload_GB_per_second=payload/seconds/1e9,
+               dram_read_bytes=dram_reads, dram_write_bytes=dram_writes,
+               dram_total_bytes=dram_reads+dram_writes,
+               dram_MiB=(dram_reads+dram_writes)/2**20,
+               dram_GB_per_second=(dram_reads+dram_writes)/seconds/1e9,
                stats_sha256=perf['stats_sha256'], run=str(run))
     return cfg, row
 
@@ -79,7 +94,8 @@ def main():
                            for path, _, _ in differences(cfgs[name, 'HBE40K'], cfgs[name, arm]))
             row = dict(workload=name, configuration=arm, **d)
             for k in ('metadata_total_bytes', 'metadata_read_bytes', 'metadata_write_bytes',
-                      'metadata_GB_per_second', 'l2_l3_payload_bytes', 'l2_l3_payload_GB_per_second'):
+                      'metadata_GB_per_second', 'l2_l3_payload_bytes', 'l2_l3_payload_GB_per_second',
+                      'dram_read_bytes', 'dram_write_bytes', 'dram_total_bytes', 'dram_GB_per_second'):
                 row['hbe_'+k] = ref[k] if ref else ''
                 row[k+'_change_pct'] = 100*(d[k]/ref[k]-1) if ref and ref[k] else ''
             row['speedup_vs_hbe'] = d['ipc']/ref['ipc'] if ref else ''
@@ -92,7 +108,8 @@ def main():
     write_csv(a.out/'hbe40k-traffic.csv', [dict(workload=n, **raw[n,'HBE40K']) for n in names if (n,'HBE40K') in raw])
     write_csv(a.out/'run-status.csv', status)
     for filename, key in [('metadata-traffic-change-matrix', 'metadata_total_bytes_change_pct'),
-                          ('l2-l3-payload-change-matrix', 'l2_l3_payload_bytes_change_pct')]:
+                          ('l2-l3-payload-change-matrix', 'l2_l3_payload_bytes_change_pct'),
+                          ('dram-traffic-change-matrix', 'dram_total_bytes_change_pct')]:
         write_csv(a.out/(filename+'.csv'), [dict(workload=n, **{
             c:next((r[key] for r in rows if r['workload']==n and r['configuration']==c),'')
             for c in arms}) for n in names])
@@ -110,6 +127,7 @@ def main():
                     binary_sha256={s:digest(Path(s)) for s in {x['argv'][0] for x in commands}},
                     metadata_source='measurement-core L2 pdipMetadata.bytes, ROI stats block; 64*(dataReadLines+dataWriteLines)',
                     payload_source='l3bus.pktSize measured-core L2 mem_side_port to L3 cpu_side_port, both directions; excludes headers; may include routed snoop responses, do not add snoopTraffic',
+                    dram_source='Sum configured memory controllers DRAMInterface.dramBytesRead + dramBytesWritten; issued DRAM bursts, all system requestors; each direction checked against burst count and configured burst size',
                     time_source='ROI simTicks/simFreq; GB/s uses decimal 1e9; MiB uses 2**20',
                     caveat='Metadata is internal L2 array traffic. Do not add it to interconnect payload or interpret it as DRAM traffic. Priority wait events are repeated scheduler checks, not unique blocked cycles.')
     (a.out/'validation.json').write_text(json.dumps(evidence,indent=2)+'\n')
@@ -117,10 +135,11 @@ def main():
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     import numpy as np
-    fig, axes = plt.subplots(2,1,figsize=(15,11))
-    for ax,key,title in zip(axes,['metadata_total_bytes_change_pct','l2_l3_payload_bytes_change_pct'],
+    fig, axes = plt.subplots(3,1,figsize=(15,16))
+    for ax,key,title in zip(axes,['metadata_total_bytes_change_pct','l2_l3_payload_bytes_change_pct','dram_total_bytes_change_pct'],
                              ['Internal L2 metadata-array byte change vs HBE40K (%)',
-                              'Measured-core L2/L3 pktSize payload byte change vs HBE40K (%)']):
+                              'Measured-core L2/L3 pktSize payload byte change vs HBE40K (%)',
+                              'System DRAM issued read + write burst bytes change vs HBE40K (%)']):
         table = np.array([[next((r[key] for r in rows if r['workload']==n and r['configuration']==c and r[key]!=''),np.nan)
                            for c in arms] for n in names],dtype=float)
         cmap=plt.get_cmap('RdBu_r').copy();cmap.set_bad('#dddddd')
@@ -141,7 +160,8 @@ def main():
     for r in best:
         print(r['workload'],r['configuration'],'meta MiB',round(r['metadata_MiB'],2),
               'meta change',r['metadata_total_bytes_change_pct'],
-              'L2/L3 change',r['l2_l3_payload_bytes_change_pct'])
+              'L2/L3 change',r['l2_l3_payload_bytes_change_pct'],
+              'DRAM change',r['dram_total_bytes_change_pct'])
 
 
 if __name__ == '__main__':
