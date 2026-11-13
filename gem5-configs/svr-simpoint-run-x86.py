@@ -1,6 +1,7 @@
 """Run an X86 server SimPoint checkpoint with an O3 measurement core."""
 
 from pathlib import Path
+import json
 
 import m5
 from gem5.components.boards.x86_board import X86Board
@@ -206,12 +207,61 @@ measurement_core._set_simpoint(
     board_initialized=False,
 )
 
+h2dv_bandit = None
+
+
+def attach_h2dv_bandit(board):
+    global h2dv_bandit
+    from m5.objects import H2dvBandit
+    # The stdlib creates Root after cache incorporation. Strip the temporary
+    # orphan-board prefix; the Simulator attaches this board as Root.board.
+    def stats_path(obj):
+        return "board" + obj.path()[len(board.path()):]
+    if not (args.pdip and args.pdip_e2dv and args.pdip_e2dv_shared_tail and
+            args.pdip_e2dv_mapping == "bit-reverse"):
+        raise ValueError("H2DV DUCB requires bit-reverse shared-tail E2DV PDIP")
+    if args.stats_window_insts:
+        raise ValueError("H2DV DUCB uses snapshots; external window resets are unsupported")
+    reference = json.loads(Path(args.h2dv_ducb_reference).read_text())
+    h2dv_bandit = H2dvBandit(
+        pdip=board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1],
+        l2=board.cache_hierarchy.l2caches[MEASUREMENT_CORE],
+        cpu_path=stats_path(cpu), bus_path=stats_path(board.cache_hierarchy.l3bus),
+        l3_path=stats_path(board.cache_hierarchy.l3cache),
+        dram_paths=[stats_path(ctrl.dram) for ctrl in board.memory.get_memory_controllers()],
+        reference=reference["metrics"], mpki_scale=reference["mpki_scale"],
+        gamma=args.h2dv_ducb_gamma, exploration=args.h2dv_ducb_c,
+        step_accesses=args.h2dv_ducb_step, auto_start=bool(args.test_insts),
+    )
+    board.h2dv_bandit = h2dv_bandit
+
+
+class OnlineGNRCacheHierarchy(GNRCacheHierarchy):
+    def incorporate_cache(self, board):
+        super().incorporate_cache(board)
+        if args.h2dv_fixed_sets is not None or args.h2dv_fixed_ways is not None:
+            if (args.h2dv_fixed_sets not in (64, 128, 256, 512, 1024) or
+                    args.h2dv_fixed_ways not in (4, 8, 12, 16) or
+                    args.h2dv_ducb_reference or not args.pdip_e2dv or
+                    not args.pdip_e2dv_shared_tail or
+                    args.pdip_e2dv_mapping != "bit-reverse"):
+                raise ValueError("Invalid fixed measurement-core H2DV geometry")
+            pf = self.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1]
+            ns, nw = args.h2dv_fixed_sets, args.h2dv_fixed_ways
+            pf.e2dv_sets = ns
+            pf.e2dv_ways = nw
+            backing = 64 * (ns * (nw // 6) + (ns * (nw % 6) + 5) // 6)
+            pf.backing_size = f"{backing}B"
+        if args.h2dv_ducb_reference:
+            attach_h2dv_bandit(board)
+
+
 board = X86Board(
     # The original PDIP artifact models the Golden Cove-like core at 2 GHz.
     clk_freq="2GHz",
     processor=processor,
     memory=SingleChannelDDR3_1600(size="3GiB"),
-    cache_hierarchy=GNRCacheHierarchy(
+    cache_hierarchy=OnlineGNRCacheHierarchy(
         enable_ptw_cache=not args.disable_ptw_cache,
         ptw_cache_size=args.ptw_cache_size,
         # PDIP is defined as an FDIP companion.  Keep FDP enabled whenever
@@ -299,8 +349,11 @@ board.set_kernel_disk_workload(
 )
 
 
+
 def max_insts():
     if args.test_insts:
+        if h2dv_bandit:
+            h2dv_bandit.finish()
         if args.stats_window_insts:
             remaining = args.test_insts
             pending_window = min(args.stats_window_insts, remaining)
@@ -355,6 +408,8 @@ def max_insts():
                 yield False
                 continue
             else:
+                if h2dv_bandit:
+                    h2dv_bandit.finish()
                 print("end of SimPoint interval")
                 yield True
                 return
@@ -363,6 +418,8 @@ def max_insts():
         warmed_up = True
         m5.stats.dump()
         m5.stats.reset()
+        if h2dv_bandit:
+            h2dv_bandit.start()
         if args.stats_window_insts:
             pending_window = min(args.stats_window_insts, window_remaining)
             measurement_core._set_inst_stop_any_thread(pending_window, True)

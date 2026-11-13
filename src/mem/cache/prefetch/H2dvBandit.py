@@ -1,0 +1,22 @@
+from m5.SimObject import SimObject, PyBindMethod
+from m5.params import *
+
+
+class H2dvBandit(SimObject):
+    type = "H2dvBandit"
+    cxx_header = "mem/cache/prefetch/h2dv_bandit.hh"
+    cxx_class = "gem5::prefetch::H2dvBandit"
+    cxx_exports = [PyBindMethod("start"), PyBindMethod("finish")]
+
+    pdip = Param.PriorityDirectedPrefetcher("Controlled measurement-core PDIP")
+    l2 = Param.BaseCache("Measurement-core L2")
+    cpu_path = Param.String("Measurement CPU stats path")
+    bus_path = Param.String("L2/L3 crossbar stats path")
+    l3_path = Param.String("L3 stats path")
+    dram_paths = VectorParam.String("DRAM interface stats paths (system scope)")
+    reference = VectorParam.Float("FEC MPKI, L2 MPKI, L2/L3 B/tick, DRAM B/tick")
+    mpki_scale = VectorParam.Float("Positive FEC and L2 MPKI reward scales")
+    gamma = Param.Float(0.99, "Discount per valid observation")
+    exploration = Param.Float(0.05, "DUCB exploration coefficient")
+    step_accesses = Param.Unsigned(1000, "L2 demand accesses per observation")
+    auto_start = Param.Bool(False, "Start at startup for short smoke tests")

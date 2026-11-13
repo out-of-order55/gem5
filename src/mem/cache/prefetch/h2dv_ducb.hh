@@ -1,0 +1,92 @@
+/* Copyright (c) 2026 */
+#ifndef __MEM_CACHE_PREFETCH_H2DV_DUCB_HH__
+#define __MEM_CACHE_PREFETCH_H2DV_DUCB_HH__
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+namespace gem5::prefetch
+{
+
+/** Single-state discounted UCB. No state beyond the two per-arm tables. */
+class H2dvDucb
+{
+  public:
+    static constexpr unsigned Arms = 20;
+    static constexpr std::array<unsigned, 5> Sets{64, 128, 256, 512, 1024};
+    static constexpr std::array<unsigned, 4> Ways{4, 8, 12, 16};
+    std::array<double, Arms> count{}, mean{};
+    std::array<unsigned long long, Arms> samples{};
+    const double gamma, exploration;
+
+    H2dvDucb(double discount, double c) : gamma(discount), exploration(c)
+    {
+        if (!(gamma > 0 && gamma < 1) || !std::isfinite(c) || c < 0)
+            throw std::invalid_argument("Invalid H2DV DUCB parameters");
+    }
+
+    void update(unsigned arm, double reward)
+    {
+        if (arm >= Arms || !std::isfinite(reward) || reward < -1 || reward > 1)
+            throw std::invalid_argument("Invalid H2DV DUCB observation");
+        // Discount exactly once per completed, valid observation. An
+        // unselected arm's reward sum and count decay equally: mean is fixed.
+        for (auto &n : count) n *= gamma;
+        count[arm] += 1;
+        mean[arm] += (reward - mean[arm]) / count[arm];
+        ++samples[arm];
+    }
+
+    unsigned select() const
+    {
+        for (unsigned i = 0; i < Arms; ++i)
+            if (!samples[i]) return i;
+        double total = 0;
+        for (auto n : count) total += n;
+        unsigned best = 0;
+        double score = -std::numeric_limits<double>::infinity();
+        for (unsigned i = 0; i < Arms; ++i) {
+            const double p = mean[i] + exploration * std::sqrt(
+                std::log(std::max(1.0, total)) / std::max(1e-12, count[i]));
+            if (p > score) { score = p; best = i; }
+        }
+        return best;
+    }
+
+    /** Report by learned mean, not by exploration-inflated UCB score. */
+    unsigned best() const
+    {
+        unsigned result = 0;
+        double score = -std::numeric_limits<double>::infinity();
+        for (unsigned i = 0; i < Arms; ++i)
+            if (samples[i] && mean[i] > score) {
+                result = i; score = mean[i];
+            }
+        return result;
+    }
+
+    static double clip(double x) { return std::clamp(x, -1.0, 1.0); }
+
+    static double reward(const std::array<double, 4> &value,
+                         const std::array<double, 4> &reference,
+                         const std::array<double, 2> &scale)
+    {
+        // Zero reference bandwidth allows only zero bandwidth. Do not turn
+        // epsilon into an arbitrary bandwidth allowance.
+        if (value[2] > reference[2] * 1.05 ||
+            value[3] > reference[3] * 1.05)
+            return -1;
+        const auto bw = [&](unsigned j) {
+            return reference[j] > 0 ? clip(1 - value[j] / reference[j]) : 0;
+        };
+        return .35 * clip((reference[0] - value[0]) / scale[0]) +
+               .25 * clip((reference[1] - value[1]) / scale[1]) +
+               .20 * bw(2) + .20 * bw(3);
+    }
+};
+
+} // namespace gem5::prefetch
+#endif

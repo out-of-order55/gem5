@@ -1,0 +1,248 @@
+/* Copyright (c) 2026 */
+#include "mem/cache/prefetch/h2dv_bandit.hh"
+
+#include <iomanip>
+
+#include "base/logging.hh"
+#include "base/output.hh"
+#include "mem/cache/base.hh"
+#include "mem/cache/prefetch/pdip.hh"
+
+namespace gem5::prefetch
+{
+
+H2dvBandit::Stats::Stats(statistics::Group *parent)
+  : statistics::Group(parent),
+    ADD_STAT(windows, statistics::units::Count::get(), "Valid DUCB windows"),
+    ADD_STAT(invalidWindows, statistics::units::Count::get(), "Skipped windows"),
+    ADD_STAT(bandwidthViolations, statistics::units::Count::get(), "Penalized windows"),
+    ADD_STAT(switches, statistics::units::Count::get(), "Geometry change requests"),
+    ADD_STAT(partialAccesses, statistics::units::Count::get(), "Untrained final tail accesses"),
+    ADD_STAT(armWindows, statistics::units::Count::get(), "Valid windows per arm")
+{
+    armWindows.init(H2dvDucb::Arms).flags(statistics::total);
+    for (unsigned i = 0; i < H2dvDucb::Arms; ++i)
+        armWindows.subname(i, "S" + std::to_string(H2dvDucb::Sets[i / 4]) +
+                             "W" + std::to_string(H2dvDucb::Ways[i % 4]));
+}
+
+H2dvBandit::H2dvBandit(const Params &p)
+  : SimObject(p), pdip(p.pdip), l2(p.l2), ducb(p.gamma, p.exploration),
+    step(p.step_accesses), autoStart(p.auto_start),
+    windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this)
+{
+    fatal_if(!step || p.reference.size() != 4 || p.mpki_scale.size() != 2,
+             "H2DV bandit requires a positive window and four reference metrics");
+    std::copy(p.reference.begin(), p.reference.end(), reference.begin());
+    std::copy(p.mpki_scale.begin(), p.mpki_scale.end(), scale.begin());
+    for (auto x : reference)
+        fatal_if(!std::isfinite(x) || x < 0, "Invalid H2DV reference");
+    for (auto x : scale)
+        fatal_if(!std::isfinite(x) || x <= 0, "Invalid H2DV MPKI scale");
+}
+
+double
+H2dvBandit::read(const statistics::Info *info)
+{
+    fatal_if(!info, "Missing H2DV bandit metric");
+    if (auto *s = dynamic_cast<const statistics::ScalarInfo *>(info))
+        return s->total();
+    if (auto *v = dynamic_cast<const statistics::VectorInfo *>(info))
+        return v->total();
+    fatal("H2DV metric is not a scalar or vector: %s", info->name);
+}
+
+void
+H2dvBandit::resolveMetrics()
+{
+    const auto &p = static_cast<const Params &>(params());
+    const auto resolve = [](const std::string &name) {
+        auto *info = statistics::resolve(name);
+        fatal_if(!info, "H2DV metric does not exist: %s", name);
+        return info;
+    };
+    demandInfo = resolve(l2->name() + ".demandAccesses");
+    missInfo = resolve(l2->name() + ".demandMisses");
+    fecInfo = resolve(pdip->name() + ".finalizedFECs");
+    instInfo = resolve(p.cpu_path + ".commitStats0.numInsts");
+    busInfo = const_cast<statistics::Vector2dInfo *>(
+        dynamic_cast<const statistics::Vector2dInfo *>(
+            resolve(p.bus_path + ".pktSize")));
+    fatal_if(!busInfo, "H2DV L2/L3 metric must be pktSize Vector2d");
+    const auto find = [](const auto &names, const std::string &value) {
+        auto pos = std::find(names.begin(), names.end(), value);
+        fatal_if(pos == names.end(), "Missing H2DV traffic endpoint %s", value);
+        return unsigned(pos - names.begin());
+    };
+    busIndex = find(busInfo->subnames, l2->name() + ".mem_side_port") *
+        busInfo->y + find(busInfo->y_subnames, p.l3_path + ".cpu_side_port");
+    for (const auto &path : p.dram_paths) {
+        dramInfo.push_back(resolve(path + ".dramBytesRead"));
+        dramInfo.push_back(resolve(path + ".dramBytesWritten"));
+    }
+    fatal_if(dramInfo.empty(), "H2DV bandit needs DRAM interfaces");
+    for (auto sets : H2dvDucb::Sets)
+        for (auto ways : H2dvDucb::Ways)
+            fatal_if(!l2->validPdipE2dvGeometry(sets, ways),
+                     "Unsupported H2DV bandit geometry %u/%u", sets, ways);
+    initialized = true;
+}
+
+H2dvBandit::Snapshot
+H2dvBandit::snapshot()
+{
+    busInfo->prepare();
+    double dram = 0;
+    for (auto *info : dramInfo) dram += read(info);
+    return {double(curTick()), read(demandInfo), read(fecInfo),
+            read(missInfo), double(busInfo->cvec.at(busIndex)), dram,
+            read(instInfo)};
+}
+
+void
+H2dvBandit::regProbeListeners()
+{
+    if (!listeners.empty()) return;
+    using Listener = ProbeListenerArgFunc<CacheAccessProbeArg>;
+    for (const auto *point : {"Hit", "Miss"})
+        listeners.push_back(l2->getProbeManager()->connect<Listener>(point,
+            [this](const auto &arg) { onAccess(arg); }));
+}
+
+void
+H2dvBandit::startup()
+{
+    if (autoStart) start();
+}
+
+void
+H2dvBandit::start()
+{
+    fatal_if(running || trace, "H2DV bandit may only start once per ROI");
+    if (!initialized) resolveMetrics();
+    trace = simout.create("h2dv-windows.csv")->stream();
+    *trace << std::setprecision(17)
+        << "window,arm,sets,ways,start_tick,end_tick,demand_accesses,fec_misses,"
+           "l2_misses,l2_l3_bytes,dram_bytes,instructions,fec_mpki,l2_mpki,"
+           "l2_l3_bytes_per_tick,dram_bytes_per_tick,reward,valid,violation,"
+           "busy,active_sets,active_ways,next_arm\n";
+    running = true;
+    begin = snapshot();
+    apply(ducb.select());
+}
+
+void
+H2dvBandit::apply(unsigned arm)
+{
+    current = arm;
+    const unsigned sets = H2dvDucb::Sets[arm / 4];
+    const unsigned ways = H2dvDucb::Ways[arm % 4];
+    if (pdip->metadataControlRead(72) == sets &&
+        pdip->metadataControlRead(80) == ways) return;
+    fatal_if(pdip->metadataControlRead(24) & 1,
+             "H2DV bandit attempted overlapping reconfigurations");
+    // Existing drain, bit-reverse preservation, and data eviction semantics.
+    pdip->metadataControlWrite(56, sets);
+    pdip->metadataControlWrite(64, ways);
+    const unsigned lines = sets * (ways / 6) + (sets * (ways % 6) + 5) / 6;
+    pdip->metadataControlWrite(8, lines * 64);
+    pdip->metadataControlWrite(0, 3);
+    fatal_if(pdip->metadataControlRead(24) & 2, "H2DV reconfiguration rejected");
+    ++switches;
+    stats.switches++;
+}
+
+void
+H2dvBandit::onAccess(const CacheAccessProbeArg &arg)
+{
+    if (!running || windowEvent.scheduled()) return;
+    const auto cmd = arg.pkt->cmd;
+    if (cmd != MemCmd::ReadReq && cmd != MemCmd::WriteReq &&
+        cmd != MemCmd::WriteLineReq && cmd != MemCmd::ReadExReq &&
+        cmd != MemCmd::ReadCleanReq && cmd != MemCmd::ReadSharedReq) return;
+    // Schedule after the current cache callback; never reconfigure in access().
+    if (++probeAccesses >= step) schedule(windowEvent, curTick());
+}
+
+void
+H2dvBandit::closeWindow()
+{
+    if (!running) return;
+    const auto end = snapshot();
+    // The authoritative demandAccesses formula defines the window boundary.
+    if (end[1] - begin[1] < step) {
+        probeAccesses = unsigned(end[1] - begin[1]);
+        return;
+    }
+    Snapshot delta{};
+    bool valid = end[0] > begin[0] && end[6] > begin[6];
+    for (unsigned j = 0; j < delta.size(); ++j) {
+        delta[j] = end[j] - begin[j];
+        valid &= std::isfinite(delta[j]) && delta[j] >= 0;
+    }
+    const bool busy = pdip->metadataControlRead(24) & 1;
+    // If draining exceeds a window, extend it. Charge every elapsed access,
+    // miss and byte to the pending action; do not overlap apply requests.
+    if (busy) { probeAccesses = 0; return; }
+    fatal_if(pdip->metadataControlRead(72) != H2dvDucb::Sets[current / 4] ||
+             pdip->metadataControlRead(80) != H2dvDucb::Ways[current % 4],
+             "H2DV active geometry differs from selected arm");
+    std::array<double, 4> value{};
+    double reward = 0;
+    bool violation = false;
+    if (valid) {
+        value = {1000 * delta[2] / delta[6], 1000 * delta[3] / delta[6],
+                 delta[4] / delta[0], delta[5] / delta[0]};
+        reward = H2dvDucb::reward(value, reference, scale);
+        violation = value[2] > reference[2] * 1.05 ||
+                    value[3] > reference[3] * 1.05;
+        ducb.update(current, reward);
+        ++windows;
+        stats.windows++;
+        stats.armWindows[current]++;
+        if (violation) { ++violations; stats.bandwidthViolations++; }
+    } else {
+        ++invalid; stats.invalidWindows++;
+    }
+    const auto next = valid ? ducb.select() : current;
+    *trace << windows + invalid << ',' << current << ','
+        << H2dvDucb::Sets[current / 4] << ',' << H2dvDucb::Ways[current % 4]
+        << ',' << begin[0] << ',' << end[0];
+    for (unsigned j = 1; j < delta.size(); ++j) *trace << ',' << delta[j];
+    for (auto v : value) *trace << ',' << v;
+    *trace << ',' << reward << ',' << valid << ',' << violation << ',' << busy
+        << ',' << pdip->metadataControlRead(72) << ','
+        << pdip->metadataControlRead(80) << ',' << next << '\n';
+    trace->flush();
+    begin = end;
+    probeAccesses = 0;
+    apply(next);
+}
+
+void
+H2dvBandit::finish()
+{
+    if (!running) return;
+    running = false;
+    if (windowEvent.scheduled()) deschedule(windowEvent);
+    const auto end = snapshot();
+    stats.partialAccesses = end[1] - begin[1];
+    auto *out = simout.create("h2dv-summary.json")->stream();
+    *out << std::setprecision(17) << "{\"windows\":" << windows
+        << ",\"invalid\":" << invalid << ",\"violations\":" << violations
+        << ",\"switches\":" << switches << ",\"best_arm\":" << ducb.best()
+        << ",\"partial_delta\":[";
+    for (unsigned j = 0; j < end.size(); ++j)
+        *out << (j ? "," : "") << end[j] - begin[j];
+    *out << "],\"arms\":[";
+    for (unsigned i = 0; i < H2dvDucb::Arms; ++i)
+        *out << (i ? "," : "") << "{\"arm\":" << i << ",\"sets\":"
+            << H2dvDucb::Sets[i / 4] << ",\"ways\":" << H2dvDucb::Ways[i % 4]
+            << ",\"samples\":" << ducb.samples[i] << ",\"count\":"
+            << ducb.count[i] << ",\"mean\":" << ducb.mean[i] << '}';
+    *out << "]}\n";
+    out->flush();
+    trace->flush();
+}
+
+} // namespace gem5::prefetch

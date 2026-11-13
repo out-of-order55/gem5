@@ -355,6 +355,14 @@ parser.add_argument("--pdip-e2dv-sets", type=int, default=256,
                     help="E2DV logical PDIP set count (must divide physical L2 sets).")
 parser.add_argument("--pdip-e2dv-ways", type=int, default=16,
                     help="E2DV logical PDIP entries per set (1..24).")
+parser.add_argument("--h2dv-ducb-reference", type=str, default=None,
+                    help="JSON reference for online 20-arm H2DV DUCB (off by default).")
+parser.add_argument("--h2dv-ducb-step", type=int, default=1000)
+parser.add_argument("--h2dv-ducb-gamma", type=float, default=0.99)
+parser.add_argument("--h2dv-ducb-c", type=float, default=0.05)
+parser.add_argument("--h2dv-fixed-sets", type=int, default=None,
+                    help="Fixed measurement-core geometry for matched DUCB validation.")
+parser.add_argument("--h2dv-fixed-ways", type=int, default=None)
 parser.add_argument("--pdip-local-entries", type=int, default=512,
                     help="Local metadata entries; 0 selects direct L2 virtualization.")
 parser.add_argument("--pdip-local-assoc", type=int, default=8)
