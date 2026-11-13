@@ -1196,9 +1196,11 @@ class BaseCache : public ClockedObject
     bool pdipMetadataAccess(const PdipMetadataKey &key,
         PdipMetadataResult write, PdipMetadataCallback callback);
     bool resizePdipMetadata(unsigned bytes);
+    bool reconfigurePdipE2dv(unsigned bytes, unsigned sets, unsigned ways);
+    bool validPdipE2dvGeometry(unsigned sets, unsigned ways) const;
     void configurePdipMetadataRecord(bool raw_targets, bool e2dv = false,
         unsigned logical_sets = 0, unsigned logical_ways = 0,
-        bool shared_tail = false);
+        bool shared_tail = false, bool bit_reverse = false);
     unsigned pdipMetadataRecordCapacity(unsigned bytes) const
     { if (metadataE2dv)
           return bytes / (pdipE2dvLineCount(metadataLogicalSets,
@@ -1252,6 +1254,7 @@ class BaseCache : public ClockedObject
     unsigned metadataAssoc = 16;
     bool metadataE2dv = false;
     bool metadataSharedTail = false;
+    bool metadataBitReverse = false;
     unsigned metadataLogicalSets = 0;
     unsigned metadataLogicalWays = 0;
     unsigned metadataPhysicalSets = 0;

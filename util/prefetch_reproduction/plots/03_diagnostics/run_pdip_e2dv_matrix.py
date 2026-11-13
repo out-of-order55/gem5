@@ -64,7 +64,7 @@ def reference_command(task, binary, run, warmup, measurement, reference):
 
 
 def command(task, binary, output, sets, ways, warmup, measurement,
-            shared_tail=False, reference=None):
+            shared_tail=False, reference=None, mapping="stride"):
     run = output / f"S{sets}W{ways}" / task["workload"] / f"simpoint-{task['sid']}"
     if reference is not None:
         argv = reference_command(task, binary, run, warmup, measurement, reference)
@@ -74,6 +74,8 @@ def command(task, binary, output, sets, ways, warmup, measurement,
                    f"{backing_bytes(sets, ways, shared_tail)}B")
         if shared_tail:
             argv.append("--pdip-e2dv-shared-tail")
+        if mapping != "stride":
+            argv.extend(("--pdip-e2dv-mapping", mapping))
         return run, argv
     workload = PAPER_TO_GEM5.get(task["workload"], task["workload"])
     argv = [
@@ -97,6 +99,8 @@ def command(task, binary, output, sets, ways, warmup, measurement,
     ]
     if shared_tail:
         argv.append("--pdip-e2dv-shared-tail")
+    if mapping != "stride":
+        argv.extend(("--pdip-e2dv-mapping", mapping))
     return run, argv
 
 
@@ -137,6 +141,8 @@ def main():
     parser.add_argument("--ways", type=int, nargs="+", default=[6, 12, 18, 24])
     parser.add_argument("--pdip-e2dv-shared-tail", action="store_true",
                         help="Pack incomplete Super-Lines across logical sets")
+    parser.add_argument("--pdip-e2dv-mapping", choices=("stride", "bit-reverse"),
+                        default="stride")
     parser.add_argument("--warmup-insts", type=int, default=10_000_000)
     parser.add_argument("--measurement-insts", type=int, default=100_000_000)
     parser.add_argument("--timeout", type=int, default=12_000)
@@ -178,7 +184,8 @@ def main():
                 jobs.append(command(task, args.binary.resolve(), output, sets, ways,
                                     args.warmup_insts, args.measurement_insts,
                                     args.pdip_e2dv_shared_tail,
-                                    references.get(task["workload"])))
+                                    references.get(task["workload"]),
+                                    args.pdip_e2dv_mapping))
     if args.include_hbe_baseline:
         for task in tasks:
             run = output / "HBE40K" / task["workload"] / f"simpoint-{task['sid']}"
@@ -192,6 +199,7 @@ def main():
         "created_at": datetime.now().astimezone().isoformat(),
         "sets": args.sets, "ways": args.ways, "tasks": len(tasks),
         "shared_tail": args.pdip_e2dv_shared_tail,
+        "mapping": args.pdip_e2dv_mapping,
         "hbe_reference_commands": [str(p.resolve()) for p in args.hbe_reference_commands or []],
         "include_hbe_baseline": args.include_hbe_baseline,
         "warmup_insts": args.warmup_insts,

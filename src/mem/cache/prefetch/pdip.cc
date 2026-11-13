@@ -83,8 +83,15 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       e2dvSets(p.e2dv_sets),
       e2dvWays(p.e2dv_ways),
       e2dvSharedTail(p.e2dv_shared_tail),
+      e2dvBitReverse(p.e2dv_mapping == "bit-reverse"),
+      pendingE2dvSets(p.e2dv_sets),
+      pendingE2dvWays(p.e2dv_ways),
       stats(this)
 {
+    fatal_if(p.e2dv_mapping != "stride" && p.e2dv_mapping != "bit-reverse",
+             "E2DV mapping must be stride or bit-reverse");
+    fatal_if(e2dvBitReverse && !e2dvEnabled,
+             "E2DV bit-reverse mapping requires e2dv_enabled");
     fatal_if(e2dvSharedTail && !e2dvEnabled,
              "E2DV shared tail requires e2dv_enabled");
     fatal_if(pgoEnabled && (!sourceVirtualization ||

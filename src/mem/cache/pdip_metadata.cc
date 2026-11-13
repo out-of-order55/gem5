@@ -65,13 +65,16 @@ BaseCache::MetadataStats::MetadataStats(statistics::Group *parent)
 
 void
 BaseCache::configurePdipMetadataRecord(bool raw_targets, bool e2dv,
-    unsigned logical_sets, unsigned logical_ways, bool shared_tail)
+    unsigned logical_sets, unsigned logical_ways, bool shared_tail,
+    bool bit_reverse)
 {
     fatal_if(!metadataBlocks.empty() || !pdipMetadataIdle(),
              "PDIP record layout must be configured before reserving backing");
     metadataRaw34Targets = raw_targets;
     metadataE2dv = e2dv;
     metadataSharedTail = shared_tail;
+    metadataBitReverse = bit_reverse;
+    fatal_if(bit_reverse && !e2dv, "Bit-reverse mapping requires E2DV");
     fatal_if(shared_tail && !e2dv, "Shared tail requires E2DV mapping");
     metadataLogicalSets = logical_sets;
     metadataLogicalWays = logical_ways;
@@ -93,6 +96,9 @@ BaseCache::configurePdipMetadataRecord(bool raw_targets, bool e2dv,
 bool
 BaseCache::resizePdipMetadata(unsigned bytes)
 {
+    if (metadataBitReverse)
+        return reconfigurePdipE2dv(bytes, metadataLogicalSets,
+                                  metadataLogicalWays);
     fatal_if(metadataRaw34Targets && bytes &&
              bytes != prefetch::PdipRaw34TableBytes,
              "Raw VA34 PDIP backing must contain exactly 4096 rows in 44KiB");
@@ -184,6 +190,111 @@ BaseCache::resizePdipMetadata(unsigned bytes)
     metadataStats.capacityRecords = slots;
     // Both layouts keep identity and replacement state in data records.
     metadataActiveBytes = bytes;
+    tracePdipMetadata("resize");
+    return true;
+}
+
+bool
+BaseCache::validPdipE2dvGeometry(unsigned sets, unsigned ways) const
+{
+    if (!metadataE2dv || !metadataBitReverse || !sets ||
+        (sets & (sets - 1)) || !ways || ways > 24 || blkSize != 64 ||
+        typeid(*tags) != typeid(BaseSetAssoc) || compressor)
+        return false;
+    unsigned physical_sets = 0, physical_ways = 0;
+    tags->forEachBlk([&](CacheBlk &blk) {
+        physical_sets = std::max(physical_sets, blk.getSet() + 1);
+        physical_ways = std::max(physical_ways, blk.getWay() + 1);
+    });
+    if (!physical_sets || (physical_sets & (physical_sets - 1)) ||
+        sets > physical_sets || physical_sets % sets)
+        return false;
+    const unsigned lines = pdipE2dvLineCount(sets, ways, metadataSharedTail);
+    const unsigned highest_way = (ways - 1) / 6;
+    const unsigned bytes = lines * 64;
+    return highest_way + 1 < physical_ways && bytes < tags->getSize() &&
+        bytes <= 327680 && bytes >= (metadataSharedTail ? 64 : 4096) &&
+        bytes % (metadataSharedTail ? 64 : 512) == 0;
+}
+
+bool
+BaseCache::reconfigurePdipE2dv(unsigned bytes, unsigned sets, unsigned ways)
+{
+    fatal_if(!validPdipE2dvGeometry(sets, ways),
+             "Invalid bit-reverse E2DV geometry or cache topology");
+    fatal_if(bytes && bytes !=
+             pdipE2dvLineCount(sets, ways, metadataSharedTail) * 64,
+             "E2DV backing must match the pending S/W layout");
+    if (!pdipMetadataIdle() || !mshrQueue.isEmpty() || !writeBuffer.isEmpty())
+        return false;
+
+    std::vector<CacheBlk *> selected;
+    metadataPhysicalSets = 0;
+    unsigned physical_ways = 0;
+    tags->forEachBlk([&](CacheBlk &blk) {
+        metadataPhysicalSets = std::max(metadataPhysicalSets, blk.getSet() + 1);
+        physical_ways = std::max(physical_ways, blk.getWay() + 1);
+    });
+    const unsigned stride = metadataPhysicalSets / sets;
+    const unsigned full = ways / 6;
+    const unsigned tail = pdipE2dvLineCount(sets, ways, metadataSharedTail) -
+        sets * full;
+    auto wanted = [&](const CacheBlk *blk) {
+        return bytes && blk->getSet() % stride == 0 &&
+            (blk->getWay() < full || (blk->getWay() == full &&
+             blk->getSet() / stride < tail));
+    };
+    tags->forEachBlk([&](CacheBlk &blk) {
+        if (wanted(&blk)) selected.push_back(&blk);
+    });
+    std::sort(selected.begin(), selected.end(), [](CacheBlk *a, CacheBlk *b) {
+        return std::make_pair(a->getWay(), a->getSet()) <
+               std::make_pair(b->getWay(), b->getSet());
+    });
+    metadataNormalWayUntil.resize(physical_ways - 1, 0);
+
+    // Reserve new blocks before committing geometry. On writeback retry the
+    // existing pdipMetadata flag remembers each reservation; old records and
+    // the old pointer ordering remain intact until the operation commits.
+    for (auto *blk : selected) {
+        if (blk->pdipMetadata) continue;
+        if (blk->isValid()) {
+            metadataStats.resizeWritebacks += blk->isSet(CacheBlk::DirtyBit);
+            PacketList writebacks;
+            evictBlock(blk, writebacks);
+            doWritebacks(writebacks, clockEdge(forwardLatency));
+        }
+        blk->pdipMetadata = true;
+        std::memset(blk->data, 0, blkSize);
+        if (capacityTrace)
+            capacityTrace->reservation(blk->getSet(), blk->getWay(), true);
+        if (!writeBuffer.isEmpty()) return false;
+    }
+
+    const bool unchanged = metadataActiveBytes &&
+        sets == metadataLogicalSets && ways == metadataLogicalWays;
+    for (auto *blk : selected) {
+        const bool keep = metadataActiveBytes && (unchanged ||
+            pdipE2dvKeepFullLine(blk->getSet(), blk->getWay(),
+                metadataPhysicalSets, metadataLogicalSets,
+                metadataLogicalWays, sets, ways));
+        if (!keep) std::memset(blk->data, 0, blkSize);
+    }
+    for (auto *blk : metadataBlocks) {
+        if (wanted(blk)) continue;
+        panic_if(blk->isValid(), "Releasing a valid metadata block");
+        std::memset(blk->data, 0, blkSize);
+        blk->pdipMetadata = false;
+        if (capacityTrace)
+            capacityTrace->reservation(blk->getSet(), blk->getWay(), false);
+    }
+    // Only pointers are reordered in the simulator; no record data is copied.
+    metadataBlocks = std::move(selected);
+    metadataLogicalSets = sets;
+    metadataLogicalWays = metadataAssoc = ways;
+    metadataActiveBytes = bytes;
+    metadataStats.reservedBytes = bytes;
+    metadataStats.capacityRecords = bytes ? sets * ways : 0;
     tracePdipMetadata("resize");
     return true;
 }
@@ -519,7 +630,8 @@ BaseCache::pdipMetadataRecordOffset(unsigned slot) const
 {
     const unsigned offset = metadataE2dv ?
         pdipE2dvRecordOffset(slot, metadataLogicalSets, metadataLogicalWays,
-                            metadataSharedTail) :
+                            metadataSharedTail, metadataPhysicalSets,
+                            metadataBitReverse) :
         slot * metadataRecordBytes;
     panic_if(offset + metadataRecordBytes > metadataBlocks.size() * blkSize,
              "PDIP metadata record is outside reserved backing");
@@ -542,8 +654,8 @@ BaseCache::pdipMetadataSet(Addr source) const
     const unsigned logical = pdipMetadataLogicalSet(source);
     if (!metadataE2dv)
         return logical;
-    const unsigned stride = metadataPhysicalSets / metadataLogicalSets;
-    return logical * stride;
+    return pdipE2dvPhysicalSet(logical, metadataLogicalSets,
+                              metadataPhysicalSets, metadataBitReverse);
 }
 
 void

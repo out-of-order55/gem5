@@ -17,6 +17,7 @@ p.add_argument('--sampled-pairs', action='store_true',
 p.add_argument('--training-probability', type=int, default=100)
 p.add_argument('--max-ticks', type=int, default=2_000_000_000)
 p.add_argument('--local-entries', type=int, default=64)
+p.add_argument('--local-assoc', type=int, default=8)
 p.add_argument('--backing-size', default='40KiB')
 p.add_argument('--backing-assoc', type=int, default=16)
 p.add_argument('--backing-trace', default='')
@@ -24,6 +25,10 @@ p.add_argument('--shared-base', action='store_true')
 p.add_argument('--e2dv-sets', type=int, default=0)
 p.add_argument('--e2dv-ways', type=int, default=16)
 p.add_argument('--e2dv-shared-tail', action='store_true')
+p.add_argument('--e2dv-mapping', choices=['stride', 'bit-reverse'], default='stride')
+p.add_argument('--e2dv-switch', action='append', default=[], metavar='TICK:SETS:WAYS',
+               help='Apply runtime geometry at an absolute tick; bit-reverse only')
+p.add_argument('--l2-size', default='128KiB')
 p.add_argument('--fixed-delta34', action='store_true',
                help='Fixed 11B delta34 backing, event training, no HBE')
 p.add_argument('--reset-tick', type=int, default=0)
@@ -39,6 +44,9 @@ if a.sampled_pairs and (a.pdip_mode != 'buffered' or not a.pdip_debug_db):
     p.error('--sampled-pairs requires --pdip-mode buffered and --pdip-debug-db')
 if a.e2dv_shared_tail and not a.e2dv_sets:
     p.error('--e2dv-shared-tail requires --e2dv-sets')
+if (a.e2dv_mapping != 'stride' and not a.e2dv_sets) or (
+        a.e2dv_switch and a.e2dv_mapping != 'bit-reverse'):
+    p.error('bit-reverse and runtime switches require E2DV bit-reverse mapping')
 
 s = System(mem_mode='timing', mem_ranges=[AddrRange('256MiB')], cache_line_size=64)
 s.clk_domain = SrcClockDomain(clock='1GHz', voltage_domain=VoltageDomain())
@@ -53,18 +61,19 @@ s.cpu.icache = Cache(size='4KiB', assoc=2, tag_latency=2, data_latency=2,
     response_latency=1, mshrs=8, tgts_per_mshr=16, is_read_only=True)
 s.cpu.dcache = Cache(size='16KiB', assoc=2, tag_latency=2, data_latency=2,
     response_latency=1, mshrs=8, tgts_per_mshr=16)
-l2 = Cache(size='128KiB', assoc=16, tag_latency=8, data_latency=8,
+l2 = Cache(size=a.l2_size, assoc=16, tag_latency=8, data_latency=8,
     response_latency=2, mshrs=16, tgts_per_mshr=20,
     pdip_metadata_assoc=a.backing_assoc, pdip_metadata_trace=a.backing_trace)
 s.l2 = l2
 pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=a.pdip_mode == 'virtualized',
     **(dict(e2dv_enabled=True, e2dv_sets=a.e2dv_sets,
-            e2dv_ways=a.e2dv_ways, e2dv_shared_tail=a.e2dv_shared_tail)
+            e2dv_ways=a.e2dv_ways, e2dv_shared_tail=a.e2dv_shared_tail,
+            e2dv_mapping=a.e2dv_mapping)
        if a.e2dv_sets else {}),
     monitor_only=a.sampled_pairs,
     pdip_debug_mode='sampled-pairs' if a.sampled_pairs else 'full',
     table_sets=a.table_sets, table_assoc=8,
-    local_entries=a.local_entries, local_assoc=8, backing_size=a.backing_size,
+    local_entries=a.local_entries, local_assoc=a.local_assoc, backing_size=a.backing_size,
     source_relative_target_encoding=not a.fixed_delta34 and a.pdip_mode in ('encoded', 'virtualized'),
     event_trigger_training=a.fixed_delta34 or a.pdip_mode == 'event',
     pdip_debug_db=a.pdip_debug_db, target_encoding_payload_bits=a.payload_bits,
@@ -107,6 +116,33 @@ if a.reset_tick:
         raise RuntimeError('workload exited before reset')
     m5.stats.dump()
     m5.stats.reset()
+for spec in a.e2dv_switch:
+    tick, sets, ways = map(int, spec.split(':'))
+    if tick <= m5.curTick():
+        raise ValueError('switch ticks must be increasing and leave time to drain')
+    event = m5.simulate(tick - m5.curTick())
+    if event.getCause() != 'simulate() limit reached':
+        raise RuntimeError('workload exited before switch')
+    lines = (sets * (ways // 6) + (sets * (ways % 6) + 5) // 6
+             if a.e2dv_shared_tail else sets * ((ways + 5) // 6))
+    pdip.metadataControlWrite(56, sets)
+    pdip.metadataControlWrite(64, ways)
+    pdip.metadataControlWrite(8, lines * 64)
+    pdip.metadataControlWrite(0, 3)
+    if pdip.metadataControlRead(24) != 1:
+        raise RuntimeError('switch was rejected')
+    deadline = m5.curTick() + 100_000_000
+    while pdip.metadataControlRead(24) & 1:
+        event = m5.simulate(100_000)
+        if event.getCause() != 'simulate() limit reached' or m5.curTick() > deadline:
+            raise RuntimeError('switch did not drain before deadline/workload exit')
+    if (pdip.metadataControlRead(24) != 0 or
+            pdip.metadataControlRead(72) != sets or
+            pdip.metadataControlRead(80) != ways or
+            pdip.metadataControlRead(16) != lines * 64):
+        raise RuntimeError('active configuration did not commit atomically')
+    print(f'E2DV switch committed: tick={m5.curTick()} S={sets} W={ways} '
+          f'bytes={lines * 64}')
 e = m5.simulate(a.max_ticks)
 print(f'PDIP virtualization smoke exit: {e.getCause()} (code {e.getCode()})')
 if e.getCode(): raise RuntimeError('smoke exited with nonzero code')

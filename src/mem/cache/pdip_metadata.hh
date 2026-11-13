@@ -27,7 +27,7 @@ constexpr unsigned PdipBaselineRecordBits = 78;
 // This layout is not compatible with the old, truncated two-bit count format.
 constexpr unsigned PdipMetadataRecordBytes = 10;
 
-// Reserved blocks are ordered by physical way, then logical set. Each
+// Reserved blocks are ordered by physical way, then physical set. Each
 // Super-Line holds six whole records; its last four bytes remain unused.
 inline unsigned
 pdipE2dvLineCount(unsigned sets, unsigned ways, bool shared_tail = false)
@@ -37,8 +37,37 @@ pdipE2dvLineCount(unsigned sets, unsigned ways, bool shared_tail = false)
 }
 
 inline unsigned
+pdipE2dvPhysicalSet(unsigned set, unsigned sets, unsigned physical_sets,
+                    bool bit_reverse)
+{
+    if (!bit_reverse)
+        return set * (physical_sets / sets);
+    // Fixed physical-index width, independent of the active logical geometry.
+    unsigned reversed = 0;
+    for (unsigned width = physical_sets; width > 1; width >>= 1) {
+        reversed = (reversed << 1) | (set & 1);
+        set >>= 1;
+    }
+    return reversed;
+}
+
+inline bool
+pdipE2dvKeepFullLine(unsigned physical_set, unsigned physical_way,
+                    unsigned physical_sets, unsigned old_sets,
+                    unsigned old_ways, unsigned new_sets, unsigned new_ways)
+{
+    // Called only for bit-reverse layouts. Expansion cannot disambiguate
+    // records from the previously merged source groups using a short tag.
+    return new_sets <= old_sets &&
+        physical_set % (physical_sets / old_sets) == 0 &&
+        physical_set % (physical_sets / new_sets) == 0 &&
+        physical_way < old_ways / 6 && physical_way < new_ways / 6;
+}
+
+inline unsigned
 pdipE2dvRecordOffset(unsigned slot, unsigned sets, unsigned ways,
-                     bool shared_tail = false)
+                     bool shared_tail = false, unsigned physical_sets = 0,
+                     bool bit_reverse = false)
 {
     const unsigned set = slot / ways;
     const unsigned way = slot % ways;
@@ -47,7 +76,10 @@ pdipE2dvRecordOffset(unsigned slot, unsigned sets, unsigned ways,
         return (sets * (ways / 6) + tail_slot / 6) * 64 +
             (tail_slot % 6) * PdipMetadataRecordBytes;
     }
-    return ((way / 6) * sets + set) * 64 +
+    const unsigned position = bit_reverse ?
+        pdipE2dvPhysicalSet(set, sets, physical_sets, true) /
+            (physical_sets / sets) : set;
+    return ((way / 6) * sets + position) * 64 +
         (way % 6) * PdipMetadataRecordBytes;
 }
 // Raw targets are bounded 34-bit VAs, with two mask4 targets and no

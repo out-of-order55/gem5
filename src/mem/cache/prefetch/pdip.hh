@@ -70,6 +70,11 @@ class PriorityDirectedPrefetcher : public Base
     void setFECCache(BaseCache *_cache) { fecCache = _cache; }
     PacketPtr getPacket() override;
     void startup() override;
+    // MMIO byte offsets: 0 enable/apply (bits 0/1), 8 pending bytes,
+    // 16 active bytes, 24 busy/error (bits 0/1); 32..48 PGO controls.
+    // Bit-reverse E2DV: 56/64 pending S/W, 72/80 active S/W, 88 mapping
+    // (0 stride, 1 bit-reverse). Write S, W and bytes, then apply once;
+    // poll busy until clear. S/W changes in stride mode are rejected.
     uint64_t metadataControlRead(unsigned offset) const;
     void metadataControlWrite(unsigned offset, uint64_t value);
     Tick nextPrefetchReadyTime() const override;
@@ -718,9 +723,12 @@ class PriorityDirectedPrefetcher : public Base
     };
     unsigned pendingBackingSize;
     const bool e2dvEnabled;
-    const unsigned e2dvSets;
-    const unsigned e2dvWays;
+    unsigned e2dvSets;
+    unsigned e2dvWays;
     const bool e2dvSharedTail;
+    const bool e2dvBitReverse;
+    unsigned pendingE2dvSets;
+    unsigned pendingE2dvWays;
     unsigned activeBackingSize = 0;
     bool metadataEnabled = true;
     bool metadataReconfiguring = false;

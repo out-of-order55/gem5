@@ -894,7 +894,7 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     source_virtualization = Param.Bool(False, "Source-resident metadata in L2")
     e2dv_enabled = Param.Bool(
         False,
-        "Use E2DV static S/W mapping for source-virtualized shared-base PDIP",
+        "Use E2DV S/W mapping for source-virtualized shared-base PDIP",
     )
     e2dv_sets = Param.Unsigned(
         256, "E2DV logical PDIP set count; must divide physical L2 sets",
@@ -904,6 +904,10 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
     )
     e2dv_shared_tail = Param.Bool(
         False, "Share incomplete E2DV Super-Lines across logical sets",
+    )
+    e2dv_mapping = Param.String(
+        "stride", "E2DV physical placement: stride or bit-reverse; "
+        "bit-reverse permits runtime S/W switching without moving records",
     )
     local_entries = Param.Unsigned(
         512, "Virtualized local entries; 0 selects direct L2 without a local table"

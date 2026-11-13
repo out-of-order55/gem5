@@ -19,7 +19,7 @@ PriorityDirectedPrefetcher::startup()
         return;
     fatal_if(!fecCache, "Source-virtualized PDIP requires registered L2 backing cache");
     fecCache->configurePdipMetadataRecord(!sourceRelativeTargetEncoding,
-        e2dvEnabled, e2dvSets, e2dvWays, e2dvSharedTail);
+        e2dvEnabled, e2dvSets, e2dvWays, e2dvSharedTail, e2dvBitReverse);
     if (pgoEnabled) {
         fatal_if(fecCache->pdipMetadataWays() != 16 ||
                  (pgoSamples != 32 && pgoSamples != 64),
@@ -642,13 +642,21 @@ PriorityDirectedPrefetcher::serviceMetadata()
     if (metadataReconfiguring && metadataPending.empty() &&
         metadataWritebacks.empty() && fecCache->pdipMetadataIdle() &&
         pfq.empty() && translationq.empty()) {
-        if (fecCache->resizePdipMetadata(pendingBackingSize)) {
+        const bool resized = e2dvBitReverse ?
+            fecCache->reconfigurePdipE2dv(pendingBackingSize,
+                pendingE2dvSets, pendingE2dvWays) :
+            fecCache->resizePdipMetadata(pendingBackingSize);
+        if (resized) {
             for (auto &set : table)
                 for (auto &entry : set) entry = Entry{};
             metadataResidencies.clear();
             metadataMisses.clear();
             ++metadataMissEpoch;
             activeBackingSize = pendingBackingSize;
+            if (e2dvBitReverse) {
+                e2dvSets = pendingE2dvSets;
+                e2dvWays = pendingE2dvWays;
+            }
             metadataReconfiguring = false;
             virtualStats.reconfigurations++;
         }
@@ -671,6 +679,12 @@ PriorityDirectedPrefetcher::metadataControlRead(unsigned offset) const
       case 32: return pgoReadIndex;
       case 40: return pgoEnabled ? fecCache->pdipPgoMonitor()->readWord(pgoReadIndex) : 0;
       case 48: return pgoEnabled && fecCache->pdipPgoMonitor()->frozen;
+      // Geometry registers are usable only with the bit-reverse layout.
+      case 56: return e2dvEnabled ? pendingE2dvSets : 0;
+      case 64: return e2dvEnabled ? pendingE2dvWays : 0;
+      case 72: return e2dvEnabled ? e2dvSets : 0;
+      case 80: return e2dvEnabled ? e2dvWays : 0;
+      case 88: return e2dvBitReverse;
       default: return 0;
     }
 }
@@ -684,6 +698,17 @@ PriorityDirectedPrefetcher::metadataControlWrite(unsigned offset, uint64_t value
         return;
     }
     if (metadataReconfiguring) { metadataConfigError = true; return; }
+    if (offset == 56 || offset == 64) {
+        if (!e2dvBitReverse || value > UINT32_MAX || !value ||
+            (offset == 56 && (value & (value - 1))) ||
+            (offset == 64 && value > 24)) {
+            metadataConfigError = true;
+            return;
+        }
+        if (offset == 56) pendingE2dvSets = value;
+        else pendingE2dvWays = value;
+        return;
+    }
     if (offset == 8) {
         metadataSizeError = value > UINT32_MAX ||
             (pgoEnabled && value != 320 * 1024);
@@ -695,24 +720,29 @@ PriorityDirectedPrefetcher::metadataControlWrite(unsigned offset, uint64_t value
         metadataConfigError = true;
         return;
     }
-    metadataEnabled = value & 1;
     if (!(value & 2)) {
+        metadataEnabled = value & 1;
         if (metadataEnabled) scheduleMetadata();
         return;
     }
     const auto size = pendingBackingSize;
     const unsigned minimum = e2dvSharedTail ? 64 : 4096;
     const unsigned granularity = e2dvSharedTail ? 64 : 512;
-    if (metadataSizeError || (!sourceRelativeTargetEncoding && size &&
+    const unsigned sets = e2dvBitReverse ? pendingE2dvSets : e2dvSets;
+    const unsigned ways = e2dvBitReverse ? pendingE2dvWays : e2dvWays;
+    if (metadataSizeError || (e2dvBitReverse && (!fecCache ||
+            !fecCache->validPdipE2dvGeometry(sets, ways))) ||
+        (!sourceRelativeTargetEncoding && size &&
             size != PdipRaw34TableBytes) || (size &&
             (size < minimum || size > 327680 || size % granularity ||
              !fecCache || size >= fecCache->pdipCacheSize() ||
              (e2dvEnabled && size !=
-                pdipE2dvLineCount(e2dvSets, e2dvWays, e2dvSharedTail) * 64)))) {
+                pdipE2dvLineCount(sets, ways, e2dvSharedTail) * 64)))) {
         metadataConfigError = true;
         return;
     }
     metadataConfigError = false;
+    metadataEnabled = value & 1;
     metadataReconfiguring = true;
     scheduleMetadata();
 }
