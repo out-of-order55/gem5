@@ -23,15 +23,25 @@ def write_csv(path, rows):
 
 def residual(root):
     found = []
-    needle = ('--outdir=' + str(root) + '/').encode()
+    root = root.resolve()
     for p in Path('/proc').glob('[0-9]*/cmdline'):
         try:
             argv = p.read_bytes().split(b'\0')
         except (FileNotFoundError, PermissionError, ProcessLookupError):
             continue
-        # Only simulator jobs whose output lives in this experiment. The
-        # analysis/runner also name the root but are not gem5 child processes.
-        if any(arg.startswith(needle) for arg in argv): found.append(int(p.parent.name))
+        # Resolve the preserved launch-path symlink after result archiving.
+        active = False
+        for arg in argv:
+            if not arg.startswith(b'--outdir='): continue
+            try:
+                Path(arg.decode().split('=', 1)[1]).resolve().relative_to(root)
+                active = True
+            except ValueError:
+                pass
+        if any(arg.endswith(b'run_h2dv_ducb.py') for arg in argv) and b'--out' in argv:
+            index = argv.index(b'--out')
+            active |= Path(argv[index + 1].decode()).resolve() == root
+        if active: found.append(int(p.parent.name))
     return found
 
 
@@ -42,7 +52,7 @@ def main():
     a = p.parse_args(); root = a.experiment.resolve()
     status = json.loads((root / 'status.json').read_text())
     assert status['completed'] == status['total'] == 21 and status['failed'] == 0
-    assert not residual(root), 'experiment gem5 processes still running'
+    assert not residual(root), 'experiment runner or gem5 processes still running'
     manifest = json.loads((root / 'manifest.json').read_text())
     assert digest(root / 'binary/gem5.fast') == manifest['binary_sha256']
     commands = json.loads((root / 'commands.json').read_text())
@@ -54,7 +64,8 @@ def main():
         status_path = run / 'exit-status.json'
         e = json.loads(status_path.read_text())
         assert e['complete'] and e['returncode'] == 0
-        assert e['argv'] == entry['argv'] and entry['argv'][0] == str(root / 'binary/gem5.fast')
+        assert e['argv'] == entry['argv']
+        assert Path(entry['argv'][0]).resolve() == (root / 'binary/gem5.fast').resolve()
         measured = read_metrics(run, manifest['warmup_insts'], manifest['measurement_insts'])
         values = measured['metrics']
         row = dict(workload=manifest['workload'], configuration=entry['arm'],
@@ -108,7 +119,7 @@ def main():
     accepted = dict(accepted_at=datetime.now().astimezone().isoformat(),
                     completion_time=datetime.fromtimestamp(max(times)).astimezone().isoformat(),
                     workloads=1, runs_complete=21, runs_total=21, failures=0, retries=0,
-                    residual_gem5_processes=residual(root), binary_sha256=manifest['binary_sha256'],
+                    residual_runner_or_gem5_processes=residual(root), binary_sha256=manifest['binary_sha256'],
                     validation=validation, best_fixed=best_fixed,
                     learned_best=learned, learned_best_fixed_replay=learned_fixed,
                     online=next(r for r in result if r['configuration'] == 'online'),
