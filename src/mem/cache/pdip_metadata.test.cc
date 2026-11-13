@@ -139,7 +139,7 @@ TEST(PdipMetadata, BitReverseSlotsAreUniqueAndKeepStrideReservation)
     }
 }
 
-TEST(PdipMetadata, BitReverseKeepsOnlyCompatibleFullBlocks)
+TEST(PdipMetadata, BitReverseKeepsCommonFullBlocksInBothDirections)
 {
     for (unsigned old_sets = 1; old_sets <= 1024; old_sets *= 2) {
         for (unsigned new_sets = 1; new_sets <= 1024; new_sets *= 2) {
@@ -148,7 +148,8 @@ TEST(PdipMetadata, BitReverseKeepsOnlyCompatibleFullBlocks)
                 const bool keep = pdipE2dvKeepFullLine(p, 0, 1024,
                     old_sets, 16, new_sets, 8);
                 if (new_sets > old_sets) {
-                    EXPECT_FALSE(keep);
+                    EXPECT_TRUE(keep);
+                    EXPECT_EQ(p, pdipE2dvPhysicalSet(s, new_sets, 1024, true));
                 } else {
                     EXPECT_EQ(keep, s < new_sets);
                     if (keep) {

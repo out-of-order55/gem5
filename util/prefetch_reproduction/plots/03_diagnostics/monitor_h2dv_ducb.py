@@ -92,8 +92,9 @@ def snapshot(root):
                         continue
                     windows += 1; instructions += inst; arms.add(arm); recent.append(row)
             target = manifest['measurement_insts']
+            total_arms = len([entry for entry in commands if entry['arm'] != 'online'])
             lines.append(f'在线 ROI 已结算 {instructions:,}/{target:,} 条指令 '
-                         f'({instructions / target:.2%}) | 窗口 {windows:,} | 已探索 {len(arms)}/20 臂')
+                         f'({instructions / target:.2%}) | 窗口 {windows:,} | 已探索 {len(arms)}/{total_arms} 臂')
             lines.append('此进度只含已结算窗口，未包含当前窗口和最终尾段。')
             if recent:
                 last = recent[-1]

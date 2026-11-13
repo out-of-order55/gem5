@@ -21,8 +21,15 @@ def validate(run, reference_path, warmup=None, measurement=None):
     gamma, c, step = cfg['gamma'], cfg['exploration'], cfg['step_accesses']
     rows = list(csv.DictReader((run / 'h2dv-windows.csv').open()))
     summary = json.loads((run / 'h2dv-summary.json').read_text())
-    assert len(rows) >= 20, 'all arms must be explored in the smoke validation'
-    count, sums, samples = [0.] * 20, [0.] * 20, [0] * 20
+    # Derive the recorded action space so historical 20-arm traces remain
+    # independently replayable after the 15-arm full-line configuration.
+    geometries = [(arm['sets'], arm['ways']) for arm in summary['arms']]
+    ways = sorted({w for _, w in geometries})
+    assert ways in ([4, 8, 12, 16], [6, 12, 18])
+    assert geometries == [(s, w) for s in [64, 128, 256, 512, 1024] for w in ways]
+    arms = len(geometries)
+    assert len(rows) >= arms, 'all arms must be explored in the smoke validation'
+    count, sums, samples = [0.] * arms, [0.] * arms, [0] * arms
     sums_delta = dict.fromkeys(['demand_accesses', 'fec_misses', 'l2_misses',
                                'l2_l3_bytes', 'dram_bytes', 'instructions'], 0.)
     invalid = violations = 0
@@ -33,8 +40,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
         arm = int(r['arm'])
         assert arm == expected_arm
         assert r['window'] == index
-        assert r['sets'] == [64, 128, 256, 512, 1024][arm // 4]
-        assert r['ways'] == [4, 8, 12, 16][arm % 4]
+        assert (r['sets'], r['ways']) == geometries[arm]
         assert r['active_sets'] == r['sets'] and r['active_ways'] == r['ways']
         assert not r['busy'] and r['demand_accesses'] >= step
         if previous_end is not None: assert r['start_tick'] == previous_end
@@ -61,8 +67,8 @@ def validate(run, reference_path, warmup=None, measurement=None):
             else:
                 total = sum(count)
                 score = [sums[i] / count[i] + c * math.sqrt(
-                    math.log(max(1, total)) / max(1e-12, count[i])) for i in range(20)]
-                expected_arm = max(range(20), key=score.__getitem__)
+                    math.log(max(1, total)) / max(1e-12, count[i])) for i in range(arms)]
+                expected_arm = max(range(arms), key=score.__getitem__)
         else:
             invalid += 1
         assert r['next_arm'] == expected_arm
@@ -72,7 +78,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
         assert arm['samples'] == samples[i]
         assert math.isclose(arm['count'], count[i], rel_tol=1e-11)
         assert math.isclose(arm['mean'], sums[i] / count[i], abs_tol=1e-10)
-    best = max(range(20), key=lambda i: sums[i] / count[i])
+    best = max(range(arms), key=lambda i: sums[i] / count[i])
     assert summary['best_arm'] == best
     tail = summary['partial_delta']
     assert tail[0] >= 0 and tail[1] >= 0
@@ -86,7 +92,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
     assert stats[prefix + 'bandwidthViolations'] == violations
     assert stats[prefix + 'switches'] == summary['switches']
     assert stats[prefix + 'partialAccesses'] == tail[1]
-    return dict(passed=True, windows=len(rows), arms_explored=20,
+    return dict(passed=True, windows=len(rows), arms_explored=arms,
                 violations=violations, best_arm=best,
                 best_sets=summary['arms'][best]['sets'], best_ways=summary['arms'][best]['ways'],
                 checks=['counter delta closure including tail', 'ROI stats instance',

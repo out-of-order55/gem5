@@ -241,7 +241,7 @@ class OnlineGNRCacheHierarchy(GNRCacheHierarchy):
         super().incorporate_cache(board)
         if args.h2dv_fixed_sets is not None or args.h2dv_fixed_ways is not None:
             if (args.h2dv_fixed_sets not in (64, 128, 256, 512, 1024) or
-                    args.h2dv_fixed_ways not in (4, 8, 12, 16) or
+                    args.h2dv_fixed_ways not in (6, 12, 18) or
                     args.h2dv_ducb_reference or not args.pdip_e2dv or
                     not args.pdip_e2dv_shared_tail or
                     args.pdip_e2dv_mapping != "bit-reverse"):

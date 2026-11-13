@@ -647,9 +647,16 @@ PriorityDirectedPrefetcher::serviceMetadata()
                 pendingE2dvSets, pendingE2dvWays) :
             fecCache->resizePdipMetadata(pendingBackingSize);
         if (resized) {
-            for (auto &set : table)
-                for (auto &entry : set) entry = Entry{};
-            metadataResidencies.clear();
+            // Bit-reverse E2DV changes only the L2 backing geometry. The
+            // local table retains its full-source identity, dirty updates,
+            // replacement state and measurement generation across a resize.
+            if (!e2dvBitReverse) {
+                for (auto &set : table)
+                    for (auto &entry : set) entry = Entry{};
+                metadataResidencies.clear();
+            }
+            // Negative backing lookups are geometry-dependent even when the
+            // local table and compatible backing lines survive the change.
             metadataMisses.clear();
             ++metadataMissEpoch;
             activeBackingSize = pendingBackingSize;

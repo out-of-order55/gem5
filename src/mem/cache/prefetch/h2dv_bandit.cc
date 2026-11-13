@@ -22,8 +22,9 @@ H2dvBandit::Stats::Stats(statistics::Group *parent)
 {
     armWindows.init(H2dvDucb::Arms).flags(statistics::total);
     for (unsigned i = 0; i < H2dvDucb::Arms; ++i)
-        armWindows.subname(i, "S" + std::to_string(H2dvDucb::Sets[i / 4]) +
-                             "W" + std::to_string(H2dvDucb::Ways[i % 4]));
+        armWindows.subname(i,
+            "S" + std::to_string(H2dvDucb::Sets[i / H2dvDucb::Ways.size()]) +
+            "W" + std::to_string(H2dvDucb::Ways[i % H2dvDucb::Ways.size()]));
 }
 
 H2dvBandit::H2dvBandit(const Params &p)
@@ -135,8 +136,8 @@ void
 H2dvBandit::apply(unsigned arm)
 {
     current = arm;
-    const unsigned sets = H2dvDucb::Sets[arm / 4];
-    const unsigned ways = H2dvDucb::Ways[arm % 4];
+    const unsigned sets = H2dvDucb::Sets[arm / H2dvDucb::Ways.size()];
+    const unsigned ways = H2dvDucb::Ways[arm % H2dvDucb::Ways.size()];
     if (pdip->metadataControlRead(72) == sets &&
         pdip->metadataControlRead(80) == ways) return;
     fatal_if(pdip->metadataControlRead(24) & 1,
@@ -184,8 +185,10 @@ H2dvBandit::closeWindow()
     // If draining exceeds a window, extend it. Charge every elapsed access,
     // miss and byte to the pending action; do not overlap apply requests.
     if (busy) { probeAccesses = 0; return; }
-    fatal_if(pdip->metadataControlRead(72) != H2dvDucb::Sets[current / 4] ||
-             pdip->metadataControlRead(80) != H2dvDucb::Ways[current % 4],
+    fatal_if(pdip->metadataControlRead(72) !=
+                 H2dvDucb::Sets[current / H2dvDucb::Ways.size()] ||
+             pdip->metadataControlRead(80) !=
+                 H2dvDucb::Ways[current % H2dvDucb::Ways.size()],
              "H2DV active geometry differs from selected arm");
     std::array<double, 4> value{};
     double reward = 0;
@@ -206,7 +209,8 @@ H2dvBandit::closeWindow()
     }
     const auto next = valid ? ducb.select() : current;
     *trace << windows + invalid << ',' << current << ','
-        << H2dvDucb::Sets[current / 4] << ',' << H2dvDucb::Ways[current % 4]
+        << H2dvDucb::Sets[current / H2dvDucb::Ways.size()] << ','
+        << H2dvDucb::Ways[current % H2dvDucb::Ways.size()]
         << ',' << begin[0] << ',' << end[0];
     for (unsigned j = 1; j < delta.size(); ++j) *trace << ',' << delta[j];
     for (auto v : value) *trace << ',' << v;
@@ -237,7 +241,8 @@ H2dvBandit::finish()
     *out << "],\"arms\":[";
     for (unsigned i = 0; i < H2dvDucb::Arms; ++i)
         *out << (i ? "," : "") << "{\"arm\":" << i << ",\"sets\":"
-            << H2dvDucb::Sets[i / 4] << ",\"ways\":" << H2dvDucb::Ways[i % 4]
+            << H2dvDucb::Sets[i / H2dvDucb::Ways.size()] << ",\"ways\":"
+            << H2dvDucb::Ways[i % H2dvDucb::Ways.size()]
             << ",\"samples\":" << ducb.samples[i] << ",\"count\":"
             << ducb.count[i] << ",\"mean\":" << ducb.mean[i] << '}';
     *out << "]}\n";

@@ -19,6 +19,7 @@ PREFIX = r'''
 #include <cstring>
 #include <functional>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <vector>
 #include "mem/cache/pdip_metadata.hh"
@@ -89,6 +90,7 @@ class BaseCache {
     void tracePdipMetadata(const char *) {}
     bool validPdipE2dvGeometry(unsigned, unsigned) const;
     bool reconfigurePdipE2dv(unsigned, unsigned, unsigned);
+    bool resizePdipMetadata(unsigned) { return true; }
     unsigned pdipMetadataRecordOffset(unsigned) const;
     unsigned pdipMetadataLogicalSet(Addr) const;
     unsigned pdipMetadataSet(Addr) const;
@@ -112,6 +114,18 @@ class PriorityDirectedPrefetcher {
     unsigned pgoReadIndex = 0, pendingBackingSize = 0, activeBackingSize = 0;
     unsigned e2dvSets = 1024, e2dvWays = 16;
     unsigned pendingE2dvSets = 1024, pendingE2dvWays = 16;
+    struct Entry {
+        bool valid = false, dirty = false, sourceResident = false, nru = false;
+        uint64_t source = 0, target = 0, generation = 0;
+    };
+    std::array<std::array<Entry, 2>, 2> table;
+    std::map<unsigned, unsigned> metadataResidencies, metadataMisses;
+    unsigned metadataMissEpoch = 0;
+    struct Pending { bool submitted = true; };
+    std::map<unsigned, Pending> metadataPending, metadataWritebacks;
+    std::vector<unsigned> pfq, translationq, metadataRetries;
+    struct { unsigned reconfigurations = 0; } virtualStats;
+    void serviceMetadata();
     void scheduleMetadata() {}
     uint64_t metadataControlRead(unsigned) const;
     void metadataControlWrite(unsigned, uint64_t);
@@ -234,7 +248,15 @@ int main() {
     require(c.reconfigurePdipE2dv(bytes(512,12),512,12), "writeback retry failed");
     require(c.metadataStats.resizeWritebacks == 1, "writeback duplicated");
     owned(c, bytes(512,12)/64);
-    check(c, false); // expansion must clear all merged-origin records
+    // Existing full layer survives expansion. Old W8 tail and new lines do
+    // not survive: both can occupy the new full physical layer 1.
+    for (auto *blk : c.metadataBlocks) {
+        const bool kept = blk->way == 0 && blk->set % 4 == 0;
+        for (unsigned i = 0; i < 64; ++i)
+            require(blk->data[i] == (kept ?
+                1 + (blk->set * 7 + blk->way * 11 + i) % 254 : 0),
+                "expansion did not preserve only common old full lines");
+    }
     require(c.reconfigurePdipE2dv(0,512,12), "disable failed");
     owned(c, 0);
     require(c.reconfigurePdipE2dv(bytes(512,12),512,12), "reenable failed");
@@ -247,9 +269,76 @@ int main() {
     require(c.reconfigurePdipE2dv(bytes(256,8,false),256,8), "nonshared shrink");
     owned(c, bytes(256,8,false)/64);
     check(c, true); // partial nonshared layer invalidated, full layer retained
+    // Exhaustively exercise all 225 ordered geometry pairs (including no-op)
+    // in the new 15-arm action space, using production reconfiguration code.
+    for (unsigned os : {64,128,256,512,1024})
+      for (unsigned ow : {6,12,18})
+       for (unsigned ns : {64,128,256,512,1024})
+        for (unsigned nw : {6,12,18}) {
+            BaseCache pair;
+            require(pair.reconfigurePdipE2dv(bytes(os,ow),os,ow), "pair setup");
+            mark(pair);
+            require(pair.reconfigurePdipE2dv(bytes(ns,nw),ns,nw), "pair resize");
+            owned(pair, ns * (nw/6));
+            for (auto *blk : pair.metadataBlocks) {
+                const bool kept = blk->set % (1024/os) == 0 && blk->way < ow/6;
+                for (unsigned i = 0; i < 64; ++i)
+                    require(blk->data[i] == (kept ?
+                        1 + (blk->set*7 + blk->way*11 + i)%254 : 0),
+                        "15-arm pair lost a retained byte or kept a new byte");
+            }
+        }
+    // Set expansion preserves the physical row without inventing a migration:
+    // a source newly assigned to group 64 misses there until retrained, while
+    // an old group-0 source can still read the retained group-0 bytes.
+    BaseCache split;
+    require(split.reconfigurePdipE2dv(bytes(64,12),64,12), "split setup");
+    split.metadataBlocks[0]->data[0] = 0xa5;
+    require(split.reconfigurePdipE2dv(bytes(128,12),128,12), "split expand");
+    require(split.readPdipMetadataRecord(0).bytes[0] == 0xa5,
+            "old group-0 record lost");
+    require(split.pdipMetadataSet(Addr(64)<<6) == 8 &&
+            split.readPdipMetadataRecord(64*12).bytes[0] == 0,
+            "expansion unexpectedly migrated or duplicated a record");
+    // Execute the production drained-commit tail with local clean/dirty rows.
+    prefetch::PriorityDirectedPrefetcher local;
+    BaseCache backing;
+    local.fecCache = &backing;
+    require(backing.reconfigurePdipE2dv(bytes(64,6),64,6), "local backing setup");
+    local.activeBackingSize = bytes(64,6);
+    local.pendingBackingSize = bytes(128,18);
+    local.pendingE2dvSets = 128; local.pendingE2dvWays = 18;
+    local.table[0][0] = {true,true,true,false,64,128,17};
+    local.table[1][1] = {true,false,false,true,192,256,29};
+    local.metadataResidencies[64] = 1024;
+    local.metadataMisses[192] = 1;
+    local.metadataReconfiguring = true;
+    backing.idle = false;
+    local.serviceMetadata();
+    require(local.metadataReconfiguring && local.virtualStats.reconfigurations == 0,
+            "local geometry committed before drain");
+    backing.idle = true;
+    local.serviceMetadata();
+    require(!local.metadataReconfiguring && local.virtualStats.reconfigurations == 1 &&
+            local.e2dvSets == 128 && local.e2dvWays == 18, "local commit failed");
+    const auto &dirty = local.table[0][0]; const auto &clean = local.table[1][1];
+    require(dirty.valid && dirty.dirty && dirty.sourceResident && !dirty.nru &&
+            dirty.source == 64 && dirty.target == 128 && dirty.generation == 17,
+            "local dirty row or replacement/generation state changed");
+    require(clean.valid && !clean.dirty && !clean.sourceResident && clean.nru &&
+            clean.source == 192 && clean.target == 256 && clean.generation == 29,
+            "local clean row changed");
+    require(local.metadataResidencies.at(64) == 1024 && local.metadataMisses.empty() &&
+            local.metadataMissEpoch == 1, "residency or negative-cache state wrong");
+    local.e2dvBitReverse = false;
+    local.metadataReconfiguring = true;
+    local.serviceMetadata();
+    require(!local.table[0][0].valid && !local.table[1][1].valid &&
+            local.metadataResidencies.empty(), "legacy resize stopped clearing local rows");
     std::cout << "PASS: production addressing, in-place shrink, tail roles, "
         "expansion, dirty writeback retry, disable/reenable, invalid geometry, "
-        "pending/active registers, rejected busy/invalid controls\n";
+        "pending/active registers, rejected busy/invalid controls, 225 geometry "
+        "pairs, clean/dirty local retention and negative-cache invalidation\n";
 }
 '''
 
@@ -273,8 +362,13 @@ def main():
         function(virtual, sig + '\nPriorityDirectedPrefetcher::' + method)
         for sig, method in [('uint64_t', 'metadataControlRead('),
                             ('void', 'metadataControlWrite(')]) + '\n}\n'
+    service = function(virtual, 'void\nPriorityDirectedPrefetcher::serviceMetadata(')
+    commit_start = service.index('    if (metadataReconfiguring && metadataPending.empty()')
+    commit = ('\nnamespace prefetch {\nvoid\n'
+              'PriorityDirectedPrefetcher::serviceMetadata()\n{\n' +
+              service[commit_start:] + '\n}\n')
     fixture.write_text(PREFIX + '\n'.join(function(source, m) for m in methods) +
-                       controls + MAIN)
+                       controls + commit + MAIN)
     binary = args.out / 'fixture'
     subprocess.run(['g++', '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined',
                     '-static-libasan', '-static-libubsan', '-no-pie',

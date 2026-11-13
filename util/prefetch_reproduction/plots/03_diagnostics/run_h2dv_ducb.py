@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Matched one-workload H2DV DUCB validation using the existing E2DV runner.
 
-Run a fixed S256W16 reference, then online DUCB and 19 other fixed geometries.
-Only the measurement core changes geometry. Other cores retain S256W16.
+Run a fixed S256W12 reference, then online DUCB and 14 other fixed geometries.
+Only the measurement core changes geometry. Other cores retain S256W12.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -47,33 +47,34 @@ def main():
     binary = root / 'binary/gem5.fast'
     shutil.copy2(a.binary, binary)
     argv[0] = str(binary)
-    for flag, value in [('--pdip-e2dv-sets', 256), ('--pdip-e2dv-ways', 16),
-                        ('--pdip-backing-size', str(backing_bytes(256, 16, True)) + 'B'),
+    for flag, value in [('--pdip-e2dv-sets', 256), ('--pdip-e2dv-ways', 12),
+                        ('--pdip-backing-size', str(backing_bytes(256, 12, True)) + 'B'),
                         ('--warmup-insts', a.warmup_insts),
                         ('--measurement-insts', a.measurement_insts)]:
         set_option(argv, flag, value)
     commands = []
     for ns in (64, 128, 256, 512, 1024):
-        for nw in (4, 8, 12, 16):
+        for nw in (6, 12, 18):
             run = root / f'fixed-S{ns}W{nw}' / a.workload / Path(candidates[0]['run']).name
             cmd = list(argv); cmd[1] = '--outdir=' + str(run)
             cmd += ['--h2dv-fixed-sets', str(ns), '--h2dv-fixed-ways', str(nw)]
             commands.append(dict(arm=f'S{ns}W{nw}', sets=ns, ways=nw,
                                  run=str(run), argv=cmd))
-    baseline = next(row for row in commands if row['sets'] == 256 and row['ways'] == 16)
+    baseline = next(row for row in commands if row['sets'] == 256 and row['ways'] == 12)
     run = root / 'online' / a.workload / Path(candidates[0]['run']).name
     cmd = list(argv); cmd[1] = '--outdir=' + str(run)
     cmd += ['--h2dv-ducb-reference', str(root / 'reference.json')]
     online = dict(arm='online', run=str(run), argv=cmd)
     commands.append(online)
     (root / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
-    manifest = dict(created_at=now(), workload=a.workload, runs=21,
+    manifest = dict(created_at=now(), workload=a.workload, runs=len(commands),
                     warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
-                    jobs=a.jobs, timeout=a.timeout, reference_arm='S256W16',
+                    jobs=a.jobs, timeout=a.timeout, reference_arm='S256W12',
                     reference_commands=str(a.reference_commands.resolve()),
                     binary_sha256=digest(binary), source_commit=__import__('subprocess').check_output(
                         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-                    launch_argv=sys.argv, changed_core=1, other_cores='fixed S256W16',
+                    launch_argv=sys.argv, changed_core=1, other_cores='fixed S256W12',
+                    arm_sets=[64, 128, 256, 512, 1024], arm_ways=[6, 12, 18],
                     step_accesses=1000, gamma=.99, exploration=.05,
                     reward_weights=[.35, .25, .20, .20], bandwidth_limit=1.05,
                     arithmetic_model='zero simulated-cycle; existing reconfiguration costs retained')
@@ -120,7 +121,7 @@ def main():
             print(now(), row['arm'], states[row['arm']], flush=True)
     if any(v != 'complete' for v in states.values()):
         raise SystemExit('incomplete H2DV validation; no aggregate accepted')
-    print(now(), 'all 21 runs complete; analysis/acceptance still required', flush=True)
+    print(now(), f'all {len(commands)} runs complete; analysis/acceptance still required', flush=True)
 
 
 if __name__ == '__main__': main()

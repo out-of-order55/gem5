@@ -51,9 +51,9 @@ def main():
     p.add_argument('--out', type=Path, required=True)
     a = p.parse_args(); root = a.experiment.resolve()
     status = json.loads((root / 'status.json').read_text())
-    assert status['completed'] == status['total'] == 21 and status['failed'] == 0
     assert not residual(root), 'experiment runner or gem5 processes still running'
     manifest = json.loads((root / 'manifest.json').read_text())
+    assert status['completed'] == status['total'] == manifest['runs'] and status['failed'] == 0
     assert digest(root / 'binary/gem5.fast') == manifest['binary_sha256']
     commands = json.loads((root / 'commands.json').read_text())
     reference = json.loads((root / 'reference.json').read_text())
@@ -103,7 +103,9 @@ def main():
         for i, ic in enumerate(cfg['board']['cache_hierarchy']['l1icaches']):
             pf = ic['prefetcher']['prefetchers'][1]
             row = next(r for r in result if r['configuration'] == arm)
-            expected = (row['sets'], row['ways']) if i == 1 and arm != 'online' else (256, 16)
+            base_pf = base['board']['cache_hierarchy']['l1icaches'][i]['prefetcher']['prefetchers'][1]
+            expected = ((row['sets'], row['ways']) if i == 1 and arm != 'online'
+                        else (base_pf['e2dv_sets'], base_pf['e2dv_ways']))
             assert (pf['e2dv_sets'], pf['e2dv_ways']) == expected
     online_entry = next(x for x in commands if x['arm'] == 'online')
     validation = validate(Path(online_entry['run']), root / 'reference.json',
@@ -114,11 +116,11 @@ def main():
     learned = summary['arms'][summary['best_arm']]
     learned_fixed = next(r for r in result if r['configuration'] == f"S{learned['sets']}W{learned['ways']}")
     last = windows[-100:]
-    counts = {i: sum(int(r['arm']) == i for r in last) for i in range(20)}
+    counts = {i: sum(int(r['arm']) == i for r in last) for i in range(len(summary['arms']))}
     dominant = max(counts, key=counts.get)
     accepted = dict(accepted_at=datetime.now().astimezone().isoformat(),
                     completion_time=datetime.fromtimestamp(max(times)).astimezone().isoformat(),
-                    workloads=1, runs_complete=21, runs_total=21, failures=0, retries=0,
+                    workloads=1, runs_complete=len(commands), runs_total=len(commands), failures=0, retries=0,
                     residual_runner_or_gem5_processes=residual(root), binary_sha256=manifest['binary_sha256'],
                     validation=validation, best_fixed=best_fixed,
                     learned_best=learned, learned_best_fixed_replay=learned_fixed,
@@ -146,26 +148,28 @@ def plot(out, result, windows, summary, manifest):
     import matplotlib.pyplot as plt
     import numpy as np
     fixed = [r for r in result if r['configuration'] != 'online']
-    labels = [r['configuration'] for r in fixed]
+    sets = sorted({r['sets'] for r in fixed})
+    ways = sorted({r['ways'] for r in fixed})
+    labels = [f"S{r['sets']}W{r['ways']}" for r in summary['arms']]
     fig, axes = plt.subplots(2, 2, figsize=(13, 8), constrained_layout=True)
     for ax, key, title in zip(axes.flat,
             ['fec_mpki_change_pct', 'l2_mpki_change_pct', 'l2_l3_bw_change_pct', 'dram_bw_change_pct'],
             ['FEC MPKI', 'L2 demand MPKI', 'L2-L3 payload bandwidth', 'DRAM burst bandwidth']):
-        image = np.array([r[key] for r in fixed], dtype=float).reshape(5, 4)
+        image = np.array([r[key] for r in fixed], dtype=float).reshape(len(sets), len(ways))
         limit = max(1, np.nanmax(abs(image)))
         im = ax.imshow(image, cmap='RdBu_r', vmin=-limit, vmax=limit, aspect='auto')
-        ax.set_xticks(range(4), [4, 8, 12, 16]); ax.set_yticks(range(5), [64, 128, 256, 512, 1024])
-        ax.set_xlabel('Ways'); ax.set_ylabel('Sets'); ax.set_title(title + ' change vs S256W16 (%)')
-        for i in range(5):
-            for j in range(4): ax.text(j, i, f'{image[i,j]:+.2f}', ha='center', va='center', fontsize=9)
+        ax.set_xticks(range(len(ways)), ways); ax.set_yticks(range(len(sets)), sets)
+        ax.set_xlabel('Ways'); ax.set_ylabel('Sets'); ax.set_title(title + ' change vs ' + manifest['reference_arm'] + ' (%)')
+        for i in range(len(sets)):
+            for j in range(len(ways)): ax.text(j, i, f'{image[i,j]:+.2f}', ha='center', va='center', fontsize=9)
         fig.colorbar(im, ax=ax)
-    fig.suptitle(manifest['workload'] + ': all 20 fixed configurations; lower is better')
+    fig.suptitle(manifest['workload'] + f': all {len(fixed)} fixed configurations; lower is better')
     for ext in ['png', 'pdf']: fig.savefig(out / ('four-metrics.' + ext), dpi=180)
     plt.close(fig)
     fig, axes = plt.subplots(3, 1, figsize=(14, 11), constrained_layout=True)
     x = np.array([float(r['end_tick']) for r in windows]); x = (x - x[0]) / 1e12
     axes[0].step(x, [int(r['arm']) for r in windows], where='post', lw=.7)
-    axes[0].set_yticks(range(20), labels, fontsize=7)
+    axes[0].set_yticks(range(len(labels)), labels, fontsize=7)
     axes[0].set_xlabel('Simulated ROI time (s)'); axes[0].set_title('Online DUCB selected arm')
     means = [r['mean'] for r in summary['arms']]
     axes[1].bar(labels, means); axes[1].tick_params(axis='x', rotation=60)

@@ -15,9 +15,9 @@ namespace gem5::prefetch
 class H2dvDucb
 {
   public:
-    static constexpr unsigned Arms = 20;
     static constexpr std::array<unsigned, 5> Sets{64, 128, 256, 512, 1024};
-    static constexpr std::array<unsigned, 4> Ways{4, 8, 12, 16};
+    static constexpr std::array<unsigned, 3> Ways{6, 12, 18};
+    static constexpr unsigned Arms = Sets.size() * Ways.size();
     std::array<double, Arms> count{}, mean{};
     std::array<unsigned long long, Arms> samples{};
     const double gamma, exploration;

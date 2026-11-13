@@ -35,7 +35,7 @@ int main()
     assert(H2dvDucb::reward({0, 0, 0, 0}, {0, 0, 0, 0}, {1, 1}) == 0);
     assert(H2dvDucb::reward({0, 0, 0, 1}, {0, 0, 0, 0}, {1, 1}) == -1);
     H2dvDucb phase(.99, .05);
-    for (unsigned i = 0; i < 20; ++i) {
+    for (unsigned i = 0; i < H2dvDucb::Arms; ++i) {
         assert(phase.select() == i);
         phase.update(i, i == 0 ? .8 : -.5);
     }
@@ -43,10 +43,10 @@ int main()
     unsigned visits = 0;
     for (unsigned t = 0; t < 1000; ++t) {
         const auto a = phase.select();
-        visits += a == 19;
-        phase.update(a, a == 19 ? .9 : -.8);
+        visits += a == H2dvDucb::Arms - 1;
+        phase.update(a, a == H2dvDucb::Arms - 1 ? .9 : -.8);
     }
-    assert(visits > 0 && phase.best() == 19);
+    assert(visits > 0 && phase.best() == H2dvDucb::Arms - 1);
     std::cout << "PASS: discounted history, initialization, reward bounds, "
                  "zero reference, phase adaptation\n";
 }

@@ -56,10 +56,11 @@ pdipE2dvKeepFullLine(unsigned physical_set, unsigned physical_way,
                     unsigned physical_sets, unsigned old_sets,
                     unsigned old_ways, unsigned new_sets, unsigned new_ways)
 {
-    // Called only for bit-reverse layouts. Expansion cannot disambiguate
-    // records from the previously merged source groups using a short tag.
-    return new_sets <= old_sets &&
-        physical_set % (physical_sets / old_sets) == 0 &&
+    // Keep common full physical lines in either resize direction. On set
+    // expansion some records remain in an old bucket instead of the newly
+    // split bucket; accept that warm state until normal training/replacement
+    // repairs it. There is no record migration or additional source metadata.
+    return physical_set % (physical_sets / old_sets) == 0 &&
         physical_set % (physical_sets / new_sets) == 0 &&
         physical_way < old_ways / 6 && physical_way < new_ways / 6;
 }
