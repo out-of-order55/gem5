@@ -29,11 +29,14 @@ H2dvBandit::Stats::Stats(statistics::Group *parent)
 
 H2dvBandit::H2dvBandit(const Params &p)
   : SimObject(p), pdip(p.pdip), l2(p.l2), ducb(p.gamma, p.exploration),
-    step(p.step_accesses), autoStart(p.auto_start),
+    step(p.step_accesses), switchWarmup(p.switch_warmup_accesses),
+    autoStart(p.auto_start),
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this)
 {
-    fatal_if(!step || p.reference.size() != 4 || p.mpki_scale.size() != 2,
-             "H2DV bandit requires a positive window and four reference metrics");
+    fatal_if(!step || switchWarmup >= step || p.reference.size() != 4 ||
+             p.mpki_scale.size() != 2,
+             "H2DV requires a positive measurement interval after warmup "
+             "and four reference metrics");
     std::copy(p.reference.begin(), p.reference.end(), reference.begin());
     std::copy(p.mpki_scale.begin(), p.mpki_scale.end(), scale.begin());
     for (auto x : reference)
@@ -86,6 +89,7 @@ H2dvBandit::resolveMetrics()
         for (auto ways : H2dvDucb::Ways)
             fatal_if(!l2->validPdipE2dvGeometry(sets, ways),
                      "Unsupported H2DV bandit geometry %u/%u", sets, ways);
+    pdip->setMetadataReconfigurationCallback([this] { reconfigured(); });
     initialized = true;
 }
 
@@ -126,9 +130,10 @@ H2dvBandit::start()
         << "window,arm,sets,ways,start_tick,end_tick,demand_accesses,fec_misses,"
            "l2_misses,l2_l3_bytes,dram_bytes,instructions,fec_mpki,l2_mpki,"
            "l2_l3_bytes_per_tick,dram_bytes_per_tick,reward,valid,violation,"
-           "busy,active_sets,active_ways,next_arm\n";
+           "busy,active_sets,active_ways,next_arm,switched,window_start_tick,"
+           "active_start_tick,drain_accesses,warmup_accesses,"
+           "excluded_instructions\n";
     running = true;
-    begin = snapshot();
     apply(ducb.select());
 }
 
@@ -136,12 +141,18 @@ void
 H2dvBandit::apply(unsigned arm)
 {
     current = arm;
+    begin = activeBegin = sampleBegin = snapshot();
+    probeAccesses = 0;
+    switched = false;
+    phase = Phase::Measuring;
     const unsigned sets = H2dvDucb::Sets[arm / H2dvDucb::Ways.size()];
     const unsigned ways = H2dvDucb::Ways[arm % H2dvDucb::Ways.size()];
     if (pdip->metadataControlRead(72) == sets &&
         pdip->metadataControlRead(80) == ways) return;
     fatal_if(pdip->metadataControlRead(24) & 1,
              "H2DV bandit attempted overlapping reconfigurations");
+    switched = true;
+    phase = Phase::Switching;
     // Existing drain, bit-reverse preservation, and data eviction semantics.
     pdip->metadataControlWrite(56, sets);
     pdip->metadataControlWrite(64, ways);
@@ -154,37 +165,61 @@ H2dvBandit::apply(unsigned arm)
 }
 
 void
+H2dvBandit::reconfigured()
+{
+    if (!running || phase != Phase::Switching) return;
+    // Called after PDIP publishes its active geometry and clears busy. Do
+    // not consume drain accesses as the requested post-switch warmup.
+    activeBegin = sampleBegin = snapshot();
+    probeAccesses = 0;
+    phase = switchWarmup ? Phase::Warmup : Phase::Measuring;
+}
+
+void
 H2dvBandit::onAccess(const CacheAccessProbeArg &arg)
 {
-    if (!running || windowEvent.scheduled()) return;
+    if (!running || phase == Phase::Switching || windowEvent.scheduled())
+        return;
     const auto cmd = arg.pkt->cmd;
     if (cmd != MemCmd::ReadReq && cmd != MemCmd::WriteReq &&
         cmd != MemCmd::WriteLineReq && cmd != MemCmd::ReadExReq &&
         cmd != MemCmd::ReadCleanReq && cmd != MemCmd::ReadSharedReq) return;
     // Schedule after the current cache callback; never reconfigure in access().
-    if (++probeAccesses >= step) schedule(windowEvent, curTick());
+    const unsigned target = phase == Phase::Warmup ? switchWarmup :
+        step - (switched ? switchWarmup : 0);
+    if (++probeAccesses >= target) schedule(windowEvent, curTick());
 }
 
 void
 H2dvBandit::closeWindow()
 {
     if (!running) return;
+    fatal_if(phase == Phase::Switching,
+             "H2DV observation scheduled during reconfiguration");
     const auto end = snapshot();
+    const unsigned target = phase == Phase::Warmup ? switchWarmup :
+        step - (switched ? switchWarmup : 0);
     // The authoritative demandAccesses formula defines the window boundary.
-    if (end[1] - begin[1] < step) {
-        probeAccesses = unsigned(end[1] - begin[1]);
+    if (end[1] - sampleBegin[1] < target) {
+        probeAccesses = unsigned(end[1] - sampleBegin[1]);
+        return;
+    }
+    if (phase == Phase::Warmup) {
+        // Reset every numerator and denominator together. No reward or DUCB
+        // update is emitted for this unscored warmup segment.
+        sampleBegin = end;
+        probeAccesses = 0;
+        phase = Phase::Measuring;
         return;
     }
     Snapshot delta{};
-    bool valid = end[0] > begin[0] && end[6] > begin[6];
+    bool valid = end[0] > sampleBegin[0] && end[6] > sampleBegin[6];
     for (unsigned j = 0; j < delta.size(); ++j) {
-        delta[j] = end[j] - begin[j];
+        delta[j] = end[j] - sampleBegin[j];
         valid &= std::isfinite(delta[j]) && delta[j] >= 0;
     }
     const bool busy = pdip->metadataControlRead(24) & 1;
-    // If draining exceeds a window, extend it. Charge every elapsed access,
-    // miss and byte to the pending action; do not overlap apply requests.
-    if (busy) { probeAccesses = 0; return; }
+    fatal_if(busy, "H2DV geometry changed during a reward interval");
     fatal_if(pdip->metadataControlRead(72) !=
                  H2dvDucb::Sets[current / H2dvDucb::Ways.size()] ||
              pdip->metadataControlRead(80) !=
@@ -211,15 +246,19 @@ H2dvBandit::closeWindow()
     *trace << windows + invalid << ',' << current << ','
         << H2dvDucb::Sets[current / H2dvDucb::Ways.size()] << ','
         << H2dvDucb::Ways[current % H2dvDucb::Ways.size()]
-        << ',' << begin[0] << ',' << end[0];
+        << ',' << sampleBegin[0] << ',' << end[0];
     for (unsigned j = 1; j < delta.size(); ++j) *trace << ',' << delta[j];
     for (auto v : value) *trace << ',' << v;
     *trace << ',' << reward << ',' << valid << ',' << violation << ',' << busy
         << ',' << pdip->metadataControlRead(72) << ','
-        << pdip->metadataControlRead(80) << ',' << next << '\n';
+        << pdip->metadataControlRead(80) << ',' << next << ',' << switched
+        << ',' << begin[0] << ',' << activeBegin[0]
+        << ',' << activeBegin[1] - begin[1]
+        << ',' << sampleBegin[1] - activeBegin[1]
+        << ',' << sampleBegin[6] - begin[6] << '\n';
+    for (unsigned j = 0; j < excluded.size(); ++j)
+        excluded[j] += sampleBegin[j] - begin[j];
     trace->flush();
-    begin = end;
-    probeAccesses = 0;
     apply(next);
 }
 
@@ -235,6 +274,13 @@ H2dvBandit::finish()
     *out << std::setprecision(17) << "{\"windows\":" << windows
         << ",\"invalid\":" << invalid << ",\"violations\":" << violations
         << ",\"switches\":" << switches << ",\"best_arm\":" << ducb.best()
+        << ",\"partial_phase\":\""
+        << (phase == Phase::Switching ? "switching" :
+            phase == Phase::Warmup ? "warmup" : "measuring") << '\"'
+        << ",\"excluded_delta\":[";
+    for (unsigned j = 0; j < excluded.size(); ++j)
+        *out << (j ? "," : "") << excluded[j];
+    *out << ']'
         << ",\"partial_delta\":[";
     for (unsigned j = 0; j < end.size(); ++j)
         *out << (j ? "," : "") << end[j] - begin[j];

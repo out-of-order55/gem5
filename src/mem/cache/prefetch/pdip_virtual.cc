@@ -666,6 +666,8 @@ PriorityDirectedPrefetcher::serviceMetadata()
             }
             metadataReconfiguring = false;
             virtualStats.reconfigurations++;
+            if (metadataReconfigurationCallback)
+                metadataReconfigurationCallback();
         }
     }
     bool retry = metadataReconfiguring;

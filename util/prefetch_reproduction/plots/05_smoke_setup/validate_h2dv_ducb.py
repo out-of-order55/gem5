@@ -17,8 +17,11 @@ def validate(run, reference_path, warmup=None, measurement=None):
     run = Path(run)
     reference = json.loads(Path(reference_path).read_text())
     metrics = read_metrics(run, warmup, measurement)
-    cfg = json.loads((run / 'config.json').read_text())['board']['h2dv_bandit']
+    board = json.loads((run / 'config.json').read_text())['board']
+    cfg = board['h2dv_bandit']
     gamma, c, step = cfg['gamma'], cfg['exploration'], cfg['step_accesses']
+    switch_warmup = cfg.get('switch_warmup_accesses', 0)
+    assert 0 <= switch_warmup < step
     rows = list(csv.DictReader((run / 'h2dv-windows.csv').open()))
     summary = json.loads((run / 'h2dv-summary.json').read_text())
     # Derive the recorded action space so historical 20-arm traces remain
@@ -35,6 +38,10 @@ def validate(run, reference_path, warmup=None, measurement=None):
     invalid = violations = 0
     expected_arm = 0
     previous_end = None
+    pf = board['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
+    previous_geometry = (pf['e2dv_sets'], pf['e2dv_ways'])
+    excluded_ticks = excluded_accesses = excluded_instructions = 0
+    switched_windows = retained_windows = 0
     for index, raw in enumerate(rows, 1):
         r = {k: float(v) for k, v in raw.items()}
         arm = int(r['arm'])
@@ -42,8 +49,30 @@ def validate(run, reference_path, warmup=None, measurement=None):
         assert r['window'] == index
         assert (r['sets'], r['ways']) == geometries[arm]
         assert r['active_sets'] == r['sets'] and r['active_ways'] == r['ways']
-        assert not r['busy'] and r['demand_accesses'] >= step
-        if previous_end is not None: assert r['start_tick'] == previous_end
+        assert not r['busy']
+        if 'switched' in r:
+            switched = geometries[arm] != previous_geometry
+            assert bool(r['switched']) == switched
+            assert r['window_start_tick'] <= r['active_start_tick'] <= r['start_tick']
+            assert r['drain_accesses'] >= 0 and r['excluded_instructions'] >= 0
+            if switched:
+                switched_windows += 1
+                assert r['warmup_accesses'] >= switch_warmup
+                if not switch_warmup: assert r['warmup_accesses'] == 0
+            else:
+                retained_windows += 1
+                assert r['warmup_accesses'] == r['drain_accesses'] == 0
+                assert r['window_start_tick'] == r['active_start_tick'] == r['start_tick']
+                assert r['excluded_instructions'] == 0
+            assert r['demand_accesses'] >= step - (switch_warmup if switched else 0)
+            if previous_end is not None: assert r['window_start_tick'] == previous_end
+            excluded_ticks += r['start_tick'] - r['window_start_tick']
+            excluded_accesses += r['drain_accesses'] + r['warmup_accesses']
+            excluded_instructions += r['excluded_instructions']
+        else:
+            assert not switch_warmup and r['demand_accesses'] >= step
+            if previous_end is not None: assert r['start_tick'] == previous_end
+        previous_geometry = geometries[arm]
         previous_end = r['end_tick']
         for key in sums_delta: sums_delta[key] += r[key]
         if r['valid']:
@@ -81,10 +110,20 @@ def validate(run, reference_path, warmup=None, measurement=None):
     best = max(range(arms), key=lambda i: sums[i] / count[i])
     assert summary['best_arm'] == best
     tail = summary['partial_delta']
-    assert tail[0] >= 0 and tail[1] >= 0
-    for key, delta in zip(sums_delta, tail[1:]):
-        assert sums_delta[key] + delta == metrics[key], (key, sums_delta[key], delta, metrics[key])
-    assert sum(float(r['end_tick']) - float(r['start_tick']) for r in rows) + tail[0] == metrics['ticks']
+    assert all(v >= 0 for v in tail)
+    excluded = summary.get('excluded_delta', [0] * 7)
+    assert all(v >= 0 for v in excluded)
+    if 'excluded_delta' in summary:
+        assert excluded[0] == excluded_ticks and excluded[1] == excluded_accesses
+        assert excluded[6] == excluded_instructions
+        expected_switches = switched_windows + (geometries[expected_arm] != previous_geometry)
+        assert summary['switches'] == expected_switches
+        assert summary['partial_phase'] in ('switching', 'warmup', 'measuring')
+    for key, delta, skip in zip(sums_delta, tail[1:], excluded[1:]):
+        assert sums_delta[key] + delta + skip == metrics[key], (
+            key, sums_delta[key], delta, skip, metrics[key])
+    assert (sum(float(r['end_tick']) - float(r['start_tick']) for r in rows)
+            + tail[0] + excluded[0] == metrics['ticks'])
     stats = stats_blocks(run / 'stats.txt')[-1]
     prefix = 'board.h2dv_bandit.'
     assert stats[prefix + 'windows'] == stats[prefix + 'armWindows::total'] == len(rows)
@@ -93,11 +132,15 @@ def validate(run, reference_path, warmup=None, measurement=None):
     assert stats[prefix + 'switches'] == summary['switches']
     assert stats[prefix + 'partialAccesses'] == tail[1]
     return dict(passed=True, windows=len(rows), arms_explored=arms,
+                switched_windows=switched_windows, retained_windows=retained_windows,
+                excluded_accesses=excluded_accesses,
                 violations=violations, best_arm=best,
                 best_sets=summary['arms'][best]['sets'], best_ways=summary['arms'][best]['ways'],
                 checks=['counter delta closure including tail', 'ROI stats instance',
                         'four-metric reward replay', 'single-discount DUCB replay',
-                        'active geometry', 'metadata lifecycle', 'DRAM burst bytes'])
+                        'active geometry', 'metadata lifecycle', 'DRAM burst bytes'] +
+                       (['post-switch warmup excluded', 'measured/excluded/tail ROI closure']
+                        if 'excluded_delta' in summary else []))
 
 
 def main():

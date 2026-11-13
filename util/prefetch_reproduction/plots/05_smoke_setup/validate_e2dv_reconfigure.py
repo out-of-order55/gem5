@@ -125,6 +125,7 @@ class PriorityDirectedPrefetcher {
     std::map<unsigned, Pending> metadataPending, metadataWritebacks;
     std::vector<unsigned> pfq, translationq, metadataRetries;
     struct { unsigned reconfigurations = 0; } virtualStats;
+    std::function<void()> metadataReconfigurationCallback;
     void serviceMetadata();
     void scheduleMetadata() {}
     uint64_t metadataControlRead(unsigned) const;
@@ -313,14 +314,22 @@ int main() {
     local.metadataResidencies[64] = 1024;
     local.metadataMisses[192] = 1;
     local.metadataReconfiguring = true;
+    unsigned notified = 0;
+    local.metadataReconfigurationCallback = [&] {
+        require(!local.metadataReconfiguring && local.e2dvSets == 128 &&
+                local.e2dvWays == 18 && local.metadataMisses.empty(),
+                "completion notification preceded geometry publication");
+        ++notified;
+    };
     backing.idle = false;
     local.serviceMetadata();
-    require(local.metadataReconfiguring && local.virtualStats.reconfigurations == 0,
+    require(local.metadataReconfiguring && local.virtualStats.reconfigurations == 0 && !notified,
             "local geometry committed before drain");
     backing.idle = true;
     local.serviceMetadata();
     require(!local.metadataReconfiguring && local.virtualStats.reconfigurations == 1 &&
-            local.e2dvSets == 128 && local.e2dvWays == 18, "local commit failed");
+            local.e2dvSets == 128 && local.e2dvWays == 18 && notified == 1,
+            "local commit failed");
     const auto &dirty = local.table[0][0]; const auto &clean = local.table[1][1];
     require(dirty.valid && dirty.dirty && dirty.sourceResident && !dirty.nru &&
             dirty.source == 64 && dirty.target == 128 && dirty.generation == 17,
@@ -331,6 +340,7 @@ int main() {
     require(local.metadataResidencies.at(64) == 1024 && local.metadataMisses.empty() &&
             local.metadataMissEpoch == 1, "residency or negative-cache state wrong");
     local.e2dvBitReverse = false;
+    local.metadataReconfigurationCallback = {};
     local.metadataReconfiguring = true;
     local.serviceMetadata();
     require(!local.table[0][0].valid && !local.table[1][1].valid &&

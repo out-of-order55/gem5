@@ -356,8 +356,11 @@ parser.add_argument("--pdip-e2dv-sets", type=int, default=256,
 parser.add_argument("--pdip-e2dv-ways", type=int, default=16,
                     help="E2DV logical PDIP entries per set (1..24).")
 parser.add_argument("--h2dv-ducb-reference", type=str, default=None,
-                    help="JSON reference for online 20-arm H2DV DUCB (off by default).")
-parser.add_argument("--h2dv-ducb-step", type=int, default=1000)
+                    help="JSON reference for online 15-arm H2DV DUCB (off by default).")
+parser.add_argument("--h2dv-ducb-step", type=int, default=5000,
+                    help="Post-switch-completion accesses per window, including warmup.")
+parser.add_argument("--h2dv-ducb-switch-warmup", type=int, default=1000,
+                    help="Post-switch accesses excluded from reward; zero when unchanged.")
 parser.add_argument("--h2dv-ducb-gamma", type=float, default=0.99)
 parser.add_argument("--h2dv-ducb-c", type=float, default=0.05)
 parser.add_argument("--h2dv-fixed-sets", type=int, default=None,

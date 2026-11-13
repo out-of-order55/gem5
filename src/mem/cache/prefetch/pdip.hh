@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <limits>
 #include <list>
 #include <memory>
@@ -77,6 +78,10 @@ class PriorityDirectedPrefetcher : public Base
     // poll busy until clear. S/W changes in stride mode are rejected.
     uint64_t metadataControlRead(unsigned offset) const;
     void metadataControlWrite(unsigned offset, uint64_t value);
+    // Simulator notification at the exact geometry-commit boundary. It adds
+    // no lookup/storage behavior to the modeled prefetch table.
+    void setMetadataReconfigurationCallback(std::function<void()> callback)
+    { metadataReconfigurationCallback = std::move(callback); }
     Tick nextPrefetchReadyTime() const override;
     void notify(const CacheAccessProbeArg &, const PrefetchInfo &) override {}
 
@@ -764,6 +769,7 @@ class PriorityDirectedPrefetcher : public Base
     void rememberMetadataMiss(const PdipMetadataKey &key, uint64_t epoch);
     void sourceMetadataFill(const RequestPtr &req, Addr physical);
     void serviceMetadata();
+    std::function<void()> metadataReconfigurationCallback;
     struct MetadataPending {
         bool submitted = false;
         Tick started = 0;

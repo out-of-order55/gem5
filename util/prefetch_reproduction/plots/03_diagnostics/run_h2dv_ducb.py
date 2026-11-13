@@ -29,9 +29,13 @@ def main():
     p.add_argument('--timeout', type=int, default=12000)
     p.add_argument('--warmup-insts', type=int, default=10_000_000)
     p.add_argument('--measurement-insts', type=int, default=100_000_000)
+    p.add_argument('--step-accesses', type=int, default=5000)
+    p.add_argument('--switch-warmup-accesses', type=int, default=1000)
     a = p.parse_args()
     if not 1 <= a.jobs <= 16 or a.timeout < 1:
         p.error('jobs must be 1..16; timeout must be positive')
+    if not 0 <= a.switch_warmup_accesses < a.step_accesses:
+        p.error('window must exceed its nonnegative switch warmup')
     if a.out.exists(): p.error('refusing to reuse an output directory')
     rows = json.loads(a.reference_commands.read_text())
     candidates = [r for r in rows if Path(r['run']).parts[-2] == a.workload]
@@ -64,6 +68,8 @@ def main():
     run = root / 'online' / a.workload / Path(candidates[0]['run']).name
     cmd = list(argv); cmd[1] = '--outdir=' + str(run)
     cmd += ['--h2dv-ducb-reference', str(root / 'reference.json')]
+    set_option(cmd, '--h2dv-ducb-step', a.step_accesses)
+    set_option(cmd, '--h2dv-ducb-switch-warmup', a.switch_warmup_accesses)
     online = dict(arm='online', run=str(run), argv=cmd)
     commands.append(online)
     (root / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
@@ -75,7 +81,9 @@ def main():
                         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
                     launch_argv=sys.argv, changed_core=1, other_cores='fixed S256W12',
                     arm_sets=[64, 128, 256, 512, 1024], arm_ways=[6, 12, 18],
-                    step_accesses=1000, gamma=.99, exploration=.05,
+                    step_accesses=a.step_accesses,
+                    switch_warmup_accesses=a.switch_warmup_accesses,
+                    gamma=.99, exploration=.05,
                     reward_weights=[.35, .25, .20, .20], bandwidth_limit=1.05,
                     arithmetic_model='zero simulated-cycle; existing reconfiguration costs retained')
     (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

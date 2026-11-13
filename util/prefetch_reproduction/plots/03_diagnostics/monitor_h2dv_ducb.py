@@ -88,6 +88,8 @@ def snapshot(root):
                         inst = int(float(row['instructions']))
                         arm = int(row['arm'])
                         int(row['next_arm'])  # Ignore an incomplete last line.
+                        # Include excluded instructions in full-ROI progress.
+                        inst += int(float(row.get('excluded_instructions', 0)))
                     except (ValueError, TypeError, KeyError):
                         continue
                     windows += 1; instructions += inst; arms.add(arm); recent.append(row)

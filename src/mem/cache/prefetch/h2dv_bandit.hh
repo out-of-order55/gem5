@@ -37,14 +37,19 @@ class H2dvBandit : public SimObject
     PriorityDirectedPrefetcher *pdip;
     BaseCache *l2;
     H2dvDucb ducb;
-    const unsigned step;
+    const unsigned step, switchWarmup;
     const bool autoStart;
     std::array<double, 4> reference;
     std::array<double, 2> scale;
     // tick, demand accesses, finalized FECs, L2 misses, L2/L3 bytes,
     // system DRAM bytes, committed instructions.
     using Snapshot = std::array<double, 7>;
-    Snapshot begin{};
+    // Whole decision interval, post-commit interval, and reward interval.
+    // Excluded totals allow full-ROI closure without scoring the transition.
+    Snapshot begin{}, activeBegin{}, sampleBegin{}, excluded{};
+    enum class Phase { Switching, Warmup, Measuring };
+    Phase phase = Phase::Measuring;
+    bool switched = false;
     const statistics::Info *demandInfo = nullptr, *fecInfo = nullptr,
         *missInfo = nullptr, *instInfo = nullptr;
     statistics::Vector2dInfo *busInfo = nullptr;
@@ -66,6 +71,7 @@ class H2dvBandit : public SimObject
     void resolveMetrics();
     Snapshot snapshot();
     void apply(unsigned arm);
+    void reconfigured();
     void closeWindow();
     void onAccess(const CacheAccessProbeArg &arg);
 };
