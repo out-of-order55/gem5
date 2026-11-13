@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Read-only H2DV experiment monitor. --interval 10 refreshes until Ctrl-C."""
+import argparse
+from collections import Counter, deque
+import csv
+from datetime import datetime
+import json
+from pathlib import Path
+import sys
+import time
+
+
+def read_json(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def processes(root):
+    active = {}
+    runners = []
+    for path in Path('/proc').glob('[0-9]*/cmdline'):
+        try:
+            argv = [arg.decode(errors='replace') for arg in
+                    path.read_bytes().split(b'\0') if arg]
+            for arg in argv:
+                if not arg.startswith('--outdir='):
+                    continue
+                run = Path(arg.split('=', 1)[1]).resolve()
+                try:
+                    run.relative_to(root)
+                except ValueError:
+                    continue
+                active.setdefault(str(run), []).append(int(path.parent.name))
+            if any(arg.endswith('/run_h2dv_ducb.py') for arg in argv) and '--out' in argv:
+                index = argv.index('--out')
+                if index + 1 < len(argv) and Path(argv[index + 1]).resolve() == root:
+                    runners.append(int(path.parent.name))
+        except (OSError, ValueError):
+            continue
+    return active, runners
+
+
+def snapshot(root):
+    manifest = read_json(root / 'manifest.json')
+    commands = read_json(root / 'commands.json')
+    status = read_json(root / 'status.json') or {}
+    if manifest is None or commands is None:
+        raise ValueError('实验目录缺少可读的 manifest.json 或 commands.json')
+    active, runners = processes(root)
+    rows = []
+    complete = failed = waiting = 0
+    online = None
+    for entry in commands:
+        run = Path(entry['run']).resolve()
+        result = read_json(run / 'exit-status.json')
+        pids = active.get(str(run), [])
+        if pids:
+            state = '运行中'
+        elif result and result.get('complete') and result.get('returncode') == 0:
+            state = '已完成'; complete += 1
+        elif result:
+            state = '超时' if result.get('timeout') else '失败'; failed += 1
+        else:
+            state = '排队中' if runners else '未启动或已中断'; waiting += 1
+        rows.append((entry['arm'], state, ','.join(map(str, pids)) or '-'))
+        if entry['arm'] == 'online':
+            online = run
+    lines = [datetime.now().astimezone().isoformat(timespec='seconds'), str(root),
+             f"完成 {complete}/{len(commands)} | 失败/超时 {failed} | "
+             f"实际 gem5 并行 {sum(map(len, active.values()))}/{manifest['jobs']} | 待运行 {waiting}",
+             'Runner PID: ' + (','.join(map(str, runners)) or '无'),
+             '状态文件更新时间: ' + status.get('updated_at', '未知') + '（状态文件按任务结束更新）',
+             '', f"{'配置':<15} {'状态':<12} PID"]
+    lines += [f'{arm:<15} {state:<12} {pid}' for arm, state, pid in rows]
+    lines += ['', f"Workload: {manifest['workload']} | "
+              f"warmup {manifest['warmup_insts']:,} | ROI {manifest['measurement_insts']:,}"]
+    if online:
+        trace = online / 'h2dv-windows.csv'
+        if trace.exists():
+            windows = instructions = 0
+            arms = set()
+            recent = deque(maxlen=100)
+            with trace.open() as stream:
+                for row in csv.DictReader(stream):
+                    try:
+                        inst = int(float(row['instructions']))
+                        arm = int(row['arm'])
+                        int(row['next_arm'])  # Ignore an incomplete last line.
+                    except (ValueError, TypeError, KeyError):
+                        continue
+                    windows += 1; instructions += inst; arms.add(arm); recent.append(row)
+            target = manifest['measurement_insts']
+            lines.append(f'在线 ROI 已结算 {instructions:,}/{target:,} 条指令 '
+                         f'({instructions / target:.2%}) | 窗口 {windows:,} | 已探索 {len(arms)}/20 臂')
+            lines.append('此进度只含已结算窗口，未包含当前窗口和最终尾段。')
+            if recent:
+                last = recent[-1]
+                lines.append(f"最近已结算配置: S{last['sets']}W{last['ways']} | "
+                             f"下个动作编号: {last['next_arm']}")
+                dominant, count = Counter((r['sets'], r['ways']) for r in recent).most_common(1)[0]
+                lines.append(f'最近 {len(recent)} 个窗口最常用: S{dominant[0]}W{dominant[1]} '
+                             f'({count}/{len(recent)})；仅为选择轨迹，不代表最优结论。')
+            summary = read_json(online / 'h2dv-summary.json')
+            if summary:
+                best = summary['arms'][summary['best_arm']]
+                lines.append(f"在线运行结束时学得的偏好: S{best['sets']}W{best['ways']}；"
+                             '仍需独立验收，不等于固定配置全局最优。')
+        elif str(online) in active:
+            lines.append('在线运行处于 warmup 或初始化阶段，尚无 ROI 学习窗口。')
+    if complete == len(commands) and not active and not runners:
+        lines.append('全部模拟已完成且无残留进程；结果分析/验收状态需另行检查。')
+    elif failed:
+        lines.append('存在失败或超时，请查看对应目录的 exit-status.json 和 gem5.log。')
+    return '\n'.join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--experiment', required=True, type=Path)
+    parser.add_argument('--interval', type=float, default=0,
+                        help='刷新间隔秒数；默认 0 只显示一次，持续监视建议 10')
+    args = parser.parse_args()
+    if args.interval < 0 or 0 < args.interval < 1:
+        parser.error('--interval 须为 0 或至少 1 秒')
+    root = args.experiment.resolve()
+    try:
+        while True:
+            output = snapshot(root)
+            if args.interval and sys.stdout.isatty():
+                print('\033[2J\033[H', end='')
+            print(output, flush=True)
+            if not args.interval:
+                break
+            time.sleep(args.interval)
+    except KeyboardInterrupt:
+        print('\n监视已退出，实验继续运行。')
+    except (OSError, ValueError) as error:
+        parser.exit(1, f'监视失败: {error}\n')
+
+
+if __name__ == '__main__':
+    main()
