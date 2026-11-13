@@ -77,13 +77,16 @@ def read_metrics(run, warmup=None, measurement=None):
     return dict(metrics=metrics, fec_misses=int(fec), l2_misses=int(miss),
                 l2_l3_bytes=int(bytes23), dram_bytes=int(dram_bytes),
                 instructions=int(inst), ticks=int(ticks),
+                cpu_cycles=int(s[cpu + '.numCycles']),
+                ipc=inst / s[cpu + '.numCycles'],
                 demand_accesses=int(s[l2 + '.demandAccesses::total']),
                 sim_freq=s['simFreq'], stats_sha256=digest(run / 'stats.txt'),
                 config_sha256=digest(run / 'config.json'))
 
 
-def reward(value, reference, scale):
-    if value[2] > 1.05 * reference[2] or value[3] > 1.05 * reference[3]:
+def reward(value, reference, scale, bandwidth_penalty=True):
+    if bandwidth_penalty and (value[2] > 1.05 * reference[2] or
+                              value[3] > 1.05 * reference[3]):
         return -1.0
     clip = lambda x: min(1, max(-1, x))
     bw = lambda j: clip(1 - value[j] / reference[j]) if reference[j] else 0

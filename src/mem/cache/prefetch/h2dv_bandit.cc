@@ -15,7 +15,7 @@ H2dvBandit::Stats::Stats(statistics::Group *parent)
   : statistics::Group(parent),
     ADD_STAT(windows, statistics::units::Count::get(), "Valid DUCB windows"),
     ADD_STAT(invalidWindows, statistics::units::Count::get(), "Skipped windows"),
-    ADD_STAT(bandwidthViolations, statistics::units::Count::get(), "Penalized windows"),
+    ADD_STAT(bandwidthViolations, statistics::units::Count::get(), "Windows exceeding reference bandwidth by 5%"),
     ADD_STAT(switches, statistics::units::Count::get(), "Geometry change requests"),
     ADD_STAT(partialAccesses, statistics::units::Count::get(), "Untrained final tail accesses"),
     ADD_STAT(armWindows, statistics::units::Count::get(), "Valid windows per arm")
@@ -30,7 +30,7 @@ H2dvBandit::Stats::Stats(statistics::Group *parent)
 H2dvBandit::H2dvBandit(const Params &p)
   : SimObject(p), pdip(p.pdip), l2(p.l2), ducb(p.gamma, p.exploration),
     step(p.step_accesses), switchWarmup(p.switch_warmup_accesses),
-    autoStart(p.auto_start),
+    autoStart(p.auto_start), bandwidthPenalty(p.bandwidth_penalty),
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this)
 {
     fatal_if(!step || switchWarmup >= step || p.reference.size() != 4 ||
@@ -69,6 +69,7 @@ H2dvBandit::resolveMetrics()
     missInfo = resolve(l2->name() + ".demandMisses");
     fecInfo = resolve(pdip->name() + ".finalizedFECs");
     instInfo = resolve(p.cpu_path + ".commitStats0.numInsts");
+    cycleInfo = resolve(p.cpu_path + ".numCycles");
     busInfo = const_cast<statistics::Vector2dInfo *>(
         dynamic_cast<const statistics::Vector2dInfo *>(
             resolve(p.bus_path + ".pktSize")));
@@ -101,7 +102,7 @@ H2dvBandit::snapshot()
     for (auto *info : dramInfo) dram += read(info);
     return {double(curTick()), read(demandInfo), read(fecInfo),
             read(missInfo), double(busInfo->cvec.at(busIndex)), dram,
-            read(instInfo)};
+            read(instInfo), read(cycleInfo)};
 }
 
 void
@@ -132,7 +133,7 @@ H2dvBandit::start()
            "l2_l3_bytes_per_tick,dram_bytes_per_tick,reward,valid,violation,"
            "busy,active_sets,active_ways,next_arm,switched,window_start_tick,"
            "active_start_tick,drain_accesses,warmup_accesses,"
-           "excluded_instructions\n";
+           "excluded_instructions,cpu_cycles,ipc,excluded_cpu_cycles\n";
     running = true;
     apply(ducb.select());
 }
@@ -213,7 +214,8 @@ H2dvBandit::closeWindow()
         return;
     }
     Snapshot delta{};
-    bool valid = end[0] > sampleBegin[0] && end[6] > sampleBegin[6];
+    bool valid = end[0] > sampleBegin[0] && end[6] > sampleBegin[6] &&
+                 end[7] > sampleBegin[7];
     for (unsigned j = 0; j < delta.size(); ++j) {
         delta[j] = end[j] - sampleBegin[j];
         valid &= std::isfinite(delta[j]) && delta[j] >= 0;
@@ -231,7 +233,7 @@ H2dvBandit::closeWindow()
     if (valid) {
         value = {1000 * delta[2] / delta[6], 1000 * delta[3] / delta[6],
                  delta[4] / delta[0], delta[5] / delta[0]};
-        reward = H2dvDucb::reward(value, reference, scale);
+        reward = H2dvDucb::reward(value, reference, scale, bandwidthPenalty);
         violation = value[2] > reference[2] * 1.05 ||
                     value[3] > reference[3] * 1.05;
         ducb.update(current, reward);
@@ -247,7 +249,7 @@ H2dvBandit::closeWindow()
         << H2dvDucb::Sets[current / H2dvDucb::Ways.size()] << ','
         << H2dvDucb::Ways[current % H2dvDucb::Ways.size()]
         << ',' << sampleBegin[0] << ',' << end[0];
-    for (unsigned j = 1; j < delta.size(); ++j) *trace << ',' << delta[j];
+    for (unsigned j = 1; j < 7; ++j) *trace << ',' << delta[j];
     for (auto v : value) *trace << ',' << v;
     *trace << ',' << reward << ',' << valid << ',' << violation << ',' << busy
         << ',' << pdip->metadataControlRead(72) << ','
@@ -255,7 +257,9 @@ H2dvBandit::closeWindow()
         << ',' << begin[0] << ',' << activeBegin[0]
         << ',' << activeBegin[1] - begin[1]
         << ',' << sampleBegin[1] - activeBegin[1]
-        << ',' << sampleBegin[6] - begin[6] << '\n';
+        << ',' << sampleBegin[6] - begin[6]
+        << ',' << delta[7] << ',' << (delta[7] > 0 ? delta[6] / delta[7] : 0)
+        << ',' << sampleBegin[7] - begin[7] << '\n';
     for (unsigned j = 0; j < excluded.size(); ++j)
         excluded[j] += sampleBegin[j] - begin[j];
     trace->flush();

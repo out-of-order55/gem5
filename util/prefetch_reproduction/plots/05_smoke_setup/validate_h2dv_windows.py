@@ -53,10 +53,11 @@ struct Pdip {
 };
 class H2dvBandit {
   public:
-    using Snapshot = std::array<double, 7>;
+    using Snapshot = std::array<double, 8>;
     Pdip storage, *pdip = &storage;
     H2dvDucb ducb{.99,.05};
     const unsigned step = 5000, switchWarmup = 1000;
+    const bool bandwidthPenalty = true;
     Snapshot counters{}, begin{}, activeBegin{}, sampleBegin{}, excluded{};
     enum class Phase { Switching, Warmup, Measuring };
     Phase phase = Phase::Measuring;
@@ -83,6 +84,7 @@ class H2dvBandit {
         counters[4] += expensive ? 100*demand : 0;
         counters[5] += expensive ? 100*demand : 0;
         counters[6] += 10*demand;
+        counters[7] += 5*demand;
     }
     void start(); void apply(unsigned); void reconfigured();
     void closeWindow(); void finish();
@@ -100,7 +102,7 @@ void dump(const std::string &root, const std::string &name, H2dvBandit &b) {
     std::ofstream(root+"/"+name+".csv") << simout.files.at("h2dv-windows.csv")->data.str();
     std::ofstream(root+"/"+name+".json") << simout.files.at("h2dv-summary.json")->data.str();
     std::ofstream out(root+"/"+name+"-roi.json"); out << '[';
-    for (unsigned i=0;i<7;++i) out << (i ? "," : "") << b.counters[i];
+    for (unsigned i=0;i<b.counters.size();++i) out << (i ? "," : "") << b.counters[i];
     out << ']';
 }
 int main(int argc, char **argv) {
@@ -171,11 +173,14 @@ def main():
         summary = json.loads((a.out / (name + '.json')).read_text())
         roi = json.loads((a.out / (name + '-roi.json')).read_text())
         columns = ('demand_accesses', 'fec_misses', 'l2_misses',
-                   'l2_l3_bytes', 'dram_bytes', 'instructions')
+                   'l2_l3_bytes', 'dram_bytes', 'instructions', 'cpu_cycles')
         measured = [sum(float(r['end_tick']) - float(r['start_tick']) for r in rows)]
         measured += [sum(float(r[k]) for r in rows) for k in columns]
         assert all(m + e + t == total for m, e, t, total in zip(
             measured, summary['excluded_delta'], summary['partial_delta'], roi))
+        assert len(measured) == len(roi) == len(summary['excluded_delta']) == 8
+        assert all(float(r['ipc']) == 2 for r in rows)
+        assert sum(float(r['excluded_cpu_cycles']) for r in rows) == summary['excluded_delta'][7]
         if name == 'complete':
             assert [int(r['demand_accesses']) for r in rows] == [4000, 5000]
             assert [int(r['warmup_accesses']) for r in rows] == [1000, 0]
@@ -186,7 +191,8 @@ def main():
     result = dict(passed=True, checks=['exact warmup and measurement boundaries',
         'drain excluded before warmup', 'all reward numerators and denominators reset',
         'no warmup on retained configuration', 'partial drain/warmup/measurement never train',
-        'measured/excluded/tail counter closure'])
+        'measured/excluded/tail counter closure including CPU cycles',
+        'IPC uses CPU cycles rather than elapsed ticks'])
     (a.out / 'validation.json').write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result, indent=2))
 

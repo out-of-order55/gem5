@@ -23,6 +23,8 @@ def validate(run, reference_path, warmup=None, measurement=None):
     switch_warmup = cfg.get('switch_warmup_accesses', 0)
     assert 0 <= switch_warmup < step
     rows = list(csv.DictReader((run / 'h2dv-windows.csv').open()))
+    has_cycles = bool(rows and 'cpu_cycles' in rows[0])
+    bandwidth_penalty = cfg.get('bandwidth_penalty', True)
     summary = json.loads((run / 'h2dv-summary.json').read_text())
     # Derive the recorded action space so historical 20-arm traces remain
     # independently replayable after the 15-arm full-line configuration.
@@ -35,12 +37,13 @@ def validate(run, reference_path, warmup=None, measurement=None):
     count, sums, samples = [0.] * arms, [0.] * arms, [0] * arms
     sums_delta = dict.fromkeys(['demand_accesses', 'fec_misses', 'l2_misses',
                                'l2_l3_bytes', 'dram_bytes', 'instructions'], 0.)
+    if has_cycles: sums_delta['cpu_cycles'] = 0.
     invalid = violations = 0
     expected_arm = 0
     previous_end = None
     pf = board['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
     previous_geometry = (pf['e2dv_sets'], pf['e2dv_ways'])
-    excluded_ticks = excluded_accesses = excluded_instructions = 0
+    excluded_ticks = excluded_accesses = excluded_instructions = excluded_cycles = 0
     switched_windows = retained_windows = 0
     for index, raw in enumerate(rows, 1):
         r = {k: float(v) for k, v in raw.items()}
@@ -69,6 +72,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
             excluded_ticks += r['start_tick'] - r['window_start_tick']
             excluded_accesses += r['drain_accesses'] + r['warmup_accesses']
             excluded_instructions += r['excluded_instructions']
+            if has_cycles: excluded_cycles += r['excluded_cpu_cycles']
         else:
             assert not switch_warmup and r['demand_accesses'] >= step
             if previous_end is not None: assert r['start_tick'] == previous_end
@@ -83,7 +87,10 @@ def validate(run, reference_path, warmup=None, measurement=None):
             for actual, key in zip(value, ['fec_mpki', 'l2_mpki',
                                           'l2_l3_bytes_per_tick', 'dram_bytes_per_tick']):
                 assert math.isclose(actual, r[key], rel_tol=1e-12, abs_tol=1e-14)
-            expected = reward(value, reference['metrics'], reference['mpki_scale'])
+            if has_cycles:
+                assert r['cpu_cycles'] > 0
+                assert math.isclose(r['ipc'], r['instructions'] / r['cpu_cycles'], rel_tol=1e-12)
+            expected = reward(value, reference['metrics'], reference['mpki_scale'], bandwidth_penalty)
             assert math.isclose(expected, r['reward'], abs_tol=1e-12)
             violation = any(value[j] > 1.05 * reference['metrics'][j] for j in (2, 3))
             assert bool(r['violation']) == violation
@@ -116,9 +123,11 @@ def validate(run, reference_path, warmup=None, measurement=None):
     if 'excluded_delta' in summary:
         assert excluded[0] == excluded_ticks and excluded[1] == excluded_accesses
         assert excluded[6] == excluded_instructions
+        if has_cycles: assert excluded[7] == excluded_cycles
         expected_switches = switched_windows + (geometries[expected_arm] != previous_geometry)
         assert summary['switches'] == expected_switches
         assert summary['partial_phase'] in ('switching', 'warmup', 'measuring')
+    assert len(tail) == len(excluded) == len(sums_delta) + 1
     for key, delta, skip in zip(sums_delta, tail[1:], excluded[1:]):
         assert sums_delta[key] + delta + skip == metrics[key], (
             key, sums_delta[key], delta, skip, metrics[key])
@@ -134,7 +143,8 @@ def validate(run, reference_path, warmup=None, measurement=None):
     return dict(passed=True, windows=len(rows), arms_explored=arms,
                 switched_windows=switched_windows, retained_windows=retained_windows,
                 excluded_accesses=excluded_accesses,
-                violations=violations, best_arm=best,
+                violations=violations, bandwidth_penalty=bandwidth_penalty,
+                per_window_ipc=has_cycles, best_arm=best,
                 best_sets=summary['arms'][best]['sets'], best_ways=summary['arms'][best]['ways'],
                 checks=['counter delta closure including tail', 'ROI stats instance',
                         'four-metric reward replay', 'single-discount DUCB replay',

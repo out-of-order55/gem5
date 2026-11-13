@@ -38,12 +38,12 @@ class H2dvBandit : public SimObject
     BaseCache *l2;
     H2dvDucb ducb;
     const unsigned step, switchWarmup;
-    const bool autoStart;
+    const bool autoStart, bandwidthPenalty;
     std::array<double, 4> reference;
     std::array<double, 2> scale;
     // tick, demand accesses, finalized FECs, L2 misses, L2/L3 bytes,
-    // system DRAM bytes, committed instructions.
-    using Snapshot = std::array<double, 7>;
+    // system DRAM bytes, committed instructions, CPU cycles.
+    using Snapshot = std::array<double, 8>;
     // Whole decision interval, post-commit interval, and reward interval.
     // Excluded totals allow full-ROI closure without scoring the transition.
     Snapshot begin{}, activeBegin{}, sampleBegin{}, excluded{};
@@ -51,7 +51,7 @@ class H2dvBandit : public SimObject
     Phase phase = Phase::Measuring;
     bool switched = false;
     const statistics::Info *demandInfo = nullptr, *fecInfo = nullptr,
-        *missInfo = nullptr, *instInfo = nullptr;
+        *missInfo = nullptr, *instInfo = nullptr, *cycleInfo = nullptr;
     statistics::Vector2dInfo *busInfo = nullptr;
     std::vector<const statistics::Info *> dramInfo;
     unsigned busIndex = 0, current = 0, probeAccesses = 0;

@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 from h2dv_ducb_metrics import ROOT, digest, read_metrics, reward
@@ -56,6 +57,15 @@ def main():
     assert status['completed'] == status['total'] == manifest['runs'] and status['failed'] == 0
     assert digest(root / 'binary/gem5.fast') == manifest['binary_sha256']
     commands = json.loads((root / 'commands.json').read_text())
+    if manifest['workload'] == 'all':
+        # Each workload has its own reference and independent acceptance gates.
+        # Do not publish cross-workload aggregates before every child passes.
+        for name in manifest['workloads']:
+            subprocess.run([sys.executable, str(Path(__file__).resolve()),
+                            '--experiment', str(root / name),
+                            '--out', str(a.out.resolve() / name)], check=True)
+        print(f"Accepted {len(manifest['workloads'])} workloads independently")
+        return
     reference = json.loads((root / 'reference.json').read_text())
     ref = reference['metrics']; scale = reference['mpki_scale']
     result, configs, times = [], {}, []
@@ -80,7 +90,9 @@ def main():
                    l2_l3_bw_change_pct=100 * (values[2] / ref[2] - 1) if ref[2] else None,
                    dram_bw_change_pct=100 * (values[3] / ref[3] - 1) if ref[3] else None,
                    bandwidth_feasible=values[2] <= 1.05 * ref[2] and values[3] <= 1.05 * ref[3],
-                   roi_reward=reward(values, ref, scale), instructions=measured['instructions'],
+                   roi_reward=reward(values, ref, scale, manifest.get('bandwidth_penalty', True)),
+                   instructions=measured['instructions'], cpu_cycles=measured['cpu_cycles'],
+                   ipc=measured['ipc'],
                    ticks=measured['ticks'], stats_sha256=measured['stats_sha256'],
                    config_sha256=measured['config_sha256'], run=str(run))
         result.append(row)
@@ -110,6 +122,7 @@ def main():
     online_entry = next(x for x in commands if x['arm'] == 'online')
     validation = validate(Path(online_entry['run']), root / 'reference.json',
                           manifest['warmup_insts'], manifest['measurement_insts'])
+    assert validation['bandwidth_penalty'] == manifest.get('bandwidth_penalty', True)
     summary = json.loads((Path(online_entry['run']) / 'h2dv-summary.json').read_text())
     windows = list(csv.DictReader((Path(online_entry['run']) / 'h2dv-windows.csv').open()))
     best_fixed = max((r for r in result if r['configuration'] != 'online'), key=lambda r: r['roi_reward'])
@@ -131,7 +144,9 @@ def main():
                     scope='single workload, one SimPoint, one run per configuration',
                     limitations=['offline measured fixed reference (not autonomous reference acquisition)',
                                  'zero simulated-cycle DUCB arithmetic',
-                                 'window-end bandwidth penalty is not a real-time cap',
+                                 ('window-end bandwidth penalty is not a real-time cap'
+                                  if manifest.get('bandwidth_penalty', True) else
+                                  'bandwidth hard penalty disabled; weighted bandwidth terms retained'),
                                  'best fixed configuration is not an optimal dynamic sequence'])
     out = a.out.resolve(); out.mkdir(parents=True, exist_ok=True)
     write_csv(out / 'metrics.csv', result)

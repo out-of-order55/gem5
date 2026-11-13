@@ -72,12 +72,13 @@ class H2dvDucb
 
     static double reward(const std::array<double, 4> &value,
                          const std::array<double, 4> &reference,
-                         const std::array<double, 2> &scale)
+                         const std::array<double, 2> &scale,
+                         bool bandwidthPenalty = true)
     {
         // Zero reference bandwidth allows only zero bandwidth. Do not turn
         // epsilon into an arbitrary bandwidth allowance.
-        if (value[2] > reference[2] * 1.05 ||
-            value[3] > reference[3] * 1.05)
+        if (bandwidthPenalty && (value[2] > reference[2] * 1.05 ||
+                                 value[3] > reference[3] * 1.05))
             return -1;
         const auto bw = [&](unsigned j) {
             return reference[j] > 0 ? clip(1 - value[j] / reference[j]) : 0;

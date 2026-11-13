@@ -64,8 +64,15 @@ def snapshot(root):
             state = '超时' if result.get('timeout') else '失败'; failed += 1
         else:
             state = '排队中' if runners else '未启动或已中断'; waiting += 1
-        rows.append((entry['arm'], state, ','.join(map(str, pids)) or '-'))
-        if entry['arm'] == 'online':
+        label = (entry.get('workload', '') + '/' if manifest['workload'] == 'all' else '') + entry['arm']
+        recorded = status.get('arms', {}).get(label)
+        if not pids and recorded in ('failed', 'skipped'):
+            if state == '已完成': complete -= 1
+            if state in ('排队中', '未启动或已中断'): waiting -= 1
+            if state not in ('失败', '超时'): failed += 1
+            state = '失败' if recorded == 'failed' else '跳过'
+        rows.append((label, state, ','.join(map(str, pids)) or '-'))
+        if entry['arm'] == 'online' and manifest['workload'] != 'all':
             online = run
     lines = [datetime.now().astimezone().isoformat(timespec='seconds'), str(root),
              f"完成 {complete}/{len(commands)} | 失败/超时 {failed} | "
@@ -112,6 +119,27 @@ def snapshot(root):
                              '仍需独立验收，不等于固定配置全局最优。')
         elif str(online) in active:
             lines.append('在线运行处于 warmup 或初始化阶段，尚无 ROI 学习窗口。')
+    if manifest['workload'] == 'all':
+        lines += ['', '各 workload 在线窗口进度（仅已结算窗口）:']
+        for entry in commands:
+            if entry['arm'] != 'online': continue
+            trace = Path(entry['run']) / 'h2dv-windows.csv'
+            count = instructions = 0; last = None
+            if trace.exists():
+                with trace.open() as stream:
+                    for row in csv.DictReader(stream):
+                        try:
+                            int(row['next_arm'])
+                            inst = float(row['instructions']) + float(row.get('excluded_instructions', 0))
+                            ipc = float(row.get('ipc', 'nan'))
+                        except (ValueError, TypeError, KeyError):
+                            continue
+                        count += 1; instructions += int(inst); last = row
+            state = status.get('arms', {}).get(entry['workload'] + '/online', 'pending')
+            detail = (f" | 最近 S{last['sets']}W{last['ways']} IPC={last.get('ipc', '未记录')}"
+                      if last else '')
+            lines.append(f"{entry['workload']}: {state} | 窗口 {count} | "
+                         f"指令 {instructions:,}/{manifest['measurement_insts']:,}{detail}")
     if complete == len(commands) and not active and not runners:
         lines.append('全部模拟已完成且无残留进程；结果分析/验收状态需另行检查。')
     elif failed:

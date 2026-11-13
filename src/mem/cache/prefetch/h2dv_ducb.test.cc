@@ -31,6 +31,10 @@ int main()
     assert(H2dvDucb::reward(ref, ref, scale) == 0);
     assert(std::abs(H2dvDucb::reward({5, 10, 90, 45}, ref, scale) - .34) < 1e-12);
     assert(H2dvDucb::reward({0, 0, 105.001, 0}, ref, scale) == -1);
+    // Disabling the hard constraint retains the four original weighted terms.
+    assert(std::abs(H2dvDucb::reward({0, 0, 110, 100}, ref, scale, false)
+                    - .38) < 1e-12);
+    assert(H2dvDucb::reward({0, 0, 110, 100}, ref, scale, true) == -1);
     assert(H2dvDucb::reward({0, 0, 105, 0}, ref, scale) > -1);
     assert(H2dvDucb::reward({0, 0, 0, 0}, {0, 0, 0, 0}, {1, 1}) == 0);
     assert(H2dvDucb::reward({0, 0, 0, 1}, {0, 0, 0, 0}, {1, 1}) == -1);

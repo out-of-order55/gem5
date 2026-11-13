@@ -233,6 +233,7 @@ def attach_h2dv_bandit(board):
         gamma=args.h2dv_ducb_gamma, exploration=args.h2dv_ducb_c,
         step_accesses=args.h2dv_ducb_step,
         switch_warmup_accesses=args.h2dv_ducb_switch_warmup,
+        bandwidth_penalty=not args.h2dv_ducb_no_bandwidth_penalty,
         auto_start=bool(args.test_insts),
     )
     board.h2dv_bandit = h2dv_bandit
