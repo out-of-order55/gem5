@@ -22,6 +22,10 @@ def main():
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--workload', default='verilator')
+    parser.add_argument('--reuse-reference', type=Path,
+                        help='Reuse an existing reference.json; skip the fixed reference task')
+    parser.add_argument('--measurement-insts', type=int, default=8_000_000)
+    parser.add_argument('--step-accesses', type=int, default=20000)
     args = parser.parse_args()
     root = args.out.resolve()
     if root.exists(): parser.error('refusing to reuse output')
@@ -30,8 +34,8 @@ def main():
     root.mkdir(parents=True)
     binary = root / 'binary/gem5.fast'
     binary.parent.mkdir(); shutil.copy2(args.binary, binary)
-    options = SimpleNamespace(warmup_insts=100_000, measurement_insts=8_000_000,
-        step_accesses=20000, switch_warmup_accesses=1000, gamma=.995, exploration=.10,
+    options = SimpleNamespace(warmup_insts=100_000, measurement_insts=args.measurement_insts,
+        step_accesses=args.step_accesses, switch_warmup_accesses=1000, gamma=.995, exploration=.10,
         reward_weights=[.60, .40, 0, 0], no_bandwidth_penalty=True,
         jobs=2, timeout=1200, reference_commands=args.reference_commands)
     context = prepare(options, candidate, root, args.workload, binary,
@@ -48,8 +52,14 @@ def main():
     index = with_bw['argv'].index('--h2dv-ducb-weights') + 1
     with_bw['argv'][index:index + 4] = ['.54', '.36', '.05', '.05']
     context['commands'] = [context['baseline'], no_bw, with_bw]
+    if args.reuse_reference:
+        reference = json.loads(args.reuse_reference.read_text())
+        reference['controller_binary_sha256'] = digest(binary)
+        (root / 'reference.json').write_text(json.dumps(reference, indent=2) + '\n')
+        context['baseline'] = None
+        context['commands'] = [no_bw, with_bw]
     context['states'] = {r['arm']: 'pending' for r in context['commands']}
-    context['manifest'].update(runs=3, scope='paired reward smoke, not a fixed-configuration sweep',
+    context['manifest'].update(runs=len(context['commands']), scope='paired reward smoke, not a fixed-configuration sweep',
         variant_weights={'online-no-bw': [.60, .40, 0, 0], 'online-with-bw': [.54, .36, .05, .05]})
     (root / 'commands.json').write_text(json.dumps(context['commands'], indent=2) + '\n')
     (root / 'manifest.json').write_text(json.dumps(context['manifest'], indent=2) + '\n')
@@ -62,7 +72,7 @@ def main():
                           options.measurement_insts)
         assert result['reward_weights'] == context['manifest']['variant_weights'][row['arm']]
         assert result['gamma'] == .995 and result['exploration'] == .10
-        assert result['step_accesses'] == 20000 and not result['bandwidth_penalty']
+        assert result['step_accesses'] == args.step_accesses and not result['bandwidth_penalty']
         results[row['arm']] = result
     (root / 'validation.json').write_text(json.dumps(results, indent=2) + '\n')
     print(json.dumps(results, indent=2))

@@ -30,6 +30,14 @@ MEASUREMENT_CORE = 1
 
 requires(isa_required=ISA.X86)
 
+if args.h2dv_ducb_only_db:
+    if not args.h2dv_ducb_reference:
+        raise ValueError("--h2dv-ducb-only-db requires a DUCB reference")
+    if (args.pdip_debug_db or args.mshr_trace_db or args.phr_stability_db or
+            args.capacity_trace_db or args.call_cond_monitor or
+            (args.ideal_fec_btb and not args.ideal_fec_btb_no_sql)):
+        raise ValueError("H2DV-only DB mode forbids other event databases/monitors")
+
 if args.phr_stability_db:
     if not (args.pdip or args.pdip_monitor_only or args.fec_monitor):
         raise ValueError("--phr-stability-db requires a PDIP or FEC monitor instance")

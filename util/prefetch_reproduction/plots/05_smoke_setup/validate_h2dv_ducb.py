@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Independently replay DUCB, rewards, geometry, stats and lifecycle closure."""
 import argparse
-import csv
 import json
 import math
 import sys
@@ -10,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / 'util/prefetch_reproduction/plots/03_diagnostics'))
 from h2dv_ducb_metrics import read_metrics, reward
+from h2dv_trace import read_windows, read_summary, connect
 from common import stats_blocks
 
 
@@ -22,13 +22,43 @@ def validate(run, reference_path, warmup=None, measurement=None):
     gamma, c, step = cfg['gamma'], cfg['exploration'], cfg['step_accesses']
     switch_warmup = cfg.get('switch_warmup_accesses', 0)
     assert 0 <= switch_warmup < step
-    rows = list(csv.DictReader((run / 'h2dv-windows.csv').open()))
+    rows = read_windows(run)
     has_cycles = bool(rows and 'cpu_cycles' in rows[0])
     bandwidth_penalty = cfg.get('bandwidth_penalty', True)
     weights = cfg.get('reward_weights', [.35, .25, .20, .20])
     assert len(weights) == 4 and all(math.isfinite(w) and w >= 0 for w in weights)
     assert math.isclose(sum(weights), 1, abs_tol=1e-9)
-    summary = json.loads((run / 'h2dv-summary.json').read_text())
+    summary = read_summary(run)
+    db_states = None
+    if (run / 'h2dv.sqlite').exists():
+        assert not (run / 'h2dv-windows.csv').exists()
+        assert not (run / 'h2dv-summary.json').exists()
+        with connect(run) as conn:
+            assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+            assert not conn.execute('PRAGMA foreign_key_check').fetchall()
+            db_states = [dict(r) for r in conn.execute('SELECT * FROM arm_states ORDER BY window,arm')]
+            metadata = dict(conn.execute('SELECT key,value FROM metadata'))
+            assert metadata['controller'] == cfg['path']
+            assert json.loads(metadata['reward_weights']) == weights
+            assert json.loads(metadata['reference']) == reference['metrics']
+            assert json.loads(metadata['gamma_exploration']) == [gamma, c]
+            assert json.loads(metadata['step_switch_warmup']) == [step, switch_warmup]
+            assert json.loads(metadata['mpki_scale']) == reference['mpki_scale']
+            assert json.loads(metadata['bandwidth_penalty']) == bandwidth_penalty
+            reasons = [r[0] for r in conn.execute('SELECT selection_reason FROM decisions ORDER BY window')]
+        if cfg.get('path'):
+            assert metadata['cpu_cycles_stat'] == cfg['cpu_path'] + '.numCycles'
+            assert metadata['instructions_stat'] == cfg['cpu_path'] + '.commitStats0.numInsts'
+            assert metadata['fec_stat'] == cfg['pdip'] + '.finalizedFECs'
+            assert metadata['l2_misses_stat'] == cfg['l2'] + '.demandMisses'
+            assert metadata['demand_accesses_stat'] == cfg['l2'] + '.demandAccesses'
+            assert metadata['l2_l3_bytes_stat'] == (cfg['bus_path'] + '.pktSize_' + cfg['l2'] +
+                '.mem_side_port::' + cfg['l3_path'] + '.cpu_side_port')
+            assert metadata['dram_bytes_stats'].split(',') == [path + '.' + counter
+                for path in cfg['dram_paths'] for counter in ('dramBytesRead', 'dramBytesWritten')]
+        # The only-DB mode is also proven by actual artifacts.
+        databases = set(run.glob('*.sqlite*')) | set(run.glob('*.db'))
+        assert databases == {run / 'h2dv.sqlite'}, databases
     # Derive the recorded action space so historical 20-arm traces remain
     # independently replayable after the 15-arm full-line configuration.
     geometries = [(arm['sets'], arm['ways']) for arm in summary['arms']]
@@ -36,6 +66,8 @@ def validate(run, reference_path, warmup=None, measurement=None):
     assert ways in ([4, 8, 12, 16], [6, 12, 18])
     assert geometries == [(s, w) for s in [64, 128, 256, 512, 1024] for w in ways]
     arms = len(geometries)
+    if db_states is not None:
+        assert len(db_states) == len(rows) * arms
     assert len(rows) >= arms, 'all arms must be explored in the smoke validation'
     count, sums, samples = [0.] * arms, [0.] * arms, [0] * arms
     sums_delta = dict.fromkeys(['demand_accesses', 'fec_misses', 'l2_misses',
@@ -50,6 +82,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
     switched_windows = retained_windows = 0
     for index, raw in enumerate(rows, 1):
         r = {k: float(v) for k, v in raw.items()}
+        before_count, before_sums, before_samples = count[:], sums[:], samples[:]
         arm = int(r['arm'])
         assert arm == expected_arm
         assert r['window'] == index
@@ -111,6 +144,42 @@ def validate(run, reference_path, warmup=None, measurement=None):
         else:
             invalid += 1
         assert r['next_arm'] == expected_arm
+        if db_states is not None:
+            clip = lambda x: min(1, max(-1, x))
+            components = ([clip((reference['metrics'][j] - value[j]) / reference['mpki_scale'][j])
+                           for j in range(2)] +
+                          [clip(1 - value[j] / reference['metrics'][j]) if reference['metrics'][j] else 0
+                           for j in (2, 3)]) if r['valid'] else [0.] * 4
+            for j, key in enumerate(('fec', 'l2', 'bw23', 'dram')):
+                assert math.isclose(r[key + '_improvement'], components[j], abs_tol=1e-12)
+                assert math.isclose(r[key + '_contribution'], weights[j] * components[j], abs_tol=1e-12)
+            assert math.isclose(r['objective_reward'], clip(sum(w * x for w, x in zip(weights, components))), abs_tol=1e-12)
+            assert bool(r['hard_penalty']) == bool(r['valid'] and bandwidth_penalty and r['violation'])
+            assert reasons[index - 1] == ('invalid-retain' if not r['valid'] else
+                                          'initialization' if 0 in samples else 'ucb')
+            states = db_states[(index - 1) * arms:index * arms]
+            assert sum(s['selected'] for s in states) == 1
+            learned_best = max((i for i in range(arms) if samples[i]),
+                               key=lambda i: sums[i] / count[i], default=None)
+            for i, state in enumerate(states):
+                assert state['window'] == index and state['arm'] == i
+                assert (state['sets'], state['ways']) == geometries[i]
+                expected_mean = sums[i] / count[i] if samples[i] else 0
+                previous_mean = before_sums[i] / before_count[i] if before_samples[i] else 0
+                for actual, expected_value in ((state['before_count'], before_count[i]),
+                        (state['before_mean'], previous_mean), (state['discounted_count'], count[i]),
+                        (state['mean'], expected_mean), (state['total_count'], sum(count))):
+                    assert math.isclose(actual, expected_value, rel_tol=1e-11, abs_tol=1e-10)
+                assert state['samples'] == samples[i] and state['before_samples'] == before_samples[i]
+                assert bool(state['selected']) == (i == expected_arm)
+                assert bool(state['best_mean']) == (i == learned_best)
+                assert bool(state['untried']) == (samples[i] == 0)
+                if samples[i]:
+                    bonus = c * math.sqrt(math.log(max(1, sum(count))) / max(1e-12, count[i]))
+                    assert math.isclose(state['exploration_bonus'], bonus, abs_tol=1e-12)
+                    assert math.isclose(state['ucb'], expected_mean + bonus, abs_tol=1e-10)
+                else:
+                    assert state['ucb'] is state['exploration_bonus'] is None
     assert all(samples) and summary['invalid'] == invalid == 0
     assert summary['windows'] == len(rows) and summary['violations'] == violations
     for i, arm in enumerate(summary['arms']):
@@ -147,12 +216,18 @@ def validate(run, reference_path, warmup=None, measurement=None):
                 switched_windows=switched_windows, retained_windows=retained_windows,
                 excluded_accesses=excluded_accesses,
                 violations=violations, bandwidth_penalty=bandwidth_penalty,
-                per_window_ipc=has_cycles, reward_weights=weights, gamma=gamma,
+                per_window_ipc=has_cycles, sqlite_trace=db_states is not None,
+                decision_state_rows=len(db_states) if db_states is not None else 0,
+                reward_weights=weights, gamma=gamma,
                 exploration=c, step_accesses=step, best_arm=best,
                 best_sets=summary['arms'][best]['sets'], best_ways=summary['arms'][best]['ways'],
                 checks=['counter delta closure including tail', 'ROI stats instance',
                         'four-metric reward replay', 'single-discount DUCB replay',
                         'active geometry', 'metadata lifecycle', 'DRAM burst bytes'] +
+                       (['SQLite integrity and foreign keys', '15 arm states per window',
+                         'before/after counts and means replay', 'UCB and initialization selection replay',
+                         'reward component decomposition', 'full stat-path provenance',
+                         'only DUCB database emitted'] if db_states is not None else []) +
                        (['post-switch warmup excluded', 'measured/excluded/tail ROI closure']
                         if 'excluded_delta' in summary else []))
 

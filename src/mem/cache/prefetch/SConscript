@@ -32,6 +32,7 @@ env.Append(LIBS=['sqlite3'])
 
 SimObject('H2dvBandit.py', sim_objects=['H2dvBandit'])
 Source('h2dv_bandit.cc')
+Source('h2dv_trace.cc')
 
 SimObject('Prefetcher.py', sim_objects=[
     'BasePrefetcher', 'MultiPrefetcher', 'QueuedPrefetcher',

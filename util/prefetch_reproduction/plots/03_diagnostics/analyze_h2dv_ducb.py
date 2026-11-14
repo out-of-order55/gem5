@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 from h2dv_ducb_metrics import ROOT, digest, read_metrics, reward
+from h2dv_trace import read_windows, read_summary
 from analyze_pdip_e2dv_matched import differences
 
 sys.path.insert(0, str(ROOT / 'util/prefetch_reproduction/plots/05_smoke_setup'))
@@ -200,8 +201,8 @@ def main():
     assert validation['gamma'] == manifest['gamma']
     assert validation['exploration'] == manifest['exploration']
     assert validation['step_accesses'] == manifest['step_accesses']
-    summary = json.loads((Path(online_entry['run']) / 'h2dv-summary.json').read_text())
-    windows = list(csv.DictReader((Path(online_entry['run']) / 'h2dv-windows.csv').open()))
+    summary = read_summary(online_entry['run'])
+    windows = read_windows(online_entry['run'])
     best_fixed = max((r for r in result if r['configuration'] != 'online'), key=lambda r: r['roi_reward'])
     learned = summary['arms'][summary['best_arm']]
     learned_fixed = next(r for r in result if r['configuration'] == f"S{learned['sets']}W{learned['ways']}")

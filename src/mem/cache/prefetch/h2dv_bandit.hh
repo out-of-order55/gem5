@@ -3,12 +3,13 @@
 #define __MEM_CACHE_PREFETCH_H2DV_BANDIT_HH__
 
 #include <array>
-#include <ostream>
+#include <memory>
 #include <vector>
 
 #include "base/statistics.hh"
 #include "mem/cache/cache_probe_arg.hh"
 #include "mem/cache/prefetch/h2dv_ducb.hh"
+#include "mem/cache/prefetch/h2dv_trace.hh"
 #include "params/H2dvBandit.hh"
 #include "sim/eventq.hh"
 #include "sim/probe/probe.hh"
@@ -58,7 +59,7 @@ class H2dvBandit : public SimObject
     unsigned busIndex = 0, current = 0, probeAccesses = 0;
     uint64_t windows = 0, invalid = 0, violations = 0, switches = 0;
     bool running = false, initialized = false;
-    std::ostream *trace = nullptr;
+    std::unique_ptr<H2dvTrace> trace;
     EventFunctionWrapper windowEvent;
     std::vector<ProbeListenerPtr<>> listeners;
 

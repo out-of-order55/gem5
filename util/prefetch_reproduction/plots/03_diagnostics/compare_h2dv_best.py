@@ -9,6 +9,7 @@ from collections import Counter
 import csv
 import json
 from pathlib import Path
+from h2dv_trace import read_windows
 
 
 def load_csv(path):
@@ -43,7 +44,7 @@ def compare(root):
         arms = load_csv(analysis / 'arm-learning.csv')
         learned = geometry(accepted['learned_best'])
         dominant = geometry(arms[accepted['last100_dominant_arm']])
-        windows = load_csv(Path(online['run']) / 'h2dv-windows.csv')
+        windows = read_windows(online['run'])
         assert len(windows) == accepted['total_windows']
         whole_mode, whole_count = Counter(geometry(r) for r in windows).most_common(1)[0]
         row = dict(workload=name, windows=len(windows),

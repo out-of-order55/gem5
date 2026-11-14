@@ -54,6 +54,8 @@ class SchedulerTest(unittest.TestCase):
                 start = cmd.index('--h2dv-ducb-weights') + 1
                 self.assertEqual(list(map(float, cmd[start:start + 4])), weights)
                 self.assertIn('--h2dv-ducb-no-bandwidth-penalty', cmd)
+                self.assertIn('--h2dv-ducb-only-db', cmd)
+                self.assertEqual(context['manifest']['trace_file'], 'h2dv.sqlite')
                 self.assertEqual(context['manifest']['reward_weights'], weights)
                 self.assertEqual(len(context['commands']), 17)
                 second = next(r for r in context['commands'] if r['arm'] == 'online-comparison')

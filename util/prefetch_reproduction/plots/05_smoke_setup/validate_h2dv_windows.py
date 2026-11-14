@@ -5,7 +5,7 @@ The fixture supplies event/MMIO/output stubs; it does not model cache timing.
 Real gem5 replay remains required for the probe and configured stats instance.
 """
 import argparse
-import csv
+import sqlite3
 import json
 from pathlib import Path
 import subprocess
@@ -25,19 +25,18 @@ PREFIX = r'''
 #include <stdexcept>
 #include <string>
 #include "mem/cache/prefetch/h2dv_ducb.hh"
+#include "mem/cache/prefetch/h2dv_trace.hh"
 #define fatal_if(c, ...) do { if (c) throw std::runtime_error("fatal"); } while (0)
 namespace gem5::prefetch {
 struct Output {
-    struct File { std::ostringstream data; std::ostream *stream() { return &data; } };
-    std::map<std::string, std::unique_ptr<File>> files;
-    File *create(const char *name) {
-        files[name] = std::make_unique<File>(); return files[name].get();
-    }
+    std::string path;
+    std::string resolve(const char *name) { return path; }
 } simout;
 struct Event { bool pending = false; bool scheduled() const { return pending; } };
 struct Pdip {
     unsigned sets = 256, ways = 12, pendingSets = 0, pendingWays = 0;
     bool busy = false;
+    std::string name() const { return "fixture.pdip"; }
     uint64_t metadataControlRead(unsigned offset) const {
         if (offset == 24) return busy;
         if (offset == 72) return sets;
@@ -72,8 +71,15 @@ class H2dvBandit {
     std::array<double,4> reference{10,20,100,100};
     std::array<double,2> scale{10,20};
     std::array<double,4> rewardWeights{.35,.25,.20,.20};
-    std::ostream *trace = nullptr;
+    std::unique_ptr<H2dvTrace> trace;
     Event windowEvent;
+    struct Metric { std::string name = "fixture"; } metric;
+    Metric *cycleInfo=&metric, *instInfo=&metric, *fecInfo=&metric, *missInfo=&metric;
+    std::string name() const { return "fixture"; }
+    struct Params { std::string cpu_path="fixture.cpu", bus_path="fixture.bus", l3_path="fixture.l3";
+        std::vector<std::string> dram_paths{"fixture.dram"}; } parameters;
+    const Params &params() const { return parameters; }
+    Pdip *l2 = &storage;
     void resolveMetrics() {}
     Snapshot snapshot() { return counters; }
     void deschedule(Event &e) { e.pending=false; }
@@ -100,8 +106,6 @@ void require(bool yes, const char *why) {
 }
 void dump(const std::string &root, const std::string &name, H2dvBandit &b) {
     b.finish();
-    std::ofstream(root+"/"+name+".csv") << simout.files.at("h2dv-windows.csv")->data.str();
-    std::ofstream(root+"/"+name+".json") << simout.files.at("h2dv-summary.json")->data.str();
     std::ofstream out(root+"/"+name+"-roi.json"); out << '[';
     for (unsigned i=0;i<b.counters.size();++i) out << (i ? "," : "") << b.counters[i];
     out << ']';
@@ -110,6 +114,7 @@ int main(int argc, char **argv) {
     require(argc == 2, "output directory required");
     const std::string root = argv[1];
     {
+        simout.path = root+"/complete.sqlite";
         H2dvBandit b; b.start();
         b.advance(9000,true); // Expensive drain must not consume warmup.
         require(b.phase == H2dvBandit::Phase::Switching, "not waiting for commit");
@@ -139,6 +144,7 @@ int main(int argc, char **argv) {
     }
     // An ROI may end during drain, warmup, or an incomplete measurement.
     for (unsigned stage=0;stage<3;++stage) {
+        simout.path = root+"/"+(stage == 0 ? "switching" : stage == 1 ? "warmup" : "measuring")+".sqlite";
         H2dvBandit b; b.start(); b.advance(50,true);
         if (stage) {
             b.pdip->commit(); b.reconfigured();
@@ -147,6 +153,20 @@ int main(int argc, char **argv) {
         }
         require(!b.windows && !b.ducb.samples[0], "partial interval trained");
         dump(root,stage == 0 ? "switching" : stage == 1 ? "warmup" : "measuring",b);
+    }
+    for (bool invalid : {false, true}) {
+        const std::string label = invalid ? "invalid" : "hard-penalty";
+        simout.path = root+"/"+label+".sqlite";
+        H2dvBandit b; b.start();
+        b.pdip->commit(); b.reconfigured();
+        b.advance(1000); b.closeWindow();
+        b.advance(4000);
+        if (invalid) b.counters[6] = b.sampleBegin[6];
+        else b.counters[4] += 200 * 40000.;
+        b.closeWindow();
+        require(invalid ? b.invalid == 1 && b.ducb.samples[0] == 0 :
+                b.windows == 1 && b.ducb.mean[0] == -1, "invalid/penalty update");
+        dump(root,label,b);
     }
 }
 '''
@@ -166,12 +186,17 @@ def main():
     binary = a.out / 'fixture'
     subprocess.run(['g++', '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined',
                     '-static-libasan', '-static-libubsan', '-no-pie',
-                    '-fno-omit-frame-pointer', '-Isrc', str(fixture), '-o', str(binary)],
+                    '-fno-omit-frame-pointer', '-Isrc', str(fixture), 'src/mem/cache/prefetch/h2dv_trace.cc', '-lsqlite3', '-o', str(binary)],
                    cwd=root, check=True)
     subprocess.run([str(binary.resolve()), str(a.out.resolve())], check=True)
     for name in ('complete', 'switching', 'warmup', 'measuring'):
-        rows = list(csv.DictReader((a.out / (name + '.csv')).open()))
-        summary = json.loads((a.out / (name + '.json')).read_text())
+        with sqlite3.connect(a.out / (name + '.sqlite')) as conn:
+            conn.row_factory = sqlite3.Row
+            assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+            rows = [dict(r) for r in conn.execute('SELECT * FROM windows ORDER BY window')]
+            summary = json.loads(conn.execute('SELECT json FROM summary').fetchone()[0])
+            assert conn.execute('SELECT count(*) FROM arm_states').fetchone()[0] == len(rows) * 15
+            assert not conn.execute('PRAGMA foreign_key_check').fetchall()
         roi = json.loads((a.out / (name + '-roi.json')).read_text())
         columns = ('demand_accesses', 'fec_misses', 'l2_misses',
                    'l2_l3_bytes', 'dram_bytes', 'instructions', 'cpu_cycles')
@@ -189,11 +214,29 @@ def main():
             assert int(rows[0]['drain_accesses']) == 9000
         else:
             assert not rows and summary['windows'] == 0 and summary['partial_phase'] == name
+    for name in ('invalid', 'hard-penalty'):
+        with sqlite3.connect(a.out / (name + '.sqlite')) as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute('SELECT * FROM decisions').fetchone()
+            states = conn.execute('SELECT * FROM arm_states ORDER BY arm').fetchall()
+            assert len(states) == 15 and sum(s['selected'] for s in states) == 1
+            assert all(s['ucb'] is None for s in states[1:])
+            if name == 'invalid':
+                assert not row['valid'] and row['selection_reason'] == 'invalid-retain'
+                assert row['next_arm'] == row['arm'] == 0
+                assert all(s['discounted_count'] == s['before_count'] == 0 for s in states)
+            else:
+                assert row['hard_penalty'] == row['violation'] == row['valid'] == 1
+                assert row['reward'] == -1 and row['next_arm'] == 1
+                assert row['selection_reason'] == 'initialization'
+                assert states[0]['samples'] == 1 and states[0]['mean'] == -1
     result = dict(passed=True, checks=['exact warmup and measurement boundaries',
         'drain excluded before warmup', 'all reward numerators and denominators reset',
         'no warmup on retained configuration', 'partial drain/warmup/measurement never train',
         'measured/excluded/tail counter closure including CPU cycles',
-        'IPC uses CPU cycles rather than elapsed ticks'])
+        'IPC uses CPU cycles rather than elapsed ticks',
+        'SQLite invalid windows preserve learner and selection',
+        'SQLite hard penalty and untried-arm NULL UCB'])
     (a.out / 'validation.json').write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result, indent=2))
 

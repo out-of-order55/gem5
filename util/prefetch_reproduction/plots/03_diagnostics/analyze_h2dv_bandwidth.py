@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+from h2dv_trace import read_windows, read_summary
 
 LABELS = [f'S{s}W{w}' for s in (64, 128, 256, 512, 1024) for w in (6, 12, 18)]
 COMPONENTS = ['fec_contribution', 'l2_contribution', 'bw23_contribution', 'dram_contribution']
@@ -50,7 +51,7 @@ def analyze(root):
         assert config['processor']['cores'][1]['core']['clk_domain'] == config['clk_domain']['path']
         clock = config['clk_domain']['clock'][0]
         gamma, exploration = config['h2dv_bandit']['gamma'], config['h2dv_bandit']['exploration']
-        rows = read_csv(run / 'h2dv-windows.csv')
+        rows = read_windows(run)
         assert len(rows) == accepted['total_windows'] and all(int(r['valid']) for r in rows)
         values = np.array([[float(r[k]) for k in ('fec_mpki', 'l2_mpki',
             'l2_l3_bytes_per_tick', 'dram_bytes_per_tick')] for r in rows])
@@ -71,7 +72,7 @@ def analyze(root):
             window_rows.append(dict(workload=name, window=int(row['window']), configuration=LABELS[arm],
                 **dict(zip(COMPONENTS, components[i])), original_reward=components[i].sum(),
                 reward_without_bandwidth=components[i, :2].sum()))
-        saved = json.loads((run / 'h2dv-summary.json').read_text())['arms']
+        saved = read_summary(run)['arms']
         assert np.allclose(means.sum(axis=1), [a['mean'] for a in saved], atol=1e-12, rtol=0)
         actual = int(np.argmax(means.sum(axis=1)))
         no_bw = int(np.argmax(means[:, :2].sum(axis=1)))

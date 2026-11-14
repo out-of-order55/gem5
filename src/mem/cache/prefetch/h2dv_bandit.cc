@@ -2,6 +2,7 @@
 #include "mem/cache/prefetch/h2dv_bandit.hh"
 
 #include <iomanip>
+#include <sstream>
 
 #include "base/logging.hh"
 #include "base/output.hh"
@@ -129,14 +130,36 @@ H2dvBandit::start()
 {
     fatal_if(running || trace, "H2DV bandit may only start once per ROI");
     if (!initialized) resolveMetrics();
-    trace = simout.create("h2dv-windows.csv")->stream();
-    *trace << std::setprecision(17)
-        << "window,arm,sets,ways,start_tick,end_tick,demand_accesses,fec_misses,"
-           "l2_misses,l2_l3_bytes,dram_bytes,instructions,fec_mpki,l2_mpki,"
-           "l2_l3_bytes_per_tick,dram_bytes_per_tick,reward,valid,violation,"
-           "busy,active_sets,active_ways,next_arm,switched,window_start_tick,"
-           "active_start_tick,drain_accesses,warmup_accesses,"
-           "excluded_instructions,cpu_cycles,ipc,excluded_cpu_cycles\n";
+    trace = std::make_unique<H2dvTrace>(simout.resolve("h2dv.sqlite"));
+    const auto &p = static_cast<const Params &>(params());
+    trace->metadata("controller", name());
+    trace->metadata("cpu_cycles_stat", p.cpu_path + ".numCycles");
+    trace->metadata("instructions_stat", p.cpu_path + ".commitStats0.numInsts");
+    trace->metadata("fec_stat", pdip->name() + ".finalizedFECs");
+    trace->metadata("l2_misses_stat", l2->name() + ".demandMisses");
+    trace->metadata("demand_accesses_stat", l2->name() + ".demandAccesses");
+    trace->metadata("l2_l3_bytes_stat", p.bus_path + ".pktSize_" +
+        l2->name() + ".mem_side_port::" + p.l3_path + ".cpu_side_port");
+    std::string dramSources;
+    for (const auto &path : p.dram_paths) {
+        if (!dramSources.empty()) dramSources += ",";
+        dramSources += path + ".dramBytesRead," + path + ".dramBytesWritten";
+    }
+    trace->metadata("dram_bytes_stats", dramSources);
+    const auto numbers = [](const auto &values) {
+        std::ostringstream out;
+        out << std::setprecision(17) << '[';
+        bool first = true;
+        for (auto value : values) { out << (first ? "" : ",") << value; first = false; }
+        out << ']';
+        return out.str();
+    };
+    trace->metadata("gamma_exploration", numbers(std::array<double, 2>{ducb.gamma, ducb.exploration}));
+    trace->metadata("step_switch_warmup", numbers(std::array<unsigned, 2>{step, switchWarmup}));
+    trace->metadata("reference", numbers(reference));
+    trace->metadata("mpki_scale", numbers(scale));
+    trace->metadata("reward_weights", numbers(rewardWeights));
+    trace->metadata("bandwidth_penalty", bandwidthPenalty ? "true" : "false");
     running = true;
     apply(ducb.select());
 }
@@ -233,6 +256,7 @@ H2dvBandit::closeWindow()
     std::array<double, 4> value{};
     double reward = 0;
     bool violation = false;
+    const auto before = ducb;
     if (valid) {
         value = {1000 * delta[2] / delta[6], 1000 * delta[3] / delta[6],
                  delta[4] / delta[0], delta[5] / delta[0]};
@@ -248,24 +272,35 @@ H2dvBandit::closeWindow()
         ++invalid; stats.invalidWindows++;
     }
     const auto next = valid ? ducb.select() : current;
-    *trace << windows + invalid << ',' << current << ','
-        << H2dvDucb::Sets[current / H2dvDucb::Ways.size()] << ','
-        << H2dvDucb::Ways[current % H2dvDucb::Ways.size()]
-        << ',' << sampleBegin[0] << ',' << end[0];
-    for (unsigned j = 1; j < 7; ++j) *trace << ',' << delta[j];
-    for (auto v : value) *trace << ',' << v;
-    *trace << ',' << reward << ',' << valid << ',' << violation << ',' << busy
-        << ',' << pdip->metadataControlRead(72) << ','
-        << pdip->metadataControlRead(80) << ',' << next << ',' << switched
-        << ',' << begin[0] << ',' << activeBegin[0]
-        << ',' << activeBegin[1] - begin[1]
-        << ',' << sampleBegin[1] - activeBegin[1]
-        << ',' << sampleBegin[6] - begin[6]
-        << ',' << delta[7] << ',' << (delta[7] > 0 ? delta[6] / delta[7] : 0)
-        << ',' << sampleBegin[7] - begin[7] << '\n';
+    std::vector<double> row{double(windows + invalid), double(current),
+        double(H2dvDucb::Sets[current / H2dvDucb::Ways.size()]),
+        double(H2dvDucb::Ways[current % H2dvDucb::Ways.size()]), sampleBegin[0], end[0]};
+    for (unsigned j = 1; j < 7; ++j) row.push_back(delta[j]);
+    for (auto v : value) row.push_back(v);
+    row.insert(row.end(), {reward, double(valid), double(violation), double(busy),
+        double(pdip->metadataControlRead(72)), double(pdip->metadataControlRead(80)),
+        double(next), double(switched), begin[0], activeBegin[0],
+        activeBegin[1] - begin[1], sampleBegin[1] - activeBegin[1],
+        sampleBegin[6] - begin[6], delta[7], delta[7] > 0 ? delta[6] / delta[7] : 0,
+        sampleBegin[7] - begin[7]});
+    std::array<double, 4> improvement{};
+    if (valid) {
+        for (unsigned j = 0; j < 2; ++j)
+            improvement[j] = H2dvDucb::clip((reference[j] - value[j]) / scale[j]);
+        for (unsigned j = 2; j < 4; ++j)
+            improvement[j] = reference[j] > 0 ? H2dvDucb::clip(1 - value[j] / reference[j]) : 0;
+    }
+    row.insert(row.end(), improvement.begin(), improvement.end());
+    double objective = 0;
+    for (unsigned j = 0; j < 4; ++j) {
+        row.push_back(rewardWeights[j] * improvement[j]);
+        objective += row.back();
+    }
+    row.push_back(H2dvDucb::clip(objective));
+    row.push_back(double(valid && bandwidthPenalty && violation));
+    trace->window(row, before, ducb, next, valid);
     for (unsigned j = 0; j < excluded.size(); ++j)
         excluded[j] += sampleBegin[j] - begin[j];
-    trace->flush();
     apply(next);
 }
 
@@ -277,7 +312,8 @@ H2dvBandit::finish()
     if (windowEvent.scheduled()) deschedule(windowEvent);
     const auto end = snapshot();
     stats.partialAccesses = end[1] - begin[1];
-    auto *out = simout.create("h2dv-summary.json")->stream();
+    std::ostringstream summary;
+    auto *out = &summary;
     *out << std::setprecision(17) << "{\"windows\":" << windows
         << ",\"invalid\":" << invalid << ",\"violations\":" << violations
         << ",\"switches\":" << switches << ",\"best_arm\":" << ducb.best()
@@ -299,8 +335,7 @@ H2dvBandit::finish()
             << ",\"samples\":" << ducb.samples[i] << ",\"count\":"
             << ducb.count[i] << ",\"mean\":" << ducb.mean[i] << '}';
     *out << "]}\n";
-    out->flush();
-    trace->flush();
+    trace->finish(summary.str());
 }
 
 } // namespace gem5::prefetch

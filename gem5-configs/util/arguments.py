@@ -363,6 +363,8 @@ parser.add_argument("--h2dv-ducb-switch-warmup", type=int, default=1000,
                     help="Post-switch accesses excluded from reward; zero when unchanged.")
 parser.add_argument("--h2dv-ducb-gamma", type=float, default=0.99)
 parser.add_argument("--h2dv-ducb-c", type=float, default=0.05)
+parser.add_argument("--h2dv-ducb-only-db", action="store_true",
+                    help="Require H2DV SQLite to be the only enabled event database")
 parser.add_argument("--h2dv-ducb-weights", type=float, nargs=4,
                     default=[0.35, 0.25, 0.20, 0.20],
                     metavar=("FEC", "L2", "BW23", "DRAM"),

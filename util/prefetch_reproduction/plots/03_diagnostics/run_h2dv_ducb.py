@@ -48,6 +48,7 @@ def prepare(a, candidate, root, name, shared_binary, common):
     run = root / 'online' / name / Path(candidate['run']).name
     cmd = list(argv); cmd[1] = '--outdir=' + str(run)
     cmd += ['--h2dv-ducb-reference', str(root / 'reference.json')]
+    cmd.append('--h2dv-ducb-only-db')
     set_option(cmd, '--h2dv-ducb-step', a.step_accesses)
     set_option(cmd, '--h2dv-ducb-switch-warmup', a.switch_warmup_accesses)
     set_option(cmd, '--h2dv-ducb-gamma', a.gamma)
@@ -110,6 +111,7 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     switch_warmup_accesses=a.switch_warmup_accesses,
                     gamma=a.gamma, exploration=a.exploration,
                     reward_weights=a.reward_weights, bandwidth_limit=1.05,
+                    trace_format='sqlite', trace_file='h2dv.sqlite', only_h2dv_db=True,
                     bandwidth_penalty=not a.no_bandwidth_penalty,
                     arithmetic_model='zero simulated-cycle; existing reconfiguration costs retained')
     if comparison_weights is not None:

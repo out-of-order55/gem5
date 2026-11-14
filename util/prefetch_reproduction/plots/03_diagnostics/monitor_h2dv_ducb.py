@@ -2,12 +2,12 @@
 """Read-only H2DV experiment monitor. --interval 10 refreshes until Ctrl-C."""
 import argparse
 from collections import Counter, deque
-import csv
 from datetime import datetime
 import json
 from pathlib import Path
 import sys
 import time
+from h2dv_trace import read_windows, read_summary
 
 
 def read_json(path):
@@ -85,21 +85,20 @@ def snapshot(root):
               f"warmup {manifest['warmup_insts']:,} | ROI {manifest['measurement_insts']:,}"]
     if online:
         trace = online / 'h2dv-windows.csv'
-        if trace.exists():
+        if (online / 'h2dv.sqlite').exists() or trace.exists():
             windows = instructions = 0
             arms = set()
             recent = deque(maxlen=100)
-            with trace.open() as stream:
-                for row in csv.DictReader(stream):
-                    try:
-                        inst = int(float(row['instructions']))
-                        arm = int(row['arm'])
-                        int(row['next_arm'])  # Ignore an incomplete last line.
-                        # Include excluded instructions in full-ROI progress.
-                        inst += int(float(row.get('excluded_instructions', 0)))
-                    except (ValueError, TypeError, KeyError):
-                        continue
-                    windows += 1; instructions += inst; arms.add(arm); recent.append(row)
+            for row in read_windows(online):
+                try:
+                    inst = int(float(row['instructions']))
+                    arm = int(row['arm'])
+                    int(row['next_arm'])  # Ignore an incomplete last line.
+                    # Include excluded instructions in full-ROI progress.
+                    inst += int(float(row.get('excluded_instructions', 0)))
+                except (ValueError, TypeError, KeyError):
+                    continue
+                windows += 1; instructions += inst; arms.add(arm); recent.append(row)
             target = manifest['measurement_insts']
             total_arms = len(manifest['arm_sets']) * len(manifest['arm_ways'])
             lines.append(f'在线 ROI 已结算 {instructions:,}/{target:,} 条指令 '
@@ -112,7 +111,7 @@ def snapshot(root):
                 dominant, count = Counter((r['sets'], r['ways']) for r in recent).most_common(1)[0]
                 lines.append(f'最近 {len(recent)} 个窗口最常用: S{dominant[0]}W{dominant[1]} '
                              f'({count}/{len(recent)})；仅为选择轨迹，不代表最优结论。')
-            summary = read_json(online / 'h2dv-summary.json')
+            summary = read_summary(online)
             if summary:
                 best = summary['arms'][summary['best_arm']]
                 lines.append(f"在线运行结束时学得的偏好: S{best['sets']}W{best['ways']}；"
@@ -125,16 +124,14 @@ def snapshot(root):
             if not entry['arm'].startswith('online'): continue
             trace = Path(entry['run']) / 'h2dv-windows.csv'
             count = instructions = 0; last = None
-            if trace.exists():
-                with trace.open() as stream:
-                    for row in csv.DictReader(stream):
-                        try:
-                            int(row['next_arm'])
-                            inst = float(row['instructions']) + float(row.get('excluded_instructions', 0))
-                            ipc = float(row.get('ipc', 'nan'))
-                        except (ValueError, TypeError, KeyError):
-                            continue
-                        count += 1; instructions += int(inst); last = row
+            for row in read_windows(Path(entry['run'])):
+                try:
+                    int(row['next_arm'])
+                    inst = float(row['instructions']) + float(row.get('excluded_instructions', 0))
+                    ipc = float(row.get('ipc', 'nan'))
+                except (ValueError, TypeError, KeyError):
+                    continue
+                count += 1; instructions += int(inst); last = row
             state = status.get('arms', {}).get(entry['workload'] + '/' + entry['arm'], 'pending')
             detail = (f" | 最近 S{last['sets']}W{last['ways']} IPC={last.get('ipc', '未记录')}"
                       if last else '')
