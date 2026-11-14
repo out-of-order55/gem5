@@ -70,10 +70,21 @@ class H2dvDucb
 
     static double clip(double x) { return std::clamp(x, -1.0, 1.0); }
 
+    static bool validWeights(const std::array<double, 4> &weights)
+    {
+        double sum = 0;
+        for (auto w : weights) {
+            if (!std::isfinite(w) || w < 0) return false;
+            sum += w;
+        }
+        return std::abs(sum - 1) <= 1e-9;
+    }
+
     static double reward(const std::array<double, 4> &value,
                          const std::array<double, 4> &reference,
                          const std::array<double, 2> &scale,
-                         bool bandwidthPenalty = true)
+                         bool bandwidthPenalty = true,
+                         const std::array<double, 4> &weights = {.35, .25, .20, .20})
     {
         // Zero reference bandwidth allows only zero bandwidth. Do not turn
         // epsilon into an arbitrary bandwidth allowance.
@@ -83,9 +94,9 @@ class H2dvDucb
         const auto bw = [&](unsigned j) {
             return reference[j] > 0 ? clip(1 - value[j] / reference[j]) : 0;
         };
-        return .35 * clip((reference[0] - value[0]) / scale[0]) +
-               .25 * clip((reference[1] - value[1]) / scale[1]) +
-               .20 * bw(2) + .20 * bw(3);
+        return clip(weights[0] * clip((reference[0] - value[0]) / scale[0]) +
+                    weights[1] * clip((reference[1] - value[1]) / scale[1]) +
+                    weights[2] * bw(2) + weights[3] * bw(3));
     }
 };
 

@@ -18,6 +18,8 @@ class H2dvBandit(SimObject):
     mpki_scale = VectorParam.Float("Positive FEC and L2 MPKI reward scales")
     gamma = Param.Float(0.99, "Discount per valid observation")
     exploration = Param.Float(0.05, "DUCB exploration coefficient")
+    reward_weights = VectorParam.Float([0.35, 0.25, 0.20, 0.20],
+        "Nonnegative FEC, L2, L2/L3 and DRAM reward weights summing to one")
     bandwidth_penalty = Param.Bool(True, "Force reward to -1 above 105% bandwidth")
     step_accesses = Param.Unsigned(5000, "Post-commit L2 accesses per window, including warmup")
     switch_warmup_accesses = Param.Unsigned(1000, "Post-switch accesses excluded from reward")

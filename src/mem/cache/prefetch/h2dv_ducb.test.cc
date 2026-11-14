@@ -38,6 +38,20 @@ int main()
     assert(H2dvDucb::reward({0, 0, 105, 0}, ref, scale) > -1);
     assert(H2dvDucb::reward({0, 0, 0, 0}, {0, 0, 0, 0}, {1, 1}) == 0);
     assert(H2dvDucb::reward({0, 0, 0, 1}, {0, 0, 0, 0}, {1, 1}) == -1);
+    const std::array<double, 4> noBw{.60, .40, 0, 0};
+    const std::array<double, 4> withBw{.54, .36, .05, .05};
+    assert(H2dvDucb::validWeights(noBw) && H2dvDucb::validWeights(withBw));
+    assert(!H2dvDucb::validWeights({0, 0, 0, 0}));
+    assert(!H2dvDucb::validWeights({1, 1, 0, 0}));
+    assert(!H2dvDucb::validWeights({1, 0, -.1, .1}));
+    assert(!H2dvDucb::validWeights({NAN, 0, 0, 1}));
+    // Same miss improvement, arbitrarily increased traffic: zero bandwidth
+    // weights leave the score unchanged; the comparison arm penalizes traffic.
+    assert(std::abs(H2dvDucb::reward({5, 10, 90, 45}, ref, scale, false, noBw) - .5) < 1e-12);
+    assert(std::abs(H2dvDucb::reward({5, 10, 300, 150}, ref, scale, false, noBw) - .5) < 1e-12);
+    assert(std::abs(H2dvDucb::reward({5, 10, 90, 45}, ref, scale, false, withBw) - .46) < 1e-12);
+    assert(std::abs(H2dvDucb::reward({5, 10, 300, 150}, ref, scale, false, withBw) - .35) < 1e-12);
+    assert(H2dvDucb::reward({5, 10, 300, 150}, ref, scale, true, noBw) == -1);
     H2dvDucb phase(.99, .05);
     for (unsigned i = 0; i < H2dvDucb::Arms; ++i) {
         assert(phase.select() == i);

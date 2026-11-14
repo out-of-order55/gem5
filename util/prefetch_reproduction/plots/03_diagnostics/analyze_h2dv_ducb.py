@@ -22,6 +22,54 @@ def write_csv(path, rows):
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
 
 
+def compare_variants(out, manifest, variants):
+    # Compare selected fixed configurations against one common miss-only
+    # objective, so changing bandwidth weights does not redefine success.
+    names = manifest.get('workloads', [manifest['workload']])
+    rows = []
+    for name in names:
+        reference_fixed = None
+        for variant in variants:
+            directory = out / variant / name if manifest['workload'] == 'all' else out / variant
+            accepted = json.loads((directory / 'acceptance.json').read_text())
+            with (directory / 'metrics.csv').open() as stream:
+                fixed = {r['configuration']: r['stats_sha256'] for r in csv.DictReader(stream)
+                         if r['configuration'] != 'online'}
+            if reference_fixed is None: reference_fixed = fixed
+            assert fixed == reference_fixed, 'variants must use identical fixed measurements'
+            selected = accepted['learned_best_fixed_replay']
+            best = accepted['best_fixed_miss_only']
+            row = dict(workload=name, variant=variant, reward_weights=variants[variant],
+                selected_configuration=selected['configuration'],
+                selected_rank_by_miss_only=accepted['learned_fixed_miss_only_rank'],
+                selected_miss_only_reward=selected['miss_only_reward'],
+                best_miss_only_configuration=best['configuration'],
+                best_miss_only_reward=best['miss_only_reward'])
+            for key in ('fec_mpki', 'l2_mpki', 'l2_l3_GB_s', 'dram_GB_s', 'ipc'):
+                row['selected_fixed_' + key] = selected[key]
+                row['best_fixed_' + key] = best[key]
+            rows.append(row)
+    write_csv(out / 'selection-comparison.csv', rows)
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    import numpy as np
+    fig, ax = plt.subplots(figsize=(14, 5), constrained_layout=True)
+    width = .8 / len(variants)
+    for i, variant in enumerate(variants):
+        ax.bar(np.arange(len(names)) - .4 + width * (i + .5),
+               [r['selected_rank_by_miss_only'] for r in rows if r['variant'] == variant],
+               width, label=variant + ' ' + str(variants[variant]))
+    ax.set_xticks(range(len(names)), [n.removeprefix('benchbase-').replace('.no_security_features', '')
+                                   for n in names], rotation=35, ha='right')
+    ax.set_ylabel('Selected fixed-configuration rank under FEC .60 / L2 .40')
+    ax.set_yticks([1, 2, 5, 10, 15]); ax.axhline(2, linestyle='--', color='gray', lw=.8)
+    ax.set_title('Selection quality: fixed replay of the learned configuration; lower is better')
+    ax.legend()
+    for extension in ('png', 'pdf'): fig.savefig(out / ('selection-comparison.' + extension), dpi=180)
+    plt.close(fig)
+
+
 def residual(root):
     found = []
     root = root.resolve()
@@ -50,6 +98,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--experiment', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--online-arm', help='Select one online variant; default accepts every variant')
     a = p.parse_args(); root = a.experiment.resolve()
     status = json.loads((root / 'status.json').read_text())
     assert not residual(root), 'experiment runner or gem5 processes still running'
@@ -57,15 +106,36 @@ def main():
     assert status['completed'] == status['total'] == manifest['runs'] and status['failed'] == 0
     assert digest(root / 'binary/gem5.fast') == manifest['binary_sha256']
     commands = json.loads((root / 'commands.json').read_text())
+    variants = manifest.get('online_variants', {'online': manifest['reward_weights']})
+    if a.online_arm is None and len(variants) > 1:
+        for arm in variants:
+            subprocess.run([sys.executable, str(Path(__file__).resolve()),
+                            '--experiment', str(root), '--out', str(a.out.resolve() / arm),
+                            '--online-arm', arm], check=True)
+        compare_variants(a.out.resolve(), manifest, variants)
+        print(f'Accepted {len(variants)} online variants independently')
+        return
+    online_arm = a.online_arm or 'online'
+    assert online_arm in variants
+    manifest['reward_weights'] = variants[online_arm]
     if manifest['workload'] == 'all':
         # Each workload has its own reference and independent acceptance gates.
         # Do not publish cross-workload aggregates before every child passes.
         for name in manifest['workloads']:
             subprocess.run([sys.executable, str(Path(__file__).resolve()),
                             '--experiment', str(root / name),
-                            '--out', str(a.out.resolve() / name)], check=True)
+                            '--out', str(a.out.resolve() / name),
+                            '--online-arm', online_arm], check=True)
         print(f"Accepted {len(manifest['workloads'])} workloads independently")
         return
+    commands = [dict(row, arm='online') if row['arm'] == online_arm else row
+                for row in commands if 'sets' in row or row['arm'] == online_arm]
+    reused_fixed = manifest.get('reused_fixed')
+    if reused_fixed:
+        fixed_commands = json.loads((root / 'reused-fixed-commands.json').read_text())
+        assert len(fixed_commands) == 15 and all('sets' in row for row in fixed_commands)
+        assert digest(Path(fixed_commands[0]['argv'][0])) == reused_fixed['binary_sha256']
+        commands = fixed_commands + commands
     reference = json.loads((root / 'reference.json').read_text())
     ref = reference['metrics']; scale = reference['mpki_scale']
     result, configs, times = [], {}, []
@@ -75,7 +145,8 @@ def main():
         e = json.loads(status_path.read_text())
         assert e['complete'] and e['returncode'] == 0
         assert e['argv'] == entry['argv']
-        assert Path(entry['argv'][0]).resolve() == (root / 'binary/gem5.fast').resolve()
+        if not (reused_fixed and 'sets' in entry):
+            assert Path(entry['argv'][0]).resolve() == (root / 'binary/gem5.fast').resolve()
         measured = read_metrics(run, manifest['warmup_insts'], manifest['measurement_insts'])
         values = measured['metrics']
         row = dict(workload=manifest['workload'], configuration=entry['arm'],
@@ -90,7 +161,9 @@ def main():
                    l2_l3_bw_change_pct=100 * (values[2] / ref[2] - 1) if ref[2] else None,
                    dram_bw_change_pct=100 * (values[3] / ref[3] - 1) if ref[3] else None,
                    bandwidth_feasible=values[2] <= 1.05 * ref[2] and values[3] <= 1.05 * ref[3],
-                   roi_reward=reward(values, ref, scale, manifest.get('bandwidth_penalty', True)),
+                   roi_reward=reward(values, ref, scale, manifest.get('bandwidth_penalty', True),
+                                     manifest.get('reward_weights', [.35, .25, .20, .20])),
+                   miss_only_reward=reward(values, ref, scale, False, [.60, .40, 0, 0]),
                    instructions=measured['instructions'], cpu_cycles=measured['cpu_cycles'],
                    ipc=measured['ipc'],
                    ticks=measured['ticks'], stats_sha256=measured['stats_sha256'],
@@ -123,31 +196,49 @@ def main():
     validation = validate(Path(online_entry['run']), root / 'reference.json',
                           manifest['warmup_insts'], manifest['measurement_insts'])
     assert validation['bandwidth_penalty'] == manifest.get('bandwidth_penalty', True)
+    assert validation['reward_weights'] == manifest.get('reward_weights', [.35, .25, .20, .20])
+    assert validation['gamma'] == manifest['gamma']
+    assert validation['exploration'] == manifest['exploration']
+    assert validation['step_accesses'] == manifest['step_accesses']
     summary = json.loads((Path(online_entry['run']) / 'h2dv-summary.json').read_text())
     windows = list(csv.DictReader((Path(online_entry['run']) / 'h2dv-windows.csv').open()))
     best_fixed = max((r for r in result if r['configuration'] != 'online'), key=lambda r: r['roi_reward'])
     learned = summary['arms'][summary['best_arm']]
     learned_fixed = next(r for r in result if r['configuration'] == f"S{learned['sets']}W{learned['ways']}")
+    miss_ranking = sorted((r for r in result if r['configuration'] != 'online'),
+                          key=lambda r: r['miss_only_reward'], reverse=True)
     last = windows[-100:]
     counts = {i: sum(int(r['arm']) == i for r in last) for i in range(len(summary['arms']))}
     dominant = max(counts, key=counts.get)
     accepted = dict(accepted_at=datetime.now().astimezone().isoformat(),
                     completion_time=datetime.fromtimestamp(max(times)).astimezone().isoformat(),
-                    workloads=1, runs_complete=len(commands), runs_total=len(commands), failures=0, retries=0,
+                    workloads=1, runs_complete=status['completed'], runs_total=status['total'], failures=0, retries=0,
+                    reused_fixed_runs=15 if reused_fixed else 0,
+                    evaluated_configurations=len(commands), reused_fixed=reused_fixed,
                     residual_runner_or_gem5_processes=residual(root), binary_sha256=manifest['binary_sha256'],
                     validation=validation, best_fixed=best_fixed,
                     learned_best=learned, learned_best_fixed_replay=learned_fixed,
+                    best_fixed_miss_only=miss_ranking[0],
+                    learned_fixed_miss_only_rank=1 + sum(
+                        r['miss_only_reward'] > learned_fixed['miss_only_reward'] + 1e-12
+                        for r in miss_ranking),
                     online=next(r for r in result if r['configuration'] == 'online'),
                     window_mean_reward=sum(float(r['reward']) for r in windows) / len(windows),
                     last100_dominant_arm=dominant, last100_dominant_windows=counts[dominant],
                     total_windows=len(windows), bandwidth_violation_windows=summary['violations'],
                     scope='single workload, one SimPoint, one run per configuration',
+                    reward_weights=manifest.get('reward_weights', [.35, .25, .20, .20]),
+                    online_variant=online_arm,
                     limitations=['offline measured fixed reference (not autonomous reference acquisition)',
                                  'zero simulated-cycle DUCB arithmetic',
                                  ('window-end bandwidth penalty is not a real-time cap'
                                   if manifest.get('bandwidth_penalty', True) else
-                                  'bandwidth hard penalty disabled; weighted bandwidth terms retained'),
+                                  ('bandwidth hard penalty disabled; weighted bandwidth terms retained'
+                                   if any(manifest['reward_weights'][2:]) else
+                                   'bandwidth hard penalty and reward weights disabled; traffic still recorded')),
                                  'best fixed configuration is not an optimal dynamic sequence'])
+    if reused_fixed and not reused_fixed['binary_matches_controller']:
+        accepted['limitations'].append('fixed measurements reused by user request from a different binary; selection ranking is a cross-version comparison')
     out = a.out.resolve(); out.mkdir(parents=True, exist_ok=True)
     write_csv(out / 'metrics.csv', result)
     write_csv(out / 'arm-learning.csv', summary['arms'])
@@ -188,7 +279,7 @@ def plot(out, result, windows, summary, manifest):
     axes[0].set_xlabel('Simulated ROI time (s)'); axes[0].set_title('Online DUCB selected arm')
     means = [r['mean'] for r in summary['arms']]
     axes[1].bar(labels, means); axes[1].tick_params(axis='x', rotation=60)
-    axes[1].set_ylabel('Discounted mean reward'); axes[1].set_title('Final learned means (four metrics only)')
+    axes[1].set_ylabel('Discounted mean reward'); axes[1].set_title('Final learned means; weights ' + str(manifest['reward_weights']))
     axes[2].bar(labels, [r['roi_reward'] for r in fixed],
                 color=['steelblue' if r['bandwidth_feasible'] else 'salmon' for r in fixed])
     axes[2].tick_params(axis='x', rotation=60); axes[2].set_ylabel('Whole-ROI reward')

@@ -231,6 +231,7 @@ def attach_h2dv_bandit(board):
         dram_paths=[stats_path(ctrl.dram) for ctrl in board.memory.get_memory_controllers()],
         reference=reference["metrics"], mpki_scale=reference["mpki_scale"],
         gamma=args.h2dv_ducb_gamma, exploration=args.h2dv_ducb_c,
+        reward_weights=args.h2dv_ducb_weights,
         step_accesses=args.h2dv_ducb_step,
         switch_warmup_accesses=args.h2dv_ducb_switch_warmup,
         bandwidth_penalty=not args.h2dv_ducb_no_bandwidth_penalty,

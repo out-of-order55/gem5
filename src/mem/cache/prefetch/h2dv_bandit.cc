@@ -34,11 +34,14 @@ H2dvBandit::H2dvBandit(const Params &p)
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this)
 {
     fatal_if(!step || switchWarmup >= step || p.reference.size() != 4 ||
-             p.mpki_scale.size() != 2,
+             p.mpki_scale.size() != 2 || p.reward_weights.size() != 4,
              "H2DV requires a positive measurement interval after warmup "
              "and four reference metrics");
     std::copy(p.reference.begin(), p.reference.end(), reference.begin());
     std::copy(p.mpki_scale.begin(), p.mpki_scale.end(), scale.begin());
+    std::copy(p.reward_weights.begin(), p.reward_weights.end(), rewardWeights.begin());
+    fatal_if(!H2dvDucb::validWeights(rewardWeights),
+             "H2DV requires four finite nonnegative reward weights summing to one");
     for (auto x : reference)
         fatal_if(!std::isfinite(x) || x < 0, "Invalid H2DV reference");
     for (auto x : scale)
@@ -233,7 +236,7 @@ H2dvBandit::closeWindow()
     if (valid) {
         value = {1000 * delta[2] / delta[6], 1000 * delta[3] / delta[6],
                  delta[4] / delta[0], delta[5] / delta[0]};
-        reward = H2dvDucb::reward(value, reference, scale, bandwidthPenalty);
+        reward = H2dvDucb::reward(value, reference, scale, bandwidthPenalty, rewardWeights);
         violation = value[2] > reference[2] * 1.05 ||
                     value[3] > reference[3] * 1.05;
         ducb.update(current, reward);

@@ -71,6 +71,7 @@ class H2dvBandit {
     } stats;
     std::array<double,4> reference{10,20,100,100};
     std::array<double,2> scale{10,20};
+    std::array<double,4> rewardWeights{.35,.25,.20,.20};
     std::ostream *trace = nullptr;
     Event windowEvent;
     void resolveMetrics() {}

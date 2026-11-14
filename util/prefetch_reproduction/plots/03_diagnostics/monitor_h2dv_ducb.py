@@ -101,7 +101,7 @@ def snapshot(root):
                         continue
                     windows += 1; instructions += inst; arms.add(arm); recent.append(row)
             target = manifest['measurement_insts']
-            total_arms = len([entry for entry in commands if entry['arm'] != 'online'])
+            total_arms = len(manifest['arm_sets']) * len(manifest['arm_ways'])
             lines.append(f'在线 ROI 已结算 {instructions:,}/{target:,} 条指令 '
                          f'({instructions / target:.2%}) | 窗口 {windows:,} | 已探索 {len(arms)}/{total_arms} 臂')
             lines.append('此进度只含已结算窗口，未包含当前窗口和最终尾段。')
@@ -122,7 +122,7 @@ def snapshot(root):
     if manifest['workload'] == 'all':
         lines += ['', '各 workload 在线窗口进度（仅已结算窗口）:']
         for entry in commands:
-            if entry['arm'] != 'online': continue
+            if not entry['arm'].startswith('online'): continue
             trace = Path(entry['run']) / 'h2dv-windows.csv'
             count = instructions = 0; last = None
             if trace.exists():
@@ -135,10 +135,10 @@ def snapshot(root):
                         except (ValueError, TypeError, KeyError):
                             continue
                         count += 1; instructions += int(inst); last = row
-            state = status.get('arms', {}).get(entry['workload'] + '/online', 'pending')
+            state = status.get('arms', {}).get(entry['workload'] + '/' + entry['arm'], 'pending')
             detail = (f" | 最近 S{last['sets']}W{last['ways']} IPC={last.get('ipc', '未记录')}"
                       if last else '')
-            lines.append(f"{entry['workload']}: {state} | 窗口 {count} | "
+            lines.append(f"{entry['workload']}/{entry['arm']}: {state} | 窗口 {count} | "
                          f"指令 {instructions:,}/{manifest['measurement_insts']:,}{detail}")
     if complete == len(commands) and not active and not runners:
         lines.append('全部模拟已完成且无残留进程；结果分析/验收状态需另行检查。')

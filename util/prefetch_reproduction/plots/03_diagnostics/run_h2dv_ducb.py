@@ -2,12 +2,16 @@
 """Matched H2DV DUCB validation for one or all workloads using the existing E2DV runner.
 
 Run a fixed S256W12 reference, then online DUCB and 14 other fixed geometries.
+An optional comparison reward adds one online run against the same fixed sweep.
+--reuse-fixed-experiment uses accepted fixed results and launches online runs only.
 Only the measurement core changes geometry. Other cores retain S256W12.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from datetime import datetime
+from copy import deepcopy
 import json
+import math
 from pathlib import Path
 import shutil
 import sys
@@ -46,10 +50,54 @@ def prepare(a, candidate, root, name, shared_binary, common):
     cmd += ['--h2dv-ducb-reference', str(root / 'reference.json')]
     set_option(cmd, '--h2dv-ducb-step', a.step_accesses)
     set_option(cmd, '--h2dv-ducb-switch-warmup', a.switch_warmup_accesses)
+    set_option(cmd, '--h2dv-ducb-gamma', a.gamma)
+    set_option(cmd, '--h2dv-ducb-c', a.exploration)
+    cmd += ['--h2dv-ducb-weights'] + [str(w) for w in a.reward_weights]
     online = dict(arm='online', run=str(run), argv=cmd)
     if a.no_bandwidth_penalty:
         cmd.append('--h2dv-ducb-no-bandwidth-penalty')
     commands.append(online)
+    comparison_weights = getattr(a, 'comparison_weights', None)
+    if comparison_weights is not None:
+        comparison = deepcopy(online)
+        comparison['arm'] = 'online-comparison'
+        comparison['run'] = str(root / 'online-comparison' / name / Path(candidate['run']).name)
+        comparison['argv'][1] = '--outdir=' + comparison['run']
+        index = comparison['argv'].index('--h2dv-ducb-weights') + 1
+        comparison['argv'][index:index + 4] = [str(w) for w in comparison_weights]
+        commands.append(comparison)
+    reused = getattr(a, 'reuse_fixed_experiment', None)
+    reused_info = None
+    if reused is not None:
+        source_manifest = json.loads((reused / 'manifest.json').read_text())
+        source = reused / name if source_manifest['workload'] == 'all' else reused
+        acceptance = (reused / 'analysis' / name / 'acceptance.json'
+                      if source_manifest['workload'] == 'all' else reused / 'analysis/acceptance.json')
+        accepted = json.loads(acceptance.read_text())
+        assert accepted['validation']['passed'] and accepted['failures'] == 0
+        assert source_manifest['warmup_insts'] == a.warmup_insts
+        assert source_manifest['measurement_insts'] == a.measurement_insts
+        fixed = [row for row in json.loads((source / 'commands.json').read_text()) if 'sets' in row]
+        assert len(fixed) == 15
+        old_baseline = next(row for row in fixed if row['arm'] == 'S256W12')
+        def normalized(command):
+            command = list(command[2:])
+            for flag in ('--h2dv-fixed-sets', '--h2dv-fixed-ways'):
+                if flag in command:
+                    index = command.index(flag); del command[index:index + 2]
+            return command
+        assert normalized(old_baseline['argv']) == normalized(argv), 'reused workload/configuration mismatch'
+        (root / 'reused-fixed-commands.json').write_text(json.dumps(fixed, indent=2) + '\n')
+        reference = json.loads((source / 'reference.json').read_text())
+        assert reference['source_run'] == old_baseline['run']
+        reference['controller_binary_sha256'] = common['binary_sha256']
+        (root / 'reference.json').write_text(json.dumps(reference, indent=2) + '\n')
+        reused_info = dict(source_experiment=str(reused.resolve()), source_workload=str(source.resolve()),
+            binary_sha256=source_manifest['binary_sha256'], acceptance_sha256=digest(acceptance),
+            binary_matches_controller=source_manifest['binary_sha256'] == common['binary_sha256'],
+            scope='user-requested reuse of accepted fixed measurements; binary differences disclosed')
+        commands = [row for row in commands if 'sets' not in row]
+        baseline = None
     (root / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
     manifest = dict(created_at=now(), workload=name, runs=len(commands),
                     warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
@@ -60,10 +108,14 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     arm_sets=[64, 128, 256, 512, 1024], arm_ways=[6, 12, 18],
                     step_accesses=a.step_accesses,
                     switch_warmup_accesses=a.switch_warmup_accesses,
-                    gamma=.99, exploration=.05,
-                    reward_weights=[.35, .25, .20, .20], bandwidth_limit=1.05,
+                    gamma=a.gamma, exploration=a.exploration,
+                    reward_weights=a.reward_weights, bandwidth_limit=1.05,
                     bandwidth_penalty=not a.no_bandwidth_penalty,
                     arithmetic_model='zero simulated-cycle; existing reconfiguration costs retained')
+    if comparison_weights is not None:
+        manifest['online_variants'] = {'online': a.reward_weights,
+                                       'online-comparison': comparison_weights}
+    if reused_info is not None: manifest['reused_fixed'] = reused_info
     (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return dict(name=name, root=root, commands=commands, baseline=baseline, online=online,
                 manifest=manifest, states={row['arm']: 'pending' for row in commands})
@@ -100,7 +152,11 @@ def execute(contexts, a, status):
             ctx['states'][row['arm']] = 'submitted'
             future = pool.submit(run_one, (Path(row['run']), row['argv']), a.timeout)
             futures[future] = (ctx, row)
-        for ctx in contexts: submit(ctx, ctx['baseline'])
+        for ctx in contexts:
+            if ctx['baseline'] is None:
+                for row in ctx['commands']: submit(ctx, row)
+            else:
+                submit(ctx, ctx['baseline'])
         status()
         while futures:
             done, _ = wait(futures, return_when=FIRST_COMPLETED)
@@ -117,8 +173,8 @@ def execute(contexts, a, status):
                 ctx['states'][row['arm']] = 'complete' if passed else 'failed'
                 if row is ctx['baseline']:
                     if passed:
-                        pending = [ctx['online']] + [r for r in ctx['commands']
-                            if r is not ctx['baseline'] and r is not ctx['online']]
+                        pending = [r for r in ctx['commands'] if r is not ctx['baseline']]
+                        pending.sort(key=lambda r: not r['arm'].startswith('online'))
                         for item in pending: submit(ctx, item)
                     else:
                         for arm in ctx['states']:
@@ -142,6 +198,15 @@ def main():
     p.add_argument('--measurement-insts', type=int, default=100_000_000)
     p.add_argument('--step-accesses', type=int, default=5000)
     p.add_argument('--switch-warmup-accesses', type=int, default=1000)
+    p.add_argument('--gamma', type=float, default=.99)
+    p.add_argument('--exploration', type=float, default=.05)
+    p.add_argument('--reward-weights', type=float, nargs=4, default=[.35, .25, .20, .20],
+                   metavar=('FEC', 'L2', 'BW23', 'DRAM'))
+    p.add_argument('--comparison-weights', type=float, nargs=4,
+                   metavar=('FEC', 'L2', 'BW23', 'DRAM'),
+                   help='Run a second online reward against the same fresh fixed sweep')
+    p.add_argument('--reuse-fixed-experiment', type=Path,
+                   help='Reuse accepted fixed runs and reference; launch only online tasks')
     p.add_argument('--no-bandwidth-penalty', action='store_true',
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
@@ -150,6 +215,14 @@ def main():
         p.error('jobs must be 1..48; timeout must be positive')
     if not 0 <= a.switch_warmup_accesses < a.step_accesses:
         p.error('window must exceed its nonnegative switch warmup')
+    if not math.isfinite(a.gamma) or not 0 < a.gamma < 1:
+        p.error('gamma must be finite and between zero and one')
+    if not math.isfinite(a.exploration) or a.exploration < 0:
+        p.error('exploration must be finite and nonnegative')
+    for weights in (a.reward_weights, a.comparison_weights):
+        if weights is not None and (not all(math.isfinite(w) and w >= 0 for w in weights) or
+                not math.isclose(sum(weights), 1, rel_tol=0, abs_tol=1e-9)):
+            p.error('four finite nonnegative reward weights must sum to one')
     if a.out.exists(): p.error('refusing to reuse an output directory')
     rows = json.loads(a.reference_commands.read_text())
     candidates = {}
@@ -166,6 +239,11 @@ def main():
         if argv[argv.index('--pdip-e2dv-mapping') + 1] != 'bit-reverse':
             p.error(name + ': bit-reverse reference required')
     if not a.binary.is_file(): p.error('binary does not exist')
+    if a.reuse_fixed_experiment is not None:
+        a.reuse_fixed_experiment = a.reuse_fixed_experiment.resolve()
+        old_status = json.loads((a.reuse_fixed_experiment / 'status.json').read_text())
+        if old_status['completed'] != old_status['total'] or old_status['failed']:
+            p.error('reused fixed experiment must be complete and accepted')
     root = a.out.resolve(); root.mkdir(parents=True)
     (root / 'binary').mkdir()
     binary = root / 'binary/gem5.fast'

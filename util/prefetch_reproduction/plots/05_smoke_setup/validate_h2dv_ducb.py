@@ -25,6 +25,9 @@ def validate(run, reference_path, warmup=None, measurement=None):
     rows = list(csv.DictReader((run / 'h2dv-windows.csv').open()))
     has_cycles = bool(rows and 'cpu_cycles' in rows[0])
     bandwidth_penalty = cfg.get('bandwidth_penalty', True)
+    weights = cfg.get('reward_weights', [.35, .25, .20, .20])
+    assert len(weights) == 4 and all(math.isfinite(w) and w >= 0 for w in weights)
+    assert math.isclose(sum(weights), 1, abs_tol=1e-9)
     summary = json.loads((run / 'h2dv-summary.json').read_text())
     # Derive the recorded action space so historical 20-arm traces remain
     # independently replayable after the 15-arm full-line configuration.
@@ -90,7 +93,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
             if has_cycles:
                 assert r['cpu_cycles'] > 0
                 assert math.isclose(r['ipc'], r['instructions'] / r['cpu_cycles'], rel_tol=1e-12)
-            expected = reward(value, reference['metrics'], reference['mpki_scale'], bandwidth_penalty)
+            expected = reward(value, reference['metrics'], reference['mpki_scale'], bandwidth_penalty, weights)
             assert math.isclose(expected, r['reward'], abs_tol=1e-12)
             violation = any(value[j] > 1.05 * reference['metrics'][j] for j in (2, 3))
             assert bool(r['violation']) == violation
@@ -144,7 +147,8 @@ def validate(run, reference_path, warmup=None, measurement=None):
                 switched_windows=switched_windows, retained_windows=retained_windows,
                 excluded_accesses=excluded_accesses,
                 violations=violations, bandwidth_penalty=bandwidth_penalty,
-                per_window_ipc=has_cycles, best_arm=best,
+                per_window_ipc=has_cycles, reward_weights=weights, gamma=gamma,
+                exploration=c, step_accesses=step, best_arm=best,
                 best_sets=summary['arms'][best]['sets'], best_ways=summary['arms'][best]['ways'],
                 checks=['counter delta closure including tail', 'ROI stats instance',
                         'four-metric reward replay', 'single-discount DUCB replay',

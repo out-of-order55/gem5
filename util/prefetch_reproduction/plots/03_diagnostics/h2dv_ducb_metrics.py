@@ -84,12 +84,12 @@ def read_metrics(run, warmup=None, measurement=None):
                 config_sha256=digest(run / 'config.json'))
 
 
-def reward(value, reference, scale, bandwidth_penalty=True):
+def reward(value, reference, scale, bandwidth_penalty=True, weights=(.35, .25, .20, .20)):
     if bandwidth_penalty and (value[2] > 1.05 * reference[2] or
                               value[3] > 1.05 * reference[3]):
         return -1.0
     clip = lambda x: min(1, max(-1, x))
     bw = lambda j: clip(1 - value[j] / reference[j]) if reference[j] else 0
-    return (.35 * clip((reference[0] - value[0]) / scale[0]) +
-            .25 * clip((reference[1] - value[1]) / scale[1]) +
-            .20 * bw(2) + .20 * bw(3))
+    return clip(weights[0] * clip((reference[0] - value[0]) / scale[0]) +
+                weights[1] * clip((reference[1] - value[1]) / scale[1]) +
+                weights[2] * bw(2) + weights[3] * bw(3))

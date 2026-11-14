@@ -41,6 +41,7 @@ class H2dvBandit : public SimObject
     const bool autoStart, bandwidthPenalty;
     std::array<double, 4> reference;
     std::array<double, 2> scale;
+    std::array<double, 4> rewardWeights;
     // tick, demand accesses, finalized FECs, L2 misses, L2/L3 bytes,
     // system DRAM bytes, committed instructions, CPU cycles.
     using Snapshot = std::array<double, 8>;
