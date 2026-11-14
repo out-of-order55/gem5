@@ -2,6 +2,7 @@
 """Test global concurrency and per-workload reference admission without gem5."""
 from contextlib import redirect_stdout
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -17,6 +18,107 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_tuning_report_compares_common_fixed_target(self):
+        from analyze_h2dv_ducb import compare_variants
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            profiles = runner.tuning_profiles()
+            variants = {arm: policy['reward_weights'] for arm, policy in profiles.items()}
+            manifest = dict(workload='all', workloads=['test'], online_parameters=profiles)
+            for i, (arm, policy) in enumerate(profiles.items()):
+                out = root / arm / 'test'; out.mkdir(parents=True)
+                best = dict(configuration='S512W6', miss_only_reward=.8, fec_mpki=1,
+                            l2_mpki=2, l2_l3_GB_s=3, dram_GB_s=4, ipc=1.5)
+                selected = dict(best, configuration='S64W6', miss_only_reward=.4)
+                accepted = dict(learned_best_fixed_replay=selected, best_fixed_miss_only=best,
+                    learned_fixed_miss_only_rank=5, online=dict(ipc=1.1), total_windows=100,
+                    validation=dict(switched_windows=80, retained_windows=20, **policy))
+                (out / 'acceptance.json').write_text(json.dumps(accepted))
+                (out / 'metrics.csv').write_text('configuration,stats_sha256\nS512W6,same-best\nS64W6,same-selected\n')
+            compare_variants(root, manifest, variants)
+            import csv
+            with (root / 'selection-comparison.csv').open() as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(len(rows), 12)
+            self.assertTrue(all(r['best_miss_only_configuration'] == 'S512W6' and
+                                float(r['miss_only_reward_gap']) == .4 and
+                                int(r['selected_rank_by_miss_only']) == 5 for r in rows))
+            self.assertEqual(int(next(r for r in rows if r['variant'] == 'online-P2')['step_accesses']), 50000)
+            self.assertTrue((root / 'selection-comparison.png').is_file())
+            (root / 'online-P11/test/metrics.csv').write_text('configuration,stats_sha256\nS512W6,changed\n')
+            with self.assertRaisesRegex(AssertionError, 'identical fixed measurements'):
+                compare_variants(root, manifest, variants)
+
+    def test_complete_suite_forwards_each_policy(self):
+        expected = {
+            'P0': (20000, 1000, .995, .10, [.60, .40, 0, 0]),
+            'P1': (10000, 1000, .995, .10, [.60, .40, 0, 0]),
+            'P2': (50000, 1000, .995, .10, [.60, .40, 0, 0]),
+            'P3': (20000, 1000, .99, .10, [.60, .40, 0, 0]),
+            'P4': (20000, 1000, .999, .10, [.60, .40, 0, 0]),
+            'P5': (20000, 1000, .995, .05, [.60, .40, 0, 0]),
+            'P6': (20000, 1000, .995, .20, [.60, .40, 0, 0]),
+            'P7': (20000, 3000, .995, .10, [.60, .40, 0, 0]),
+            'P8': (20000, 1000, .995, .10, [.50, .50, 0, 0]),
+            'P9': (20000, 1000, .995, .10, [.70, .30, 0, 0]),
+            'P10': (20000, 1000, .995, .10, [.57, .38, .025, .025]),
+            'P11': (20000, 1000, .995, .10, [.54, .36, .05, .05]),
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / 'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            args = SimpleNamespace(warmup_insts=10_000_000, measurement_insts=100_000_000,
+                step_accesses=20000, switch_warmup_accesses=1000, gamma=.995, exploration=.10,
+                reward_weights=[.6, .4, 0, 0], no_bandwidth_penalty=True, jobs=48, timeout=72000,
+                tuning_suite='p0-p11', reference_commands=root / 'source.json')
+            context = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5', '--outdir=/old', 'config.py']), root, 'test', binary, {})
+            online = [r for r in context['commands'] if r['arm'].startswith('online')]
+            self.assertEqual([r['arm'] for r in online], ['online-' + k for k in expected])
+            self.assertEqual(len({r['run'] for r in online}), 12)
+            for row in online:
+                policy = expected[row['arm'].removeprefix('online-')]
+                argv = row['argv']
+                actual = tuple(float(argv[argv.index(flag) + 1]) for flag in
+                    ('--h2dv-ducb-step', '--h2dv-ducb-switch-warmup', '--h2dv-ducb-gamma', '--h2dv-ducb-c'))
+                self.assertEqual(actual, policy[:4])
+                index = argv.index('--h2dv-ducb-weights') + 1
+                self.assertEqual(list(map(float, argv[index:index + 4])), policy[4])
+                self.assertEqual(argv.count('--h2dv-ducb-only-db'), 1)
+                self.assertEqual(argv.count('--h2dv-ducb-no-bandwidth-penalty'), 1)
+                self.assertEqual(context['manifest']['online_parameters'][row['arm']]['reward_weights'], policy[4])
+
+    def test_full_matrix_uses_one_global_pool_and_runs_remaining_on_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            contexts = []
+            for i in range(11):
+                root = Path(directory) / str(i); root.mkdir()
+                commands = [dict(arm=arm, run=str(root / arm), argv=[str(i), arm])
+                            for arm in runner.tuning_profiles()]
+                contexts.append(dict(name=str(i), root=root, commands=commands, baseline=None,
+                                     states={r['arm']: 'pending' for r in commands}))
+            active = peak = 0
+            calls = set()
+            lock = threading.Lock()
+            def run_one(task, timeout):
+                nonlocal active, peak
+                with lock:
+                    active += 1; peak = max(peak, active); calls.add(tuple(task[1]))
+                time.sleep(.02)
+                with lock: active -= 1
+                self.assertEqual(timeout, 72000)
+                return dict(complete=task[1] != ['0', 'online-P2'])
+            with patch.object(runner, 'run_one', side_effect=run_one), \
+                    patch.object(runner, 'save_reference') as reference, redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    runner.execute(contexts, SimpleNamespace(jobs=48, timeout=72000), lambda: None)
+            reference.assert_not_called()
+            self.assertEqual(len(calls), 132)
+            self.assertGreater(peak, 1); self.assertLessEqual(peak, 48); self.assertEqual(active, 0)
+            states = [s for c in contexts for s in c['states'].values()]
+            self.assertEqual(states.count('failed'), 1); self.assertEqual(states.count('complete'), 131)
+
     def test_reused_reference_submits_only_online_tasks(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -70,6 +172,8 @@ class SchedulerTest(unittest.TestCase):
         for extra in (['--gamma', 'nan'], ['--gamma', '1'], ['--exploration', '-1'],
                       ['--reward-weights', '0', '0', '0', '0'],
                       ['--comparison-weights', '1', '1', '0', '0'],
+                      ['--tuning-suite', 'p0-p11'],
+                      ['--tuning-suite', 'p0-p11', '--reuse-fixed-experiment', 'unused', '--gamma', '.99'],
                       ['--reward-weights', '.6', '.4', '-.1', '.1']):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as directory:
                 out = Path(directory) / 'out'

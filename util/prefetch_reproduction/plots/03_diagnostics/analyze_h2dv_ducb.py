@@ -45,7 +45,14 @@ def compare_variants(out, manifest, variants):
                 selected_rank_by_miss_only=accepted['learned_fixed_miss_only_rank'],
                 selected_miss_only_reward=selected['miss_only_reward'],
                 best_miss_only_configuration=best['configuration'],
-                best_miss_only_reward=best['miss_only_reward'])
+                best_miss_only_reward=best['miss_only_reward'],
+                miss_only_reward_gap=best['miss_only_reward'] - selected['miss_only_reward'],
+                online_ipc=accepted['online']['ipc'],
+                switched_windows=accepted['validation']['switched_windows'],
+                retained_windows=accepted['validation']['retained_windows'],
+                total_windows=accepted['total_windows'])
+            for key in ('step_accesses', 'switch_warmup_accesses', 'gamma', 'exploration'):
+                row[key] = accepted['validation'][key]
             for key in ('fec_mpki', 'l2_mpki', 'l2_l3_GB_s', 'dram_GB_s', 'ipc'):
                 row['selected_fixed_' + key] = selected[key]
                 row['best_fixed_' + key] = best[key]
@@ -55,6 +62,27 @@ def compare_variants(out, manifest, variants):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     import numpy as np
+    if len(variants) > 4:
+        fig, axes = plt.subplots(1, 2, figsize=(18, 8), constrained_layout=True)
+        for ax, key, title in zip(axes,
+                ('selected_rank_by_miss_only', 'miss_only_reward_gap'),
+                ('Selected fixed rank (lower is better)', 'Gap to best fixed miss-only reward (lower is better)')):
+            values = np.array([[next(r[key] for r in rows if r['workload'] == name and r['variant'] == variant)
+                                for name in names] for variant in variants])
+            im = ax.imshow(values, aspect='auto', cmap='YlOrRd', vmin=1 if 'rank' in key else 0,
+                           vmax=15 if 'rank' in key else None)
+            ax.set_xticks(range(len(names)), [n.removeprefix('benchbase-').replace('.no_security_features', '')
+                                             for n in names], rotation=45, ha='right')
+            ax.set_yticks(range(len(variants)), [v.removeprefix('online-') for v in variants])
+            ax.set_title(title)
+            for i in range(len(variants)):
+                for j in range(len(names)):
+                    ax.text(j, i, f'{values[i,j]:.0f}' if 'rank' in key else f'{values[i,j]:.3f}',
+                            ha='center', va='center', fontsize=7)
+            fig.colorbar(im, ax=ax)
+        for extension in ('png', 'pdf'): fig.savefig(out / ('selection-comparison.' + extension), dpi=180)
+        plt.close(fig)
+        return
     fig, ax = plt.subplots(figsize=(14, 5), constrained_layout=True)
     width = .8 / len(variants)
     for i, variant in enumerate(variants):
@@ -119,6 +147,7 @@ def main():
     online_arm = a.online_arm or 'online'
     assert online_arm in variants
     manifest['reward_weights'] = variants[online_arm]
+    manifest.update(manifest.get('online_parameters', {}).get(online_arm, {}))
     if manifest['workload'] == 'all':
         # Each workload has its own reference and independent acceptance gates.
         # Do not publish cross-workload aggregates before every child passes.
@@ -201,6 +230,7 @@ def main():
     assert validation['gamma'] == manifest['gamma']
     assert validation['exploration'] == manifest['exploration']
     assert validation['step_accesses'] == manifest['step_accesses']
+    assert validation['switch_warmup_accesses'] == manifest.get('switch_warmup_accesses', 0)
     summary = read_summary(online_entry['run'])
     windows = read_windows(online_entry['run'])
     best_fixed = max((r for r in result if r['configuration'] != 'online'), key=lambda r: r['roi_reward'])

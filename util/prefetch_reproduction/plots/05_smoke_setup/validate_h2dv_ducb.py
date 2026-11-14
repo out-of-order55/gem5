@@ -220,6 +220,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
                 decision_state_rows=len(db_states) if db_states is not None else 0,
                 reward_weights=weights, gamma=gamma,
                 exploration=c, step_accesses=step, best_arm=best,
+                switch_warmup_accesses=switch_warmup,
                 best_sets=summary['arms'][best]['sets'], best_ways=summary['arms'][best]['ways'],
                 checks=['counter delta closure including tail', 'ROI stats instance',
                         'four-metric reward replay', 'single-discount DUCB replay',

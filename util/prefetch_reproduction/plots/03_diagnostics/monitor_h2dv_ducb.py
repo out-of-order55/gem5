@@ -83,6 +83,16 @@ def snapshot(root):
     lines += [f'{arm:<15} {state:<12} {pid}' for arm, state, pid in rows]
     lines += ['', f"Workload: {manifest['workload']} | "
               f"warmup {manifest['warmup_insts']:,} | ROI {manifest['measurement_insts']:,}"]
+    if manifest.get('tuning_suite'):
+        lines += ['', '参数组进度:']
+        for arm, policy in manifest['online_parameters'].items():
+            tasks = [r for r in commands if r['arm'] == arm]
+            passed = sum(bool((result := read_json(Path(r['run']) / 'exit-status.json')) and
+                              result.get('complete') and result.get('returncode') == 0) for r in tasks)
+            running = sum(bool(active.get(str(Path(r['run']).resolve()))) for r in tasks)
+            lines.append(f"{policy['label']}: 完成 {passed}/{len(tasks)} | 运行 {running} | "
+                         f"窗口 {policy['step_accesses']} 预热 {policy['switch_warmup_accesses']} "
+                         f"gamma {policy['gamma']} c {policy['exploration']} 权重 {policy['reward_weights']}")
     if online:
         trace = online / 'h2dv-windows.csv'
         if (online / 'h2dv.sqlite').exists() or trace.exists():
@@ -118,7 +128,7 @@ def snapshot(root):
                              '仍需独立验收，不等于固定配置全局最优。')
         elif str(online) in active:
             lines.append('在线运行处于 warmup 或初始化阶段，尚无 ROI 学习窗口。')
-    if manifest['workload'] == 'all':
+    if manifest['workload'] == 'all' or manifest.get('tuning_suite'):
         lines += ['', '各 workload 在线窗口进度（仅已结算窗口）:']
         for entry in commands:
             if not entry['arm'].startswith('online'): continue
@@ -132,10 +142,12 @@ def snapshot(root):
                 except (ValueError, TypeError, KeyError):
                     continue
                 count += 1; instructions += int(inst); last = row
-            state = status.get('arms', {}).get(entry['workload'] + '/' + entry['arm'], 'pending')
+            name = entry.get('workload', manifest['workload'])
+            label = name + '/' + entry['arm'] if manifest['workload'] == 'all' else entry['arm']
+            state = status.get('arms', {}).get(label, 'pending')
             detail = (f" | 最近 S{last['sets']}W{last['ways']} IPC={last.get('ipc', '未记录')}"
                       if last else '')
-            lines.append(f"{entry['workload']}/{entry['arm']}: {state} | 窗口 {count} | "
+            lines.append(f"{name}/{entry['arm']}: {state} | 窗口 {count} | "
                          f"指令 {instructions:,}/{manifest['measurement_insts']:,}{detail}")
     if complete == len(commands) and not active and not runners:
         lines.append('全部模拟已完成且无残留进程；结果分析/验收状态需另行检查。')

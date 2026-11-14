@@ -3,6 +3,7 @@
 
 Run a fixed S256W12 reference, then online DUCB and 14 other fixed geometries.
 An optional comparison reward adds one online run against the same fixed sweep.
+--tuning-suite p0-p11 runs the twelve agreed policies in one global job pool.
 --reuse-fixed-experiment uses accepted fixed results and launches online runs only.
 Only the measurement core changes geometry. Other cores retain S256W12.
 """
@@ -21,6 +22,41 @@ from run_pdip_e2dv_matrix import run_one, set_option, backing_bytes
 
 
 def now(): return datetime.now().astimezone().isoformat()
+
+
+def tuning_profiles():
+    """The agreed one-factor-at-a-time suite; these are twelve full policies."""
+    base = dict(step_accesses=20000, switch_warmup_accesses=1000,
+                gamma=.995, exploration=.10, reward_weights=[.60, .40, 0, 0],
+                bandwidth_penalty=False)
+    changes = [
+        ('P0', 'reference policy', {}),
+        ('P1', 'short window', dict(step_accesses=10000)),
+        ('P2', 'long window', dict(step_accesses=50000)),
+        ('P3', 'fast discount', dict(gamma=.99)),
+        ('P4', 'slow discount', dict(gamma=.999)),
+        ('P5', 'less exploration', dict(exploration=.05)),
+        ('P6', 'more exploration', dict(exploration=.20)),
+        ('P7', 'long switch warmup', dict(switch_warmup_accesses=3000)),
+        ('P8', 'equal miss weights', dict(reward_weights=[.50, .50, 0, 0])),
+        ('P9', 'higher FEC weight', dict(reward_weights=[.70, .30, 0, 0])),
+        ('P10', 'five percent bandwidth weight', dict(reward_weights=[.57, .38, .025, .025])),
+        ('P11', 'ten percent bandwidth weight', dict(reward_weights=[.54, .36, .05, .05])),
+    ]
+    return {'online-' + label: dict(deepcopy(base), **change, label=label, description=description)
+            for label, description, change in changes}
+
+
+def online_profiles(a):
+    if getattr(a, 'tuning_suite', None):
+        return tuning_profiles()
+    base = dict(step_accesses=a.step_accesses, switch_warmup_accesses=a.switch_warmup_accesses,
+                gamma=a.gamma, exploration=a.exploration, reward_weights=a.reward_weights,
+                bandwidth_penalty=not a.no_bandwidth_penalty)
+    profiles = {'online': base}
+    if getattr(a, 'comparison_weights', None) is not None:
+        profiles['online-comparison'] = dict(base, reward_weights=a.comparison_weights)
+    return profiles
 
 
 def prepare(a, candidate, root, name, shared_binary, common):
@@ -57,16 +93,23 @@ def prepare(a, candidate, root, name, shared_binary, common):
     online = dict(arm='online', run=str(run), argv=cmd)
     if a.no_bandwidth_penalty:
         cmd.append('--h2dv-ducb-no-bandwidth-penalty')
-    commands.append(online)
-    comparison_weights = getattr(a, 'comparison_weights', None)
-    if comparison_weights is not None:
-        comparison = deepcopy(online)
-        comparison['arm'] = 'online-comparison'
-        comparison['run'] = str(root / 'online-comparison' / name / Path(candidate['run']).name)
-        comparison['argv'][1] = '--outdir=' + comparison['run']
-        index = comparison['argv'].index('--h2dv-ducb-weights') + 1
-        comparison['argv'][index:index + 4] = [str(w) for w in comparison_weights]
-        commands.append(comparison)
+    profiles = online_profiles(a)
+    for arm, policy in profiles.items():
+        variant = deepcopy(online)
+        variant['arm'] = arm
+        variant['run'] = str(root / arm / name / Path(candidate['run']).name)
+        variant['argv'][1] = '--outdir=' + variant['run']
+        for flag, key in (('--h2dv-ducb-step', 'step_accesses'),
+                          ('--h2dv-ducb-switch-warmup', 'switch_warmup_accesses'),
+                          ('--h2dv-ducb-gamma', 'gamma'), ('--h2dv-ducb-c', 'exploration')):
+            set_option(variant['argv'], flag, policy[key])
+        index = variant['argv'].index('--h2dv-ducb-weights') + 1
+        variant['argv'][index:index + 4] = [str(w) for w in policy['reward_weights']]
+        penalty_flag = '--h2dv-ducb-no-bandwidth-penalty'
+        if penalty_flag in variant['argv']: variant['argv'].remove(penalty_flag)
+        if not policy['bandwidth_penalty']: variant['argv'].append(penalty_flag)
+        commands.append(variant)
+    online = next(row for row in commands if row['arm'] == next(iter(profiles)))
     reused = getattr(a, 'reuse_fixed_experiment', None)
     reused_info = None
     if reused is not None:
@@ -114,9 +157,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     trace_format='sqlite', trace_file='h2dv.sqlite', only_h2dv_db=True,
                     bandwidth_penalty=not a.no_bandwidth_penalty,
                     arithmetic_model='zero simulated-cycle; existing reconfiguration costs retained')
-    if comparison_weights is not None:
-        manifest['online_variants'] = {'online': a.reward_weights,
-                                       'online-comparison': comparison_weights}
+    manifest['online_variants'] = {arm: policy['reward_weights'] for arm, policy in profiles.items()}
+    manifest['online_parameters'] = profiles
+    if getattr(a, 'tuning_suite', None): manifest['tuning_suite'] = a.tuning_suite
     if reused_info is not None: manifest['reused_fixed'] = reused_info
     (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return dict(name=name, root=root, commands=commands, baseline=baseline, online=online,
@@ -207,12 +250,24 @@ def main():
     p.add_argument('--comparison-weights', type=float, nargs=4,
                    metavar=('FEC', 'L2', 'BW23', 'DRAM'),
                    help='Run a second online reward against the same fresh fixed sweep')
+    p.add_argument('--tuning-suite', choices=['p0-p11'],
+                   help='Run all twelve agreed policies; requires fixed-result reuse; hard penalty off')
     p.add_argument('--reuse-fixed-experiment', type=Path,
                    help='Reuse accepted fixed runs and reference; launch only online tasks')
     p.add_argument('--no-bandwidth-penalty', action='store_true',
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.tuning_suite:
+        if a.reuse_fixed_experiment is None:
+            p.error('the tuning suite requires --reuse-fixed-experiment; no fixed runs will be launched')
+        scalar_options = ('--step-accesses', '--switch-warmup-accesses', '--gamma',
+                          '--exploration', '--reward-weights', '--comparison-weights')
+        if any(arg.split('=', 1)[0] in scalar_options for arg in sys.argv[1:]):
+            p.error('the named tuning suite defines all policy parameters; omit individual policy options')
+        for key, value in tuning_profiles()['online-P0'].items():
+            if key not in ('bandwidth_penalty', 'label', 'description'): setattr(a, key, value)
+        a.no_bandwidth_penalty = True
     if not 1 <= a.jobs <= 48 or a.timeout < 1:
         p.error('jobs must be 1..48; timeout must be positive')
     if not 0 <= a.switch_warmup_accesses < a.step_accesses:
