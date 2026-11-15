@@ -21,7 +21,8 @@ const std::string WindowColumns =
     "excluded_instructions INTEGER,cpu_cycles INTEGER,ipc REAL,excluded_cpu_cycles INTEGER,"
     "fec_improvement REAL,l2_improvement REAL,bw23_improvement REAL,dram_improvement REAL,"
     "fec_contribution REAL,l2_contribution REAL,bw23_contribution REAL,dram_contribution REAL,"
-    "objective_reward REAL,hard_penalty INTEGER";
+    "objective_reward REAL,hard_penalty INTEGER,ipc_improvement REAL,"
+    "bandwidth_deduction REAL,bw23_violation INTEGER,dram_violation INTEGER";
 
 std::string
 placeholders(unsigned count)
@@ -65,11 +66,11 @@ H2dvTrace::H2dvTrace(const std::string &path)
         "CREATE VIEW decisions AS SELECT *, CASE WHEN valid=0 THEN 'invalid-retain' "
         "WHEN EXISTS(SELECT 1 FROM arm_states a WHERE a.window=w.window AND a.untried=1) "
         "THEN 'initialization' ELSE 'ucb' END AS selection_reason FROM windows w; COMMIT;");
-    check(sqlite3_prepare_v2(db, ("INSERT INTO windows VALUES(" + placeholders(42) + ")").c_str(),
+    check(sqlite3_prepare_v2(db, ("INSERT INTO windows VALUES(" + placeholders(46) + ")").c_str(),
                             -1, &windowInsert, nullptr));
     check(sqlite3_prepare_v2(db, ("INSERT INTO arm_states VALUES(" + placeholders(16) + ")").c_str(),
                             -1, &armInsert, nullptr));
-    metadata("schema_version", "1");
+    metadata("schema_version", "2");
     metadata("arm_state_timing", "before observation update and after update, before applying next arm");
     metadata("untried_ucb", "NULL; untried arms use ascending-index initialization before UCB");
     metadata("units", "MPKI per 1000 committed instructions; bandwidth bytes/tick; IPC instructions/CPU cycles");
@@ -119,7 +120,7 @@ H2dvTrace::window(const std::vector<double> &values,
                   const H2dvDucb &before, const H2dvDucb &after,
                   unsigned next, bool valid)
 {
-    if (values.size() != 42 || bool(values[17]) != valid || values[22] != next)
+    if (values.size() != 46 || bool(values[17]) != valid || values[22] != next)
         throw std::runtime_error("Invalid H2DV SQLite window");
     sql("BEGIN IMMEDIATE");
     insert(windowInsert, values);

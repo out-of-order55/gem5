@@ -93,3 +93,11 @@ def reward(value, reference, scale, bandwidth_penalty=True, weights=(.35, .25, .
     return clip(weights[0] * clip((reference[0] - value[0]) / scale[0]) +
                 weights[1] * clip((reference[1] - value[1]) / scale[1]) +
                 weights[2] * bw(2) + weights[3] * bw(3))
+
+
+def ipc_reward(ipc, reference_ipc, value, reference, penalty=.05):
+    if not (math.isfinite(ipc) and ipc >= 0 and math.isfinite(reference_ipc) and
+            reference_ipc > 0 and math.isfinite(penalty) and penalty >= 0):
+        raise ValueError('invalid IPC objective parameters')
+    violation = any(value[j] > 1.05 * reference[j] for j in (2, 3))
+    return min(1, max(-1, ipc / reference_ipc - 1 - (penalty if violation else 0)))

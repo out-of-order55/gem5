@@ -231,6 +231,8 @@ def attach_h2dv_bandit(board):
     if args.stats_window_insts:
         raise ValueError("H2DV DUCB uses snapshots; external window resets are unsupported")
     reference = json.loads(Path(args.h2dv_ducb_reference).read_text())
+    if args.h2dv_ducb_reward_mode == "ipc" and args.h2dv_ducb_no_bandwidth_penalty:
+        raise ValueError("IPC mode uses --h2dv-ducb-ipc-bandwidth-penalty 0 to disable deduction")
     h2dv_bandit = H2dvBandit(
         pdip=board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1],
         l2=board.cache_hierarchy.l2caches[MEASUREMENT_CORE],
@@ -242,7 +244,10 @@ def attach_h2dv_bandit(board):
         reward_weights=args.h2dv_ducb_weights,
         step_accesses=args.h2dv_ducb_step,
         switch_warmup_accesses=args.h2dv_ducb_switch_warmup,
-        bandwidth_penalty=not args.h2dv_ducb_no_bandwidth_penalty,
+        bandwidth_penalty=args.h2dv_ducb_reward_mode == "mpki" and not args.h2dv_ducb_no_bandwidth_penalty,
+        reward_mode=args.h2dv_ducb_reward_mode,
+        reference_ipc=reference["raw"]["ipc"] if args.h2dv_ducb_reward_mode == "ipc" else 0,
+        ipc_bandwidth_penalty=args.h2dv_ducb_ipc_bandwidth_penalty,
         auto_start=bool(args.test_insts),
     )
     board.h2dv_bandit = h2dv_bandit

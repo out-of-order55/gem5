@@ -371,6 +371,9 @@ parser.add_argument("--h2dv-ducb-weights", type=float, nargs=4,
                     help="Four nonnegative reward weights summing to one.")
 parser.add_argument("--h2dv-ducb-no-bandwidth-penalty", action="store_true",
                     help="Disable the 105% bandwidth hard penalty; retain weighted reward.")
+parser.add_argument("--h2dv-ducb-reward-mode", choices=["mpki", "ipc"], default="mpki")
+parser.add_argument("--h2dv-ducb-ipc-bandwidth-penalty", type=float, default=0.05,
+                    help="IPC objective: deduct once if either link exceeds 105%; 0 disables deduction.")
 parser.add_argument("--h2dv-fixed-sets", type=int, default=None,
                     help="Fixed measurement-core geometry for matched DUCB validation.")
 parser.add_argument("--h2dv-fixed-ways", type=int, default=None)

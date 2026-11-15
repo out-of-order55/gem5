@@ -52,6 +52,33 @@ int main()
     assert(std::abs(H2dvDucb::reward({5, 10, 90, 45}, ref, scale, false, withBw) - .46) < 1e-12);
     assert(std::abs(H2dvDucb::reward({5, 10, 300, 150}, ref, scale, false, withBw) - .35) < 1e-12);
     assert(H2dvDucb::reward({5, 10, 300, 150}, ref, scale, true, noBw) == -1);
+    const auto ipc = [&](double value, double bw23, double dram, double penalty=.05) {
+        return H2dvDucb::ipcReward(value, 2, {0, 0, bw23, dram}, ref, penalty);
+    };
+    assert(ipc(2, 100, 50) == 0);
+    assert(ipc(2, 0, 0) == 0); // no bandwidth bonus
+    assert(std::abs(ipc(2.2, 105, 52.5) - .1) < 1e-12); // equality allowed
+    assert(std::abs(ipc(2.2, 105.001, 0) - .05) < 1e-12);
+    assert(std::abs(ipc(2.2, 0, 52.501) - .05) < 1e-12);
+    assert(std::abs(ipc(2.2, 200, 100) - .05) < 1e-12); // deduct once
+    assert(std::abs(ipc(1.8, 200, 100) + .15) < 1e-12); // IPC loss also penalized
+    assert(std::abs(ipc(2.2, 200, 100, 0) - .1) < 1e-12); // I12
+    assert(std::abs(ipc(4.04, 200, 100) - .97) < 1e-12); // clip AFTER penalty
+    assert(ipc(0, 200, 100) == -1 && ipc(6, 0, 0) == 1);
+    assert(H2dvDucb::ipcReward(2, 2, {0,0,0,0}, {0,0,0,0}, .05) == 0);
+    assert(H2dvDucb::ipcReward(2, 2, {0,0,0,1}, {0,0,0,0}, .05) == -.05);
+    for (auto bad : {0., -1., INFINITY * 1., NAN * 1.}) {
+        bool rejected = false;
+        try { H2dvDucb::ipcReward(2, bad, ref, ref, .05); }
+        catch (const std::invalid_argument &) { rejected = true; }
+        assert(rejected);
+    }
+    for (auto bad : {-1., INFINITY * 1., NAN * 1.}) {
+        bool rejected = false;
+        try { ipc(2, 100, 50, bad); }
+        catch (const std::invalid_argument &) { rejected = true; }
+        assert(rejected);
+    }
     H2dvDucb phase(.99, .05);
     for (unsigned i = 0; i < H2dvDucb::Arms; ++i) {
         assert(phase.select() == i);

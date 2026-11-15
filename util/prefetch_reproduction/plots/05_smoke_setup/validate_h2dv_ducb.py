@@ -25,6 +25,17 @@ def validate(run, reference_path, warmup=None, measurement=None):
     rows = read_windows(run)
     has_cycles = bool(rows and 'cpu_cycles' in rows[0])
     bandwidth_penalty = cfg.get('bandwidth_penalty', True)
+    mode = cfg.get('reward_mode', 'mpki')
+    ipc_penalty = cfg.get('ipc_bandwidth_penalty', .05)
+    assert mode in ('mpki', 'ipc')
+    assert math.isfinite(ipc_penalty) and ipc_penalty >= 0
+    if mode == 'ipc':
+        reference_ipc = reference['raw']['instructions'] / reference['raw']['cpu_cycles']
+        assert math.isfinite(reference_ipc) and reference_ipc > 0 and not bandwidth_penalty
+        assert math.isclose(reference['raw']['ipc'], reference_ipc, rel_tol=1e-12)
+        assert cfg['reference_ipc'] == reference['raw']['ipc']
+    else:
+        reference_ipc = 0
     weights = cfg.get('reward_weights', [.35, .25, .20, .20])
     assert len(weights) == 4 and all(math.isfinite(w) and w >= 0 for w in weights)
     assert math.isclose(sum(weights), 1, abs_tol=1e-9)
@@ -45,6 +56,12 @@ def validate(run, reference_path, warmup=None, measurement=None):
             assert json.loads(metadata['step_switch_warmup']) == [step, switch_warmup]
             assert json.loads(metadata['mpki_scale']) == reference['mpki_scale']
             assert json.loads(metadata['bandwidth_penalty']) == bandwidth_penalty
+            if metadata['schema_version'] == '2':
+                assert metadata['reward_mode'] == mode
+                assert json.loads(metadata['reference_ipc']) == [cfg['reference_ipc']]
+                assert json.loads(metadata['ipc_bandwidth_penalty']) == [ipc_penalty]
+            else:
+                assert metadata['schema_version'] == '1' and mode == 'mpki'
             reasons = [r[0] for r in conn.execute('SELECT selection_reason FROM decisions ORDER BY window')]
         if cfg.get('path'):
             assert metadata['cpu_cycles_stat'] == cfg['cpu_path'] + '.numCycles'
@@ -126,9 +143,15 @@ def validate(run, reference_path, warmup=None, measurement=None):
             if has_cycles:
                 assert r['cpu_cycles'] > 0
                 assert math.isclose(r['ipc'], r['instructions'] / r['cpu_cycles'], rel_tol=1e-12)
-            expected = reward(value, reference['metrics'], reference['mpki_scale'], bandwidth_penalty, weights)
-            assert math.isclose(expected, r['reward'], abs_tol=1e-12)
             violation = any(value[j] > 1.05 * reference['metrics'][j] for j in (2, 3))
+            if mode == 'ipc':
+                # Independent raw-counter replay: clip only after subtracting
+                # the once-per-window deduction, even when both links violate.
+                gain = (r['instructions'] / r['cpu_cycles']) / reference_ipc - 1
+                expected = min(1, max(-1, gain - (ipc_penalty if violation else 0)))
+            else:
+                expected = reward(value, reference['metrics'], reference['mpki_scale'], bandwidth_penalty, weights)
+            assert math.isclose(expected, r['reward'], abs_tol=1e-12)
             assert bool(r['violation']) == violation
             violations += violation
             count = [gamma * n for n in count]
@@ -152,9 +175,16 @@ def validate(run, reference_path, warmup=None, measurement=None):
                            for j in (2, 3)]) if r['valid'] else [0.] * 4
             for j, key in enumerate(('fec', 'l2', 'bw23', 'dram')):
                 assert math.isclose(r[key + '_improvement'], components[j], abs_tol=1e-12)
-                assert math.isclose(r[key + '_contribution'], weights[j] * components[j], abs_tol=1e-12)
-            assert math.isclose(r['objective_reward'], clip(sum(w * x for w, x in zip(weights, components))), abs_tol=1e-12)
+                assert math.isclose(r[key + '_contribution'], 0 if mode == 'ipc' else weights[j] * components[j], abs_tol=1e-12)
+            objective = (r['instructions'] / r['cpu_cycles'] / reference_ipc - 1
+                         if r['valid'] else 0) if mode == 'ipc' else sum(w * x for w, x in zip(weights, components))
+            assert math.isclose(r['objective_reward'], clip(objective), abs_tol=1e-12)
             assert bool(r['hard_penalty']) == bool(r['valid'] and bandwidth_penalty and r['violation'])
+            if 'ipc_improvement' in r:
+                assert math.isclose(r['ipc_improvement'], objective if mode == 'ipc' else 0, abs_tol=1e-12)
+                assert r['bandwidth_deduction'] == (ipc_penalty if mode == 'ipc' and r['valid'] and r['violation'] else 0)
+                for j, key in ((2, 'bw23_violation'), (3, 'dram_violation')):
+                    assert bool(r[key]) == bool(r['valid'] and value[j] > 1.05 * reference['metrics'][j])
             assert reasons[index - 1] == ('invalid-retain' if not r['valid'] else
                                           'initialization' if 0 in samples else 'ucb')
             states = db_states[(index - 1) * arms:index * arms]
@@ -216,6 +246,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
                 switched_windows=switched_windows, retained_windows=retained_windows,
                 excluded_accesses=excluded_accesses,
                 violations=violations, bandwidth_penalty=bandwidth_penalty,
+                reward_mode=mode, reference_ipc=reference_ipc, ipc_bandwidth_penalty=ipc_penalty,
                 per_window_ipc=has_cycles, sqlite_trace=db_states is not None,
                 decision_state_rows=len(db_states) if db_states is not None else 0,
                 reward_weights=weights, gamma=gamma,
@@ -223,7 +254,8 @@ def validate(run, reference_path, warmup=None, measurement=None):
                 switch_warmup_accesses=switch_warmup,
                 best_sets=summary['arms'][best]['sets'], best_ways=summary['arms'][best]['ways'],
                 checks=['counter delta closure including tail', 'ROI stats instance',
-                        'four-metric reward replay', 'single-discount DUCB replay',
+                        ('IPC gain and once-per-window bandwidth deduction replay'
+                         if mode == 'ipc' else 'four-metric reward replay'), 'single-discount DUCB replay',
                         'active geometry', 'metadata lifecycle', 'DRAM burst bytes'] +
                        (['SQLite integrity and foreign keys', '15 arm states per window',
                          'before/after counts and means replay', 'UCB and initialization selection replay',

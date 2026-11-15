@@ -70,6 +70,20 @@ class H2dvDucb
 
     static double clip(double x) { return std::clamp(x, -1.0, 1.0); }
 
+    static double ipcReward(double ipc, double referenceIpc,
+                            const std::array<double, 4> &value,
+                            const std::array<double, 4> &reference,
+                            double penalty)
+    {
+        if (!std::isfinite(ipc) || ipc < 0 || !std::isfinite(referenceIpc) ||
+            referenceIpc <= 0 || !std::isfinite(penalty) || penalty < 0)
+            throw std::invalid_argument("Invalid H2DV IPC reward parameters");
+        const bool violation = value[2] > reference[2] * 1.05 ||
+                               value[3] > reference[3] * 1.05;
+        // Penalize either or both links once. No bandwidth saving bonus.
+        return clip(ipc / referenceIpc - 1 - (violation ? penalty : 0));
+    }
+
     static bool validWeights(const std::array<double, 4> &weights)
     {
         double sum = 0;

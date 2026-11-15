@@ -92,7 +92,9 @@ def snapshot(root):
             running = sum(bool(active.get(str(Path(r['run']).resolve()))) for r in tasks)
             lines.append(f"{policy['label']}: 完成 {passed}/{len(tasks)} | 运行 {running} | "
                          f"窗口 {policy['step_accesses']} 预热 {policy['switch_warmup_accesses']} "
-                         f"gamma {policy['gamma']} c {policy['exploration']} 权重 {policy['reward_weights']}")
+                         f"gamma {policy['gamma']} c {policy['exploration']} " +
+                         (f"IPC 奖励，带宽超限扣分 {policy['ipc_bandwidth_penalty']}"
+                          if policy.get('reward_mode') == 'ipc' else f"权重 {policy['reward_weights']}"))
     if online:
         trace = online / 'h2dv-windows.csv'
         if (online / 'h2dv.sqlite').exists() or trace.exists():

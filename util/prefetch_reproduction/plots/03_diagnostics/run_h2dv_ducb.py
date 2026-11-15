@@ -4,6 +4,7 @@
 Run a fixed S256W12 reference, then online DUCB and 14 other fixed geometries.
 An optional comparison reward adds one online run against the same fixed sweep.
 --tuning-suite p0-p11 runs the twelve agreed policies in one global job pool.
+--tuning-suite ipc-i0-i12 runs the thirteen IPC/threshold-penalty policies.
 --reuse-fixed-experiment uses accepted fixed results and launches online runs only.
 Only the measurement core changes geometry. Other cores retain S256W12.
 """
@@ -24,8 +25,31 @@ from run_pdip_e2dv_matrix import run_one, set_option, backing_bytes
 def now(): return datetime.now().astimezone().isoformat()
 
 
-def tuning_profiles():
-    """The agreed one-factor-at-a-time suite; these are twelve full policies."""
+def tuning_profiles(suite='p0-p11'):
+    """Named full policies; each suite varies one parameter from its base."""
+    if suite == 'ipc-i0-i12':
+        base = dict(step_accesses=50000, switch_warmup_accesses=1000,
+                    gamma=.995, exploration=.010, reward_mode='ipc',
+                    ipc_bandwidth_penalty=.05, bandwidth_penalty=False,
+                    reward_weights=[.60, .40, 0, 0]) # unused compatibility field
+        changes = [
+            ('I0', 'IPC reference policy', {}),
+            ('I1', '10k window', dict(step_accesses=10000)),
+            ('I2', '20k window', dict(step_accesses=20000)),
+            ('I3', '100k window', dict(step_accesses=100000)),
+            ('I4', 'long switch warmup', dict(switch_warmup_accesses=3000)),
+            ('I5', 'fast discount', dict(gamma=.990)),
+            ('I6', 'slow discount', dict(gamma=.999)),
+            ('I7', 'c .005', dict(exploration=.005)),
+            ('I8', 'c .020', dict(exploration=.020)),
+            ('I9', 'c .050', dict(exploration=.050)),
+            ('I10', 'deduct .02', dict(ipc_bandwidth_penalty=.02)),
+            ('I11', 'deduct .10', dict(ipc_bandwidth_penalty=.10)),
+            ('I12', 'no bandwidth deduction', dict(ipc_bandwidth_penalty=0)),
+        ]
+        return {'online-' + label: dict(deepcopy(base), **change, label=label, description=description)
+                for label, description, change in changes}
+    if suite != 'p0-p11': raise ValueError('unknown tuning suite: ' + suite)
     base = dict(step_accesses=20000, switch_warmup_accesses=1000,
                 gamma=.995, exploration=.10, reward_weights=[.60, .40, 0, 0],
                 bandwidth_penalty=False)
@@ -49,10 +73,12 @@ def tuning_profiles():
 
 def online_profiles(a):
     if getattr(a, 'tuning_suite', None):
-        return tuning_profiles()
+        return tuning_profiles(a.tuning_suite)
     base = dict(step_accesses=a.step_accesses, switch_warmup_accesses=a.switch_warmup_accesses,
                 gamma=a.gamma, exploration=a.exploration, reward_weights=a.reward_weights,
-                bandwidth_penalty=not a.no_bandwidth_penalty)
+                bandwidth_penalty=getattr(a, 'reward_mode', 'mpki') == 'mpki' and not a.no_bandwidth_penalty,
+                reward_mode=getattr(a, 'reward_mode', 'mpki'),
+                ipc_bandwidth_penalty=getattr(a, 'ipc_bandwidth_penalty', .05))
     profiles = {'online': base}
     if getattr(a, 'comparison_weights', None) is not None:
         profiles['online-comparison'] = dict(base, reward_weights=a.comparison_weights)
@@ -107,7 +133,10 @@ def prepare(a, candidate, root, name, shared_binary, common):
         variant['argv'][index:index + 4] = [str(w) for w in policy['reward_weights']]
         penalty_flag = '--h2dv-ducb-no-bandwidth-penalty'
         if penalty_flag in variant['argv']: variant['argv'].remove(penalty_flag)
-        if not policy['bandwidth_penalty']: variant['argv'].append(penalty_flag)
+        if policy.get('reward_mode', 'mpki') == 'mpki' and not policy['bandwidth_penalty']:
+            variant['argv'].append(penalty_flag)
+        set_option(variant['argv'], '--h2dv-ducb-reward-mode', policy.get('reward_mode', 'mpki'))
+        set_option(variant['argv'], '--h2dv-ducb-ipc-bandwidth-penalty', policy.get('ipc_bandwidth_penalty', .05))
         commands.append(variant)
     online = next(row for row in commands if row['arm'] == next(iter(profiles)))
     reused = getattr(a, 'reuse_fixed_experiment', None)
@@ -159,6 +188,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     arithmetic_model='zero simulated-cycle; existing reconfiguration costs retained')
     manifest['online_variants'] = {arm: policy['reward_weights'] for arm, policy in profiles.items()}
     manifest['online_parameters'] = profiles
+    manifest.update(reward_mode=getattr(a, 'reward_mode', 'mpki'),
+                    ipc_bandwidth_penalty=getattr(a, 'ipc_bandwidth_penalty', .05),
+                    bandwidth_penalty=next(iter(profiles.values()))['bandwidth_penalty'])
     if getattr(a, 'tuning_suite', None): manifest['tuning_suite'] = a.tuning_suite
     if reused_info is not None: manifest['reused_fixed'] = reused_info
     (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
@@ -250,8 +282,11 @@ def main():
     p.add_argument('--comparison-weights', type=float, nargs=4,
                    metavar=('FEC', 'L2', 'BW23', 'DRAM'),
                    help='Run a second online reward against the same fresh fixed sweep')
-    p.add_argument('--tuning-suite', choices=['p0-p11'],
-                   help='Run all twelve agreed policies; requires fixed-result reuse; hard penalty off')
+    p.add_argument('--tuning-suite', choices=['p0-p11', 'ipc-i0-i12'],
+                   help='Named policy suite; requires fixed-result reuse; legacy hard penalty off')
+    p.add_argument('--reward-mode', choices=['mpki', 'ipc'], default='mpki')
+    p.add_argument('--ipc-bandwidth-penalty', type=float, default=.05,
+                   help='Deduct once if either bandwidth exceeds 105% in IPC mode; zero disables deduction')
     p.add_argument('--reuse-fixed-experiment', type=Path,
                    help='Reuse accepted fixed runs and reference; launch only online tasks')
     p.add_argument('--no-bandwidth-penalty', action='store_true',
@@ -262,12 +297,21 @@ def main():
         if a.reuse_fixed_experiment is None:
             p.error('the tuning suite requires --reuse-fixed-experiment; no fixed runs will be launched')
         scalar_options = ('--step-accesses', '--switch-warmup-accesses', '--gamma',
-                          '--exploration', '--reward-weights', '--comparison-weights')
+                          '--exploration', '--reward-weights', '--comparison-weights',
+                          '--reward-mode', '--ipc-bandwidth-penalty')
         if any(arg.split('=', 1)[0] in scalar_options for arg in sys.argv[1:]):
             p.error('the named tuning suite defines all policy parameters; omit individual policy options')
-        for key, value in tuning_profiles()['online-P0'].items():
+        if a.tuning_suite == 'ipc-i0-i12' and a.no_bandwidth_penalty:
+            p.error('IPC suite includes I12 with zero deduction; omit the legacy --no-bandwidth-penalty')
+        for key, value in next(iter(tuning_profiles(a.tuning_suite).values())).items():
             if key not in ('bandwidth_penalty', 'label', 'description'): setattr(a, key, value)
         a.no_bandwidth_penalty = True
+    elif a.reward_mode == 'ipc':
+        forbidden = ('--reward-weights', '--comparison-weights', '--no-bandwidth-penalty')
+        if any(arg.split('=', 1)[0] in forbidden for arg in sys.argv[1:]):
+            p.error('IPC mode uses only IPC and --ipc-bandwidth-penalty; omit legacy reward options')
+    if not math.isfinite(a.ipc_bandwidth_penalty) or a.ipc_bandwidth_penalty < 0:
+        p.error('IPC bandwidth penalty must be finite and nonnegative')
     if not 1 <= a.jobs <= 48 or a.timeout < 1:
         p.error('jobs must be 1..48; timeout must be positive')
     if not 0 <= a.switch_warmup_accesses < a.step_accesses:

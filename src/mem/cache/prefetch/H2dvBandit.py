@@ -21,6 +21,9 @@ class H2dvBandit(SimObject):
     reward_weights = VectorParam.Float([0.35, 0.25, 0.20, 0.20],
         "Nonnegative FEC, L2, L2/L3 and DRAM reward weights summing to one")
     bandwidth_penalty = Param.Bool(True, "Force reward to -1 above 105% bandwidth")
+    reward_mode = Param.String("mpki", "Reward objective: mpki or ipc")
+    reference_ipc = Param.Float(0, "Fixed S256W12 committed instructions / CPU cycles")
+    ipc_bandwidth_penalty = Param.Float(0.05, "IPC reward deduction once if either bandwidth exceeds 105%; zero disables deduction")
     step_accesses = Param.Unsigned(5000, "Post-commit L2 accesses per window, including warmup")
     switch_warmup_accesses = Param.Unsigned(1000, "Post-switch accesses excluded from reward")
     auto_start = Param.Bool(False, "Start at startup for short smoke tests")

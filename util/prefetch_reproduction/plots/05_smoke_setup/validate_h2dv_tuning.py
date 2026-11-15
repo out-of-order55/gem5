@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Short real-workload validation of all twelve DUCB policies; no fixed runs."""
+"""Short real-workload validation of a named DUCB suite; no fixed runs."""
 import argparse
 from datetime import datetime
 import json
@@ -26,6 +26,7 @@ def main():
     p.add_argument('--jobs', type=int, default=12)
     p.add_argument('--timeout', type=int, default=3600)
     p.add_argument('--measurement-insts', type=int, default=12_000_000)
+    p.add_argument('--tuning-suite', choices=['p0-p11', 'ipc-i0-i12'], default='p0-p11')
     a = p.parse_args()
     if not 1 <= a.jobs <= 48 or a.timeout <= 0: p.error('jobs 1..48 and positive timeout required')
     root = a.out.resolve()
@@ -37,13 +38,17 @@ def main():
     binary.parent.mkdir(); shutil.copy2(a.binary, binary)
     options = SimpleNamespace(warmup_insts=100_000, measurement_insts=a.measurement_insts,
         step_accesses=20000, switch_warmup_accesses=1000, gamma=.995, exploration=.10,
-        reward_weights=[.60, .40, 0, 0], no_bandwidth_penalty=True, tuning_suite='p0-p11',
+        reward_weights=[.60, .40, 0, 0], no_bandwidth_penalty=True, tuning_suite=a.tuning_suite,
         jobs=a.jobs, timeout=a.timeout, reference_commands=a.reference_commands)
+    profiles = tuning_profiles(a.tuning_suite)
+    for key, value in next(iter(profiles.values())).items():
+        if key not in ('bandwidth_penalty', 'label', 'description'): setattr(options, key, value)
     context = prepare(options, candidate, root, a.workload, binary, dict(binary_sha256=digest(binary)))
     context['commands'] = [r for r in context['commands'] if r['arm'].startswith('online-')]
     context['baseline'] = None
     context['states'] = {r['arm']: 'pending' for r in context['commands']}
-    context['manifest'].update(runs=12, scope='12-policy smoke; reused reference, no fixed runs')
+    total = len(profiles)
+    context['manifest'].update(runs=total, scope='policy smoke; reused reference, no fixed runs')
     reference = json.loads(a.reuse_reference.read_text())
     reference['controller_binary_sha256'] = digest(binary)
     (root / 'reference.json').write_text(json.dumps(reference, indent=2) + '\n')
@@ -51,7 +56,6 @@ def main():
     (root / 'manifest.json').write_text(json.dumps(context['manifest'], indent=2) + '\n')
     execute([context], options, lambda: save_status(root, context['states']))
     results = {}
-    profiles = tuning_profiles()
     for row in context['commands']:
         result = validate(row['run'], root / 'reference.json', options.warmup_insts,
                           options.measurement_insts)
@@ -59,11 +63,14 @@ def main():
                     'reward_weights', 'bandwidth_penalty'):
             assert result[key] == profiles[row['arm']][key], (row['arm'], key)
         assert result['sqlite_trace'] and result['arms_explored'] == 15
+        if a.tuning_suite == 'ipc-i0-i12':
+            for key in ('reward_mode', 'ipc_bandwidth_penalty'):
+                assert result[key] == profiles[row['arm']][key]
         results[row['arm']] = result
     remaining = residual(root)
     assert not remaining
     accepted = dict(passed=True, completed_at=datetime.now().astimezone().isoformat(),
-                    completed=12, total=12, failures=0, retries=0, fixed_runs=0,
+                    completed=total, total=total, failures=0, retries=0, fixed_runs=0,
                     residual_processes=remaining, policies=results)
     (root / 'validation.json').write_text(json.dumps(accepted, indent=2) + '\n')
     print(json.dumps(accepted, indent=2))

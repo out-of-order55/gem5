@@ -32,8 +32,14 @@ H2dvBandit::H2dvBandit(const Params &p)
   : SimObject(p), pdip(p.pdip), l2(p.l2), ducb(p.gamma, p.exploration),
     step(p.step_accesses), switchWarmup(p.switch_warmup_accesses),
     autoStart(p.auto_start), bandwidthPenalty(p.bandwidth_penalty),
+    ipcMode(p.reward_mode == "ipc"), referenceIpc(p.reference_ipc),
+    ipcBandwidthPenalty(p.ipc_bandwidth_penalty),
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this)
 {
+    fatal_if(p.reward_mode != "mpki" && p.reward_mode != "ipc", "Invalid H2DV reward mode");
+    fatal_if(!std::isfinite(ipcBandwidthPenalty) || ipcBandwidthPenalty < 0 ||
+             (ipcMode && (!std::isfinite(referenceIpc) || referenceIpc <= 0 || bandwidthPenalty)),
+             "IPC reward requires positive reference IPC, nonnegative deduction and no legacy hard penalty");
     fatal_if(!step || switchWarmup >= step || p.reference.size() != 4 ||
              p.mpki_scale.size() != 2 || p.reward_weights.size() != 4,
              "H2DV requires a positive measurement interval after warmup "
@@ -160,6 +166,9 @@ H2dvBandit::start()
     trace->metadata("mpki_scale", numbers(scale));
     trace->metadata("reward_weights", numbers(rewardWeights));
     trace->metadata("bandwidth_penalty", bandwidthPenalty ? "true" : "false");
+    trace->metadata("reward_mode", ipcMode ? "ipc" : "mpki");
+    trace->metadata("reference_ipc", numbers(std::array<double, 1>{referenceIpc}));
+    trace->metadata("ipc_bandwidth_penalty", numbers(std::array<double, 1>{ipcBandwidthPenalty}));
     running = true;
     apply(ducb.select());
 }
@@ -260,7 +269,9 @@ H2dvBandit::closeWindow()
     if (valid) {
         value = {1000 * delta[2] / delta[6], 1000 * delta[3] / delta[6],
                  delta[4] / delta[0], delta[5] / delta[0]};
-        reward = H2dvDucb::reward(value, reference, scale, bandwidthPenalty, rewardWeights);
+        reward = ipcMode ? H2dvDucb::ipcReward(delta[6] / delta[7], referenceIpc,
+                           value, reference, ipcBandwidthPenalty) :
+                           H2dvDucb::reward(value, reference, scale, bandwidthPenalty, rewardWeights);
         violation = value[2] > reference[2] * 1.05 ||
                     value[3] > reference[3] * 1.05;
         ducb.update(current, reward);
@@ -293,11 +304,16 @@ H2dvBandit::closeWindow()
     row.insert(row.end(), improvement.begin(), improvement.end());
     double objective = 0;
     for (unsigned j = 0; j < 4; ++j) {
-        row.push_back(rewardWeights[j] * improvement[j]);
+        row.push_back(ipcMode ? 0 : rewardWeights[j] * improvement[j]);
         objective += row.back();
     }
-    row.push_back(H2dvDucb::clip(objective));
+    const double ipcImprovement = valid && ipcMode ? delta[6] / delta[7] / referenceIpc - 1 : 0;
+    row.push_back(H2dvDucb::clip(ipcMode ? ipcImprovement : objective));
     row.push_back(double(valid && bandwidthPenalty && violation));
+    row.insert(row.end(), {ipcImprovement,
+        valid && ipcMode && violation ? ipcBandwidthPenalty : 0,
+        double(valid && value[2] > reference[2] * 1.05),
+        double(valid && value[3] > reference[3] * 1.05)});
     trace->window(row, before, ducb, next, valid);
     for (unsigned j = 0; j < excluded.size(); ++j)
         excluded[j] += sampleBegin[j] - begin[j];

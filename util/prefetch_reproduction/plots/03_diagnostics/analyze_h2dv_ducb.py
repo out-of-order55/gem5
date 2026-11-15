@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-from h2dv_ducb_metrics import ROOT, digest, read_metrics, reward
+from h2dv_ducb_metrics import ROOT, digest, read_metrics, reward, ipc_reward
 from h2dv_trace import read_windows, read_summary
 from analyze_pdip_e2dv_matched import differences
 
@@ -24,6 +24,8 @@ def write_csv(path, rows):
 
 
 def compare_variants(out, manifest, variants):
+    if manifest.get('reward_mode', 'mpki') == 'ipc':
+        return compare_ipc_variants(out, manifest, variants)
     # Compare selected fixed configurations against one common miss-only
     # objective, so changing bandwidth weights does not redefine success.
     names = manifest.get('workloads', [manifest['workload']])
@@ -99,6 +101,76 @@ def compare_variants(out, manifest, variants):
     plt.close(fig)
 
 
+def compare_ipc_variants(out, manifest, variants):
+    """Report policy reward optimum, common I0 optimum and pure IPC optimum."""
+    names = manifest.get('workloads', [manifest['workload']])
+    rows = []
+    for name in names:
+        fixed_hashes = None
+        for variant in variants:
+            directory = out / variant / name if manifest['workload'] == 'all' else out / variant
+            accepted = json.loads((directory / 'acceptance.json').read_text())
+            assert accepted['validation']['passed'] and accepted['failures'] == 0
+            with (directory / 'metrics.csv').open() as stream:
+                fixed = {r['configuration']: r['stats_sha256'] for r in csv.DictReader(stream)
+                         if r['configuration'] != 'online'}
+            if fixed_hashes is None: fixed_hashes = fixed
+            assert fixed == fixed_hashes, 'variants must use identical fixed measurements'
+            selected = accepted['learned_best_fixed_replay']
+            policy_best, ipc_best = accepted['best_fixed'], accepted['best_fixed_ipc']
+            common_best = accepted['best_fixed_common_ipc_reward']
+            row = dict(workload=name, variant=variant,
+                ipc_bandwidth_penalty=accepted['validation']['ipc_bandwidth_penalty'],
+                selected_configuration=selected['configuration'],
+                selected_rank_by_policy_reward=accepted['learned_fixed_reward_rank'],
+                selected_policy_reward=selected['roi_reward'],
+                best_policy_configuration=policy_best['configuration'],
+                best_policy_reward=policy_best['roi_reward'],
+                policy_reward_gap=policy_best['roi_reward'] - selected['roi_reward'],
+                common_i0_reward_gap=common_best['common_ipc_reward'] - selected['common_ipc_reward'],
+                best_ipc_configuration=ipc_best['configuration'], best_fixed_ipc=ipc_best['ipc'],
+                selected_fixed_ipc=selected['ipc'], online_ipc=accepted['online']['ipc'],
+                selected_ipc_vs_best_fixed=selected['ipc'] / ipc_best['ipc'],
+                selected_ipc_vs_reference=selected['ipc_vs_reference'],
+                online_ipc_vs_reference=accepted['online']['ipc_vs_reference'],
+                switched_windows=accepted['validation']['switched_windows'],
+                retained_windows=accepted['validation']['retained_windows'],
+                total_windows=accepted['total_windows'])
+            for key in ('step_accesses', 'switch_warmup_accesses', 'gamma', 'exploration'):
+                row[key] = accepted['validation'][key]
+            for key in ('fec_mpki', 'l2_mpki', 'l2_l3_GB_s', 'dram_GB_s'):
+                row['selected_fixed_' + key] = selected[key]
+            rows.append(row)
+    write_csv(out / 'selection-comparison.csv', rows)
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    import numpy as np
+    fig, axes = plt.subplots(1, 3, figsize=(23, 8), constrained_layout=True)
+    keys = ('policy_reward_gap', 'selected_ipc_vs_reference', 'online_ipc_vs_reference')
+    titles = ('Gap to policy best fixed reward', 'Selected fixed IPC / S256W12 IPC',
+              'Online IPC / S256W12 IPC')
+    for ax, key, title in zip(axes, keys, titles):
+        data = [[next(r[key] for r in rows if r['workload'] == n and r['variant'] == v)
+                 for n in names] for v in variants]
+        labels = [n.removeprefix('benchbase-').replace('.no_security_features', '') for n in names]
+        if key != 'policy_reward_gap':
+            data = [values + [math.exp(sum(math.log(x) for x in values) / len(values))]
+                    for values in data]
+            labels += ['GeoMean']
+        values = np.array(data)
+        image = ax.imshow(values, aspect='auto', cmap='YlOrRd' if key == 'policy_reward_gap' else 'RdYlGn')
+        ax.set_xticks(range(len(labels)), labels, rotation=45, ha='right')
+        ax.set_yticks(range(len(variants)), [v.removeprefix('online-') for v in variants])
+        ax.set_title(title)
+        for i in range(len(variants)):
+            for j in range(len(labels)):
+                ax.text(j, i, f'{values[i,j]:.3f}', ha='center', va='center', fontsize=7)
+        fig.colorbar(image, ax=ax)
+    for extension in ('png', 'pdf'): fig.savefig(out / ('selection-comparison.' + extension), dpi=180)
+    plt.close(fig)
+
+
 def residual(root):
     found = []
     root = root.resolve()
@@ -168,6 +240,7 @@ def main():
         commands = fixed_commands + commands
     reference = json.loads((root / 'reference.json').read_text())
     ref = reference['metrics']; scale = reference['mpki_scale']
+    ipc_mode = manifest.get('reward_mode', 'mpki') == 'ipc'
     result, configs, times = [], {}, []
     for entry in commands:
         run = Path(entry['run'])
@@ -199,6 +272,11 @@ def main():
                    ticks=measured['ticks'], stats_sha256=measured['stats_sha256'],
                    config_sha256=measured['config_sha256'], run=str(run))
         result.append(row)
+        if ipc_mode:
+            row['roi_reward'] = ipc_reward(measured['ipc'], reference['raw']['ipc'], values, ref,
+                                            manifest['ipc_bandwidth_penalty'])
+            row['common_ipc_reward'] = ipc_reward(measured['ipc'], reference['raw']['ipc'], values, ref, .05)
+            row['ipc_vs_reference'] = measured['ipc'] / reference['raw']['ipc']
         configs[entry['arm']] = json.loads((run / 'config.json').read_text())
         times.append(status_path.stat().st_mtime)
     base = configs[manifest['reference_arm']]
@@ -231,6 +309,8 @@ def main():
     assert validation['exploration'] == manifest['exploration']
     assert validation['step_accesses'] == manifest['step_accesses']
     assert validation['switch_warmup_accesses'] == manifest.get('switch_warmup_accesses', 0)
+    assert validation['reward_mode'] == manifest.get('reward_mode', 'mpki')
+    if ipc_mode: assert validation['ipc_bandwidth_penalty'] == manifest['ipc_bandwidth_penalty']
     summary = read_summary(online_entry['run'])
     windows = read_windows(online_entry['run'])
     best_fixed = max((r for r in result if r['configuration'] != 'online'), key=lambda r: r['roi_reward'])
@@ -270,6 +350,13 @@ def main():
                                  'best fixed configuration is not an optimal dynamic sequence'])
     if reused_fixed and not reused_fixed['binary_matches_controller']:
         accepted['limitations'].append('fixed measurements reused by user request from a different binary; selection ranking is a cross-version comparison')
+    if ipc_mode:
+        fixed = [r for r in result if r['configuration'] != 'online']
+        accepted.update(reward_mode='ipc', ipc_bandwidth_penalty=manifest['ipc_bandwidth_penalty'],
+            best_fixed_ipc=max(fixed, key=lambda r: r['ipc']),
+            best_fixed_common_ipc_reward=max(fixed, key=lambda r: r['common_ipc_reward']),
+            learned_fixed_reward_rank=1 + sum(r['roi_reward'] > learned_fixed['roi_reward'] + 1e-12 for r in fixed))
+        accepted['limitations'][2] = 'either bandwidth exceeding 105% deducts lambda once; no bandwidth bonus; lambda zero disables deduction'
     out = a.out.resolve(); out.mkdir(parents=True, exist_ok=True)
     write_csv(out / 'metrics.csv', result)
     write_csv(out / 'arm-learning.csv', summary['arms'])
@@ -310,7 +397,9 @@ def plot(out, result, windows, summary, manifest):
     axes[0].set_xlabel('Simulated ROI time (s)'); axes[0].set_title('Online DUCB selected arm')
     means = [r['mean'] for r in summary['arms']]
     axes[1].bar(labels, means); axes[1].tick_params(axis='x', rotation=60)
-    axes[1].set_ylabel('Discounted mean reward'); axes[1].set_title('Final learned means; weights ' + str(manifest['reward_weights']))
+    axes[1].set_ylabel('Discounted mean reward')
+    axes[1].set_title(('IPC objective; bandwidth deduction ' + str(manifest['ipc_bandwidth_penalty']))
+                     if manifest.get('reward_mode') == 'ipc' else 'Final learned means; weights ' + str(manifest['reward_weights']))
     axes[2].bar(labels, [r['roi_reward'] for r in fixed],
                 color=['steelblue' if r['bandwidth_feasible'] else 'salmon' for r in fixed])
     axes[2].tick_params(axis='x', rotation=60); axes[2].set_ylabel('Whole-ROI reward')

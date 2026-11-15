@@ -18,6 +18,73 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_ipc_suite_and_no_penalty_forwarding(self):
+        expected = [
+            (50000,1000,.995,.010,.05), (10000,1000,.995,.010,.05),
+            (20000,1000,.995,.010,.05), (100000,1000,.995,.010,.05),
+            (50000,3000,.995,.010,.05), (50000,1000,.990,.010,.05),
+            (50000,1000,.999,.010,.05), (50000,1000,.995,.005,.05),
+            (50000,1000,.995,.020,.05), (50000,1000,.995,.050,.05),
+            (50000,1000,.995,.010,.02), (50000,1000,.995,.010,.10),
+            (50000,1000,.995,.010,0),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root / 'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            args = SimpleNamespace(warmup_insts=10_000_000, measurement_insts=100_000_000,
+                step_accesses=50000, switch_warmup_accesses=1000, gamma=.995, exploration=.010,
+                reward_weights=[.6,.4,0,0], no_bandwidth_penalty=True, reward_mode='ipc',
+                ipc_bandwidth_penalty=.05, jobs=48, timeout=12000,
+                tuning_suite='ipc-i0-i12', reference_commands=root / 'source.json')
+            context = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5','--outdir=/old','config.py','--disable-ptw-cache']), root, 'test', binary, {})
+            online = [r for r in context['commands'] if r['arm'].startswith('online')]
+            self.assertEqual(len(online), 13)
+            for i, row in enumerate(online):
+                self.assertEqual(row['arm'], 'online-I' + str(i))
+                argv = row['argv']
+                actual = tuple(float(argv[argv.index(f) + 1]) for f in (
+                    '--h2dv-ducb-step', '--h2dv-ducb-switch-warmup', '--h2dv-ducb-gamma',
+                    '--h2dv-ducb-c', '--h2dv-ducb-ipc-bandwidth-penalty'))
+                self.assertEqual(actual, expected[i])
+                self.assertEqual(argv[argv.index('--h2dv-ducb-reward-mode')+1], 'ipc')
+                self.assertNotIn('--h2dv-ducb-no-bandwidth-penalty', argv)
+                self.assertIn('--disable-ptw-cache', argv)
+            self.assertEqual(context['manifest']['reward_mode'], 'ipc')
+            self.assertFalse(context['manifest']['bandwidth_penalty'])
+
+    def test_ipc_report_distinguishes_reward_and_ipc_optima(self):
+        from analyze_h2dv_ducb import compare_variants
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            profiles = runner.tuning_profiles('ipc-i0-i12')
+            variants = {k: v['reward_weights'] for k, v in profiles.items()}
+            manifest = dict(workload='all', workloads=['test'], reward_mode='ipc', online_parameters=profiles)
+            for arm, policy in profiles.items():
+                out = root / arm / 'test'; out.mkdir(parents=True)
+                best = dict(configuration='S256W12', roi_reward=0, common_ipc_reward=0,
+                    ipc=1, ipc_vs_reference=1, fec_mpki=1, l2_mpki=2, l2_l3_GB_s=3, dram_GB_s=4)
+                fast = dict(best, configuration='S1024W18', ipc=1.03, ipc_vs_reference=1.03,
+                    roi_reward=.03-policy['ipc_bandwidth_penalty'], common_ipc_reward=-.02)
+                policy_best = fast if policy['ipc_bandwidth_penalty'] < .03 else best
+                accepted = dict(learned_best_fixed_replay=fast, best_fixed=policy_best,
+                    best_fixed_ipc=fast, best_fixed_common_ipc_reward=best,
+                    learned_fixed_reward_rank=1 if policy_best is fast else 2,
+                    online=dict(ipc=.99, ipc_vs_reference=.99), total_windows=20, failures=0,
+                    validation=dict(passed=True, switched_windows=15, retained_windows=5, **policy))
+                (out / 'acceptance.json').write_text(json.dumps(accepted))
+                (out / 'metrics.csv').write_text('configuration,stats_sha256\nS256W12,base\nS1024W18,fast\n')
+            compare_variants(root, manifest, variants)
+            import csv
+            with (root / 'selection-comparison.csv').open() as stream:
+                rows = {r['variant']:r for r in csv.DictReader(stream)}
+            self.assertEqual(rows['online-I0']['best_policy_configuration'], 'S256W12')
+            self.assertEqual(rows['online-I12']['best_policy_configuration'], 'S1024W18')
+            self.assertEqual(float(rows['online-I12']['policy_reward_gap']), 0)
+            self.assertEqual(float(rows['online-I0']['common_i0_reward_gap']), .02)
+            self.assertEqual(float(rows['online-I0']['selected_ipc_vs_best_fixed']), 1)
+            self.assertTrue((root / 'selection-comparison.png').exists())
+
     def test_tuning_report_compares_common_fixed_target(self):
         from analyze_h2dv_ducb import compare_variants
         with tempfile.TemporaryDirectory() as directory:
@@ -119,6 +186,28 @@ class SchedulerTest(unittest.TestCase):
             states = [s for c in contexts for s in c['states'].values()]
             self.assertEqual(states.count('failed'), 1); self.assertEqual(states.count('complete'), 131)
 
+    def test_ipc_matrix_143_runs_global_limit_48(self):
+        with tempfile.TemporaryDirectory() as directory:
+            contexts = []
+            for i in range(11):
+                root = Path(directory) / str(i); root.mkdir()
+                commands = [dict(arm=arm, run=str(root/arm), argv=[str(i),arm])
+                            for arm in runner.tuning_profiles('ipc-i0-i12')]
+                contexts.append(dict(name=str(i), root=root, commands=commands, baseline=None,
+                    states={r['arm']:'pending' for r in commands}))
+            lock = threading.Lock(); active = peak = 0
+            def run_one(task, timeout):
+                nonlocal active, peak
+                self.assertEqual(timeout, 12000)
+                with lock: active += 1; peak = max(peak, active)
+                time.sleep(.02)
+                with lock: active -= 1
+                return dict(complete=True)
+            with patch.object(runner, 'run_one', side_effect=run_one) as run, redirect_stdout(io.StringIO()):
+                runner.execute(contexts, SimpleNamespace(jobs=48, timeout=12000), lambda:None)
+            self.assertEqual(run.call_count, 143)
+            self.assertGreater(peak, 1); self.assertLessEqual(peak, 48); self.assertEqual(active, 0)
+
     def test_reused_reference_submits_only_online_tasks(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -174,6 +263,10 @@ class SchedulerTest(unittest.TestCase):
                       ['--comparison-weights', '1', '1', '0', '0'],
                       ['--tuning-suite', 'p0-p11'],
                       ['--tuning-suite', 'p0-p11', '--reuse-fixed-experiment', 'unused', '--gamma', '.99'],
+                      ['--tuning-suite', 'ipc-i0-i12', '--reuse-fixed-experiment', 'unused', '--ipc-bandwidth-penalty', '0'],
+                      ['--reward-mode', 'ipc', '--no-bandwidth-penalty'],
+                      ['--reward-mode', 'ipc', '--comparison-weights', '.6', '.4', '0', '0'],
+                      ['--ipc-bandwidth-penalty', '-.1'], ['--ipc-bandwidth-penalty', 'nan'],
                       ['--reward-weights', '.6', '.4', '-.1', '.1']):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as directory:
                 out = Path(directory) / 'out'

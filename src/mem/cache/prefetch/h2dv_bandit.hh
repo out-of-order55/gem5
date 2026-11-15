@@ -40,6 +40,8 @@ class H2dvBandit : public SimObject
     H2dvDucb ducb;
     const unsigned step, switchWarmup;
     const bool autoStart, bandwidthPenalty;
+    const bool ipcMode;
+    const double referenceIpc, ipcBandwidthPenalty;
     std::array<double, 4> reference;
     std::array<double, 2> scale;
     std::array<double, 4> rewardWeights;
