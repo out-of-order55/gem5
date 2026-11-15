@@ -8,6 +8,19 @@ using gem5::prefetch::H2dvDucb;
 
 int main()
 {
+    // Default action numbering is unchanged; opt-in appends exactly one arm.
+    H2dvDucb legacy(.99, 0), extended(.99, 0, true);
+    assert(legacy.arms == 15 && extended.arms == 16);
+    for (unsigned i = 0; i < extended.arms; ++i) {
+        assert(extended.select() == i);
+        extended.update(i, i == 15 ? .5 : -.5);
+    }
+    assert(extended.select() == 15 && extended.best() == 15);
+    assert(H2dvDucb::sets(15) == 0 && H2dvDucb::ways(15) == 0);
+    assert(H2dvDucb::label(15) == "L1-only");
+    bool rejected = false;
+    try { legacy.update(15, 0); } catch (const std::invalid_argument &) { rejected = true; }
+    assert(rejected);
     // Independent history oracle: every reward has gamma^(age) weight,
     // including time spent executing other arms.
     H2dvDucb learner(.9, .05);

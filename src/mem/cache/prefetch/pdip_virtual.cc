@@ -198,6 +198,11 @@ PriorityDirectedPrefetcher::writebackMetadata(Entry &entry, unsigned local_set)
 {
     if (!entry.valid || !entry.dirty)
         return;
+    // Eviction while L2 is absent discards the row, without a hidden spill.
+    if (localMetadataOnly()) {
+        entry.dirty = false;
+        return;
+    }
     if (tableSets) {
         // The local set is implicit in the selected physical row, rather
         // than recovered from a duplicate full-source directory.
@@ -228,7 +233,7 @@ PriorityDirectedPrefetcher::allocateMetadata(const PdipMetadataKey &key)
         return findMetadata(key);
     auto &set = table[setIndex(key.source)];
     auto replaceable = [this](const Entry &entry) {
-        return !entry.valid || !entry.dirty ||
+        return localMetadataOnly() || !entry.valid || !entry.dirty ||
             metadataWritebacks.count(entry.metadataKey) ||
             metadataWritebacks.size() < 64;
     };
@@ -334,8 +339,8 @@ PriorityDirectedPrefetcher::deliverMetadataUpdate(MetadataUpdate update, bool mi
         metadataReplay = replay;
         return;
     }
-    if (!metadataEnabled || metadataReconfiguring || !activeBackingSize ||
-        (update.allocateOnMiss && !findMetadata(update.key) &&
+    if (((!metadataEnabled || !activeBackingSize) && !localMetadataOnly()) ||
+        metadataReconfiguring || (update.allocateOnMiss && !findMetadata(update.key) &&
          (!miss || !allocateMetadata(update.key)))) {
         deferMetadataUpdate(std::move(update));
         return;
@@ -404,6 +409,20 @@ PriorityDirectedPrefetcher::restoreMetadata(const PdipMetadataKey &key,
 {
     if (!pdipCanonical48(key.source))
         return;
+    if (localMetadataOnly()) {
+        auto *entry = findMetadata(key);
+        if (lookup && entry) lookup(*entry);
+        if (callback) {
+            if (allocate_on_miss && !entry) entry = allocateMetadata(key);
+            if (entry) {
+                const bool replay = metadataReplay;
+                metadataReplay = true;
+                callback();
+                metadataReplay = replay;
+            }
+        }
+        return;
+    }
     if (!sourceVirtualization || !metadataEnabled || metadataReconfiguring ||
         !activeBackingSize) {
         if (callback)
@@ -497,8 +516,9 @@ PriorityDirectedPrefetcher::sourceMetadataFill(const RequestPtr &req,
 {
     if (!tableSets)
         return;
-    if (!sourceVirtualization || !metadataEnabled || metadataReconfiguring ||
-        !activeBackingSize || !cache || !cache->inCache(physical, req->isSecure()))
+    if (!sourceVirtualization || ((!metadataEnabled || !activeBackingSize) &&
+        !localMetadataOnly()) || metadataReconfiguring || !cache ||
+        !cache->inCache(physical, req->isSecure()))
         return;
     auto snapshot = req->getExtension<PdipSourceAddress>();
     if (!snapshot) {
@@ -524,7 +544,8 @@ PriorityDirectedPrefetcher::serviceMetadata()
 {
     // Retry updates before admitting another batch of speculative reads.
     // Only visit the initial batch: a blocked retry may enqueue itself again.
-    if (metadataEnabled && activeBackingSize && !metadataReconfiguring) {
+    if ((metadataEnabled && activeBackingSize && !metadataReconfiguring) ||
+        localMetadataOnly()) {
         const auto count = std::min<size_t>(metadataRetries.size(), 64);
         for (size_t i = 0; i < count; ++i) {
             auto update = std::move(metadataRetries.front());
@@ -666,12 +687,14 @@ PriorityDirectedPrefetcher::serviceMetadata()
             }
             metadataReconfiguring = false;
             virtualStats.reconfigurations++;
+            if (localMetadataOnly() && !metadataRetries.empty()) scheduleMetadata();
             if (metadataReconfigurationCallback)
                 metadataReconfigurationCallback();
         }
     }
     bool retry = metadataReconfiguring;
-    retry |= !metadataRetries.empty() && metadataEnabled && activeBackingSize;
+    retry |= !metadataRetries.empty() &&
+        ((metadataEnabled && activeBackingSize) || localMetadataOnly());
     for (const auto &[key, p] : metadataPending) retry |= !p.submitted;
     for (const auto &[key, w] : metadataWritebacks) retry |= !w.submitted;
     if (retry) scheduleMetadata();

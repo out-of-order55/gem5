@@ -26,7 +26,8 @@ def main():
     p.add_argument('--jobs', type=int, default=12)
     p.add_argument('--timeout', type=int, default=3600)
     p.add_argument('--measurement-insts', type=int, default=12_000_000)
-    p.add_argument('--tuning-suite', choices=['p0-p11', 'ipc-i0-i12'], default='p0-p11')
+    p.add_argument('--tuning-suite', choices=['p0-p11', 'ipc-i0-i12', 'ipc-i4-i5'], default='p0-p11')
+    p.add_argument('--include-l1-only', action='store_true')
     a = p.parse_args()
     if not 1 <= a.jobs <= 48 or a.timeout <= 0: p.error('jobs 1..48 and positive timeout required')
     root = a.out.resolve()
@@ -39,7 +40,8 @@ def main():
     options = SimpleNamespace(warmup_insts=100_000, measurement_insts=a.measurement_insts,
         step_accesses=20000, switch_warmup_accesses=1000, gamma=.995, exploration=.10,
         reward_weights=[.60, .40, 0, 0], no_bandwidth_penalty=True, tuning_suite=a.tuning_suite,
-        jobs=a.jobs, timeout=a.timeout, reference_commands=a.reference_commands)
+        jobs=a.jobs, timeout=a.timeout, reference_commands=a.reference_commands,
+        include_l1_only=a.include_l1_only)
     profiles = tuning_profiles(a.tuning_suite)
     for key, value in next(iter(profiles.values())).items():
         if key not in ('bandwidth_penalty', 'label', 'description'): setattr(options, key, value)
@@ -62,8 +64,13 @@ def main():
         for key in ('gamma', 'exploration', 'step_accesses', 'switch_warmup_accesses',
                     'reward_weights', 'bandwidth_penalty'):
             assert result[key] == profiles[row['arm']][key], (row['arm'], key)
-        assert result['sqlite_trace'] and result['arms_explored'] == 15
-        if a.tuning_suite == 'ipc-i0-i12':
+        assert result['sqlite_trace'] and result['arms_explored'] == (16 if a.include_l1_only else 15)
+        if a.include_l1_only:
+            assert result['l1_only_windows'] > 0
+            assert result['l1_only_training_events'] > 0
+            assert result['l1_only_lookups'] > 0
+            assert result['l1_only_exits'] > 0
+        if a.tuning_suite.startswith('ipc-'):
             for key in ('reward_mode', 'ipc_bandwidth_penalty'):
                 assert result[key] == profiles[row['arm']][key]
         results[row['arm']] = result

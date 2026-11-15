@@ -27,6 +27,9 @@ def now(): return datetime.now().astimezone().isoformat()
 
 def tuning_profiles(suite='p0-p11'):
     """Named full policies; each suite varies one parameter from its base."""
+    if suite == 'ipc-i4-i5':
+        return {key: value for key, value in tuning_profiles('ipc-i0-i12').items()
+                if key in ('online-I4', 'online-I5')}
     if suite == 'ipc-i0-i12':
         base = dict(step_accesses=50000, switch_warmup_accesses=1000,
                     gamma=.995, exploration=.010, reward_mode='ipc',
@@ -137,6 +140,8 @@ def prepare(a, candidate, root, name, shared_binary, common):
             variant['argv'].append(penalty_flag)
         set_option(variant['argv'], '--h2dv-ducb-reward-mode', policy.get('reward_mode', 'mpki'))
         set_option(variant['argv'], '--h2dv-ducb-ipc-bandwidth-penalty', policy.get('ipc_bandwidth_penalty', .05))
+        if getattr(a, 'include_l1_only', False):
+            variant['argv'].append('--h2dv-ducb-include-l1-only')
         commands.append(variant)
     online = next(row for row in commands if row['arm'] == next(iter(profiles)))
     reused = getattr(a, 'reuse_fixed_experiment', None)
@@ -186,6 +191,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     trace_format='sqlite', trace_file='h2dv.sqlite', only_h2dv_db=True,
                     bandwidth_penalty=not a.no_bandwidth_penalty,
                     arithmetic_model='zero simulated-cycle; existing reconfiguration costs retained')
+    manifest['include_l1_only'] = getattr(a, 'include_l1_only', False)
+    manifest['action_count'] = 16 if manifest['include_l1_only'] else 15
+    manifest['action_labels'] = [f'S{s}W{w}' for s in manifest['arm_sets'] for w in manifest['arm_ways']] + (['L1-only'] if manifest['include_l1_only'] else [])
     manifest['online_variants'] = {arm: policy['reward_weights'] for arm, policy in profiles.items()}
     manifest['online_parameters'] = profiles
     manifest.update(reward_mode=getattr(a, 'reward_mode', 'mpki'),
@@ -282,8 +290,10 @@ def main():
     p.add_argument('--comparison-weights', type=float, nargs=4,
                    metavar=('FEC', 'L2', 'BW23', 'DRAM'),
                    help='Run a second online reward against the same fresh fixed sweep')
-    p.add_argument('--tuning-suite', choices=['p0-p11', 'ipc-i0-i12'],
+    p.add_argument('--tuning-suite', choices=['p0-p11', 'ipc-i0-i12', 'ipc-i4-i5'],
                    help='Named policy suite; requires fixed-result reuse; legacy hard penalty off')
+    p.add_argument('--include-l1-only', action='store_true',
+                   help='Append 16th action: local table only, no L2 backing reservation')
     p.add_argument('--reward-mode', choices=['mpki', 'ipc'], default='mpki')
     p.add_argument('--ipc-bandwidth-penalty', type=float, default=.05,
                    help='Deduct once if either bandwidth exceeds 105% in IPC mode; zero disables deduction')
@@ -301,8 +311,8 @@ def main():
                           '--reward-mode', '--ipc-bandwidth-penalty')
         if any(arg.split('=', 1)[0] in scalar_options for arg in sys.argv[1:]):
             p.error('the named tuning suite defines all policy parameters; omit individual policy options')
-        if a.tuning_suite == 'ipc-i0-i12' and a.no_bandwidth_penalty:
-            p.error('IPC suite includes I12 with zero deduction; omit the legacy --no-bandwidth-penalty')
+        if a.tuning_suite.startswith('ipc-') and a.no_bandwidth_penalty:
+            p.error('IPC suite defines its deductions; omit the legacy --no-bandwidth-penalty')
         for key, value in next(iter(tuning_profiles(a.tuning_suite).values())).items():
             if key not in ('bandwidth_penalty', 'label', 'description'): setattr(a, key, value)
         a.no_bandwidth_penalty = True

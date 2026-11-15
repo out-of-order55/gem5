@@ -56,7 +56,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
             assert json.loads(metadata['step_switch_warmup']) == [step, switch_warmup]
             assert json.loads(metadata['mpki_scale']) == reference['mpki_scale']
             assert json.loads(metadata['bandwidth_penalty']) == bandwidth_penalty
-            if metadata['schema_version'] == '2':
+            if metadata['schema_version'] in ('2', '3'):
                 assert metadata['reward_mode'] == mode
                 assert json.loads(metadata['reference_ipc']) == [cfg['reference_ipc']]
                 assert json.loads(metadata['ipc_bandwidth_penalty']) == [ipc_penalty]
@@ -79,9 +79,11 @@ def validate(run, reference_path, warmup=None, measurement=None):
     # Derive the recorded action space so historical 20-arm traces remain
     # independently replayable after the 15-arm full-line configuration.
     geometries = [(arm['sets'], arm['ways']) for arm in summary['arms']]
-    ways = sorted({w for _, w in geometries})
+    include_l1_only = cfg.get('include_l1_only', False)
+    enabled_geometries = geometries[:-1] if include_l1_only else geometries
+    ways = sorted({w for _, w in enabled_geometries})
     assert ways in ([4, 8, 12, 16], [6, 12, 18])
-    assert geometries == [(s, w) for s in [64, 128, 256, 512, 1024] for w in ways]
+    assert geometries == [(s, w) for s in [64, 128, 256, 512, 1024] for w in ways] + ([(0, 0)] if include_l1_only else [])
     arms = len(geometries)
     if db_states is not None:
         assert len(db_states) == len(rows) * arms
@@ -90,6 +92,20 @@ def validate(run, reference_path, warmup=None, measurement=None):
     sums_delta = dict.fromkeys(['demand_accesses', 'fec_misses', 'l2_misses',
                                'l2_l3_bytes', 'dram_bytes', 'instructions'], 0.)
     if has_cycles: sums_delta['cpu_cycles'] = 0.
+    audit_keys = ['backing_read_hits', 'backing_read_misses', 'backing_writes',
+                  'training_events', 'pdip_table_lookups', 'local_replacements']
+    if rows and 'backing_enabled' in rows[0]:
+        for key in audit_keys: sums_delta[key] = 0.
+        assert json.loads(metadata['include_l1_only']) == include_l1_only
+        expected_audit = ['virtualMetadata.restores', 'virtualMetadata.restoreMisses',
+                          'virtualMetadata.writes', 'trainingEvents', 'tableLookups',
+                          'virtualMetadata.localReplacements']
+        for j, suffix in enumerate(expected_audit):
+            assert metadata['audit_stat_' + str(j)] == cfg['pdip'] + '.' + suffix
+        assert metadata['reserved_bytes_stat'] == cfg['l2'] + '.pdipMetadata.reservedBytes'
+        selected_stats = stats_blocks(run / 'stats.txt')[-1]
+        for key, suffix in zip(audit_keys, expected_audit):
+            metrics[key] = selected_stats[cfg['pdip'] + '.' + suffix]
     invalid = violations = 0
     expected_arm = 0
     previous_end = None
@@ -104,7 +120,14 @@ def validate(run, reference_path, warmup=None, measurement=None):
         assert arm == expected_arm
         assert r['window'] == index
         assert (r['sets'], r['ways']) == geometries[arm]
-        assert r['active_sets'] == r['sets'] and r['active_ways'] == r['ways']
+        if r['sets']:
+            assert r['active_sets'] == r['sets'] and r['active_ways'] == r['ways']
+        if 'backing_enabled' in r:
+            assert bool(r['backing_enabled']) == bool(r['sets'])
+            expected_bytes = r['sets'] * r['ways'] / 6 * 64
+            assert r['backing_bytes'] == r['reserved_bytes'] == expected_bytes
+            if not r['sets']:
+                assert r['backing_read_hits'] == r['backing_read_misses'] == r['backing_writes'] == 0
         assert not r['busy']
         if 'switched' in r:
             switched = geometries[arm] != previous_geometry
@@ -242,12 +265,20 @@ def validate(run, reference_path, warmup=None, measurement=None):
     assert stats[prefix + 'bandwidthViolations'] == violations
     assert stats[prefix + 'switches'] == summary['switches']
     assert stats[prefix + 'partialAccesses'] == tail[1]
+    if rows and 'backing_enabled' in rows[0]:
+        for arm in summary['arms']:
+            label = 'L1-only' if not arm['sets'] else f"S{arm['sets']}W{arm['ways']}"
+            assert stats[prefix + 'armWindows::' + label] == arm['samples']
     return dict(passed=True, windows=len(rows), arms_explored=arms,
                 switched_windows=switched_windows, retained_windows=retained_windows,
                 excluded_accesses=excluded_accesses,
                 violations=violations, bandwidth_penalty=bandwidth_penalty,
                 reward_mode=mode, reference_ipc=reference_ipc, ipc_bandwidth_penalty=ipc_penalty,
-                per_window_ipc=has_cycles, sqlite_trace=db_states is not None,
+                per_window_ipc=has_cycles, include_l1_only=include_l1_only,
+                l1_only_windows=sum(not r['sets'] for r in rows),
+                l1_only_exits=sum(not prev['sets'] and bool(curr['sets']) for prev, curr in zip(rows, rows[1:])),
+                l1_only_training_events=sum(r.get('training_events', 0) for r in rows if not r['sets']),
+                l1_only_lookups=sum(r.get('pdip_table_lookups', 0) for r in rows if not r['sets']), sqlite_trace=db_states is not None,
                 decision_state_rows=len(db_states) if db_states is not None else 0,
                 reward_weights=weights, gamma=gamma,
                 exploration=c, step_accesses=step, best_arm=best,
@@ -257,7 +288,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
                         ('IPC gain and once-per-window bandwidth deduction replay'
                          if mode == 'ipc' else 'four-metric reward replay'), 'single-discount DUCB replay',
                         'active geometry', 'metadata lifecycle', 'DRAM burst bytes'] +
-                       (['SQLite integrity and foreign keys', '15 arm states per window',
+                       (['SQLite integrity and foreign keys', f'{arms} arm states per window',
                          'before/after counts and means replay', 'UCB and initialization selection replay',
                          'reward component decomposition', 'full stat-path provenance',
                          'only DUCB database emitted'] if db_states is not None else []) +

@@ -22,7 +22,10 @@ const std::string WindowColumns =
     "fec_improvement REAL,l2_improvement REAL,bw23_improvement REAL,dram_improvement REAL,"
     "fec_contribution REAL,l2_contribution REAL,bw23_contribution REAL,dram_contribution REAL,"
     "objective_reward REAL,hard_penalty INTEGER,ipc_improvement REAL,"
-    "bandwidth_deduction REAL,bw23_violation INTEGER,dram_violation INTEGER";
+    "bandwidth_deduction REAL,bw23_violation INTEGER,dram_violation INTEGER,"
+    "backing_enabled INTEGER,backing_bytes INTEGER,reserved_bytes INTEGER,"
+    "backing_read_hits INTEGER,backing_read_misses INTEGER,backing_writes INTEGER,"
+    "training_events INTEGER,pdip_table_lookups INTEGER,local_replacements INTEGER";
 
 std::string
 placeholders(unsigned count)
@@ -66,11 +69,11 @@ H2dvTrace::H2dvTrace(const std::string &path)
         "CREATE VIEW decisions AS SELECT *, CASE WHEN valid=0 THEN 'invalid-retain' "
         "WHEN EXISTS(SELECT 1 FROM arm_states a WHERE a.window=w.window AND a.untried=1) "
         "THEN 'initialization' ELSE 'ucb' END AS selection_reason FROM windows w; COMMIT;");
-    check(sqlite3_prepare_v2(db, ("INSERT INTO windows VALUES(" + placeholders(46) + ")").c_str(),
+    check(sqlite3_prepare_v2(db, ("INSERT INTO windows VALUES(" + placeholders(55) + ")").c_str(),
                             -1, &windowInsert, nullptr));
     check(sqlite3_prepare_v2(db, ("INSERT INTO arm_states VALUES(" + placeholders(16) + ")").c_str(),
                             -1, &armInsert, nullptr));
-    metadata("schema_version", "2");
+    metadata("schema_version", "3");
     metadata("arm_state_timing", "before observation update and after update, before applying next arm");
     metadata("untried_ucb", "NULL; untried arms use ascending-index initialization before UCB");
     metadata("units", "MPKI per 1000 committed instructions; bandwidth bytes/tick; IPC instructions/CPU cycles");
@@ -120,18 +123,18 @@ H2dvTrace::window(const std::vector<double> &values,
                   const H2dvDucb &before, const H2dvDucb &after,
                   unsigned next, bool valid)
 {
-    if (values.size() != 46 || bool(values[17]) != valid || values[22] != next)
+    if (values.size() != 55 || bool(values[17]) != valid || values[22] != next)
         throw std::runtime_error("Invalid H2DV SQLite window");
     sql("BEGIN IMMEDIATE");
     insert(windowInsert, values);
     double total = 0;
     for (auto n : after.count) total += n;
-    for (unsigned i = 0; i < H2dvDucb::Arms; ++i) {
+    for (unsigned i = 0; i < after.arms; ++i) {
         const double bonus = after.samples[i] ? after.exploration * std::sqrt(
             std::log(std::max(1.0, total)) / std::max(1e-12, after.count[i])) : NAN;
         insert(armInsert, {values[0], double(i),
-            double(H2dvDucb::Sets[i / H2dvDucb::Ways.size()]),
-            double(H2dvDucb::Ways[i % H2dvDucb::Ways.size()]),
+            double(H2dvDucb::sets(i)),
+            double(H2dvDucb::ways(i)),
             before.count[i], before.mean[i], double(before.samples[i]),
             after.count[i], after.mean[i], double(after.samples[i]), total,
             bonus, after.mean[i] + bonus, double(!after.samples[i]),

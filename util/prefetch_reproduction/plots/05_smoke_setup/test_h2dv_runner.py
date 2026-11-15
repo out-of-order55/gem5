@@ -18,6 +18,31 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_i4_i5_sixteen_action_forwarding(self):
+        profiles = runner.tuning_profiles('ipc-i4-i5')
+        self.assertEqual(list(profiles), ['online-I4', 'online-I5'])
+        self.assertEqual(profiles['online-I4'], runner.tuning_profiles('ipc-i0-i12')['online-I4'])
+        self.assertEqual(profiles['online-I5'], runner.tuning_profiles('ipc-i0-i12')['online-I5'])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root / 'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            args = SimpleNamespace(warmup_insts=10_000_000, measurement_insts=100_000_000,
+                step_accesses=50000, switch_warmup_accesses=3000, gamma=.995, exploration=.010,
+                reward_weights=[.6,.4,0,0], no_bandwidth_penalty=True, reward_mode='ipc',
+                ipc_bandwidth_penalty=.05, jobs=48, timeout=72000, include_l1_only=True,
+                tuning_suite='ipc-i4-i5', reference_commands=root / 'source.json')
+            context = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5','--outdir=/old','config.py','--disable-ptw-cache']), root, 'test', binary, {})
+            online = [r for r in context['commands'] if r['arm'].startswith('online')]
+            self.assertEqual(len(online) * 11, 22)
+            self.assertEqual(context['manifest']['action_count'], 16)
+            self.assertEqual(context['manifest']['action_labels'][-1], 'L1-only')
+            for row in online:
+                self.assertEqual(row['argv'].count('--h2dv-ducb-include-l1-only'), 1)
+                self.assertIn('--disable-ptw-cache', row['argv'])
+            for row in context['commands']:
+                if 'sets' in row: self.assertNotIn('--h2dv-ducb-include-l1-only', row['argv'])
+
     def test_ipc_suite_and_no_penalty_forwarding(self):
         expected = [
             (50000,1000,.995,.010,.05), (10000,1000,.995,.010,.05),
@@ -52,6 +77,29 @@ class SchedulerTest(unittest.TestCase):
                 self.assertIn('--disable-ptw-cache', argv)
             self.assertEqual(context['manifest']['reward_mode'], 'ipc')
             self.assertFalse(context['manifest']['bandwidth_penalty'])
+
+    def test_missing_l1_only_fixed_replay_is_reported_without_fabrication(self):
+        from analyze_h2dv_ducb import compare_ipc_variants
+        import csv
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); variant = 'online-I4'; out = root / variant; out.mkdir()
+            best = dict(configuration='S256W12', roi_reward=0, common_ipc_reward=0,
+                        ipc=1, ipc_vs_reference=1)
+            accepted = dict(validation=dict(passed=True, ipc_bandwidth_penalty=.05,
+                switched_windows=16, retained_windows=4, step_accesses=50000,
+                switch_warmup_accesses=3000, gamma=.995, exploration=.01), failures=0,
+                learned_best_fixed_replay=None, learned_fixed_reward_rank=None,
+                best_fixed=best, best_fixed_ipc=best, best_fixed_common_ipc_reward=best,
+                online=best, total_windows=20)
+            (out / 'acceptance.json').write_text(json.dumps(accepted))
+            (out / 'metrics.csv').write_text('configuration,stats_sha256\nS256W12,hash\n')
+            compare_ipc_variants(root, dict(workload='test'), {variant: []})
+            with (root / 'selection-comparison.csv').open() as stream:
+                row = next(csv.DictReader(stream))
+            self.assertEqual(row['selected_configuration'], 'L1-only')
+            self.assertEqual(row['selected_fixed_ipc'], '')
+            self.assertEqual(row['policy_reward_gap'], '')
+            self.assertEqual(row['online_ipc'], '1')
 
     def test_ipc_report_distinguishes_reward_and_ipc_optima(self):
         from analyze_h2dv_ducb import compare_variants

@@ -41,6 +41,10 @@ def compare_variants(out, manifest, variants):
             if reference_fixed is None: reference_fixed = fixed
             assert fixed == reference_fixed, 'variants must use identical fixed measurements'
             selected = accepted['learned_best_fixed_replay']
+            if selected is None:
+                selected = dict.fromkeys(['miss_only_reward', 'fec_mpki', 'l2_mpki',
+                    'l2_l3_GB_s', 'dram_GB_s', 'ipc'])
+                selected['configuration'] = 'L1-only'
             best = accepted['best_fixed_miss_only']
             row = dict(workload=name, variant=variant, reward_weights=variants[variant],
                 selected_configuration=selected['configuration'],
@@ -48,7 +52,7 @@ def compare_variants(out, manifest, variants):
                 selected_miss_only_reward=selected['miss_only_reward'],
                 best_miss_only_configuration=best['configuration'],
                 best_miss_only_reward=best['miss_only_reward'],
-                miss_only_reward_gap=best['miss_only_reward'] - selected['miss_only_reward'],
+                miss_only_reward_gap=None if selected['miss_only_reward'] is None else best['miss_only_reward'] - selected['miss_only_reward'],
                 online_ipc=accepted['online']['ipc'],
                 switched_windows=accepted['validation']['switched_windows'],
                 retained_windows=accepted['validation']['retained_windows'],
@@ -70,7 +74,7 @@ def compare_variants(out, manifest, variants):
                 ('selected_rank_by_miss_only', 'miss_only_reward_gap'),
                 ('Selected fixed rank (lower is better)', 'Gap to best fixed miss-only reward (lower is better)')):
             values = np.array([[next(r[key] for r in rows if r['workload'] == name and r['variant'] == variant)
-                                for name in names] for variant in variants])
+                                for name in names] for variant in variants], dtype=float)
             im = ax.imshow(values, aspect='auto', cmap='YlOrRd', vmin=1 if 'rank' in key else 0,
                            vmax=15 if 'rank' in key else None)
             ax.set_xticks(range(len(names)), [n.removeprefix('benchbase-').replace('.no_security_features', '')
@@ -79,7 +83,7 @@ def compare_variants(out, manifest, variants):
             ax.set_title(title)
             for i in range(len(variants)):
                 for j in range(len(names)):
-                    ax.text(j, i, f'{values[i,j]:.0f}' if 'rank' in key else f'{values[i,j]:.3f}',
+                    ax.text(j, i, 'N/A' if np.isnan(values[i,j]) else (f'{values[i,j]:.0f}' if 'rank' in key else f'{values[i,j]:.3f}'),
                             ha='center', va='center', fontsize=7)
             fig.colorbar(im, ax=ax)
         for extension in ('png', 'pdf'): fig.savefig(out / ('selection-comparison.' + extension), dpi=180)
@@ -89,7 +93,7 @@ def compare_variants(out, manifest, variants):
     width = .8 / len(variants)
     for i, variant in enumerate(variants):
         ax.bar(np.arange(len(names)) - .4 + width * (i + .5),
-               [r['selected_rank_by_miss_only'] for r in rows if r['variant'] == variant],
+               np.array([r['selected_rank_by_miss_only'] for r in rows if r['variant'] == variant], dtype=float),
                width, label=variant + ' ' + str(variants[variant]))
     ax.set_xticks(range(len(names)), [n.removeprefix('benchbase-').replace('.no_security_features', '')
                                    for n in names], rotation=35, ha='right')
@@ -117,6 +121,10 @@ def compare_ipc_variants(out, manifest, variants):
             if fixed_hashes is None: fixed_hashes = fixed
             assert fixed == fixed_hashes, 'variants must use identical fixed measurements'
             selected = accepted['learned_best_fixed_replay']
+            if selected is None:
+                selected = dict.fromkeys(['roi_reward', 'common_ipc_reward', 'ipc', 'ipc_vs_reference',
+                                         'fec_mpki', 'l2_mpki', 'l2_l3_GB_s', 'dram_GB_s'])
+                selected['configuration'] = 'L1-only'
             policy_best, ipc_best = accepted['best_fixed'], accepted['best_fixed_ipc']
             common_best = accepted['best_fixed_common_ipc_reward']
             row = dict(workload=name, variant=variant,
@@ -126,11 +134,11 @@ def compare_ipc_variants(out, manifest, variants):
                 selected_policy_reward=selected['roi_reward'],
                 best_policy_configuration=policy_best['configuration'],
                 best_policy_reward=policy_best['roi_reward'],
-                policy_reward_gap=policy_best['roi_reward'] - selected['roi_reward'],
-                common_i0_reward_gap=common_best['common_ipc_reward'] - selected['common_ipc_reward'],
+                policy_reward_gap=None if selected['roi_reward'] is None else policy_best['roi_reward'] - selected['roi_reward'],
+                common_i0_reward_gap=None if selected['common_ipc_reward'] is None else common_best['common_ipc_reward'] - selected['common_ipc_reward'],
                 best_ipc_configuration=ipc_best['configuration'], best_fixed_ipc=ipc_best['ipc'],
                 selected_fixed_ipc=selected['ipc'], online_ipc=accepted['online']['ipc'],
-                selected_ipc_vs_best_fixed=selected['ipc'] / ipc_best['ipc'],
+                selected_ipc_vs_best_fixed=None if selected['ipc'] is None else selected['ipc'] / ipc_best['ipc'],
                 selected_ipc_vs_reference=selected['ipc_vs_reference'],
                 online_ipc_vs_reference=accepted['online']['ipc_vs_reference'],
                 switched_windows=accepted['validation']['switched_windows'],
@@ -155,17 +163,18 @@ def compare_ipc_variants(out, manifest, variants):
                  for n in names] for v in variants]
         labels = [n.removeprefix('benchbase-').replace('.no_security_features', '') for n in names]
         if key != 'policy_reward_gap':
-            data = [values + [math.exp(sum(math.log(x) for x in values) / len(values))]
+            data = [values + [math.exp(sum(math.log(x) for x in values) / len(values))
+                               if all(x is not None for x in values) else None]
                     for values in data]
             labels += ['GeoMean']
-        values = np.array(data)
+        values = np.array(data, dtype=float)
         image = ax.imshow(values, aspect='auto', cmap='YlOrRd' if key == 'policy_reward_gap' else 'RdYlGn')
         ax.set_xticks(range(len(labels)), labels, rotation=45, ha='right')
         ax.set_yticks(range(len(variants)), [v.removeprefix('online-') for v in variants])
         ax.set_title(title)
         for i in range(len(variants)):
             for j in range(len(labels)):
-                ax.text(j, i, f'{values[i,j]:.3f}', ha='center', va='center', fontsize=7)
+                ax.text(j, i, 'N/A' if np.isnan(values[i,j]) else f'{values[i,j]:.3f}', ha='center', va='center', fontsize=7)
         fig.colorbar(image, ax=ax)
     for extension in ('png', 'pdf'): fig.savefig(out / ('selection-comparison.' + extension), dpi=180)
     plt.close(fig)
@@ -315,7 +324,8 @@ def main():
     windows = read_windows(online_entry['run'])
     best_fixed = max((r for r in result if r['configuration'] != 'online'), key=lambda r: r['roi_reward'])
     learned = summary['arms'][summary['best_arm']]
-    learned_fixed = next(r for r in result if r['configuration'] == f"S{learned['sets']}W{learned['ways']}")
+    learned_label = 'L1-only' if not learned['sets'] else f"S{learned['sets']}W{learned['ways']}"
+    learned_fixed = next((r for r in result if r['configuration'] == learned_label), None)
     miss_ranking = sorted((r for r in result if r['configuration'] != 'online'),
                           key=lambda r: r['miss_only_reward'], reverse=True)
     last = windows[-100:]
@@ -330,7 +340,7 @@ def main():
                     validation=validation, best_fixed=best_fixed,
                     learned_best=learned, learned_best_fixed_replay=learned_fixed,
                     best_fixed_miss_only=miss_ranking[0],
-                    learned_fixed_miss_only_rank=1 + sum(
+                    learned_fixed_miss_only_rank=None if learned_fixed is None else 1 + sum(
                         r['miss_only_reward'] > learned_fixed['miss_only_reward'] + 1e-12
                         for r in miss_ranking),
                     online=next(r for r in result if r['configuration'] == 'online'),
@@ -348,6 +358,9 @@ def main():
                                    if any(manifest['reward_weights'][2:]) else
                                    'bandwidth hard penalty and reward weights disabled; traffic still recorded')),
                                  'best fixed configuration is not an optimal dynamic sequence'])
+    if manifest.get('include_l1_only'):
+        accepted['fixed_sweep_scope'] = '15 historical enabled-backing configurations; no fixed L1-only measurement'
+        accepted['limitations'].append('L1-only has no fixed replay; best fixed and ranks cover only the 15 measured configurations')
     if reused_fixed and not reused_fixed['binary_matches_controller']:
         accepted['limitations'].append('fixed measurements reused by user request from a different binary; selection ranking is a cross-version comparison')
     if ipc_mode:
@@ -355,7 +368,7 @@ def main():
         accepted.update(reward_mode='ipc', ipc_bandwidth_penalty=manifest['ipc_bandwidth_penalty'],
             best_fixed_ipc=max(fixed, key=lambda r: r['ipc']),
             best_fixed_common_ipc_reward=max(fixed, key=lambda r: r['common_ipc_reward']),
-            learned_fixed_reward_rank=1 + sum(r['roi_reward'] > learned_fixed['roi_reward'] + 1e-12 for r in fixed))
+            learned_fixed_reward_rank=None if learned_fixed is None else 1 + sum(r['roi_reward'] > learned_fixed['roi_reward'] + 1e-12 for r in fixed))
         accepted['limitations'][2] = 'either bandwidth exceeding 105% deducts lambda once; no bandwidth bonus; lambda zero disables deduction'
     out = a.out.resolve(); out.mkdir(parents=True, exist_ok=True)
     write_csv(out / 'metrics.csv', result)
@@ -374,7 +387,7 @@ def plot(out, result, windows, summary, manifest):
     fixed = [r for r in result if r['configuration'] != 'online']
     sets = sorted({r['sets'] for r in fixed})
     ways = sorted({r['ways'] for r in fixed})
-    labels = [f"S{r['sets']}W{r['ways']}" for r in summary['arms']]
+    labels = ['L1-only' if not r['sets'] else f"S{r['sets']}W{r['ways']}" for r in summary['arms']]
     fig, axes = plt.subplots(2, 2, figsize=(13, 8), constrained_layout=True)
     for ax, key, title in zip(axes.flat,
             ['fec_mpki_change_pct', 'l2_mpki_change_pct', 'l2_l3_bw_change_pct', 'dram_bw_change_pct'],
@@ -400,7 +413,7 @@ def plot(out, result, windows, summary, manifest):
     axes[1].set_ylabel('Discounted mean reward')
     axes[1].set_title(('IPC objective; bandwidth deduction ' + str(manifest['ipc_bandwidth_penalty']))
                      if manifest.get('reward_mode') == 'ipc' else 'Final learned means; weights ' + str(manifest['reward_weights']))
-    axes[2].bar(labels, [r['roi_reward'] for r in fixed],
+    axes[2].bar([r['configuration'] for r in fixed], [r['roi_reward'] for r in fixed],
                 color=['steelblue' if r['bandwidth_feasible'] else 'salmon' for r in fixed])
     axes[2].tick_params(axis='x', rotation=60); axes[2].set_ylabel('Whole-ROI reward')
     axes[2].set_title('Independent fixed configurations; red = bandwidth violation')

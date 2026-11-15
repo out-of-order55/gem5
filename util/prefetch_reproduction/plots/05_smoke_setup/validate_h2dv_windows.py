@@ -35,9 +35,14 @@ struct Output {
 struct Event { bool pending = false; bool scheduled() const { return pending; } };
 struct Pdip {
     unsigned sets = 256, ways = 12, pendingSets = 0, pendingWays = 0;
-    bool busy = false;
+    bool busy = false, enabled = true;
+    unsigned bytes = 32768, pendingBytes = 32768;
+    std::string prefix = "fixture";
     std::string name() const { return "fixture.pdip"; }
     uint64_t metadataControlRead(unsigned offset) const {
+        if (offset == 0) return enabled;
+        if (offset == 8) return pendingBytes;
+        if (offset == 16) return bytes;
         if (offset == 24) return busy;
         if (offset == 72) return sets;
         if (offset == 80) return ways;
@@ -46,17 +51,23 @@ struct Pdip {
     void metadataControlWrite(unsigned offset, uint64_t value) {
         if (offset == 56) pendingSets = value;
         if (offset == 64) pendingWays = value;
-        if (offset == 0) busy = true;
+        if (offset == 8) pendingBytes = value;
+        if (offset == 0) { busy = true; enabled = value & 1; }
     }
-    void commit() { sets = pendingSets; ways = pendingWays; busy = false; }
+    void commit() {
+        if (pendingSets) sets = pendingSets;
+        if (pendingWays) ways = pendingWays;
+        bytes = pendingBytes; busy = false;
+    }
 };
 class H2dvBandit {
   public:
-    using Snapshot = std::array<double, 8>;
+    using Snapshot = std::array<double, 14>;
     Pdip storage, *pdip = &storage;
     H2dvDucb ducb{.99,.05};
     const unsigned step = 5000, switchWarmup = 1000;
-    const bool bandwidthPenalty = true;
+    const bool bandwidthPenalty = true, ipcMode = false;
+    const double referenceIpc = 1, ipcBandwidthPenalty = .05;
     Snapshot counters{}, begin{}, activeBegin{}, sampleBegin{}, excluded{};
     enum class Phase { Switching, Warmup, Measuring };
     Phase phase = Phase::Measuring;
@@ -74,6 +85,13 @@ class H2dvBandit {
     std::unique_ptr<H2dvTrace> trace;
     Event windowEvent;
     struct Metric { std::string name = "fixture"; } metric;
+    static constexpr std::array<const char *, 6> AuditSuffixes{
+        "virtualMetadata.restores", "virtualMetadata.restoreMisses",
+        "virtualMetadata.writes", "trainingEvents", "tableLookups",
+        "virtualMetadata.localReplacements"};
+    std::vector<Metric *> auditInfo;
+    Metric *reservedInfo=&metric;
+    double read(Metric *) const { return storage.bytes; }
     Metric *cycleInfo=&metric, *instInfo=&metric, *fecInfo=&metric, *missInfo=&metric;
     std::string name() const { return "fixture"; }
     struct Params { std::string cpu_path="fixture.cpu", bus_path="fixture.bus", l3_path="fixture.l3";
@@ -142,6 +160,21 @@ int main(int argc, char **argv) {
                 "retained arm did not complete its full window");
         dump(root,"complete",b);
     }
+    {
+        H2dvBandit b;
+        b.apply(15);
+        require(b.switched && !b.storage.enabled && !b.storage.pendingBytes,
+                "L1-only did not request backing release");
+        b.storage.commit();
+        require(b.storage.sets == 256 && b.storage.ways == 12 && !b.storage.bytes,
+                "L1-only changed raw geometry or retained backing");
+        b.apply(7); // Same geometry registers, but backing is absent.
+        require(b.switched && b.storage.enabled && b.storage.pendingBytes == 32768,
+                "return to same S/W failed to reenable backing");
+        b.storage.commit();
+        b.apply(7);
+        require(!b.switched, "retained enabled geometry reconfigured");
+    }
     // An ROI may end during drain, warmup, or an incomplete measurement.
     for (unsigned stage=0;stage<3;++stage) {
         simout.path = root+"/"+(stage == 0 ? "switching" : stage == 1 ? "warmup" : "measuring")+".sqlite";
@@ -199,12 +232,14 @@ def main():
             assert not conn.execute('PRAGMA foreign_key_check').fetchall()
         roi = json.loads((a.out / (name + '-roi.json')).read_text())
         columns = ('demand_accesses', 'fec_misses', 'l2_misses',
-                   'l2_l3_bytes', 'dram_bytes', 'instructions', 'cpu_cycles')
+                   'l2_l3_bytes', 'dram_bytes', 'instructions', 'cpu_cycles',
+                   'backing_read_hits', 'backing_read_misses', 'backing_writes',
+                   'training_events', 'pdip_table_lookups', 'local_replacements')
         measured = [sum(float(r['end_tick']) - float(r['start_tick']) for r in rows)]
         measured += [sum(float(r[k]) for r in rows) for k in columns]
         assert all(m + e + t == total for m, e, t, total in zip(
             measured, summary['excluded_delta'], summary['partial_delta'], roi))
-        assert len(measured) == len(roi) == len(summary['excluded_delta']) == 8
+        assert len(measured) == len(roi) == len(summary['excluded_delta']) == 14
         assert all(float(r['ipc']) == 2 for r in rows)
         assert sum(float(r['excluded_cpu_cycles']) for r in rows) == summary['excluded_delta'][7]
         if name == 'complete':

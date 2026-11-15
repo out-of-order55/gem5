@@ -46,8 +46,9 @@ class H2dvBandit : public SimObject
     std::array<double, 2> scale;
     std::array<double, 4> rewardWeights;
     // tick, demand accesses, finalized FECs, L2 misses, L2/L3 bytes,
-    // system DRAM bytes, committed instructions, CPU cycles.
-    using Snapshot = std::array<double, 8>;
+    // system DRAM bytes, committed instructions, CPU cycles, then existing
+    // backing hit/miss reads, writes, training, local lookups and replacements.
+    using Snapshot = std::array<double, 14>;
     // Whole decision interval, post-commit interval, and reward interval.
     // Excluded totals allow full-ROI closure without scoring the transition.
     Snapshot begin{}, activeBegin{}, sampleBegin{}, excluded{};
@@ -57,7 +58,12 @@ class H2dvBandit : public SimObject
     const statistics::Info *demandInfo = nullptr, *fecInfo = nullptr,
         *missInfo = nullptr, *instInfo = nullptr, *cycleInfo = nullptr;
     statistics::Vector2dInfo *busInfo = nullptr;
-    std::vector<const statistics::Info *> dramInfo;
+    static constexpr std::array<const char *, 6> AuditSuffixes{
+        "virtualMetadata.restores", "virtualMetadata.restoreMisses",
+        "virtualMetadata.writes", "trainingEvents", "tableLookups",
+        "virtualMetadata.localReplacements"};
+    std::vector<const statistics::Info *> dramInfo, auditInfo;
+    const statistics::Info *reservedInfo = nullptr;
     unsigned busIndex = 0, current = 0, probeAccesses = 0;
     uint64_t windows = 0, invalid = 0, violations = 0, switches = 0;
     bool running = false, initialized = false;
@@ -69,7 +75,7 @@ class H2dvBandit : public SimObject
         statistics::Scalar windows, invalidWindows, bandwidthViolations,
             switches, partialAccesses;
         statistics::Vector armWindows;
-        explicit Stats(statistics::Group *parent);
+        Stats(statistics::Group *parent, unsigned arms);
     } stats;
     static double read(const statistics::Info *info);
     void resolveMetrics();

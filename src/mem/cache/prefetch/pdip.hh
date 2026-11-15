@@ -741,6 +741,9 @@ class PriorityDirectedPrefetcher : public Base
     bool metadataSizeError = false;
     PdipMetadataKey metadataOperationKey;
     bool metadataReplay = false;
+    // A zero-byte bit-reverse backing keeps the existing local table active.
+    bool localMetadataOnly() const
+    { return e2dvBitReverse && tableSets && !activeBackingSize && !metadataReconfiguring; }
     // Present only while replaying one completed L2 read's updates. This is
     // never searchable by a later FTQ lookup and is not a resident table way.
     std::optional<Entry> metadataUpdateEntry;

@@ -26,4 +26,5 @@ class H2dvBandit(SimObject):
     ipc_bandwidth_penalty = Param.Float(0.05, "IPC reward deduction once if either bandwidth exceeds 105%; zero disables deduction")
     step_accesses = Param.Unsigned(5000, "Post-commit L2 accesses per window, including warmup")
     switch_warmup_accesses = Param.Unsigned(1000, "Post-switch accesses excluded from reward")
+    include_l1_only = Param.Bool(False, "Append L1-only action with zero L2 metadata reservation")
     auto_start = Param.Bool(False, "Start at startup for short smoke tests")

@@ -248,6 +248,7 @@ def attach_h2dv_bandit(board):
         reward_mode=args.h2dv_ducb_reward_mode,
         reference_ipc=reference["raw"]["ipc"] if args.h2dv_ducb_reward_mode == "ipc" else 0,
         ipc_bandwidth_penalty=args.h2dv_ducb_ipc_bandwidth_penalty,
+        include_l1_only=args.h2dv_ducb_include_l1_only,
         auto_start=bool(args.test_insts),
     )
     board.h2dv_bandit = h2dv_bandit

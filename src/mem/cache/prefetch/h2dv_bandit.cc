@@ -12,7 +12,7 @@
 namespace gem5::prefetch
 {
 
-H2dvBandit::Stats::Stats(statistics::Group *parent)
+H2dvBandit::Stats::Stats(statistics::Group *parent, unsigned arms)
   : statistics::Group(parent),
     ADD_STAT(windows, statistics::units::Count::get(), "Valid DUCB windows"),
     ADD_STAT(invalidWindows, statistics::units::Count::get(), "Skipped windows"),
@@ -21,20 +21,18 @@ H2dvBandit::Stats::Stats(statistics::Group *parent)
     ADD_STAT(partialAccesses, statistics::units::Count::get(), "Untrained final tail accesses"),
     ADD_STAT(armWindows, statistics::units::Count::get(), "Valid windows per arm")
 {
-    armWindows.init(H2dvDucb::Arms).flags(statistics::total);
-    for (unsigned i = 0; i < H2dvDucb::Arms; ++i)
-        armWindows.subname(i,
-            "S" + std::to_string(H2dvDucb::Sets[i / H2dvDucb::Ways.size()]) +
-            "W" + std::to_string(H2dvDucb::Ways[i % H2dvDucb::Ways.size()]));
+    armWindows.init(arms).flags(statistics::total);
+    for (unsigned i = 0; i < arms; ++i)
+        armWindows.subname(i, H2dvDucb::label(i));
 }
 
 H2dvBandit::H2dvBandit(const Params &p)
-  : SimObject(p), pdip(p.pdip), l2(p.l2), ducb(p.gamma, p.exploration),
+  : SimObject(p), pdip(p.pdip), l2(p.l2), ducb(p.gamma, p.exploration, p.include_l1_only),
     step(p.step_accesses), switchWarmup(p.switch_warmup_accesses),
     autoStart(p.auto_start), bandwidthPenalty(p.bandwidth_penalty),
     ipcMode(p.reward_mode == "ipc"), referenceIpc(p.reference_ipc),
     ipcBandwidthPenalty(p.ipc_bandwidth_penalty),
-    windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this)
+    windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this, ducb.arms)
 {
     fatal_if(p.reward_mode != "mpki" && p.reward_mode != "ipc", "Invalid H2DV reward mode");
     fatal_if(!std::isfinite(ipcBandwidthPenalty) || ipcBandwidthPenalty < 0 ||
@@ -100,6 +98,11 @@ H2dvBandit::resolveMetrics()
         for (auto ways : H2dvDucb::Ways)
             fatal_if(!l2->validPdipE2dvGeometry(sets, ways),
                      "Unsupported H2DV bandit geometry %u/%u", sets, ways);
+    fatal_if(p.include_l1_only && !static_cast<const PriorityDirectedPrefetcherParams &>(pdip->params()).local_entries,
+             "L1-only action requires a nonempty local table");
+    for (const auto *suffix : AuditSuffixes)
+        auditInfo.push_back(resolve(pdip->name() + "." + suffix));
+    reservedInfo = resolve(l2->name() + ".pdipMetadata.reservedBytes");
     pdip->setMetadataReconfigurationCallback([this] { reconfigured(); });
     initialized = true;
 }
@@ -110,9 +113,11 @@ H2dvBandit::snapshot()
     busInfo->prepare();
     double dram = 0;
     for (auto *info : dramInfo) dram += read(info);
-    return {double(curTick()), read(demandInfo), read(fecInfo),
+    Snapshot result{double(curTick()), read(demandInfo), read(fecInfo),
             read(missInfo), double(busInfo->cvec.at(busIndex)), dram,
             read(instInfo), read(cycleInfo)};
+    for (unsigned j = 0; j < auditInfo.size(); ++j) result[8 + j] = read(auditInfo[j]);
+    return result;
 }
 
 void
@@ -169,6 +174,10 @@ H2dvBandit::start()
     trace->metadata("reward_mode", ipcMode ? "ipc" : "mpki");
     trace->metadata("reference_ipc", numbers(std::array<double, 1>{referenceIpc}));
     trace->metadata("ipc_bandwidth_penalty", numbers(std::array<double, 1>{ipcBandwidthPenalty}));
+    trace->metadata("include_l1_only", ducb.arms > H2dvDucb::Arms ? "true" : "false");
+    for (unsigned j = 0; j < auditInfo.size(); ++j)
+        trace->metadata("audit_stat_" + std::to_string(j), pdip->name() + "." + AuditSuffixes[j]);
+    trace->metadata("reserved_bytes_stat", l2->name() + ".pdipMetadata.reservedBytes");
     running = true;
     apply(ducb.select());
 }
@@ -181,20 +190,24 @@ H2dvBandit::apply(unsigned arm)
     probeAccesses = 0;
     switched = false;
     phase = Phase::Measuring;
-    const unsigned sets = H2dvDucb::Sets[arm / H2dvDucb::Ways.size()];
-    const unsigned ways = H2dvDucb::Ways[arm % H2dvDucb::Ways.size()];
-    if (pdip->metadataControlRead(72) == sets &&
-        pdip->metadataControlRead(80) == ways) return;
+    const unsigned sets = H2dvDucb::sets(arm);
+    const unsigned ways = H2dvDucb::ways(arm);
+    const bool off = arm == H2dvDucb::Arms;
+    if (off ? (!pdip->metadataControlRead(0) && !pdip->metadataControlRead(16)) :
+        (pdip->metadataControlRead(0) && pdip->metadataControlRead(16) &&
+         pdip->metadataControlRead(72) == sets && pdip->metadataControlRead(80) == ways)) return;
     fatal_if(pdip->metadataControlRead(24) & 1,
              "H2DV bandit attempted overlapping reconfigurations");
     switched = true;
     phase = Phase::Switching;
     // Existing drain, bit-reverse preservation, and data eviction semantics.
-    pdip->metadataControlWrite(56, sets);
-    pdip->metadataControlWrite(64, ways);
+    if (!off) {
+        pdip->metadataControlWrite(56, sets);
+        pdip->metadataControlWrite(64, ways);
+    }
     const unsigned lines = sets * (ways / 6) + (sets * (ways % 6) + 5) / 6;
     pdip->metadataControlWrite(8, lines * 64);
-    pdip->metadataControlWrite(0, 3);
+    pdip->metadataControlWrite(0, off ? 2 : 3);
     fatal_if(pdip->metadataControlRead(24) & 2, "H2DV reconfiguration rejected");
     ++switches;
     stats.switches++;
@@ -257,11 +270,14 @@ H2dvBandit::closeWindow()
     }
     const bool busy = pdip->metadataControlRead(24) & 1;
     fatal_if(busy, "H2DV geometry changed during a reward interval");
-    fatal_if(pdip->metadataControlRead(72) !=
-                 H2dvDucb::Sets[current / H2dvDucb::Ways.size()] ||
-             pdip->metadataControlRead(80) !=
-                 H2dvDucb::Ways[current % H2dvDucb::Ways.size()],
-             "H2DV active geometry differs from selected arm");
+    const bool off = current == H2dvDucb::Arms;
+    fatal_if(off ? (pdip->metadataControlRead(0) || pdip->metadataControlRead(16) || read(reservedInfo)) :
+        (!pdip->metadataControlRead(0) || !pdip->metadataControlRead(16) ||
+         pdip->metadataControlRead(72) != H2dvDucb::sets(current) ||
+         pdip->metadataControlRead(80) != H2dvDucb::ways(current)),
+        "H2DV active backing differs from selected arm");
+    fatal_if(off && (delta[8] || delta[9] || delta[10]),
+             "L1-only reward interval performed backing transactions");
     std::array<double, 4> value{};
     double reward = 0;
     bool violation = false;
@@ -284,8 +300,8 @@ H2dvBandit::closeWindow()
     }
     const auto next = valid ? ducb.select() : current;
     std::vector<double> row{double(windows + invalid), double(current),
-        double(H2dvDucb::Sets[current / H2dvDucb::Ways.size()]),
-        double(H2dvDucb::Ways[current % H2dvDucb::Ways.size()]), sampleBegin[0], end[0]};
+        double(H2dvDucb::sets(current)),
+        double(H2dvDucb::ways(current)), sampleBegin[0], end[0]};
     for (unsigned j = 1; j < 7; ++j) row.push_back(delta[j]);
     for (auto v : value) row.push_back(v);
     row.insert(row.end(), {reward, double(valid), double(violation), double(busy),
@@ -314,6 +330,9 @@ H2dvBandit::closeWindow()
         valid && ipcMode && violation ? ipcBandwidthPenalty : 0,
         double(valid && value[2] > reference[2] * 1.05),
         double(valid && value[3] > reference[3] * 1.05)});
+    row.insert(row.end(), {double(pdip->metadataControlRead(0)),
+        double(pdip->metadataControlRead(16)), read(reservedInfo)});
+    for (unsigned j = 8; j < delta.size(); ++j) row.push_back(delta[j]);
     trace->window(row, before, ducb, next, valid);
     for (unsigned j = 0; j < excluded.size(); ++j)
         excluded[j] += sampleBegin[j] - begin[j];
@@ -344,10 +363,10 @@ H2dvBandit::finish()
     for (unsigned j = 0; j < end.size(); ++j)
         *out << (j ? "," : "") << end[j] - begin[j];
     *out << "],\"arms\":[";
-    for (unsigned i = 0; i < H2dvDucb::Arms; ++i)
+    for (unsigned i = 0; i < ducb.arms; ++i)
         *out << (i ? "," : "") << "{\"arm\":" << i << ",\"sets\":"
-            << H2dvDucb::Sets[i / H2dvDucb::Ways.size()] << ",\"ways\":"
-            << H2dvDucb::Ways[i % H2dvDucb::Ways.size()]
+            << H2dvDucb::sets(i) << ",\"ways\":"
+            << H2dvDucb::ways(i)
             << ",\"samples\":" << ducb.samples[i] << ",\"count\":"
             << ducb.count[i] << ",\"mean\":" << ducb.mean[i] << '}';
     *out << "]}\n";

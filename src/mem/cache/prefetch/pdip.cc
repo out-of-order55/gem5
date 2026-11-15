@@ -456,7 +456,8 @@ PriorityDirectedPrefetcher::updateTargetConfidence(
     if (!sourceRelativeTargetEncoding || !targetEncodingUsefulnessFeedback)
         return;
     if (sourceVirtualization) {
-        if (!metadataEnabled || metadataReconfiguring || !measurement) {
+        if ((!metadataEnabled && !localMetadataOnly()) ||
+            metadataReconfiguring || !measurement) {
             virtualStats.pausedOperations++;
             return;
         }
@@ -578,8 +579,9 @@ bool
 PriorityDirectedPrefetcher::train(Addr trigger, Addr target, bool *sampled,
                                   Addr targetPhysicalLine, bool selectedAlready)
 {
-    if (sourceVirtualization && (!metadataEnabled || metadataReconfiguring ||
-                                !activeBackingSize)) {
+    if (sourceVirtualization &&
+        (((!metadataEnabled || !activeBackingSize) && !localMetadataOnly()) ||
+         metadataReconfiguring)) {
         virtualStats.pausedOperations++;
         if (sampled) *sampled = false;
         return false;
@@ -967,7 +969,7 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         stats.repeatTriggerPassed++;
     }
     if (sourceVirtualization) {
-        if (metadataReconfiguring || !metadataEnabled) {
+        if (metadataReconfiguring || (!metadataEnabled && !localMetadataOnly())) {
             virtualStats.pausedOperations++;
             return;
         }
@@ -979,7 +981,7 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
                               trigger, tid, ftn, state);
     if (sourceVirtualization) {
         if (!findMetadata(metadataOperationKey)) {
-            if (metadataReplay)
+            if (metadataReplay || localMetadataOnly())
                 return;
             virtualStats.fallbacks++;
             const auto key = metadataOperationKey;

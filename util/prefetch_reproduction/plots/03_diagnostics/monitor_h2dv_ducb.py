@@ -10,6 +10,10 @@ import time
 from h2dv_trace import read_windows, read_summary
 
 
+def action_label(sets, ways):
+    return 'L1-only' if not int(sets) else f'S{int(sets)}W{int(ways)}'
+
+
 def read_json(path):
     try:
         return json.loads(path.read_text())
@@ -112,21 +116,21 @@ def snapshot(root):
                     continue
                 windows += 1; instructions += inst; arms.add(arm); recent.append(row)
             target = manifest['measurement_insts']
-            total_arms = len(manifest['arm_sets']) * len(manifest['arm_ways'])
+            total_arms = manifest.get('action_count', len(manifest['arm_sets']) * len(manifest['arm_ways']))
             lines.append(f'在线 ROI 已结算 {instructions:,}/{target:,} 条指令 '
                          f'({instructions / target:.2%}) | 窗口 {windows:,} | 已探索 {len(arms)}/{total_arms} 臂')
             lines.append('此进度只含已结算窗口，未包含当前窗口和最终尾段。')
             if recent:
                 last = recent[-1]
-                lines.append(f"最近已结算配置: S{last['sets']}W{last['ways']} | "
+                lines.append(f"最近已结算配置: {action_label(last['sets'], last['ways'])} | "
                              f"下个动作编号: {last['next_arm']}")
                 dominant, count = Counter((r['sets'], r['ways']) for r in recent).most_common(1)[0]
-                lines.append(f'最近 {len(recent)} 个窗口最常用: S{dominant[0]}W{dominant[1]} '
+                lines.append(f'最近 {len(recent)} 个窗口最常用: {action_label(*dominant)} '
                              f'({count}/{len(recent)})；仅为选择轨迹，不代表最优结论。')
             summary = read_summary(online)
             if summary:
                 best = summary['arms'][summary['best_arm']]
-                lines.append(f"在线运行结束时学得的偏好: S{best['sets']}W{best['ways']}；"
+                lines.append(f"在线运行结束时学得的偏好: {action_label(best['sets'], best['ways'])}；"
                              '仍需独立验收，不等于固定配置全局最优。')
         elif str(online) in active:
             lines.append('在线运行处于 warmup 或初始化阶段，尚无 ROI 学习窗口。')
@@ -147,7 +151,7 @@ def snapshot(root):
             name = entry.get('workload', manifest['workload'])
             label = name + '/' + entry['arm'] if manifest['workload'] == 'all' else entry['arm']
             state = status.get('arms', {}).get(label, 'pending')
-            detail = (f" | 最近 S{last['sets']}W{last['ways']} IPC={last.get('ipc', '未记录')}"
+            detail = (f" | 最近 {action_label(last['sets'], last['ways'])} IPC={last.get('ipc', '未记录')}"
                       if last else '')
             lines.append(f"{name}/{entry['arm']}: {state} | 窗口 {count} | "
                          f"指令 {instructions:,}/{manifest['measurement_insts']:,}{detail}")

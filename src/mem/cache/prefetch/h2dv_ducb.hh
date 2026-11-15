@@ -7,6 +7,8 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <vector>
+#include <string>
 
 namespace gem5::prefetch
 {
@@ -18,11 +20,18 @@ class H2dvDucb
     static constexpr std::array<unsigned, 5> Sets{64, 128, 256, 512, 1024};
     static constexpr std::array<unsigned, 3> Ways{6, 12, 18};
     static constexpr unsigned Arms = Sets.size() * Ways.size();
-    std::array<double, Arms> count{}, mean{};
-    std::array<unsigned long long, Arms> samples{};
+    const unsigned arms;
+    std::vector<double> count, mean;
+    std::vector<unsigned long long> samples;
+    static unsigned sets(unsigned arm) { return arm == Arms ? 0 : Sets.at(arm / Ways.size()); }
+    static unsigned ways(unsigned arm) { return arm == Arms ? 0 : Ways.at(arm % Ways.size()); }
+    static std::string label(unsigned arm)
+    { return arm == Arms ? "L1-only" : "S" + std::to_string(sets(arm)) + "W" + std::to_string(ways(arm)); }
     const double gamma, exploration;
 
-    H2dvDucb(double discount, double c) : gamma(discount), exploration(c)
+    H2dvDucb(double discount, double c, bool includeL1Only = false)
+      : arms(Arms + includeL1Only), count(arms), mean(arms), samples(arms),
+        gamma(discount), exploration(c)
     {
         if (!(gamma > 0 && gamma < 1) || !std::isfinite(c) || c < 0)
             throw std::invalid_argument("Invalid H2DV DUCB parameters");
@@ -30,7 +39,7 @@ class H2dvDucb
 
     void update(unsigned arm, double reward)
     {
-        if (arm >= Arms || !std::isfinite(reward) || reward < -1 || reward > 1)
+        if (arm >= arms || !std::isfinite(reward) || reward < -1 || reward > 1)
             throw std::invalid_argument("Invalid H2DV DUCB observation");
         // Discount exactly once per completed, valid observation. An
         // unselected arm's reward sum and count decay equally: mean is fixed.
@@ -42,13 +51,13 @@ class H2dvDucb
 
     unsigned select() const
     {
-        for (unsigned i = 0; i < Arms; ++i)
+        for (unsigned i = 0; i < arms; ++i)
             if (!samples[i]) return i;
         double total = 0;
         for (auto n : count) total += n;
         unsigned best = 0;
         double score = -std::numeric_limits<double>::infinity();
-        for (unsigned i = 0; i < Arms; ++i) {
+        for (unsigned i = 0; i < arms; ++i) {
             const double p = mean[i] + exploration * std::sqrt(
                 std::log(std::max(1.0, total)) / std::max(1e-12, count[i]));
             if (p > score) { score = p; best = i; }
@@ -61,7 +70,7 @@ class H2dvDucb
     {
         unsigned result = 0;
         double score = -std::numeric_limits<double>::infinity();
-        for (unsigned i = 0; i < Arms; ++i)
+        for (unsigned i = 0; i < arms; ++i)
             if (samples[i] && mean[i] > score) {
                 result = i; score = mean[i];
             }
