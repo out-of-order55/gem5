@@ -43,6 +43,14 @@ def read_metrics(run, warmup=None, measurement=None):
         tlb = core['core']['mmu']['l2']
         assert tlb['size'] == 1536 and tlb['lookup_latency'] == 8
     for ic, cache in zip(hierarchy['l1icaches'], hierarchy['l2caches']):
+        q = cache['path'] + '.pdipMetadata.'
+        if len(ic['prefetcher']['prefetchers']) == 1:
+            assert ic['prefetcher']['prefetchers'][0]['type'] == 'FetchDirectedPrefetcher'
+            for block in blocks:
+                for key in ('reservedBytes', 'reads', 'writes', 'bytes',
+                            'transactionsStarted', 'transactionsCompleted'):
+                    assert block[q + key] == 0, (ic['path'], key)
+            continue
         p = ic['prefetcher']['prefetchers'][1]; q = cache['path'] + '.pdipMetadata.'
         for k, v in dict(buffered_trigger_training=True, buffered_trigger_entries=6,
                          buffered_trigger_queue_margin=10, event_trigger_training=False,

@@ -136,6 +136,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         pdip_repeat_trigger_filter=False,
         crft=False,
         pdip=False,
+        pdip_core=None,
         pdip_monitor_only=False,
         pdip_table_sets=512,
         pdip_table_assoc=8,
@@ -194,6 +195,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
         self._crft = crft
         self._crft_physical_requests = crft_physical_requests
         self._pdip = pdip
+        self._pdip_core = pdip_core
         self._pdip_monitor_only = pdip_monitor_only
         self._pdip_table_sets = pdip_table_sets
         self._pdip_table_assoc = pdip_table_assoc
@@ -373,7 +375,7 @@ class GNRCacheHierarchy(PrivateL1PrivateL2CacheHierarchy):
                     )
                     fdp.registerCache(self.l1icaches[i])
                     self.l1icaches[i].prefetcher.prefetchers.append(fdp)
-                if self._pdip:
+                if self._pdip and (self._pdip_core is None or i == self._pdip_core):
                     pdip = PriorityDirectedPrefetcher(
                         phr_stability_db=(
                             f"{args.phr_stability_db}.core{i}.sqlite"

@@ -247,6 +247,12 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--pdip-measurement-core-only",
+    action="store_true",
+    help="Instantiate PDIP only on measurement core 1; other cores retain FDIP only.",
+)
+
+parser.add_argument(
     "--crft-physical-requests",
     action="store_true",
     help="Issue CRFT demand-mapped physical lines without MMU translation.",

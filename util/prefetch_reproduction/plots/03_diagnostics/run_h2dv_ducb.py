@@ -7,7 +7,9 @@ An optional comparison reward adds one online run against the same fixed sweep.
 --tuning-suite ipc-i0-i12 runs the thirteen IPC/threshold-penalty policies.
 --reuse-fixed-experiment uses accepted fixed results and launches online runs only.
 --fixed-l1-only runs one fixed local-only point per workload, without DUCB.
-Only the measurement core changes geometry. Other cores retain S256W12.
+--fixed-only supports a fresh fixed sweep and optional matched Base PDIP runs.
+Only the measurement core changes geometry. Other cores retain S256W12 unless
+--pdip-measurement-core-only removes their PDIP instances entirely.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
@@ -103,6 +105,52 @@ def scalar_profiles(a):
     return profiles
 
 
+def prepare_fixed_matrix(a, root, name, argv, common):
+    commands = []
+    ways = a.fixed_ways or [6, 12, 18]
+    sid = argv[argv.index('--sid') + 1]
+    for ns in (64, 128, 256, 512, 1024):
+        for nw in ways:
+            run = root / f'fixed-S{ns}W{nw}' / name / ('simpoint-' + sid)
+            cmd = list(argv); cmd[1] = '--outdir=' + str(run)
+            cmd += ['--h2dv-fixed-sets', str(ns), '--h2dv-fixed-ways', str(nw)]
+            commands.append(dict(arm=f'S{ns}W{nw}', sets=ns, ways=nw,
+                                 run=str(run), argv=cmd))
+    if a.include_l1_only:
+        run = root / 'fixed-L1-only' / name / ('simpoint-' + sid)
+        cmd = list(argv); cmd[1] = '--outdir=' + str(run)
+        cmd.append('--h2dv-fixed-l1-only')
+        commands.append(dict(arm='L1-only', run=str(run), argv=cmd, backing_bytes=0))
+    if a.base_pdip_registry:
+        cmd = list(a.base_pdip_commands[name])
+        for flag in ('--workload', '--sid', '--kernel', '--disk',
+                     '--checkpoint-dir', '--simpoint-dir'):
+            assert cmd[cmd.index(flag) + 1] == argv[argv.index(flag) + 1], (name, flag)
+        assert '--disable-ptw-cache' in cmd
+        run = root / 'base-pdip' / name / ('simpoint-' + sid)
+        cmd[:3] = [argv[0], '--outdir=' + str(run), argv[2]]
+        set_option(cmd, '--warmup-insts', a.warmup_insts)
+        set_option(cmd, '--measurement-insts', a.measurement_insts)
+        if a.pdip_measurement_core_only and '--pdip-measurement-core-only' not in cmd:
+            cmd.append('--pdip-measurement-core-only')
+        commands.append(dict(arm='Base-PDIP', run=str(run), argv=cmd))
+    manifest = dict(created_at=now(), workload=name, runs=len(commands),
+        warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
+        jobs=a.jobs, timeout=a.timeout, **common, launch_argv=sys.argv,
+        reference_commands=str(a.reference_commands.resolve()), fixed_only=True,
+        changed_core=1, other_cores='FDIP only; no PDIP' if a.pdip_measurement_core_only else 'fixed S256W12',
+        pdip_measurement_core_only=a.pdip_measurement_core_only,
+        arm_sets=[64, 128, 256, 512, 1024], arm_ways=ways,
+        include_l1_only=a.include_l1_only,
+        base_pdip_registry=str(a.base_pdip_registry.resolve()) if a.base_pdip_registry else None,
+        configuration_labels=[c['arm'] for c in commands],
+        scope='Fixed configurations throughout warmup and ROI; no online learner; fresh measurements')
+    (root / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
+    (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    return dict(name=name, root=root, commands=commands, baseline=None, online=None,
+                manifest=manifest, states={c['arm']: 'pending' for c in commands})
+
+
 def prepare(a, candidate, root, name, shared_binary, common):
     root.mkdir(parents=True, exist_ok=True)
     binary = root / 'binary/gem5.fast'
@@ -111,11 +159,16 @@ def prepare(a, candidate, root, name, shared_binary, common):
         binary.symlink_to(shared_binary)
     argv = list(candidate['argv'])
     argv[0] = str(binary)
+    if getattr(a, 'pdip_measurement_core_only', False):
+        if '--pdip-measurement-core-only' not in argv:
+            argv.append('--pdip-measurement-core-only')
     for flag, value in [('--pdip-e2dv-sets', 256), ('--pdip-e2dv-ways', 12),
                         ('--pdip-backing-size', str(backing_bytes(256, 12, True)) + 'B'),
                         ('--warmup-insts', a.warmup_insts),
                         ('--measurement-insts', a.measurement_insts)]:
         set_option(argv, flag, value)
+    if getattr(a, 'fixed_only', False):
+        return prepare_fixed_matrix(a, root, name, argv, common)
     if getattr(a, 'fixed_l1_only', False):
         run = root / 'fixed-L1-only' / name / Path(candidate['run']).name
         argv[1] = '--outdir=' + str(run)
@@ -124,7 +177,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
         manifest = dict(created_at=now(), workload=name, runs=1, jobs=a.jobs, timeout=a.timeout,
             warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts, **common,
             reference_commands=str(a.reference_commands.resolve()), launch_argv=sys.argv,
-            fixed_l1_only=True, changed_core=1, other_cores='fixed S256W12',
+            fixed_l1_only=True, changed_core=1,
+            other_cores='FDIP only; no PDIP' if a.pdip_measurement_core_only else 'fixed S256W12',
+            pdip_measurement_core_only=a.pdip_measurement_core_only,
             local_entries='inherited from reference', backing_bytes=0,
             scope='fixed L1-only throughout warmup and ROI; no online learner')
         (root / 'commands.json').write_text(json.dumps([command], indent=2) + '\n')
@@ -214,7 +269,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     jobs=a.jobs, timeout=a.timeout, reference_arm='S256W12',
                     reference_commands=str(a.reference_commands.resolve()),
                     **common,
-                    launch_argv=sys.argv, changed_core=1, other_cores='fixed S256W12',
+                    launch_argv=sys.argv, changed_core=1,
+                    other_cores='FDIP only; no PDIP' if a.pdip_measurement_core_only else 'fixed S256W12',
+                    pdip_measurement_core_only=a.pdip_measurement_core_only,
                     arm_sets=[64, 128, 256, 512, 1024], arm_ways=[6, 12, 18],
                     step_accesses=a.step_accesses,
                     switch_warmup_accesses=a.switch_warmup_accesses,
@@ -327,7 +384,15 @@ def main():
     p.add_argument('--tuning-suite', choices=['p0-p11', 'ipc-i0-i12', 'ipc-i4-i5'],
                    help='Named policy suite; requires fixed-result reuse; legacy hard penalty off')
     p.add_argument('--include-l1-only', action='store_true',
-                   help='Append 16th action: local table only, no L2 backing reservation')
+                   help='Include local-only action, or a fixed local-only run with --fixed-only')
+    p.add_argument('--fixed-only', action='store_true',
+                   help='Fresh fixed matrix only; no DUCB or reuse of old measurements')
+    p.add_argument('--fixed-ways', type=int, nargs='+', choices=[4, 6, 8, 12, 16, 18],
+                   help='Ways for --fixed-only; defaults to the original 6/12/18')
+    p.add_argument('--pdip-measurement-core-only', action='store_true',
+                   help='Keep PDIP only on core1; core0/core2 have FDIP only')
+    p.add_argument('--base-pdip-registry', type=Path,
+                   help='With --fixed-only, rerun each selected Base PDIP command using the same binary and core scope')
     p.add_argument('--selection-modes', nargs='+', choices=['legacy', 'retest', 'nearby', 'combined'],
                    default=['legacy'], help='Cross each online policy with these controller modes')
     p.add_argument('--retest-interval', type=int, default=4,
@@ -343,6 +408,13 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.fixed_only and (a.fixed_l1_only or a.reuse_fixed_experiment or a.tuning_suite or
+                         a.comparison_weights or a.selection_modes != ['legacy']):
+        p.error('--fixed-only excludes online options, fixed-result reuse and --fixed-l1-only')
+    if (a.fixed_ways is not None or a.base_pdip_registry) and not a.fixed_only:
+        p.error('--fixed-ways and --base-pdip-registry require --fixed-only')
+    if a.fixed_ways is not None and len(set(a.fixed_ways)) != len(a.fixed_ways):
+        p.error('--fixed-ways must not contain duplicates')
     if a.fixed_l1_only and (a.tuning_suite or a.include_l1_only or a.reuse_fixed_experiment or
                            a.comparison_weights is not None or a.selection_modes != ['legacy']):
         p.error('--fixed-l1-only cannot be combined with online policies or fixed-result reuse')
@@ -397,6 +469,15 @@ def main():
         if argv[argv.index('--pdip-e2dv-mapping') + 1] != 'bit-reverse':
             p.error(name + ': bit-reverse reference required')
     if not a.binary.is_file(): p.error('binary does not exist')
+    if a.base_pdip_registry:
+        registry = json.loads(a.base_pdip_registry.read_text())
+        if registry['status'] != 'validated' or registry['ptw_cache_enabled']:
+            p.error('Base PDIP registry must be validated and PTW-off')
+        base_root = Path(registry['experiment_root'])
+        a.base_pdip_commands = {r['workload']: json.loads(
+            (base_root / r['path'] / 'command.json').read_text()) for r in registry['runs']}
+        if not set(names) <= a.base_pdip_commands.keys():
+            p.error('Base PDIP registry is missing requested workloads')
     if a.reuse_fixed_experiment is not None:
         a.reuse_fixed_experiment = a.reuse_fixed_experiment.resolve()
         old_status = json.loads((a.reuse_fixed_experiment / 'status.json').read_text())
