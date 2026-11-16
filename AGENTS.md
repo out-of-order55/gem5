@@ -3,6 +3,28 @@
 These instructions apply to the whole repository. A more specific `AGENTS.md`
 may add stricter rules for a subdirectory, but it must not weaken these rules.
 
+## Default H2DV fixed configuration reference
+
+- User-selected 2026-11-16: unless explicitly overridden, use
+  `results/prefetch_reproduction/01_baseline/latest-h2dv-fixed/` and
+  `01_baseline/registry/latest-h2dv-fixed.json` for H2DV fixed-configuration
+  data, comparisons, heatmaps, and the fixed geometry grid. Version:
+  `h2dv-fixed-31config-ptwoff-10m100m-20261116-162500`.
+- The grid uses sets 64/128/256/512/1024 and ways 4/6/8/12/16/18, plus
+  L1-only: 31 configurations, 11 workloads. Local table is 256 entries,
+  8 ways; bit-reverse mapping and shared-tail; PTW cache off; 10M warmup
+  and 100M measurement on core1. Actual archived configs remain authoritative.
+- Preserve source boundaries: 4/8/16-way points vary all cores in the historical
+  E2DV sweep; 6/12/18-way and L1-only vary core1 with other cores fixed S256W12.
+  The main table uses H2DV 12-way; the separate CSV retains E2DV 12-way results.
+- The main grid contains 339 accepted points out of 341. Smallbank S128W16
+  and S256W16 timed out and remain missing. Use completed per-point data only;
+  do not present this mixed historical set as a complete controlled matrix or
+  compute a partial aggregate. Retain binary/training/core-scope caveats.
+- This selects the default fixed reference set, not a single winning geometry
+  or an instruction to expand an online controller's action space. Base PDIP
+  normalization continues to use `01_baseline/registry/latest-pdip.json`.
+
 ## Mathematical output
 
 - Whenever a response contains a formula or mathematical notation, first invoke
