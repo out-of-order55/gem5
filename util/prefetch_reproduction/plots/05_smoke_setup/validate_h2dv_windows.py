@@ -25,9 +25,11 @@ PREFIX = r'''
 #include <stdexcept>
 #include <string>
 #include "mem/cache/prefetch/h2dv_ducb.hh"
+#include "mem/cache/prefetch/h2dv_policy.hh"
 #include "mem/cache/prefetch/h2dv_trace.hh"
 #define fatal_if(c, ...) do { if (c) throw std::runtime_error("fatal"); } while (0)
 namespace gem5::prefetch {
+uint64_t curTick() { return 0; }
 struct Output {
     std::string path;
     std::string resolve(const char *name) { return path; }
@@ -39,6 +41,7 @@ struct Pdip {
     unsigned bytes = 32768, pendingBytes = 32768;
     std::string prefix = "fixture";
     std::string name() const { return "fixture.pdip"; }
+    unsigned pdipMetadataSize() const { return bytes; }
     uint64_t metadataControlRead(unsigned offset) const {
         if (offset == 0) return enabled;
         if (offset == 8) return pendingBytes;
@@ -65,6 +68,13 @@ class H2dvBandit {
     using Snapshot = std::array<double, 14>;
     Pdip storage, *pdip = &storage;
     H2dvDucb ducb{.99,.05};
+    std::unique_ptr<H2dvPolicy> policy;
+    struct Observation {
+        uint64_t window = 0; unsigned arm = 0; double ipc = 0;
+        std::array<double, 4> value{}; bool forced = false;
+    } leftReference, pendingCandidate;
+    bool candidateForced = false;
+    std::vector<double> policyRow;
     const unsigned step = 5000, switchWarmup = 1000;
     const bool bandwidthPenalty = true, ipcMode = false;
     const double referenceIpc = 1, ipcBandwidthPenalty = .05;
@@ -91,11 +101,14 @@ class H2dvBandit {
         "virtualMetadata.localReplacements"};
     std::vector<Metric *> auditInfo;
     Metric *reservedInfo=&metric;
-    double read(Metric *) const { return storage.bytes; }
+    // Simulate the dump-only gauge remaining zero after an ROI stats reset.
+    double read(Metric *) const { return 0; }
     Metric *cycleInfo=&metric, *instInfo=&metric, *fecInfo=&metric, *missInfo=&metric;
     std::string name() const { return "fixture"; }
     struct Params { std::string cpu_path="fixture.cpu", bus_path="fixture.bus", l3_path="fixture.l3";
-        std::vector<std::string> dram_paths{"fixture.dram"}; } parameters;
+        std::vector<std::string> dram_paths{"fixture.dram"};
+        std::string selection_mode="legacy"; unsigned retest_interval=4;
+    } parameters;
     const Params &params() const { return parameters; }
     Pdip *l2 = &storage;
     void resolveMetrics() {}
@@ -113,6 +126,7 @@ class H2dvBandit {
     }
     void start(); void apply(unsigned); void reconfigured();
     void closeWindow(); void finish();
+    unsigned policyObservation(bool, double, const std::array<double,4> &, double);
 };
 '''
 
@@ -201,6 +215,31 @@ int main(int argc, char **argv) {
                 b.windows == 1 && b.ducb.mean[0] == -1, "invalid/penalty update");
         dump(root,label,b);
     }
+    // A candidate must remain unlearned until its right reference completes;
+    // ROI completion with a pending candidate must close every SQL statement.
+    for (unsigned completed : {2u, 3u}) {
+        const std::string label = completed == 2 ? "pending-policy" : "complete-policy";
+        simout.path = root+"/"+label+".sqlite";
+        H2dvBandit b;
+        b.policy = std::make_unique<H2dvPolicy>("nearby", 4, b.ducb.arms);
+        b.parameters.selection_mode = "nearby";
+        b.start();
+        for (unsigned w=0; w<completed; ++w) {
+            if (b.switched) {
+                b.pdip->commit(); b.reconfigured();
+                b.advance(1000); b.closeWindow();
+            }
+            b.advance(b.switched ? 4000 : 5000); b.closeWindow();
+            if (w == 1)
+                require(b.ducb.samples[0] == 0 && b.pendingCandidate.window == 2,
+                        "candidate learned before its right reference");
+        }
+        if (completed == 3)
+            require(b.ducb.samples[0] == 1 && b.ducb.mean[0] == 0 &&
+                    b.leftReference.window == 3 && !b.pendingCandidate.window,
+                    "bracketed IPC or shared right/left reference incorrect");
+        dump(root,label,b);
+    }
 }
 '''
 
@@ -214,6 +253,7 @@ def main():
     source = (root / 'src/mem/cache/prefetch/h2dv_bandit.cc').read_text()
     signatures = ['void\nH2dvBandit::' + name for name in
                   ('start(', 'apply(', 'reconfigured(', 'closeWindow(', 'finish(')]
+    signatures.append('unsigned\nH2dvBandit::policyObservation(')
     fixture = a.out / 'fixture.cc'
     fixture.write_text(PREFIX + '\n'.join(function(source, s) for s in signatures) + MAIN)
     binary = a.out / 'fixture'
@@ -265,9 +305,20 @@ def main():
                 assert row['reward'] == -1 and row['next_arm'] == 1
                 assert row['selection_reason'] == 'initialization'
                 assert states[0]['samples'] == 1 and states[0]['mean'] == -1
+    for name, expected in [('pending-policy', 0), ('complete-policy', 1)]:
+        with sqlite3.connect(a.out / (name + '.sqlite')) as conn:
+            assert conn.execute('SELECT reserved_bytes FROM windows WHERE window=1').fetchone()[0] == 32768
+            rows = conn.execute('SELECT updated_arm,learning_reward FROM policy_updates ORDER BY window').fetchall()
+            summary = json.loads(conn.execute('SELECT json FROM summary').fetchone()[0])
+            assert rows[:2] == [(7, 0), (-1, None)]
+            assert summary['arms'][0]['samples'] == expected
+            assert summary['pending_candidate_window'] == (2 if not expected else 0)
+            if expected: assert rows[2] == (0, 0)
     result = dict(passed=True, checks=['exact warmup and measurement boundaries',
         'drain excluded before warmup', 'all reward numerators and denominators reset',
         'no warmup on retained configuration', 'partial drain/warmup/measurement never train',
+        'candidate learning delayed until right reference', 'incomplete comparison never learned',
+        'shared bracketing reference and policy SQLite clean close',
         'measured/excluded/tail counter closure including CPU cycles',
         'IPC uses CPU cycles rather than elapsed ticks',
         'SQLite invalid windows preserve learner and selection',

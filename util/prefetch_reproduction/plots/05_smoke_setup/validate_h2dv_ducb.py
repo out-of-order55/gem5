@@ -15,6 +15,10 @@ from common import stats_blocks
 
 def validate(run, reference_path, warmup=None, measurement=None):
     run = Path(run)
+    cfg = json.loads((run / 'config.json').read_text())['board']['h2dv_bandit']
+    if cfg.get('selection_mode', 'legacy') != 'legacy':
+        from validate_h2dv_policy import validate as validate_policy
+        return validate_policy(run, reference_path, warmup, measurement)
     reference = json.loads(Path(reference_path).read_text())
     metrics = read_metrics(run, warmup, measurement)
     board = json.loads((run / 'config.json').read_text())['board']

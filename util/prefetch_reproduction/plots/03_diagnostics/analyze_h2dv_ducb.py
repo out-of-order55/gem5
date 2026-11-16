@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 from h2dv_ducb_metrics import ROOT, digest, read_metrics, reward, ipc_reward
-from h2dv_trace import read_windows, read_summary
+from h2dv_trace import read_windows, read_summary, connect
 from analyze_pdip_e2dv_matched import differences
 
 sys.path.insert(0, str(ROOT / 'util/prefetch_reproduction/plots/05_smoke_setup'))
@@ -371,6 +371,21 @@ def main():
             learned_fixed_reward_rank=None if learned_fixed is None else 1 + sum(r['roi_reward'] > learned_fixed['roi_reward'] + 1e-12 for r in fixed))
         accepted['limitations'][2] = 'either bandwidth exceeding 105% deducts lambda once; no bandwidth bonus; lambda zero disables deduction'
     out = a.out.resolve(); out.mkdir(parents=True, exist_ok=True)
+    accepted['selection_mode'] = manifest.get('selection_mode', 'legacy')
+    if accepted['selection_mode'] != 'legacy':
+        with connect(online_entry['run']) as conn:
+            updates = [dict(r) for r in conn.execute('SELECT * FROM policy_updates ORDER BY window')]
+        write_csv(out / 'policy-updates.csv', updates)
+        learned_rewards = [r['learning_reward'] for r in updates if r['learning_update']]
+        accepted['learning_updates'] = len(learned_rewards)
+        accepted['learning_mean_reward'] = sum(learned_rewards) / len(learned_rewards)
+        accepted['retest_interval'] = manifest['retest_interval']
+        accepted['limitations'].append('window_mean_reward uses the fixed reference; actual learner updates are in policy-updates.csv')
+        if accepted['selection_mode'] in ('nearby', 'combined'):
+            accepted['limitations'].extend([
+                'nearby IPC uses arithmetic bracketing, not identical-phase replay; bandwidth references remain fixed',
+                'fixed reward rankings use whole-ROI fixed-reference reward and do not reproduce the local online objective',
+                'reference arm receives one neutral self-comparison; a final unbracketed candidate is not learned'])
     write_csv(out / 'metrics.csv', result)
     write_csv(out / 'arm-learning.csv', summary['arms'])
     (out / 'acceptance.json').write_text(json.dumps(accepted, indent=2) + '\n')
@@ -411,7 +426,8 @@ def plot(out, result, windows, summary, manifest):
     means = [r['mean'] for r in summary['arms']]
     axes[1].bar(labels, means); axes[1].tick_params(axis='x', rotation=60)
     axes[1].set_ylabel('Discounted mean reward')
-    axes[1].set_title(('IPC objective; bandwidth deduction ' + str(manifest['ipc_bandwidth_penalty']))
+    axes[1].set_title(('IPC objective (' + manifest.get('selection_mode', 'legacy') +
+                      '); bandwidth deduction ' + str(manifest['ipc_bandwidth_penalty']))
                      if manifest.get('reward_mode') == 'ipc' else 'Final learned means; weights ' + str(manifest['reward_weights']))
     axes[2].bar([r['configuration'] for r in fixed], [r['roi_reward'] for r in fixed],
                 color=['steelblue' if r['bandwidth_feasible'] else 'salmon' for r in fixed])

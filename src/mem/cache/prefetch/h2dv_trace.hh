@@ -24,12 +24,14 @@ class H2dvTrace
     void metadata(const std::string &key, const std::string &value);
     void window(const std::vector<double> &values,
                 const H2dvDucb &before, const H2dvDucb &after,
-                unsigned next, bool valid);
+                unsigned next, bool valid,
+                const std::vector<double> &policy = {});
+    void enablePolicy();
     void finish(const std::string &summary);
 
   private:
     sqlite3 *db = nullptr;
-    sqlite3_stmt *windowInsert = nullptr, *armInsert = nullptr;
+    sqlite3_stmt *windowInsert = nullptr, *armInsert = nullptr, *policyInsert = nullptr;
     void sql(const std::string &query);
     void check(int result);
     void insert(sqlite3_stmt *stmt, const std::vector<double> &values);

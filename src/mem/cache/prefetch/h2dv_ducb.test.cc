@@ -3,11 +3,45 @@
 #include <cmath>
 #include <iostream>
 #include "mem/cache/prefetch/h2dv_ducb.hh"
+#include "mem/cache/prefetch/h2dv_policy.hh"
 
 using gem5::prefetch::H2dvDucb;
+using gem5::prefetch::H2dvPolicy;
 
 int main()
 {
+    for (const auto *mode : {"retest", "nearby", "combined"}) {
+        H2dvDucb d(.995, .01, true);
+        H2dvPolicy policy(mode, 4, d.arms);
+        if (policy.nearby) d.update(H2dvPolicy::Anchor, 0);
+        for (unsigned i = 0; i < d.arms; ++i) {
+            if (policy.nearby && i == H2dvPolicy::Anchor) continue;
+            const auto choice = policy.choose(d);
+            assert(choice.arm == i && choice.reason == H2dvPolicy::Initialization);
+            d.update(i, i == 0 ? .8 : -.9); policy.observed(i);
+        }
+        std::vector<unsigned> visits(d.arms);
+        for (unsigned t = 0; t < 128; ++t) {
+            const auto choice = policy.choose(d);
+            assert(!policy.nearby || choice.arm != H2dvPolicy::Anchor);
+            assert((choice.reason == H2dvPolicy::Retest) ==
+                   (policy.retest && (t + 1) % 4 == 0));
+            if (choice.reason == H2dvPolicy::Retest)
+                for (unsigned i = 0; i < d.arms; ++i)
+                    if (!policy.nearby || i != H2dvPolicy::Anchor)
+                        assert(policy.lastSample[choice.arm] <= policy.lastSample[i]);
+            ++visits[choice.arm];
+            d.update(choice.arm, choice.arm == 0 ? .8 : -.9);
+            policy.observed(choice.arm);
+        }
+        if (policy.retest)
+            for (unsigned i = 0; i < d.arms; ++i)
+                if (!policy.nearby || i != H2dvPolicy::Anchor) assert(visits[i] > 0);
+    }
+    const std::array<double, 4> nearbyBw{0, 0, 100, 100};
+    assert(std::abs(H2dvDucb::ipcReward(1.6,
+        H2dvPolicy::referenceIpc(1.5, 1.55), nearbyBw, nearbyBw, .05) -
+        (1.6 / 1.525 - 1)) < 1e-12);
     // Default action numbering is unchanged; opt-in appends exactly one arm.
     H2dvDucb legacy(.99, 0), extended(.99, 0, true);
     assert(legacy.arms == 15 && extended.arms == 16);

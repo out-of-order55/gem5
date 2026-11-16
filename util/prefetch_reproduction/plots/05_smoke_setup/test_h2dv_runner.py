@@ -18,6 +18,30 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_three_policy_modes_cross_i4_i5(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root / 'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            args = SimpleNamespace(warmup_insts=10_000_000, measurement_insts=100_000_000,
+                step_accesses=50000, switch_warmup_accesses=3000, gamma=.995, exploration=.010,
+                reward_weights=[.6,.4,0,0], no_bandwidth_penalty=True, reward_mode='ipc',
+                ipc_bandwidth_penalty=.05, jobs=48, timeout=72000, include_l1_only=True,
+                tuning_suite='ipc-i4-i5', selection_modes=['retest','nearby','combined'],
+                retest_interval=4, reference_commands=root / 'source.json')
+            context = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5','--outdir=/old','config.py','--disable-ptw-cache']), root, 'test', binary, {})
+            online = [r for r in context['commands'] if r['arm'].startswith('online')]
+            self.assertEqual(len(online), 6)
+            self.assertEqual(len({r['run'] for r in online}), 6)
+            for row in online:
+                mode = row['arm'].split('-')[-1]
+                argv = row['argv']
+                self.assertEqual(argv[argv.index('--h2dv-ducb-selection-mode')+1], mode)
+                self.assertEqual(argv[argv.index('--h2dv-ducb-retest-interval')+1], '4')
+                self.assertIn('--disable-ptw-cache', argv)
+            for row in context['commands']:
+                if 'sets' in row:
+                    self.assertNotIn('--h2dv-ducb-selection-mode', row['argv'])
     def test_fixed_l1_only_has_one_task_without_online_or_fixed_sweep(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); binary = root / 'binary/gem5.fast'
@@ -328,6 +352,10 @@ class SchedulerTest(unittest.TestCase):
 
     def test_invalid_parameters_rejected_before_artifacts(self):
         for extra in (['--gamma', 'nan'], ['--gamma', '1'], ['--exploration', '-1'],
+                      ['--selection-modes', 'nearby'],
+                      ['--selection-modes', 'retest', 'retest', '--reward-mode', 'ipc'],
+                      ['--retest-interval', '0'],
+                      ['--fixed-l1-only', '--selection-modes', 'combined'],
                       ['--reward-weights', '0', '0', '0', '0'],
                       ['--comparison-weights', '1', '1', '0', '0'],
                       ['--tuning-suite', 'p0-p11'],

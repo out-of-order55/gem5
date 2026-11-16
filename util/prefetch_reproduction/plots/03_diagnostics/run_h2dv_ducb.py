@@ -77,7 +77,21 @@ def tuning_profiles(suite='p0-p11'):
 
 def online_profiles(a):
     if getattr(a, 'tuning_suite', None):
-        return tuning_profiles(a.tuning_suite)
+        profiles = tuning_profiles(a.tuning_suite)
+    else:
+        profiles = scalar_profiles(a)
+    result = {}
+    for name, policy in profiles.items():
+        for mode in getattr(a, 'selection_modes', ['legacy']):
+            key = name if mode == 'legacy' else name + '-' + mode
+            result[key] = dict(policy, selection_mode=mode,
+                retest_interval=getattr(a, 'retest_interval', 4))
+            if mode != 'legacy' and 'label' in policy:
+                result[key]['label'] = policy['label'] + '-' + mode
+    return result
+
+
+def scalar_profiles(a):
     base = dict(step_accesses=a.step_accesses, switch_warmup_accesses=a.switch_warmup_accesses,
                 gamma=a.gamma, exploration=a.exploration, reward_weights=a.reward_weights,
                 bandwidth_penalty=getattr(a, 'reward_mode', 'mpki') == 'mpki' and not a.no_bandwidth_penalty,
@@ -156,6 +170,8 @@ def prepare(a, candidate, root, name, shared_binary, common):
             variant['argv'].append(penalty_flag)
         set_option(variant['argv'], '--h2dv-ducb-reward-mode', policy.get('reward_mode', 'mpki'))
         set_option(variant['argv'], '--h2dv-ducb-ipc-bandwidth-penalty', policy.get('ipc_bandwidth_penalty', .05))
+        set_option(variant['argv'], '--h2dv-ducb-selection-mode', policy['selection_mode'])
+        set_option(variant['argv'], '--h2dv-ducb-retest-interval', policy['retest_interval'])
         if getattr(a, 'include_l1_only', False):
             variant['argv'].append('--h2dv-ducb-include-l1-only')
         commands.append(variant)
@@ -212,6 +228,8 @@ def prepare(a, candidate, root, name, shared_binary, common):
     manifest['action_labels'] = [f'S{s}W{w}' for s in manifest['arm_sets'] for w in manifest['arm_ways']] + (['L1-only'] if manifest['include_l1_only'] else [])
     manifest['online_variants'] = {arm: policy['reward_weights'] for arm, policy in profiles.items()}
     manifest['online_parameters'] = profiles
+    manifest['controller_start'] = 'after global warmup dump/reset; fixed S256W12 during global warmup'
+    manifest['nearby_reference'] = 'arithmetic mean of bracketing S256W12 IPC; fixed bandwidth thresholds'
     manifest.update(reward_mode=getattr(a, 'reward_mode', 'mpki'),
                     ipc_bandwidth_penalty=getattr(a, 'ipc_bandwidth_penalty', .05),
                     bandwidth_penalty=next(iter(profiles.values()))['bandwidth_penalty'])
@@ -310,6 +328,10 @@ def main():
                    help='Named policy suite; requires fixed-result reuse; legacy hard penalty off')
     p.add_argument('--include-l1-only', action='store_true',
                    help='Append 16th action: local table only, no L2 backing reservation')
+    p.add_argument('--selection-modes', nargs='+', choices=['legacy', 'retest', 'nearby', 'combined'],
+                   default=['legacy'], help='Cross each online policy with these controller modes')
+    p.add_argument('--retest-interval', type=int, default=4,
+                   help='Force oldest candidate every N choices after initialization')
     p.add_argument('--fixed-l1-only', action='store_true',
                    help='Run only fixed measurement-core L1-only; no DUCB and no fixed sweep')
     p.add_argument('--reward-mode', choices=['mpki', 'ipc'], default='mpki')
@@ -322,7 +344,7 @@ def main():
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
     if a.fixed_l1_only and (a.tuning_suite or a.include_l1_only or a.reuse_fixed_experiment or
-                           a.comparison_weights is not None):
+                           a.comparison_weights is not None or a.selection_modes != ['legacy']):
         p.error('--fixed-l1-only cannot be combined with online policies or fixed-result reuse')
     if a.tuning_suite:
         if a.reuse_fixed_experiment is None:
@@ -341,6 +363,10 @@ def main():
         forbidden = ('--reward-weights', '--comparison-weights', '--no-bandwidth-penalty')
         if any(arg.split('=', 1)[0] in forbidden for arg in sys.argv[1:]):
             p.error('IPC mode uses only IPC and --ipc-bandwidth-penalty; omit legacy reward options')
+    if len(set(a.selection_modes)) != len(a.selection_modes) or a.retest_interval < 1:
+        p.error('selection modes must be unique; retest interval must be positive')
+    if any(mode != 'legacy' for mode in a.selection_modes) and a.reward_mode != 'ipc':
+        p.error('retest/nearby/combined modes require IPC reward')
     if not math.isfinite(a.ipc_bandwidth_penalty) or a.ipc_bandwidth_penalty < 0:
         p.error('IPC bandwidth penalty must be finite and nonnegative')
     if not 1 <= a.jobs <= 48 or a.timeout < 1:

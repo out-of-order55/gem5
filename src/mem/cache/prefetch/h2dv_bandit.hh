@@ -9,6 +9,7 @@
 #include "base/statistics.hh"
 #include "mem/cache/cache_probe_arg.hh"
 #include "mem/cache/prefetch/h2dv_ducb.hh"
+#include "mem/cache/prefetch/h2dv_policy.hh"
 #include "mem/cache/prefetch/h2dv_trace.hh"
 #include "params/H2dvBandit.hh"
 #include "sim/eventq.hh"
@@ -38,6 +39,17 @@ class H2dvBandit : public SimObject
     PriorityDirectedPrefetcher *pdip;
     BaseCache *l2;
     H2dvDucb ducb;
+    std::unique_ptr<H2dvPolicy> policy;
+    // One left reference and one pending candidate; no PDIP payload copies.
+    struct Observation {
+        uint64_t window = 0;
+        unsigned arm = 0;
+        double ipc = 0;
+        std::array<double, 4> value{};
+        bool forced = false;
+    } leftReference, pendingCandidate;
+    bool candidateForced = false;
+    std::vector<double> policyRow;
     const unsigned step, switchWarmup;
     const bool autoStart, bandwidthPenalty;
     const bool ipcMode;
@@ -84,6 +96,8 @@ class H2dvBandit : public SimObject
     void reconfigured();
     void closeWindow();
     void onAccess(const CacheAccessProbeArg &arg);
+    unsigned policyObservation(bool valid, double reward,
+                               const std::array<double, 4> &value, double ipc);
 };
 } // namespace prefetch
 } // namespace gem5

@@ -27,4 +27,6 @@ class H2dvBandit(SimObject):
     step_accesses = Param.Unsigned(5000, "Post-commit L2 accesses per window, including warmup")
     switch_warmup_accesses = Param.Unsigned(1000, "Post-switch accesses excluded from reward")
     include_l1_only = Param.Bool(False, "Append L1-only action with zero L2 metadata reservation")
+    selection_mode = Param.String("legacy", "legacy, retest, nearby or combined")
+    retest_interval = Param.Unsigned(4, "Force oldest candidate every N post-initialization candidate choices")
     auto_start = Param.Bool(False, "Start at startup for short smoke tests")

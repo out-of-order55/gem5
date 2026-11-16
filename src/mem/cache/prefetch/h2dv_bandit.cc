@@ -34,6 +34,13 @@ H2dvBandit::H2dvBandit(const Params &p)
     ipcBandwidthPenalty(p.ipc_bandwidth_penalty),
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this, ducb.arms)
 {
+    fatal_if(p.selection_mode != "legacy" && p.selection_mode != "retest" &&
+             p.selection_mode != "nearby" && p.selection_mode != "combined",
+             "Invalid H2DV selection mode");
+    fatal_if(!p.retest_interval || (p.selection_mode != "legacy" && !ipcMode),
+             "H2DV policy modes require IPC reward and a positive retest interval");
+    if (p.selection_mode != "legacy")
+        policy = std::make_unique<H2dvPolicy>(p.selection_mode, p.retest_interval, ducb.arms);
     fatal_if(p.reward_mode != "mpki" && p.reward_mode != "ipc", "Invalid H2DV reward mode");
     fatal_if(!std::isfinite(ipcBandwidthPenalty) || ipcBandwidthPenalty < 0 ||
              (ipcMode && (!std::isfinite(referenceIpc) || referenceIpc <= 0 || bandwidthPenalty)),
@@ -143,6 +150,13 @@ H2dvBandit::start()
     if (!initialized) resolveMetrics();
     trace = std::make_unique<H2dvTrace>(simout.resolve("h2dv.sqlite"));
     const auto &p = static_cast<const Params &>(params());
+    if (policy) trace->enablePolicy();
+    trace->metadata("selection_mode", p.selection_mode);
+    trace->metadata("retest_interval", std::to_string(p.retest_interval));
+    trace->metadata("start_tick", std::to_string(curTick()));
+    trace->metadata("policy_roles", "0=direct,1=reference,2=candidate");
+    trace->metadata("policy_reward", "windows.reward uses fixed reference; policy_updates.learning_reward is the actual learner update");
+    trace->metadata("nearby_reference", "arithmetic mean of bracketing S256W12 IPC; fixed bandwidth thresholds retained");
     trace->metadata("controller", name());
     trace->metadata("cpu_cycles_stat", p.cpu_path + ".numCycles");
     trace->metadata("instructions_stat", p.cpu_path + ".commitStats0.numInsts");
@@ -177,9 +191,67 @@ H2dvBandit::start()
     trace->metadata("include_l1_only", ducb.arms > H2dvDucb::Arms ? "true" : "false");
     for (unsigned j = 0; j < auditInfo.size(); ++j)
         trace->metadata("audit_stat_" + std::to_string(j), pdip->name() + "." + AuditSuffixes[j]);
+    trace->metadata("reserved_bytes_source", l2->name() + ".pdipMetadataSize() live state");
     trace->metadata("reserved_bytes_stat", l2->name() + ".pdipMetadata.reservedBytes");
+    trace->metadata("reserved_bytes_stat_scope", "dump-refreshed gauge; window field uses live state");
     running = true;
-    apply(ducb.select());
+    apply(policy ? (policy->nearby ? H2dvPolicy::Anchor : policy->choose(ducb).arm) : ducb.select());
+}
+
+unsigned
+H2dvBandit::policyObservation(bool valid, double reward,
+                             const std::array<double, 4> &value, double ipc)
+{
+    const auto window = windows + invalid;
+    const auto role = !policy->nearby ? H2dvPolicy::Direct :
+        current == H2dvPolicy::Anchor ? H2dvPolicy::AnchorWindow : H2dvPolicy::Candidate;
+    policyRow = {double(window), double(role), double(H2dvPolicy::Invalid), -1,
+                 NAN, NAN, 0, 0, 0, -1, double(candidateForced), 0};
+    if (!valid) return current;
+    const auto update = [&](unsigned arm, double learned) {
+        ducb.update(arm, learned);
+        policy->observed(arm);
+        policyRow[3] = arm; policyRow[4] = learned; policyRow[11] = 1;
+    };
+    const auto choose = [&]() {
+        const auto choice = policy->choose(ducb);
+        policyRow[2] = choice.reason;
+        candidateForced = choice.reason == H2dvPolicy::Retest;
+        return choice.arm;
+    };
+    if (!policy->nearby) {
+        update(current, reward);
+        return choose();
+    }
+    if (current != H2dvPolicy::Anchor) {
+        fatal_if(!leftReference.window || pendingCandidate.window,
+                 "H2DV candidate lacks an unconsumed reference");
+        pendingCandidate = {window, current, ipc, value, candidateForced};
+        policyRow[2] = H2dvPolicy::Reference;
+        return H2dvPolicy::Anchor;
+    }
+    if (pendingCandidate.window) {
+        policyRow[6] = leftReference.window;
+        policyRow[7] = pendingCandidate.window;
+        policyRow[8] = window;
+        policyRow[9] = pendingCandidate.arm;
+        policyRow[10] = pendingCandidate.forced;
+        // Defensive guard against an undefined normalization denominator.
+        if (leftReference.ipc + ipc > 0) {
+            const double local = H2dvPolicy::referenceIpc(leftReference.ipc, ipc);
+            const double learned = H2dvDucb::ipcReward(pendingCandidate.ipc,
+                local, pendingCandidate.value, reference, ipcBandwidthPenalty);
+            policyRow[5] = local;
+            update(pendingCandidate.arm, learned);
+        }
+        pendingCandidate = {};
+    } else if (!leftReference.window) {
+        // Anchor has a neutral self-comparison, so it remains a selectable
+        // final recommendation when every measured candidate loses to it.
+        update(H2dvPolicy::Anchor, 0);
+    }
+    leftReference = {window, current, ipc, value, false};
+    return choose();
 }
 
 void
@@ -271,7 +343,7 @@ H2dvBandit::closeWindow()
     const bool busy = pdip->metadataControlRead(24) & 1;
     fatal_if(busy, "H2DV geometry changed during a reward interval");
     const bool off = current == H2dvDucb::Arms;
-    fatal_if(off ? (pdip->metadataControlRead(0) || pdip->metadataControlRead(16) || read(reservedInfo)) :
+    fatal_if(off ? (pdip->metadataControlRead(0) || pdip->metadataControlRead(16) || l2->pdipMetadataSize()) :
         (!pdip->metadataControlRead(0) || !pdip->metadataControlRead(16) ||
          pdip->metadataControlRead(72) != H2dvDucb::sets(current) ||
          pdip->metadataControlRead(80) != H2dvDucb::ways(current)),
@@ -290,7 +362,7 @@ H2dvBandit::closeWindow()
                            H2dvDucb::reward(value, reference, scale, bandwidthPenalty, rewardWeights);
         violation = value[2] > reference[2] * 1.05 ||
                     value[3] > reference[3] * 1.05;
-        ducb.update(current, reward);
+        if (!policy) ducb.update(current, reward);
         ++windows;
         stats.windows++;
         stats.armWindows[current]++;
@@ -298,7 +370,8 @@ H2dvBandit::closeWindow()
     } else {
         ++invalid; stats.invalidWindows++;
     }
-    const auto next = valid ? ducb.select() : current;
+    const auto next = policy ? policyObservation(valid, reward, value,
+        valid ? delta[6] / delta[7] : 0) : valid ? ducb.select() : current;
     std::vector<double> row{double(windows + invalid), double(current),
         double(H2dvDucb::sets(current)),
         double(H2dvDucb::ways(current)), sampleBegin[0], end[0]};
@@ -331,9 +404,9 @@ H2dvBandit::closeWindow()
         double(valid && value[2] > reference[2] * 1.05),
         double(valid && value[3] > reference[3] * 1.05)});
     row.insert(row.end(), {double(pdip->metadataControlRead(0)),
-        double(pdip->metadataControlRead(16)), read(reservedInfo)});
+        double(pdip->metadataControlRead(16)), double(l2->pdipMetadataSize())});
     for (unsigned j = 8; j < delta.size(); ++j) row.push_back(delta[j]);
-    trace->window(row, before, ducb, next, valid);
+    trace->window(row, before, ducb, next, valid, policyRow);
     for (unsigned j = 0; j < excluded.size(); ++j)
         excluded[j] += sampleBegin[j] - begin[j];
     apply(next);
@@ -352,6 +425,7 @@ H2dvBandit::finish()
     *out << std::setprecision(17) << "{\"windows\":" << windows
         << ",\"invalid\":" << invalid << ",\"violations\":" << violations
         << ",\"switches\":" << switches << ",\"best_arm\":" << ducb.best()
+        << ",\"pending_candidate_window\":" << pendingCandidate.window
         << ",\"partial_phase\":\""
         << (phase == Phase::Switching ? "switching" :
             phase == Phase::Warmup ? "warmup" : "measuring") << '\"'

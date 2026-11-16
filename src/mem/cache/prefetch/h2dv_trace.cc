@@ -81,9 +81,28 @@ H2dvTrace::H2dvTrace(const std::string &path)
 
 H2dvTrace::~H2dvTrace()
 {
+    sqlite3_finalize(policyInsert);
     sqlite3_finalize(windowInsert);
     sqlite3_finalize(armInsert);
     if (db) sqlite3_close(db);
+}
+
+void
+H2dvTrace::enablePolicy()
+{
+    sql("CREATE TABLE policy_updates(window INTEGER PRIMARY KEY REFERENCES windows(window),"
+        "role INTEGER,next_reason INTEGER,updated_arm INTEGER,learning_reward REAL,"
+        "local_reference_ipc REAL,left_window INTEGER,candidate_window INTEGER,"
+        "right_window INTEGER,candidate_arm INTEGER,forced INTEGER,learning_update INTEGER);");
+    check(sqlite3_prepare_v2(db, ("INSERT INTO policy_updates VALUES(" + placeholders(12) + ")").c_str(),
+                            -1, &policyInsert, nullptr));
+    sql("UPDATE metadata SET value='4' WHERE key='schema_version';"
+        "DROP VIEW decisions; CREATE VIEW decisions AS SELECT w.*,p.role,p.updated_arm,"
+        "p.learning_reward,p.local_reference_ipc,p.left_window,p.candidate_window,p.right_window,"
+        "p.candidate_arm,p.forced,p.learning_update, CASE p.next_reason "
+        "WHEN 0 THEN 'invalid-retain' WHEN 1 THEN 'initialization' WHEN 2 THEN 'ucb' "
+        "WHEN 3 THEN 'forced-retest' WHEN 4 THEN 'reference' END AS selection_reason "
+        "FROM windows w JOIN policy_updates p USING(window);");
 }
 
 void
@@ -121,12 +140,14 @@ H2dvTrace::insert(sqlite3_stmt *stmt, const std::vector<double> &values)
 void
 H2dvTrace::window(const std::vector<double> &values,
                   const H2dvDucb &before, const H2dvDucb &after,
-                  unsigned next, bool valid)
+                  unsigned next, bool valid, const std::vector<double> &policy)
 {
     if (values.size() != 55 || bool(values[17]) != valid || values[22] != next)
         throw std::runtime_error("Invalid H2DV SQLite window");
     sql("BEGIN IMMEDIATE");
     insert(windowInsert, values);
+    if (policyInsert) insert(policyInsert, policy);
+    else if (!policy.empty()) throw std::runtime_error("Unexpected H2DV policy row");
     double total = 0;
     for (auto n : after.count) total += n;
     for (unsigned i = 0; i < after.arms; ++i) {
@@ -154,6 +175,7 @@ H2dvTrace::finish(const std::string &summary)
     check(result);
     sqlite3_finalize(windowInsert); windowInsert = nullptr;
     sqlite3_finalize(armInsert); armInsert = nullptr;
+    sqlite3_finalize(policyInsert); policyInsert = nullptr;
     check(sqlite3_close(db)); db = nullptr;
 }
 } // namespace gem5::prefetch

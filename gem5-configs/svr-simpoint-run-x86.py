@@ -233,6 +233,12 @@ def attach_h2dv_bandit(board):
     reference = json.loads(Path(args.h2dv_ducb_reference).read_text())
     if args.h2dv_ducb_reward_mode == "ipc" and args.h2dv_ducb_no_bandwidth_penalty:
         raise ValueError("IPC mode uses --h2dv-ducb-ipc-bandwidth-penalty 0 to disable deduction")
+    policy_options = {}
+    if 'selection_mode' in H2dvBandit._params:
+        policy_options = dict(selection_mode=args.h2dv_ducb_selection_mode,
+                              retest_interval=args.h2dv_ducb_retest_interval)
+    elif args.h2dv_ducb_selection_mode != 'legacy':
+        raise ValueError("This binary needs rebuilding for H2DV policy modes")
     h2dv_bandit = H2dvBandit(
         pdip=board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1],
         l2=board.cache_hierarchy.l2caches[MEASUREMENT_CORE],
@@ -250,6 +256,7 @@ def attach_h2dv_bandit(board):
         ipc_bandwidth_penalty=args.h2dv_ducb_ipc_bandwidth_penalty,
         include_l1_only=args.h2dv_ducb_include_l1_only,
         auto_start=bool(args.test_insts),
+        **policy_options,
     )
     board.h2dv_bandit = h2dv_bandit
 
