@@ -34,14 +34,20 @@ def main():
         ('partial-sets', 'verilator', 10000, 200000, 1000, 1, 10000, 9, 1),
         ('partial-ways', 'verilator', 10000, 200000, 1000, 1, 5, 10000, 2),
     ]
+    cases += [
+        ('continuous-verilator', 'verilator', 100000, 1000000, 1000, 3, 15, 9, None),
+        ('continuous-kafka', 'kafka.final', 100000, 2000000, 500, 3, 15, 9, None),
+    ]
     contexts, options = [], {}
     for label, name, warmup, measurement, step, calibration, sets, ways, stage in cases:
         args = SimpleNamespace(reference_commands=a.reference_commands,
-            hierarchical_ucb=True, pdip_measurement_core_only=True,
+            hierarchical_ucb=True, hierarchical_continuous=stage is None, pdip_measurement_core_only=True,
             warmup_insts=warmup, measurement_insts=measurement,
             step_accesses=step, switch_warmup_accesses=100,
             calibration_epochs=calibration, sets_epochs=sets, ways_epochs=ways,
-            gamma=.995, exploration=.01, ipc_bandwidth_penalty=.05, jobs=4, timeout=300)
+            gamma=.99 if label == 'continuous-verilator' else .995,
+            exploration=.005 if label == 'continuous-kafka' else .01,
+            ipc_bandwidth_penalty=.05, jobs=4, timeout=300)
         ctx = runner.prepare(args, refs[name], root / label, name, binary,
                              dict(binary_sha256=digest(binary)))
         contexts.append(ctx); options[label] = (args, stage)
@@ -56,9 +62,10 @@ def main():
     for ctx in contexts:
         args, stage = options[ctx['root'].name]
         run = Path(ctx['commands'][0]['run'])
-        result = validate(run, args.warmup_insts, args.measurement_insts, stage == 3)
+        result = validate(run, args.warmup_insts, args.measurement_insts, stage == 3, min_rounds=2 if stage is None else 0)
         from h2dv_trace import read_summary
-        assert read_summary(run)['hierarchy']['stage'] == stage
+        if stage is not None:
+            assert read_summary(run)['hierarchy']['stage'] == stage
         (ctx['root'] / 'validation.json').write_text(json.dumps(result, indent=2) + '\n')
         accepted.append(dict(test=ctx['root'].name, **result))
     assert not residual(root)

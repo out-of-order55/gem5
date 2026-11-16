@@ -372,6 +372,7 @@ parser.add_argument("--h2dv-ducb-switch-warmup", type=int, default=1000,
 parser.add_argument("--h2dv-ducb-gamma", type=float, default=0.99)
 parser.add_argument("--h2dv-ducb-c", type=float, default=0.05)
 parser.add_argument("--h2dv-ducb-selection-mode", choices=["legacy", "retest", "nearby", "combined", "hierarchical"], default="legacy")
+parser.add_argument("--h2dv-ducb-hierarchical-continuous", action="store_true")
 parser.add_argument("--h2dv-ducb-calibration-epochs", type=int, default=3)
 parser.add_argument("--h2dv-ducb-sets-epochs", type=int, default=15)
 parser.add_argument("--h2dv-ducb-ways-epochs", type=int, default=9)

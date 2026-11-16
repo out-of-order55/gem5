@@ -251,11 +251,12 @@ int main(int argc, char **argv) {
     }
     // Execute production calibration/window/trace code, including partial
     // ROIs. Unequal calibration IPCs distinguish pooled counters from means.
-    for (unsigned completed : {2u, 3u, 20u, 32u}) {
+    for (unsigned completed : {2u, 3u, 20u, 32u, 27u, 28u, 30u, 54u, 56u, 60u}) {
+        const bool repeat = completed != 2 && completed != 3 && completed != 20 && completed != 32;
         const std::string label = "hierarchy-" + std::to_string(completed);
         simout.path = root + "/" + label + ".sqlite";
         H2dvBandit b;
-        b.hierarchy = std::make_unique<H2dvHierarchical>(3, 15, 9);
+        b.hierarchy = std::make_unique<H2dvHierarchical>(3, 15, 9, repeat);
         b.parameters.selection_mode = "hierarchical";
         b.ipcMode = true; b.bandwidthPenalty = false;
         b.referenceIpc = 0; b.reference = {0,0,0,0};
@@ -267,17 +268,23 @@ int main(int argc, char **argv) {
             }
             const auto cycles = b.counters[7];
             const auto demand = b.switched ? 4000u : 5000u;
-            const double ipc = w < 3 ? (1u << w) : b.current == 10 ? 2.6 : 2;
+            const unsigned local = repeat ? w % 27 : w;
+            const double ipc = local < 3 ? (1u << local) * (1 + w / 27) : b.current == 10 ? 2.6 : 2;
             b.advance(demand);
             b.counters[7] = cycles + 10 * demand / ipc;
             b.closeWindow();
         }
-        if (completed >= 3)
-            require(std::abs(b.referenceIpc - 12. / 7) < 1e-12,
-                    "calibration averaged IPC instead of pooled counters");
-        require(b.hierarchy->stage == (completed < 3 ? H2dvHierarchical::Calibration :
-                completed < 18 ? H2dvHierarchical::Sets :
-                completed < 27 ? H2dvHierarchical::Ways : H2dvHierarchical::Locked),
+        const unsigned local = repeat ? completed % 27 : completed;
+        const double expectedRef = repeat && local < 3 ? 0 :
+            (12. / 7) * (1 + (repeat ? completed / 27 : 0));
+        if (completed >= 3 && (!repeat || local < 3))
+            require(std::abs(b.referenceIpc - expectedRef) < 1e-12,
+                    "calibration failed to pool or reset counters between rounds");
+        require(b.hierarchy->completedRounds == (repeat ? completed / 27 : completed >= 27),
+                "incorrect completed search rounds");
+        require(b.hierarchy->stage == (local < 3 ? H2dvHierarchical::Calibration :
+                local < 18 ? H2dvHierarchical::Sets :
+                local < 27 ? H2dvHierarchical::Ways : H2dvHierarchical::Locked),
                 "wrong stage at partial ROI boundary");
         dump(root,label,b);
     }
@@ -380,10 +387,37 @@ def main():
             assert summary['arms'][0]['samples'] == expected
             assert summary['pending_candidate_window'] == (2 if not expected else 0)
             if expected: assert rows[2] == (0, 0)
+    for completed in (27, 28, 30, 54, 56, 60):
+        with sqlite3.connect(a.out / f'hierarchy-{completed}.sqlite') as conn:
+            conn.row_factory = sqlite3.Row
+            assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+            assert not conn.execute('PRAGMA foreign_key_check').fetchall()
+            rows = [dict(r) for r in conn.execute('SELECT * FROM windows ORDER BY window')]
+            hs = [dict(r) for r in conn.execute('SELECT * FROM hierarchy_updates ORDER BY window')]
+            summary = json.loads(conn.execute('SELECT json FROM summary').fetchone()[0])
+            ref = None
+            for offset, (r, h) in enumerate(zip(rows, hs)):
+                local = offset % 27
+                if local < 3:
+                    assert r['arm'] == 7 and r['reward'] == 0 and h['reference_ipc'] is None
+                    assert r['ipc_improvement'] == r['bandwidth_deduction'] == 0
+                    if local == 2:
+                        cal = rows[offset-2:offset+1]
+                        ref = sum(c['instructions'] for c in cal) / sum(c['cpu_cycles'] for c in cal)
+                else:
+                    assert abs(h['reference_ipc'] - ref) < 1e-12
+                    assert abs(r['ipc_improvement'] - (r['ipc'] / ref - 1)) < 1e-12
+            assert summary['hierarchy']['completed_rounds'] == completed // 27
+            if completed % 27 < 3:
+                assert summary['hierarchy']['reference_ipc'] == 0
+                assert all(arm['samples'] == 0 for arm in summary['arms'])
+            else:
+                assert abs(summary['hierarchy']['reference_ipc'] - ref) < 1e-12
     result = dict(passed=True, checks=['exact warmup and measurement boundaries',
         'hierarchical masked UCB favors higher reward instead of uniform sampling',
         'hierarchical 3/15/9 budgets, reset at way stage, lock without further learning',
         'online calibration pools unequal-IPC window counters',
+        'continuous rounds reset references and learning state; partial recalibration is unscored',
         'ROI termination during calibration, sets, ways and locked stages',
         'drain excluded before warmup', 'all reward numerators and denominators reset',
         'no warmup on retained configuration', 'partial drain/warmup/measurement never train',

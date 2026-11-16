@@ -42,7 +42,7 @@ H2dvBandit::H2dvBandit(const Params &p)
              "H2DV policy modes require IPC reward and a positive retest interval");
     if (p.selection_mode == "hierarchical") {
         fatal_if(p.include_l1_only, "Hierarchical H2DV searches the original 15 geometries only");
-        hierarchy = std::make_unique<H2dvHierarchical>(p.calibration_epochs, p.sets_epochs, p.ways_epochs);
+        hierarchy = std::make_unique<H2dvHierarchical>(p.calibration_epochs, p.sets_epochs, p.ways_epochs, p.hierarchical_continuous);
     } else if (p.selection_mode != "legacy")
         policy = std::make_unique<H2dvPolicy>(p.selection_mode, p.retest_interval, ducb.arms);
     fatal_if(p.reward_mode != "mpki" && p.reward_mode != "ipc", "Invalid H2DV reward mode");
@@ -157,10 +157,11 @@ H2dvBandit::start()
     if (policy) trace->enablePolicy();
     if (hierarchy) {
         trace->enableHierarchy();
+        trace->metadata("hierarchical_continuous", hierarchy->continuous ? "true" : "false");
         trace->metadata("hierarchy_stages", "0=calibration,1=sets,2=ways,3=locked");
         trace->metadata("hierarchy_budgets", std::to_string(hierarchy->calibrationBudget) + "," +
             std::to_string(hierarchy->setsBudget) + "," + std::to_string(hierarchy->waysBudget));
-        trace->metadata("reference_source", "Online S256W12 pooled counters; fixed after calibration; no offline reference");
+        trace->metadata("reference_source", "Online S256W12 pooled counters; frozen within each search round; no offline reference");
     }
     trace->metadata("selection_mode", p.selection_mode);
     trace->metadata("retest_interval", std::to_string(p.retest_interval));
@@ -406,8 +407,10 @@ H2dvBandit::closeWindow()
                     calibrationTotals[4] / calibrationTotals[0],
                     calibrationTotals[5] / calibrationTotals[0]};
                 scale = {std::max(1.0, reference[0]), std::max(1.0, reference[1])};
-                trace->metadata("calibrated_reference_ipc", std::to_string(referenceIpc));
-                trace->metadata("calibration_completed_window", std::to_string(windows + invalid));
+                const std::string suffix = hierarchy->continuous ?
+                    "_round_" + std::to_string(hierarchy->completedRounds + 1) : "";
+                trace->metadata("calibrated_reference_ipc" + suffix, std::to_string(referenceIpc));
+                trace->metadata("calibration_completed_window" + suffix, std::to_string(windows + invalid));
             }
         }
         hierarchyRow = {double(windows + invalid), double(oldStage), double(hierarchy->stage),
@@ -456,6 +459,14 @@ H2dvBandit::closeWindow()
     trace->window(row, before, ducb, next, valid, policyRow, hierarchyRow);
     for (unsigned j = 0; j < excluded.size(); ++j)
         excluded[j] += sampleBegin[j] - begin[j];
+    // Reset only after recording the last way observation with its old
+    // denominator. Calibration windows never score against the stale reference.
+    if (hierarchy && ready && !hierarchy->ready()) {
+        calibrationTotals.fill(0);
+        referenceIpc = 0;
+        reference.fill(0);
+        scale = {1, 1};
+    }
     apply(next);
 }
 
@@ -493,6 +504,8 @@ H2dvBandit::finish()
     *out << ']';
     if (hierarchy) {
         *out << ",\"hierarchy\":{\"stage\":" << hierarchy->stage
+            << ",\"continuous\":" << (hierarchy->continuous ? "true" : "false")
+            << ",\"completed_rounds\":" << hierarchy->completedRounds
             << ",\"stage_epochs\":" << hierarchy->epochs
             << ",\"selected_set\":" << hierarchy->selectedSet
             << ",\"locked_arm\":" << hierarchy->lockedArm

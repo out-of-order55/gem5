@@ -184,12 +184,14 @@ def prepare(a, candidate, root, name, shared_binary, common):
             ('--h2dv-ducb-sets-epochs', a.sets_epochs),
             ('--h2dv-ducb-ways-epochs', a.ways_epochs)):
             set_option(argv, flag, value)
+        if getattr(a, 'hierarchical_continuous', False):
+            argv.append('--h2dv-ducb-hierarchical-continuous')
         command = dict(arm='online-hierarchical', run=str(run), argv=argv)
         manifest = dict(created_at=now(), workload=name, runs=1, **common,
             warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
             jobs=a.jobs, timeout=a.timeout, launch_argv=sys.argv,
             reference_commands=str(a.reference_commands.resolve()),
-            reference_source='Online S256W12 calibration; pooled counters, frozen after calibration',
+            reference_source='Online S256W12 calibration; pooled counters, frozen within each search round',
             hierarchical_ucb=True, calibration_epochs=a.calibration_epochs,
             sets_epochs=a.sets_epochs, ways_epochs=a.ways_epochs,
             anchor_ways=12, way_candidates=[6, 12, 18],
@@ -199,7 +201,7 @@ def prepare(a, candidate, root, name, shared_binary, common):
             trace_format='sqlite', trace_file='h2dv.sqlite', only_h2dv_db=True,
             controller_start='After global warmup dump/reset; fixed S256W12 during warmup',
             arithmetic_model='Zero simulated-cycle controller arithmetic; existing reconfiguration costs retained',
-            restart_search=False, offline_results_reused=False)
+            restart_search=getattr(a, 'hierarchical_continuous', False), offline_results_reused=False)
         (root / 'commands.json').write_text(json.dumps([command], indent=2) + '\n')
         (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
         return dict(name=name, root=root, commands=[command], baseline=None, online=command,
@@ -424,6 +426,8 @@ def main():
                    help='Fresh fixed matrix only; no DUCB or reuse of old measurements')
     p.add_argument('--hierarchical-ucb', action='store_true',
                    help='Online calibration, five-set UCB, three-way UCB, then lock; core1 PDIP only; no offline reference')
+    p.add_argument('--hierarchical-continuous', action='store_true',
+                   help='Repeat online calibration/set/way search without locking; requires --hierarchical-ucb')
     p.add_argument('--calibration-epochs', type=int, default=3)
     p.add_argument('--sets-epochs', type=int, default=15)
     p.add_argument('--ways-epochs', type=int, default=9)
@@ -448,6 +452,8 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.hierarchical_continuous and not a.hierarchical_ucb:
+        p.error('--hierarchical-continuous requires --hierarchical-ucb')
     if a.hierarchical_ucb:
         if (a.fixed_only or a.fixed_l1_only or a.fixed_ways or a.include_l1_only or
                 a.base_pdip_registry or a.reuse_fixed_experiment or a.tuning_suite or

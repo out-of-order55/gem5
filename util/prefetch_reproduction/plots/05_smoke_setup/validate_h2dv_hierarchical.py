@@ -20,7 +20,7 @@ def close(a, b):
     assert math.isclose(a, b, rel_tol=1e-10, abs_tol=1e-9), (a, b)
 
 
-def validate(run, warmup, measurement, require_locked=False):
+def validate(run, warmup, measurement, require_locked=False, min_rounds=0):
     run = Path(run)
     metrics = read_metrics(run, warmup, measurement)
     board = json.loads((run / 'config.json').read_text())['board']
@@ -50,6 +50,8 @@ def validate(run, warmup, measurement, require_locked=False):
     count, mean, samples = [0.] * 15, [0.] * 15, [0] * 15
     active, stage, epochs, current, selected_set, locked = [1, 4, 7, 10, 13], 0, 0, 7, 0, 7
     calibration, updates, violations, switches = [], 0, 0, 0
+    rounds = 0
+    continuous = cfg['hierarchical_continuous']
     reference, reference_ipc = None, None
     stage_counts = Counter()
     gamma, exploration = cfg['gamma'], cfg['exploration']
@@ -107,6 +109,7 @@ def validate(run, warmup, measurement, require_locked=False):
                          row['dram_bytes_per_tick'] > reference[3] * 1.05)
             penalty = cfg['ipc_bandwidth_penalty'] if violation else 0
             expected_reward = min(1, max(-1, row['ipc'] / reference_ipc - 1 - penalty))
+            close(row['ipc_improvement'], row['ipc'] / reference_ipc - 1)
             close(row['reward'], expected_reward); close(row['bandwidth_deduction'], penalty)
             assert bool(row['violation']) == violation
             violations += violation
@@ -125,7 +128,12 @@ def validate(run, warmup, measurement, require_locked=False):
                     stage, epochs = 2, 0
                 elif stage == 2 and epochs == cfg['ways_epochs']:
                     locked, stage, epochs = best(), 3, 0
-            next_arm = locked if stage == 3 else choose()
+                    rounds += 1
+                    if continuous:
+                        count, mean, samples = [0.] * 15, [0.] * 15, [0] * 15
+                        active, stage, selected_set = [1, 4, 7, 10, 13], 0, 0
+                        calibration, reference, reference_ipc = [], None, None
+            next_arm = 7 if stage == 0 else locked if stage == 3 else choose()
         assert (h['next_stage'], h['next_stage_epochs'], h['selected_set'], h['locked_arm']) == (stage, epochs, selected_set, locked)
         assert row['next_arm'] == next_arm
         for i, state in enumerate(states[w]):
@@ -138,6 +146,12 @@ def validate(run, warmup, measurement, require_locked=False):
         assert row['demand_accesses'] == cfg['step_accesses'] - row['warmup_accesses']
         current = next_arm
     h = summary['hierarchy']
+    assert h['continuous'] == continuous and h['completed_rounds'] == rounds
+    assert rounds >= min_rounds
+    if continuous:
+        assert not stage_counts[3]
+        assert sum(key.startswith('calibrated_reference_ipc_round_') for key in info) == rounds + int(stage != 0)
+    assert h['reference_ready'] == (stage != 0)
     assert (h['stage'], h['stage_epochs'], h['selected_set'], h['locked_arm'], h['learning_updates']) == (stage, epochs, selected_set, locked, updates)
     expected_best = 7 if stage == 0 else locked if stage == 3 else best()
     assert summary['best_arm'] == expected_best
@@ -145,6 +159,8 @@ def validate(run, warmup, measurement, require_locked=False):
         assert stage == 3 and stage_counts[0] == cfg['calibration_epochs']
         assert stage_counts[1] == cfg['sets_epochs'] and stage_counts[2] == cfg['ways_epochs']
         assert stage_counts[3] > 0
+    if reference is None:
+        assert h['reference_ipc'] == 0 and h['reference'] == [0, 0, 0, 0]
     if reference is not None:
         close(h['reference_ipc'], reference_ipc)
         for actual, expected in zip(h['reference'], reference): close(actual, expected)
@@ -176,7 +192,7 @@ def validate(run, warmup, measurement, require_locked=False):
     assert {p.name for p in run.iterdir() if '.sqlite' in p.name or p.suffix == '.db'} == {'h2dv.sqlite'}
     return dict(passed=True, windows=len(rows), stage_windows=dict(stage_counts),
         selected_sets=selected_set, selected_ways=WAYS[expected_best % 3],
-        locked=stage == 3, learning_updates=updates, reference_ipc=reference_ipc,
+        locked=stage == 3, continuous=continuous, completed_rounds=rounds, learning_updates=updates, reference_ipc=reference_ipc,
         switches=summary['switches'], violations=violations,
         global_warmup_selection_steps=0, offline_reference=False,
         checks=['pooled online calibration', 'masked per-epoch UCB replay',
@@ -191,9 +207,10 @@ def main():
     p.add_argument('--warmup', type=int, required=True)
     p.add_argument('--measurement', type=int, required=True)
     p.add_argument('--require-locked', action='store_true')
+    p.add_argument('--min-rounds', type=int, default=0)
     p.add_argument('--out', type=Path, required=True)
     a = p.parse_args()
-    result = validate(a.run, a.warmup, a.measurement, a.require_locked)
+    result = validate(a.run, a.warmup, a.measurement, a.require_locked, a.min_rounds)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result, indent=2))

@@ -23,7 +23,7 @@ class SchedulerTest(unittest.TestCase):
             root = Path(directory); binary = root / 'binary/gem5.fast'
             binary.parent.mkdir(); binary.touch()
             args = SimpleNamespace(reference_commands=root/'source.json',
-                hierarchical_ucb=True, pdip_measurement_core_only=True,
+                hierarchical_ucb=True, hierarchical_continuous=True, pdip_measurement_core_only=True,
                 warmup_insts=10_000_000, measurement_insts=100_000_000,
                 step_accesses=50000, switch_warmup_accesses=3000,
                 calibration_epochs=3, sets_epochs=15, ways_epochs=9,
@@ -35,6 +35,8 @@ class SchedulerTest(unittest.TestCase):
             self.assertEqual(len(ctx['commands']), 1)
             self.assertIsNone(ctx['baseline'])
             cmd = ctx['commands'][0]['argv']
+            self.assertIn('--h2dv-ducb-hierarchical-continuous', cmd)
+            self.assertTrue(ctx['manifest']['restart_search'])
             self.assertNotIn('--h2dv-ducb-reference', cmd)
             self.assertIn('--pdip-measurement-core-only', cmd)
             for flag, expected in (('--h2dv-ducb-selection-mode', 'hierarchical'),

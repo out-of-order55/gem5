@@ -8,7 +8,7 @@
 namespace gem5::prefetch
 {
 
-/** One online calibration, two masked UCB searches, then a fixed winner.
+/** Online calibration and two masked UCB searches; optionally repeat.
  * Reuses the existing DUCB table; no additional per-arm history or payload. */
 class H2dvHierarchical
 {
@@ -16,13 +16,15 @@ class H2dvHierarchical
     enum Stage { Calibration = 0, Sets = 1, Ways = 2, Locked = 3 };
     static constexpr unsigned Anchor = 7; // S256W12
     const unsigned calibrationBudget, setsBudget, waysBudget;
+    const bool continuous;
+    uint64_t completedRounds = 0;
     Stage stage = Calibration;
     unsigned epochs = 0, selectedSet = 0, lockedArm = Anchor;
     uint64_t learningUpdates = 0;
     std::vector<unsigned> active{1, 4, 7, 10, 13};
 
-    H2dvHierarchical(unsigned calibration, unsigned sets, unsigned ways)
-      : calibrationBudget(calibration), setsBudget(sets), waysBudget(ways)
+    H2dvHierarchical(unsigned calibration, unsigned sets, unsigned ways, bool repeat = false)
+      : calibrationBudget(calibration), setsBudget(sets), waysBudget(ways), continuous(repeat)
     {
         if (!calibration || sets < 5 || ways < 3)
             throw std::invalid_argument("H2DV hierarchy needs calibration>0, sets>=5, ways>=3");
@@ -58,9 +60,15 @@ class H2dvHierarchical
             epochs = 0;
         } else if (stage == Ways && epochs == waysBudget) {
             lockedArm = d.best(active);
-            stage = Locked;
+            ++completedRounds;
             epochs = 0;
-            return lockedArm;
+            if (!continuous) { stage = Locked; return lockedArm; }
+            // Each round uses fresh estimates and a new online reference.
+            d.reset();
+            active = {1, 4, 7, 10, 13};
+            selectedSet = 0;
+            stage = Calibration;
+            return Anchor;
         }
         return d.select(active);
     }
