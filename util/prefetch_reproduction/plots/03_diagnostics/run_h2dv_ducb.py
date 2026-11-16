@@ -6,6 +6,7 @@ An optional comparison reward adds one online run against the same fixed sweep.
 --tuning-suite p0-p11 runs the twelve agreed policies in one global job pool.
 --tuning-suite ipc-i0-i12 runs the thirteen IPC/threshold-penalty policies.
 --reuse-fixed-experiment uses accepted fixed results and launches online runs only.
+--fixed-l1-only runs one fixed local-only point per workload, without DUCB.
 Only the measurement core changes geometry. Other cores retain S256W12.
 """
 import argparse
@@ -101,6 +102,21 @@ def prepare(a, candidate, root, name, shared_binary, common):
                         ('--warmup-insts', a.warmup_insts),
                         ('--measurement-insts', a.measurement_insts)]:
         set_option(argv, flag, value)
+    if getattr(a, 'fixed_l1_only', False):
+        run = root / 'fixed-L1-only' / name / Path(candidate['run']).name
+        argv[1] = '--outdir=' + str(run)
+        argv.append('--h2dv-fixed-l1-only')
+        command = dict(arm='L1-only', backing_bytes=0, run=str(run), argv=argv)
+        manifest = dict(created_at=now(), workload=name, runs=1, jobs=a.jobs, timeout=a.timeout,
+            warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts, **common,
+            reference_commands=str(a.reference_commands.resolve()), launch_argv=sys.argv,
+            fixed_l1_only=True, changed_core=1, other_cores='fixed S256W12',
+            local_entries='inherited from reference', backing_bytes=0,
+            scope='fixed L1-only throughout warmup and ROI; no online learner')
+        (root / 'commands.json').write_text(json.dumps([command], indent=2) + '\n')
+        (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+        return dict(name=name, root=root, commands=[command], baseline=None, online=None,
+                    manifest=manifest, states={'L1-only': 'pending'})
     commands = []
     for ns in (64, 128, 256, 512, 1024):
         for nw in (6, 12, 18):
@@ -294,6 +310,8 @@ def main():
                    help='Named policy suite; requires fixed-result reuse; legacy hard penalty off')
     p.add_argument('--include-l1-only', action='store_true',
                    help='Append 16th action: local table only, no L2 backing reservation')
+    p.add_argument('--fixed-l1-only', action='store_true',
+                   help='Run only fixed measurement-core L1-only; no DUCB and no fixed sweep')
     p.add_argument('--reward-mode', choices=['mpki', 'ipc'], default='mpki')
     p.add_argument('--ipc-bandwidth-penalty', type=float, default=.05,
                    help='Deduct once if either bandwidth exceeds 105% in IPC mode; zero disables deduction')
@@ -303,6 +321,9 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.fixed_l1_only and (a.tuning_suite or a.include_l1_only or a.reuse_fixed_experiment or
+                           a.comparison_weights is not None):
+        p.error('--fixed-l1-only cannot be combined with online policies or fixed-result reuse')
     if a.tuning_suite:
         if a.reuse_fixed_experiment is None:
             p.error('the tuning suite requires --reuse-fixed-experiment; no fixed runs will be launched')

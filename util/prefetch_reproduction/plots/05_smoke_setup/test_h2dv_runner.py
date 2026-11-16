@@ -18,6 +18,27 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_fixed_l1_only_has_one_task_without_online_or_fixed_sweep(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root / 'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            args = SimpleNamespace(warmup_insts=10_000_000, measurement_insts=100_000_000,
+                jobs=48, timeout=72000, fixed_l1_only=True, reference_commands=root/'source.json')
+            context = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5', '--outdir=/old', 'config.py', '--disable-ptw-cache',
+                      '--pdip-local-entries', '256']), root, 'test', binary, {})
+            self.assertEqual(len(context['commands']), 1)
+            row = context['commands'][0]
+            self.assertEqual(row['arm'], 'L1-only')
+            self.assertEqual(row['argv'].count('--h2dv-fixed-l1-only'), 1)
+            self.assertIn('--disable-ptw-cache', row['argv'])
+            self.assertEqual(row['argv'][row['argv'].index('--pdip-local-entries')+1], '256')
+            self.assertFalse(any(flag.startswith('--h2dv-ducb') for flag in row['argv']))
+            self.assertIsNone(context['baseline'])
+            self.assertIsNone(context['online'])
+            self.assertEqual(context['manifest']['backing_bytes'], 0)
+            self.assertEqual(context['manifest']['other_cores'], 'fixed S256W12')
+
     def test_i4_i5_sixteen_action_forwarding(self):
         profiles = runner.tuning_profiles('ipc-i4-i5')
         self.assertEqual(list(profiles), ['online-I4', 'online-I5'])

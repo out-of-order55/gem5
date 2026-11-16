@@ -379,6 +379,8 @@ parser.add_argument("--h2dv-ducb-ipc-bandwidth-penalty", type=float, default=0.0
 parser.add_argument("--h2dv-fixed-sets", type=int, default=None,
                     help="Fixed measurement-core geometry for matched DUCB validation.")
 parser.add_argument("--h2dv-fixed-ways", type=int, default=None)
+parser.add_argument("--h2dv-fixed-l1-only", action="store_true",
+                    help="Measurement-core local PDIP only from startup; zero L2 backing.")
 parser.add_argument("--pdip-local-entries", type=int, default=512,
                     help="Local metadata entries; 0 selects direct L2 virtualization.")
 parser.add_argument("--pdip-local-assoc", type=int, default=8)

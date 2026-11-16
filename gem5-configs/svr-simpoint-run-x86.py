@@ -257,6 +257,14 @@ def attach_h2dv_bandit(board):
 class OnlineGNRCacheHierarchy(GNRCacheHierarchy):
     def incorporate_cache(self, board):
         super().incorporate_cache(board)
+        if args.h2dv_fixed_l1_only:
+            if (args.h2dv_fixed_sets is not None or args.h2dv_fixed_ways is not None or
+                    args.h2dv_ducb_reference or not args.pdip or
+                    not args.pdip_source_virtualization or not args.pdip_local_entries or
+                    not args.pdip_e2dv or not args.pdip_e2dv_shared_tail or
+                    args.pdip_e2dv_mapping != "bit-reverse"):
+                raise ValueError("Fixed L1-only requires local bit-reverse H2DV without DUCB or fixed S/W")
+            self.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1].backing_size = "0B"
         if args.h2dv_fixed_sets is not None or args.h2dv_fixed_ways is not None:
             if (args.h2dv_fixed_sets not in (64, 128, 256, 512, 1024) or
                     args.h2dv_fixed_ways not in (6, 12, 18) or
