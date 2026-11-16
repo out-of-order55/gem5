@@ -77,6 +77,40 @@ class H2dvDucb
         return result;
     }
 
+    unsigned select(const std::vector<unsigned> &active) const
+    {
+        if (active.empty()) throw std::invalid_argument("Empty H2DV active set");
+        for (auto i : active)
+            if (!samples.at(i)) return i;
+        double total = 0, score = -std::numeric_limits<double>::infinity();
+        unsigned result = active.front();
+        for (auto i : active) total += count.at(i);
+        for (auto i : active) {
+            const double value = mean.at(i) + exploration * std::sqrt(
+                std::log(std::max(1.0, total)) / std::max(1e-12, count.at(i)));
+            if (value > score) { score = value; result = i; }
+        }
+        return result;
+    }
+
+    unsigned best(const std::vector<unsigned> &active) const
+    {
+        unsigned result = active.at(0);
+        double score = -std::numeric_limits<double>::infinity();
+        for (auto i : active)
+            if (samples.at(i) && mean.at(i) > score) {
+                score = mean[i]; result = i;
+            }
+        return result;
+    }
+
+    void reset()
+    {
+        std::fill(count.begin(), count.end(), 0);
+        std::fill(mean.begin(), mean.end(), 0);
+        std::fill(samples.begin(), samples.end(), 0);
+    }
+
     static double clip(double x) { return std::clamp(x, -1.0, 1.0); }
 
     static double ipcReward(double ipc, double referenceIpc,

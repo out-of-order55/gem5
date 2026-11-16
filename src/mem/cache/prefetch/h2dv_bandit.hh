@@ -10,6 +10,7 @@
 #include "mem/cache/cache_probe_arg.hh"
 #include "mem/cache/prefetch/h2dv_ducb.hh"
 #include "mem/cache/prefetch/h2dv_policy.hh"
+#include "mem/cache/prefetch/h2dv_hierarchical.hh"
 #include "mem/cache/prefetch/h2dv_trace.hh"
 #include "params/H2dvBandit.hh"
 #include "sim/eventq.hh"
@@ -40,6 +41,7 @@ class H2dvBandit : public SimObject
     BaseCache *l2;
     H2dvDucb ducb;
     std::unique_ptr<H2dvPolicy> policy;
+    std::unique_ptr<H2dvHierarchical> hierarchy;
     // One left reference and one pending candidate; no PDIP payload copies.
     struct Observation {
         uint64_t window = 0;
@@ -53,7 +55,8 @@ class H2dvBandit : public SimObject
     const unsigned step, switchWarmup;
     const bool autoStart, bandwidthPenalty;
     const bool ipcMode;
-    const double referenceIpc, ipcBandwidthPenalty;
+    double referenceIpc;
+    const double ipcBandwidthPenalty;
     std::array<double, 4> reference;
     std::array<double, 2> scale;
     std::array<double, 4> rewardWeights;
@@ -64,6 +67,7 @@ class H2dvBandit : public SimObject
     // Whole decision interval, post-commit interval, and reward interval.
     // Excluded totals allow full-ROI closure without scoring the transition.
     Snapshot begin{}, activeBegin{}, sampleBegin{}, excluded{};
+    Snapshot calibrationTotals{};
     enum class Phase { Switching, Warmup, Measuring };
     Phase phase = Phase::Measuring;
     bool switched = false;

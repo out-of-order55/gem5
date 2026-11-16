@@ -35,15 +35,19 @@ H2dvBandit::H2dvBandit(const Params &p)
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this, ducb.arms)
 {
     fatal_if(p.selection_mode != "legacy" && p.selection_mode != "retest" &&
-             p.selection_mode != "nearby" && p.selection_mode != "combined",
+             p.selection_mode != "nearby" && p.selection_mode != "combined" &&
+             p.selection_mode != "hierarchical",
              "Invalid H2DV selection mode");
     fatal_if(!p.retest_interval || (p.selection_mode != "legacy" && !ipcMode),
              "H2DV policy modes require IPC reward and a positive retest interval");
-    if (p.selection_mode != "legacy")
+    if (p.selection_mode == "hierarchical") {
+        fatal_if(p.include_l1_only, "Hierarchical H2DV searches the original 15 geometries only");
+        hierarchy = std::make_unique<H2dvHierarchical>(p.calibration_epochs, p.sets_epochs, p.ways_epochs);
+    } else if (p.selection_mode != "legacy")
         policy = std::make_unique<H2dvPolicy>(p.selection_mode, p.retest_interval, ducb.arms);
     fatal_if(p.reward_mode != "mpki" && p.reward_mode != "ipc", "Invalid H2DV reward mode");
     fatal_if(!std::isfinite(ipcBandwidthPenalty) || ipcBandwidthPenalty < 0 ||
-             (ipcMode && (!std::isfinite(referenceIpc) || referenceIpc <= 0 || bandwidthPenalty)),
+             (ipcMode && ((!hierarchy && (!std::isfinite(referenceIpc) || referenceIpc <= 0)) || bandwidthPenalty)),
              "IPC reward requires positive reference IPC, nonnegative deduction and no legacy hard penalty");
     fatal_if(!step || switchWarmup >= step || p.reference.size() != 4 ||
              p.mpki_scale.size() != 2 || p.reward_weights.size() != 4,
@@ -151,6 +155,13 @@ H2dvBandit::start()
     trace = std::make_unique<H2dvTrace>(simout.resolve("h2dv.sqlite"));
     const auto &p = static_cast<const Params &>(params());
     if (policy) trace->enablePolicy();
+    if (hierarchy) {
+        trace->enableHierarchy();
+        trace->metadata("hierarchy_stages", "0=calibration,1=sets,2=ways,3=locked");
+        trace->metadata("hierarchy_budgets", std::to_string(hierarchy->calibrationBudget) + "," +
+            std::to_string(hierarchy->setsBudget) + "," + std::to_string(hierarchy->waysBudget));
+        trace->metadata("reference_source", "Online S256W12 pooled counters; fixed after calibration; no offline reference");
+    }
     trace->metadata("selection_mode", p.selection_mode);
     trace->metadata("retest_interval", std::to_string(p.retest_interval));
     trace->metadata("start_tick", std::to_string(curTick()));
@@ -195,7 +206,8 @@ H2dvBandit::start()
     trace->metadata("reserved_bytes_stat", l2->name() + ".pdipMetadata.reservedBytes");
     trace->metadata("reserved_bytes_stat_scope", "dump-refreshed gauge; window field uses live state");
     running = true;
-    apply(policy ? (policy->nearby ? H2dvPolicy::Anchor : policy->choose(ducb).arm) : ducb.select());
+    apply(hierarchy ? H2dvHierarchical::Anchor :
+        policy ? (policy->nearby ? H2dvPolicy::Anchor : policy->choose(ducb).arm) : ducb.select());
 }
 
 unsigned
@@ -354,15 +366,25 @@ H2dvBandit::closeWindow()
     double reward = 0;
     bool violation = false;
     const auto before = ducb;
+    const bool ready = !hierarchy || hierarchy->ready();
+    const unsigned oldStage = hierarchy ? hierarchy->stage : 0;
+    const unsigned oldEpochs = hierarchy ? hierarchy->epochs : 0;
+    // Record the exact denominator used for this observation, before any
+    // calibration completion or stage transition changes controller state.
+    const double scoredReference = ready ? referenceIpc : NAN;
+    const double scoredBw23 = ready ? reference[2] : NAN;
+    const double scoredDram = ready ? reference[3] : NAN;
     if (valid) {
         value = {1000 * delta[2] / delta[6], 1000 * delta[3] / delta[6],
                  delta[4] / delta[0], delta[5] / delta[0]};
-        reward = ipcMode ? H2dvDucb::ipcReward(delta[6] / delta[7], referenceIpc,
-                           value, reference, ipcBandwidthPenalty) :
-                           H2dvDucb::reward(value, reference, scale, bandwidthPenalty, rewardWeights);
-        violation = value[2] > reference[2] * 1.05 ||
-                    value[3] > reference[3] * 1.05;
-        if (!policy) ducb.update(current, reward);
+        if (ready) {
+            reward = ipcMode ? H2dvDucb::ipcReward(delta[6] / delta[7], referenceIpc,
+                               value, reference, ipcBandwidthPenalty) :
+                               H2dvDucb::reward(value, reference, scale, bandwidthPenalty, rewardWeights);
+            violation = value[2] > reference[2] * 1.05 ||
+                        value[3] > reference[3] * 1.05;
+        }
+        if (!policy && !hierarchy) ducb.update(current, reward);
         ++windows;
         stats.windows++;
         stats.armWindows[current]++;
@@ -370,8 +392,33 @@ H2dvBandit::closeWindow()
     } else {
         ++invalid; stats.invalidWindows++;
     }
-    const auto next = policy ? policyObservation(valid, reward, value,
-        valid ? delta[6] / delta[7] : 0) : valid ? ducb.select() : current;
+    unsigned next = current;
+    std::vector<double> hierarchyRow;
+    if (hierarchy) {
+        if (valid) {
+            if (!ready)
+                for (unsigned j = 0; j < delta.size(); ++j) calibrationTotals[j] += delta[j];
+            next = hierarchy->observe(ducb, current, reward);
+            if (!ready && hierarchy->ready()) {
+                referenceIpc = calibrationTotals[6] / calibrationTotals[7];
+                reference = {1000 * calibrationTotals[2] / calibrationTotals[6],
+                    1000 * calibrationTotals[3] / calibrationTotals[6],
+                    calibrationTotals[4] / calibrationTotals[0],
+                    calibrationTotals[5] / calibrationTotals[0]};
+                scale = {std::max(1.0, reference[0]), std::max(1.0, reference[1])};
+                trace->metadata("calibrated_reference_ipc", std::to_string(referenceIpc));
+                trace->metadata("calibration_completed_window", std::to_string(windows + invalid));
+            }
+        }
+        hierarchyRow = {double(windows + invalid), double(oldStage), double(hierarchy->stage),
+            double(oldEpochs), double(hierarchy->epochs),
+            double(valid && (oldStage == H2dvHierarchical::Sets || oldStage == H2dvHierarchical::Ways)),
+            double(ready), scoredReference, scoredBw23, scoredDram,
+            double(hierarchy->selectedSet), double(hierarchy->lockedArm)};
+    } else {
+        next = policy ? policyObservation(valid, reward, value,
+            valid ? delta[6] / delta[7] : 0) : valid ? ducb.select() : current;
+    }
     std::vector<double> row{double(windows + invalid), double(current),
         double(H2dvDucb::sets(current)),
         double(H2dvDucb::ways(current)), sampleBegin[0], end[0]};
@@ -384,7 +431,7 @@ H2dvBandit::closeWindow()
         sampleBegin[6] - begin[6], delta[7], delta[7] > 0 ? delta[6] / delta[7] : 0,
         sampleBegin[7] - begin[7]});
     std::array<double, 4> improvement{};
-    if (valid) {
+    if (valid && ready) {
         for (unsigned j = 0; j < 2; ++j)
             improvement[j] = H2dvDucb::clip((reference[j] - value[j]) / scale[j]);
         for (unsigned j = 2; j < 4; ++j)
@@ -396,17 +443,17 @@ H2dvBandit::closeWindow()
         row.push_back(ipcMode ? 0 : rewardWeights[j] * improvement[j]);
         objective += row.back();
     }
-    const double ipcImprovement = valid && ipcMode ? delta[6] / delta[7] / referenceIpc - 1 : 0;
+    const double ipcImprovement = valid && ready && ipcMode ? delta[6] / delta[7] / referenceIpc - 1 : 0;
     row.push_back(H2dvDucb::clip(ipcMode ? ipcImprovement : objective));
     row.push_back(double(valid && bandwidthPenalty && violation));
     row.insert(row.end(), {ipcImprovement,
         valid && ipcMode && violation ? ipcBandwidthPenalty : 0,
-        double(valid && value[2] > reference[2] * 1.05),
-        double(valid && value[3] > reference[3] * 1.05)});
+        double(valid && ready && value[2] > reference[2] * 1.05),
+        double(valid && ready && value[3] > reference[3] * 1.05)});
     row.insert(row.end(), {double(pdip->metadataControlRead(0)),
         double(pdip->metadataControlRead(16)), double(l2->pdipMetadataSize())});
     for (unsigned j = 8; j < delta.size(); ++j) row.push_back(delta[j]);
-    trace->window(row, before, ducb, next, valid, policyRow);
+    trace->window(row, before, ducb, next, valid, policyRow, hierarchyRow);
     for (unsigned j = 0; j < excluded.size(); ++j)
         excluded[j] += sampleBegin[j] - begin[j];
     apply(next);
@@ -424,7 +471,7 @@ H2dvBandit::finish()
     auto *out = &summary;
     *out << std::setprecision(17) << "{\"windows\":" << windows
         << ",\"invalid\":" << invalid << ",\"violations\":" << violations
-        << ",\"switches\":" << switches << ",\"best_arm\":" << ducb.best()
+        << ",\"switches\":" << switches << ",\"best_arm\":" << (hierarchy ? hierarchy->best(ducb) : ducb.best())
         << ",\"pending_candidate_window\":" << pendingCandidate.window
         << ",\"partial_phase\":\""
         << (phase == Phase::Switching ? "switching" :
@@ -443,7 +490,21 @@ H2dvBandit::finish()
             << H2dvDucb::ways(i)
             << ",\"samples\":" << ducb.samples[i] << ",\"count\":"
             << ducb.count[i] << ",\"mean\":" << ducb.mean[i] << '}';
-    *out << "]}\n";
+    *out << ']';
+    if (hierarchy) {
+        *out << ",\"hierarchy\":{\"stage\":" << hierarchy->stage
+            << ",\"stage_epochs\":" << hierarchy->epochs
+            << ",\"selected_set\":" << hierarchy->selectedSet
+            << ",\"locked_arm\":" << hierarchy->lockedArm
+            << ",\"learning_updates\":" << hierarchy->learningUpdates
+            << ",\"reference_ready\":" << (hierarchy->ready() ? "true" : "false")
+            << ",\"reference_ipc\":" << referenceIpc << ",\"reference\":[";
+        for (unsigned j = 0; j < reference.size(); ++j) *out << (j ? "," : "") << reference[j];
+        *out << "],\"calibration_totals\":[";
+        for (unsigned j = 0; j < calibrationTotals.size(); ++j) *out << (j ? "," : "") << calibrationTotals[j];
+        *out << "]}";
+    }
+    *out << "}\n";
     trace->finish(summary.str());
 }
 

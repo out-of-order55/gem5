@@ -18,6 +18,31 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_hierarchical_online_calibration_without_fixed_runs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root / 'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            args = SimpleNamespace(reference_commands=root/'source.json',
+                hierarchical_ucb=True, pdip_measurement_core_only=True,
+                warmup_insts=10_000_000, measurement_insts=100_000_000,
+                step_accesses=50000, switch_warmup_accesses=3000,
+                calibration_epochs=3, sets_epochs=15, ways_epochs=9,
+                gamma=.995, exploration=.01, ipc_bandwidth_penalty=.05,
+                jobs=48, timeout=72000)
+            ctx = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5', '--outdir=/old', 'config.py', '--disable-ptw-cache']),
+                root, 'test', binary, {})
+            self.assertEqual(len(ctx['commands']), 1)
+            self.assertIsNone(ctx['baseline'])
+            cmd = ctx['commands'][0]['argv']
+            self.assertNotIn('--h2dv-ducb-reference', cmd)
+            self.assertIn('--pdip-measurement-core-only', cmd)
+            for flag, expected in (('--h2dv-ducb-selection-mode', 'hierarchical'),
+                    ('--h2dv-ducb-calibration-epochs', '3'),
+                    ('--h2dv-ducb-sets-epochs', '15'), ('--h2dv-ducb-ways-epochs', '9')):
+                self.assertEqual(cmd[cmd.index(flag) + 1], expected)
+            self.assertFalse(ctx['manifest']['offline_results_reused'])
+
     def test_three_policy_modes_cross_i4_i5(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); binary = root / 'binary/gem5.fast'

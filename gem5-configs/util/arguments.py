@@ -371,7 +371,10 @@ parser.add_argument("--h2dv-ducb-switch-warmup", type=int, default=1000,
                     help="Post-switch accesses excluded from reward; zero when unchanged.")
 parser.add_argument("--h2dv-ducb-gamma", type=float, default=0.99)
 parser.add_argument("--h2dv-ducb-c", type=float, default=0.05)
-parser.add_argument("--h2dv-ducb-selection-mode", choices=["legacy", "retest", "nearby", "combined"], default="legacy")
+parser.add_argument("--h2dv-ducb-selection-mode", choices=["legacy", "retest", "nearby", "combined", "hierarchical"], default="legacy")
+parser.add_argument("--h2dv-ducb-calibration-epochs", type=int, default=3)
+parser.add_argument("--h2dv-ducb-sets-epochs", type=int, default=15)
+parser.add_argument("--h2dv-ducb-ways-epochs", type=int, default=9)
 parser.add_argument("--h2dv-ducb-retest-interval", type=int, default=4,
                     help="Force oldest candidate every N post-initialization choices.")
 parser.add_argument("--h2dv-ducb-only-db", action="store_true",

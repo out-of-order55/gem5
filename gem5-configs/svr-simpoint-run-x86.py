@@ -30,11 +30,24 @@ MEASUREMENT_CORE = 1
 
 requires(isa_required=ISA.X86)
 
+hierarchical_h2dv = args.h2dv_ducb_selection_mode == 'hierarchical'
+online_h2dv = bool(args.h2dv_ducb_reference) or hierarchical_h2dv
+if hierarchical_h2dv:
+    if (args.h2dv_ducb_reference or args.h2dv_ducb_include_l1_only or
+            args.h2dv_ducb_reward_mode != 'ipc'):
+        raise ValueError("Hierarchical H2DV requires IPC reward, no offline reference and no L1-only action")
+    if (not args.pdip_measurement_core_only or
+            (args.pdip_e2dv_sets, args.pdip_e2dv_ways) != (256, 12)):
+        raise ValueError("Hierarchical H2DV requires core1-only PDIP and S256W12 during global warmup")
+    if (args.h2dv_ducb_calibration_epochs < 1 or args.h2dv_ducb_sets_epochs < 5 or
+            args.h2dv_ducb_ways_epochs < 3):
+        raise ValueError("Hierarchical H2DV requires calibration>=1, sets>=5, ways>=3 epochs")
+
 if args.pdip_measurement_core_only and not args.pdip:
     raise ValueError("--pdip-measurement-core-only requires --pdip")
 
 if args.h2dv_ducb_only_db:
-    if not args.h2dv_ducb_reference:
+    if not online_h2dv:
         raise ValueError("--h2dv-ducb-only-db requires a DUCB reference")
     if (args.pdip_debug_db or args.mshr_trace_db or args.phr_stability_db or
             args.capacity_trace_db or args.call_cond_monitor or
@@ -233,7 +246,8 @@ def attach_h2dv_bandit(board):
         raise ValueError("H2DV DUCB requires bit-reverse shared-tail E2DV PDIP")
     if args.stats_window_insts:
         raise ValueError("H2DV DUCB uses snapshots; external window resets are unsupported")
-    reference = json.loads(Path(args.h2dv_ducb_reference).read_text())
+    reference = (dict(metrics=[0, 0, 0, 0], mpki_scale=[1, 1], raw=dict(ipc=0))
+                 if hierarchical_h2dv else json.loads(Path(args.h2dv_ducb_reference).read_text()))
     if args.h2dv_ducb_reward_mode == "ipc" and args.h2dv_ducb_no_bandwidth_penalty:
         raise ValueError("IPC mode uses --h2dv-ducb-ipc-bandwidth-penalty 0 to disable deduction")
     policy_options = {}
@@ -242,6 +256,11 @@ def attach_h2dv_bandit(board):
                               retest_interval=args.h2dv_ducb_retest_interval)
     elif args.h2dv_ducb_selection_mode != 'legacy':
         raise ValueError("This binary needs rebuilding for H2DV policy modes")
+    if hierarchical_h2dv:
+        if 'calibration_epochs' not in H2dvBandit._params:
+            raise ValueError("This binary needs rebuilding for hierarchical H2DV")
+        policy_options.update(calibration_epochs=args.h2dv_ducb_calibration_epochs,
+            sets_epochs=args.h2dv_ducb_sets_epochs, ways_epochs=args.h2dv_ducb_ways_epochs)
     h2dv_bandit = H2dvBandit(
         pdip=board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1],
         l2=board.cache_hierarchy.l2caches[MEASUREMENT_CORE],
@@ -269,7 +288,7 @@ class OnlineGNRCacheHierarchy(GNRCacheHierarchy):
         super().incorporate_cache(board)
         if args.h2dv_fixed_l1_only:
             if (args.h2dv_fixed_sets is not None or args.h2dv_fixed_ways is not None or
-                    args.h2dv_ducb_reference or not args.pdip or
+                    online_h2dv or not args.pdip or
                     not args.pdip_source_virtualization or not args.pdip_local_entries or
                     not args.pdip_e2dv or not args.pdip_e2dv_shared_tail or
                     args.pdip_e2dv_mapping != "bit-reverse"):
@@ -278,7 +297,7 @@ class OnlineGNRCacheHierarchy(GNRCacheHierarchy):
         if args.h2dv_fixed_sets is not None or args.h2dv_fixed_ways is not None:
             if (args.h2dv_fixed_sets not in (64, 128, 256, 512, 1024) or
                     args.h2dv_fixed_ways not in (4, 6, 8, 12, 16, 18) or
-                    args.h2dv_ducb_reference or not args.pdip_e2dv or
+                    online_h2dv or not args.pdip_e2dv or
                     not args.pdip_e2dv_shared_tail or
                     args.pdip_e2dv_mapping != "bit-reverse"):
                 raise ValueError("Invalid fixed measurement-core H2DV geometry")
@@ -288,7 +307,7 @@ class OnlineGNRCacheHierarchy(GNRCacheHierarchy):
             pf.e2dv_ways = nw
             backing = 64 * (ns * (nw // 6) + (ns * (nw % 6) + 5) // 6)
             pf.backing_size = f"{backing}B"
-        if args.h2dv_ducb_reference:
+        if online_h2dv:
             attach_h2dv_bandit(board)
 
 

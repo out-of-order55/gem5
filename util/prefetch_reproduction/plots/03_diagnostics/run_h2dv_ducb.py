@@ -8,6 +8,8 @@ An optional comparison reward adds one online run against the same fixed sweep.
 --reuse-fixed-experiment uses accepted fixed results and launches online runs only.
 --fixed-l1-only runs one fixed local-only point per workload, without DUCB.
 --fixed-only supports a fresh fixed sweep and optional matched Base PDIP runs.
+--hierarchical-ucb calibrates online and performs masked set/way searches,
+without loading offline measurements or launching a fixed sweep.
 Only the measurement core changes geometry. Other cores retain S256W12 unless
 --pdip-measurement-core-only removes their PDIP instances entirely.
 """
@@ -169,6 +171,39 @@ def prepare(a, candidate, root, name, shared_binary, common):
         set_option(argv, flag, value)
     if getattr(a, 'fixed_only', False):
         return prepare_fixed_matrix(a, root, name, argv, common)
+    if getattr(a, 'hierarchical_ucb', False):
+        run = root / 'online-hierarchical' / name / Path(candidate['run']).name
+        argv[1] = '--outdir=' + str(run)
+        argv += ['--h2dv-ducb-selection-mode', 'hierarchical', '--h2dv-ducb-only-db']
+        for flag, value in (
+            ('--h2dv-ducb-reward-mode', 'ipc'), ('--h2dv-ducb-gamma', a.gamma),
+            ('--h2dv-ducb-c', a.exploration), ('--h2dv-ducb-step', a.step_accesses),
+            ('--h2dv-ducb-switch-warmup', a.switch_warmup_accesses),
+            ('--h2dv-ducb-ipc-bandwidth-penalty', a.ipc_bandwidth_penalty),
+            ('--h2dv-ducb-calibration-epochs', a.calibration_epochs),
+            ('--h2dv-ducb-sets-epochs', a.sets_epochs),
+            ('--h2dv-ducb-ways-epochs', a.ways_epochs)):
+            set_option(argv, flag, value)
+        command = dict(arm='online-hierarchical', run=str(run), argv=argv)
+        manifest = dict(created_at=now(), workload=name, runs=1, **common,
+            warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
+            jobs=a.jobs, timeout=a.timeout, launch_argv=sys.argv,
+            reference_commands=str(a.reference_commands.resolve()),
+            reference_source='Online S256W12 calibration; pooled counters, frozen after calibration',
+            hierarchical_ucb=True, calibration_epochs=a.calibration_epochs,
+            sets_epochs=a.sets_epochs, ways_epochs=a.ways_epochs,
+            anchor_ways=12, way_candidates=[6, 12, 18],
+            step_accesses=a.step_accesses, switch_warmup_accesses=a.switch_warmup_accesses,
+            gamma=a.gamma, exploration=a.exploration, ipc_bandwidth_penalty=a.ipc_bandwidth_penalty,
+            changed_core=1, other_cores='FDIP only; no PDIP', pdip_measurement_core_only=True,
+            trace_format='sqlite', trace_file='h2dv.sqlite', only_h2dv_db=True,
+            controller_start='After global warmup dump/reset; fixed S256W12 during warmup',
+            arithmetic_model='Zero simulated-cycle controller arithmetic; existing reconfiguration costs retained',
+            restart_search=False, offline_results_reused=False)
+        (root / 'commands.json').write_text(json.dumps([command], indent=2) + '\n')
+        (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+        return dict(name=name, root=root, commands=[command], baseline=None, online=command,
+                    manifest=manifest, states={command['arm']: 'pending'})
     if getattr(a, 'fixed_l1_only', False):
         run = root / 'fixed-L1-only' / name / Path(candidate['run']).name
         argv[1] = '--outdir=' + str(run)
@@ -178,8 +213,8 @@ def prepare(a, candidate, root, name, shared_binary, common):
             warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts, **common,
             reference_commands=str(a.reference_commands.resolve()), launch_argv=sys.argv,
             fixed_l1_only=True, changed_core=1,
-            other_cores='FDIP only; no PDIP' if a.pdip_measurement_core_only else 'fixed S256W12',
-            pdip_measurement_core_only=a.pdip_measurement_core_only,
+            other_cores='FDIP only; no PDIP' if getattr(a, 'pdip_measurement_core_only', False) else 'fixed S256W12',
+            pdip_measurement_core_only=getattr(a, 'pdip_measurement_core_only', False),
             local_entries='inherited from reference', backing_bytes=0,
             scope='fixed L1-only throughout warmup and ROI; no online learner')
         (root / 'commands.json').write_text(json.dumps([command], indent=2) + '\n')
@@ -270,8 +305,8 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     reference_commands=str(a.reference_commands.resolve()),
                     **common,
                     launch_argv=sys.argv, changed_core=1,
-                    other_cores='FDIP only; no PDIP' if a.pdip_measurement_core_only else 'fixed S256W12',
-                    pdip_measurement_core_only=a.pdip_measurement_core_only,
+                    other_cores='FDIP only; no PDIP' if getattr(a, 'pdip_measurement_core_only', False) else 'fixed S256W12',
+                    pdip_measurement_core_only=getattr(a, 'pdip_measurement_core_only', False),
                     arm_sets=[64, 128, 256, 512, 1024], arm_ways=[6, 12, 18],
                     step_accesses=a.step_accesses,
                     switch_warmup_accesses=a.switch_warmup_accesses,
@@ -387,6 +422,11 @@ def main():
                    help='Include local-only action, or a fixed local-only run with --fixed-only')
     p.add_argument('--fixed-only', action='store_true',
                    help='Fresh fixed matrix only; no DUCB or reuse of old measurements')
+    p.add_argument('--hierarchical-ucb', action='store_true',
+                   help='Online calibration, five-set UCB, three-way UCB, then lock; core1 PDIP only; no offline reference')
+    p.add_argument('--calibration-epochs', type=int, default=3)
+    p.add_argument('--sets-epochs', type=int, default=15)
+    p.add_argument('--ways-epochs', type=int, default=9)
     p.add_argument('--fixed-ways', type=int, nargs='+', choices=[4, 6, 8, 12, 16, 18],
                    help='Ways for --fixed-only; defaults to the original 6/12/18')
     p.add_argument('--pdip-measurement-core-only', action='store_true',
@@ -408,6 +448,15 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.hierarchical_ucb:
+        if (a.fixed_only or a.fixed_l1_only or a.fixed_ways or a.include_l1_only or
+                a.base_pdip_registry or a.reuse_fixed_experiment or a.tuning_suite or
+                a.comparison_weights or a.selection_modes != ['legacy'] or a.no_bandwidth_penalty):
+            p.error('--hierarchical-ucb excludes fixed/online suites, L1-only and offline-result reuse')
+        if a.calibration_epochs < 1 or a.sets_epochs < 5 or a.ways_epochs < 3:
+            p.error('hierarchical budgets require calibration>=1, sets>=5 and ways>=3')
+        a.reward_mode = 'ipc'
+        a.pdip_measurement_core_only = True
     if a.fixed_only and (a.fixed_l1_only or a.reuse_fixed_experiment or a.tuning_suite or
                          a.comparison_weights or a.selection_modes != ['legacy']):
         p.error('--fixed-only excludes online options, fixed-result reuse and --fixed-l1-only')

@@ -81,10 +81,30 @@ H2dvTrace::H2dvTrace(const std::string &path)
 
 H2dvTrace::~H2dvTrace()
 {
+    sqlite3_finalize(hierarchyInsert);
     sqlite3_finalize(policyInsert);
     sqlite3_finalize(windowInsert);
     sqlite3_finalize(armInsert);
     if (db) sqlite3_close(db);
+}
+
+void
+H2dvTrace::enableHierarchy()
+{
+    sql("CREATE TABLE hierarchy_updates(window INTEGER PRIMARY KEY REFERENCES windows(window),"
+        "stage INTEGER,next_stage INTEGER,stage_epochs INTEGER,next_stage_epochs INTEGER,"
+        "learning_update INTEGER,reference_ready INTEGER,reference_ipc REAL,"
+        "reference_bw23 REAL,reference_dram REAL,selected_set INTEGER,locked_arm INTEGER);"
+        "UPDATE metadata SET value='5' WHERE key='schema_version';");
+    check(sqlite3_prepare_v2(db, ("INSERT INTO hierarchy_updates VALUES(" + placeholders(12) + ")").c_str(),
+                            -1, &hierarchyInsert, nullptr));
+    sql("DROP VIEW decisions; CREATE VIEW decisions AS SELECT w.*,h.stage,h.next_stage,"
+        "h.learning_update,h.reference_ready,h.reference_ipc,h.reference_bw23,h.reference_dram,"
+        "CASE WHEN w.valid=0 THEN 'invalid-retain' WHEN h.next_stage=0 THEN 'calibration' "
+        "WHEN h.next_stage=3 THEN 'locked' "
+        "WHEN EXISTS(SELECT 1 FROM arm_states a WHERE a.window=w.window AND a.arm=w.next_arm AND a.untried=1) "
+        "THEN 'initialization' ELSE 'ucb' END AS selection_reason "
+        "FROM windows w JOIN hierarchy_updates h USING(window);");
 }
 
 void
@@ -140,7 +160,8 @@ H2dvTrace::insert(sqlite3_stmt *stmt, const std::vector<double> &values)
 void
 H2dvTrace::window(const std::vector<double> &values,
                   const H2dvDucb &before, const H2dvDucb &after,
-                  unsigned next, bool valid, const std::vector<double> &policy)
+                  unsigned next, bool valid, const std::vector<double> &policy,
+                  const std::vector<double> &hierarchy)
 {
     if (values.size() != 55 || bool(values[17]) != valid || values[22] != next)
         throw std::runtime_error("Invalid H2DV SQLite window");
@@ -148,6 +169,8 @@ H2dvTrace::window(const std::vector<double> &values,
     insert(windowInsert, values);
     if (policyInsert) insert(policyInsert, policy);
     else if (!policy.empty()) throw std::runtime_error("Unexpected H2DV policy row");
+    if (hierarchyInsert) insert(hierarchyInsert, hierarchy);
+    else if (!hierarchy.empty()) throw std::runtime_error("Unexpected H2DV hierarchy row");
     double total = 0;
     for (auto n : after.count) total += n;
     for (unsigned i = 0; i < after.arms; ++i) {
@@ -176,6 +199,7 @@ H2dvTrace::finish(const std::string &summary)
     sqlite3_finalize(windowInsert); windowInsert = nullptr;
     sqlite3_finalize(armInsert); armInsert = nullptr;
     sqlite3_finalize(policyInsert); policyInsert = nullptr;
+    sqlite3_finalize(hierarchyInsert); hierarchyInsert = nullptr;
     check(sqlite3_close(db)); db = nullptr;
 }
 } // namespace gem5::prefetch

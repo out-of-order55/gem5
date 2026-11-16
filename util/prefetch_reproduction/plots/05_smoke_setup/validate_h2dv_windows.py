@@ -26,6 +26,7 @@ PREFIX = r'''
 #include <string>
 #include "mem/cache/prefetch/h2dv_ducb.hh"
 #include "mem/cache/prefetch/h2dv_policy.hh"
+#include "mem/cache/prefetch/h2dv_hierarchical.hh"
 #include "mem/cache/prefetch/h2dv_trace.hh"
 #define fatal_if(c, ...) do { if (c) throw std::runtime_error("fatal"); } while (0)
 namespace gem5::prefetch {
@@ -69,6 +70,7 @@ class H2dvBandit {
     Pdip storage, *pdip = &storage;
     H2dvDucb ducb{.99,.05};
     std::unique_ptr<H2dvPolicy> policy;
+    std::unique_ptr<H2dvHierarchical> hierarchy;
     struct Observation {
         uint64_t window = 0; unsigned arm = 0; double ipc = 0;
         std::array<double, 4> value{}; bool forced = false;
@@ -76,8 +78,10 @@ class H2dvBandit {
     bool candidateForced = false;
     std::vector<double> policyRow;
     const unsigned step = 5000, switchWarmup = 1000;
-    const bool bandwidthPenalty = true, ipcMode = false;
-    const double referenceIpc = 1, ipcBandwidthPenalty = .05;
+    bool bandwidthPenalty = true, ipcMode = false;
+    double referenceIpc = 1;
+    const double ipcBandwidthPenalty = .05;
+    Snapshot calibrationTotals{};
     Snapshot counters{}, begin{}, activeBegin{}, sampleBegin{}, excluded{};
     enum class Phase { Switching, Warmup, Measuring };
     Phase phase = Phase::Measuring;
@@ -146,6 +150,36 @@ int main(int argc, char **argv) {
     require(argc == 2, "output directory required");
     const std::string root = argv[1];
     {
+        H2dvDucb d(.995, .01);
+        H2dvHierarchical h(3, 15, 9);
+        unsigned arm = H2dvHierarchical::Anchor;
+        for (unsigned i = 0; i < 3; ++i) arm = h.observe(d, arm, 0);
+        require(h.stage == H2dvHierarchical::Sets && arm == 1 && !h.learningUpdates,
+                "calibration trained or chose the wrong first anchor");
+        for (unsigned i = 0; i < 15; ++i) {
+            require(H2dvDucb::ways(arm) == 12, "set stage changed ways");
+            if (i < 5) require(arm == 1 + i * 3, "set initialization order");
+            if (i >= 5) require(arm == 10, "UCB failed to favor the better set");
+            arm = h.observe(d, arm, arm == 10 ? .3 : -.3);
+        }
+        require(h.stage == H2dvHierarchical::Ways && h.selectedSet == 512 && arm == 9,
+                "set winner or fresh way-stage selection incorrect");
+        require(std::all_of(d.samples.begin(), d.samples.end(), [](auto n) { return n == 0; }),
+                "set-stage scores leaked into the way stage");
+        for (unsigned i = 0; i < 9; ++i) {
+            require(H2dvDucb::sets(arm) == 512, "way stage changed sets");
+            if (i < 3) require(arm == 9 + i, "way initialization order");
+            if (i >= 3) require(arm == 11, "UCB failed to favor the better way");
+            arm = h.observe(d, arm, arm == 11 ? .4 : -.2);
+        }
+        const auto samples = d.samples;
+        const auto counts = d.count;
+        require(h.stage == H2dvHierarchical::Locked && arm == 11 && h.learningUpdates == 24,
+                "wrong hierarchy budget or winner");
+        for (unsigned i = 0; i < 10; ++i) require(h.observe(d, arm, -1) == 11, "lock changed");
+        require(d.samples == samples && d.count == counts, "locked windows trained the learner");
+    }
+    {
         simout.path = root+"/complete.sqlite";
         H2dvBandit b; b.start();
         b.advance(9000,true); // Expensive drain must not consume warmup.
@@ -213,6 +247,38 @@ int main(int argc, char **argv) {
         b.closeWindow();
         require(invalid ? b.invalid == 1 && b.ducb.samples[0] == 0 :
                 b.windows == 1 && b.ducb.mean[0] == -1, "invalid/penalty update");
+        dump(root,label,b);
+    }
+    // Execute production calibration/window/trace code, including partial
+    // ROIs. Unequal calibration IPCs distinguish pooled counters from means.
+    for (unsigned completed : {2u, 3u, 20u, 32u}) {
+        const std::string label = "hierarchy-" + std::to_string(completed);
+        simout.path = root + "/" + label + ".sqlite";
+        H2dvBandit b;
+        b.hierarchy = std::make_unique<H2dvHierarchical>(3, 15, 9);
+        b.parameters.selection_mode = "hierarchical";
+        b.ipcMode = true; b.bandwidthPenalty = false;
+        b.referenceIpc = 0; b.reference = {0,0,0,0};
+        b.start();
+        for (unsigned w = 0; w < completed; ++w) {
+            if (b.switched) {
+                b.pdip->commit(); b.reconfigured();
+                b.advance(1000); b.closeWindow();
+            }
+            const auto cycles = b.counters[7];
+            const auto demand = b.switched ? 4000u : 5000u;
+            const double ipc = w < 3 ? (1u << w) : b.current == 10 ? 2.6 : 2;
+            b.advance(demand);
+            b.counters[7] = cycles + 10 * demand / ipc;
+            b.closeWindow();
+        }
+        if (completed >= 3)
+            require(std::abs(b.referenceIpc - 12. / 7) < 1e-12,
+                    "calibration averaged IPC instead of pooled counters");
+        require(b.hierarchy->stage == (completed < 3 ? H2dvHierarchical::Calibration :
+                completed < 18 ? H2dvHierarchical::Sets :
+                completed < 27 ? H2dvHierarchical::Ways : H2dvHierarchical::Locked),
+                "wrong stage at partial ROI boundary");
         dump(root,label,b);
     }
     // A candidate must remain unlearned until its right reference completes;
@@ -315,6 +381,10 @@ def main():
             assert summary['pending_candidate_window'] == (2 if not expected else 0)
             if expected: assert rows[2] == (0, 0)
     result = dict(passed=True, checks=['exact warmup and measurement boundaries',
+        'hierarchical masked UCB favors higher reward instead of uniform sampling',
+        'hierarchical 3/15/9 budgets, reset at way stage, lock without further learning',
+        'online calibration pools unequal-IPC window counters',
+        'ROI termination during calibration, sets, ways and locked stages',
         'drain excluded before warmup', 'all reward numerators and denominators reset',
         'no warmup on retained configuration', 'partial drain/warmup/measurement never train',
         'candidate learning delayed until right reference', 'incomplete comparison never learned',
