@@ -38,7 +38,9 @@ def main():
         assert s['completed']==s['total']==manifest['runs'] and s['failed']==0
         assert not residual(r)
     rows, pairs = [], []
-    variants = [(previous,v) for v in oldm['online_parameters']]
+    prior_variants = list(dict.fromkeys('online-' + p['label'].split('-')[0] for p in m['online_parameters'].values()))
+    assert all(v in oldm['online_parameters'] for v in prior_variants)
+    variants = [(previous,v) for v in prior_variants]
     variants += [(root,v) for v in m['online_parameters']]
     for experiment, variant in variants:
         for name in m['workloads']:
@@ -96,13 +98,13 @@ def main():
                 selected_positive_saturated_pairs=sum(r['selected_finally'] and r['learning_reward']>=1-1e-12 for r in group),
                 run=str(run))
             rows.append(row)
-    assert len(rows)==88
+    assert len(rows) == (len(prior_variants) + len(m['online_parameters'])) * len(m['workloads'])
     assert all(not residual(r) for r in (root,previous))
     args.out.mkdir(parents=True)
     write_csv(args.out/'all-workload-policy-diagnostics.csv',rows)
     write_csv(args.out/'all-nearby-reference-pairs.csv',pairs)
     (args.out/'validation.json').write_text(json.dumps(dict(passed=True,
-        checked_at=datetime.now().astimezone().isoformat(),accepted_new_runs=66,accepted_prior_runs=22,
+        checked_at=datetime.now().astimezone().isoformat(),accepted_new_runs=66,accepted_prior_runs=len(prior_variants)*len(m['workloads']),
         residual_processes=[],record_count=len(rows),pair_count=len(pairs),
         limitations=['No same-phase or same-state counterfactual replay.',
             'Scored interval IPC is descriptive, not hypothetical IPC with switching costs removed.',
@@ -132,7 +134,7 @@ def plot(out,rows,m):
             for j in range(len(names)):
                 ax.text(j,i,f'{values[i,j]:.1f}' if np.isfinite(values[i,j]) else '-',ha='center',va='center',fontsize=8)
         ax.set_title(title);fig.colorbar(im,ax=ax)
-    fig.suptitle('Accepted 16-action policy diagnostics | descriptive intervals, no counterfactual speedup',fontsize=16)
+    fig.suptitle(f"Accepted {m['action_count']}-action policy diagnostics | descriptive intervals, no counterfactual speedup",fontsize=16)
     for ext in ('png','pdf'):fig.savefig(out/f'policy-diagnostics.{ext}',dpi=180)
     plt.close(fig)
 

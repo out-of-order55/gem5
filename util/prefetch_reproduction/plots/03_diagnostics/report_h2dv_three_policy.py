@@ -38,14 +38,19 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--experiment', type=Path, required=True)
     p.add_argument('--previous', type=Path, required=True)
-    p.add_argument('--fixed-registry', type=Path, required=True)
+    p.add_argument('--fixed-registry', type=Path,
+                   help='Archived fixed dataset; omitted uses the accepted fixed sweep reused by this experiment')
     p.add_argument('--base-registry', type=Path, required=True)
     p.add_argument('--analysis', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
     a = p.parse_args()
     root, previous = a.experiment.resolve(), a.previous.resolve()
     m, oldm = load(root / 'manifest.json'), load(previous / 'manifest.json')
-    fixed_registry, registry = load(a.fixed_registry), load(a.base_registry)
+    fixed_registry = load(a.fixed_registry) if a.fixed_registry else None
+    registry = load(a.base_registry)
+    assert registry['status'] == 'validated' and not registry['ptw_cache_enabled']
+    action_count = m['action_count']
+    assert action_count in (15, 16)
     names, policies = m['workloads'], m['online_parameters']
     for experiment, manifest in ((root, m), (previous, oldm)):
         status = load(experiment / 'status.json')
@@ -54,15 +59,29 @@ def main():
         assert digest(experiment / 'binary/gem5.fast') == manifest['binary_sha256']
         assert manifest['warmup_insts'] == registry['warmup'] == 10_000_000
         assert manifest['measurement_insts'] == registry['measurement'] == 100_000_000
-        assert manifest['action_count'] == 16 and manifest['include_l1_only']
+        actual_count = manifest.get('action_count')
+        if actual_count is None:
+            actual_count = len(manifest['arm_sets']) * len(manifest['arm_ways']) + int(manifest.get('include_l1_only', False))
+        assert actual_count == action_count
+        assert bool(manifest.get('include_l1_only')) == (action_count == 16)
     assert m['runs'] == 66 and set(names) == set(oldm['workloads'])
     assert digest(Path(registry['binary_path'])) == registry['binary_sha256']
-    fixed_root = Path(fixed_registry['experiment_root'])
-    fixed_validation = load(fixed_root / 'archive-validation.json')
-    assert fixed_validation['passed'] and fixed_registry['complete_points'] == 339
-    for path in (fixed_registry['csv'], fixed_registry['overlapping_12way_csv']):
-        assert digest(Path(path)) == fixed_validation['artifact_sha256'][str(Path(path).relative_to(fixed_root))]
-    fixed_rows = {(r['workload'], r['configuration']): r for r in csv_rows(Path(fixed_registry['csv']))}
+    if fixed_registry:
+        fixed_root = Path(fixed_registry['experiment_root'])
+        fixed_validation = load(fixed_root / 'archive-validation.json')
+        assert fixed_validation['passed'] and fixed_registry['complete_points'] == 339
+        for path in (fixed_registry['csv'], fixed_registry['overlapping_12way_csv']):
+            assert digest(Path(path)) == fixed_validation['artifact_sha256'][str(Path(path).relative_to(fixed_root))]
+        fixed_rows = {(r['workload'], r['configuration']): r for r in csv_rows(Path(fixed_registry['csv']))}
+        fixed_source = fixed_registry['dataset_version']
+    else:
+        assert action_count == 15, 'L1-only needs an explicitly archived fixed measurement'
+        first_variant = next(iter(policies))
+        fixed_rows = {(name, r['configuration']): r for name in names
+            for r in csv_rows(a.analysis / first_variant / name / 'metrics.csv')
+            if r['configuration'] != 'online'}
+        assert len(fixed_rows) == 15 * len(names)
+        fixed_source = m['reused_fixed']['source_experiment']
     bases = {n: checked_base(registry, n, registry['warmup'], registry['measurement']) for n in names}
     fixed_cache = {}
 
@@ -70,10 +89,10 @@ def main():
         key = name, config
         if key not in fixed_cache:
             r = fixed_rows[key]; run = Path(r['run'])
-            assert r['status'] == 'complete'
+            if fixed_registry: assert r['status'] == 'complete'
             d = read_metrics(run, registry['warmup'], registry['measurement'])
             assert d['stats_sha256'] == r['stats_sha256'] and d['config_sha256'] == r['config_sha256']
-            assert math.isclose(d['ipc'], float(r['fixed_ipc']), rel_tol=1e-12)
+            assert math.isclose(d['ipc'], float(r['fixed_ipc'] if fixed_registry else r['ipc']), rel_tol=1e-12)
             d.update(configuration=config, run=str(run), fec_mpki=d['metrics'][0], l2_mpki=d['metrics'][1],
                      l2_l3_GB_s=d['metrics'][2] * d['sim_freq'] / 1e9,
                      dram_GB_s=d['metrics'][3] * d['sim_freq'] / 1e9)
@@ -82,12 +101,17 @@ def main():
 
     rows, times, config_diffs = [], [], {}
     arms = m['action_labels']
-    assert len(arms) == 16
+    assert len(arms) == action_count
     for variant, policy in policies.items():
         prior_variant = 'online-' + policy['label'].split('-')[0]
         for name in names:
             evidence = accepted(a.analysis / variant / name / 'acceptance.json')
             old = accepted(previous / 'analysis' / prior_variant / name / 'acceptance.json')
+            if not fixed_registry:
+                hashes = lambda rows: {r['configuration']: r['stats_sha256']
+                    for r in rows if r['configuration'] != 'online'}
+                assert hashes(csv_rows(a.analysis / variant / name / 'metrics.csv')) == hashes(
+                    csv_rows(previous / 'analysis' / prior_variant / name / 'metrics.csv'))
             old_run = Path(old['online']['run'])
             assert digest(old_run / 'stats.txt') == old['online']['stats_sha256']
             assert digest(old_run / 'config.json') == old['online']['config_sha256']
@@ -95,7 +119,7 @@ def main():
             assert not old_cfg['auto_start']
             assert stats_blocks(old_run / 'stats.txt')[0][old_cfg['path']+'.windows'] == 0
             v = evidence['validation']
-            assert v['arms_explored'] == 16 and v['global_warmup_selection_steps'] == 0
+            assert v['arms_explored'] == action_count and v['global_warmup_selection_steps'] == 0
             assert evidence['selection_mode'] == policy['selection_mode']
             online, base = evidence['online'], bases[name][2]
             run = Path(online['run'])
@@ -176,20 +200,20 @@ def main():
     validation = dict(passed=True, completed=66, total=66, failures=0, retries=0,
         completed_at=max(times), checked_at=datetime.now().astimezone().isoformat(),
         residual_processes=residual(root), controller_binary_sha256=m['binary_sha256'],
-        previous_binary_sha256=oldm['binary_sha256'], fixed_reference=fixed_registry['dataset_version'],
+        previous_binary_sha256=oldm['binary_sha256'], fixed_reference=fixed_source, action_count=action_count,
         base_version=registry['measurement_version'], base_configuration_differences=config_diffs,
         limitations=['Historical cross-binary Base PDIP and fixed reference comparisons.',
-            'Fixed IPC/reward ranks cover the 16 actions of this experiment, including archived L1-only.',
+            f'Fixed IPC/reward ranks cover this experiment’s {action_count} actions.',
             'Nearby learning uses local brackets; fixed reward ranks use a different whole-ROI reference.',
             'Prior legacy uses a different binary; both suites have zero controller windows during global warmup.',
             'Selected results are archived fixed measurements, not fresh replays. One SimPoint, no repetitions.',
             'Full-ROI online IPC includes reference windows, switching, drain and switch warmup.'])
     (a.out / 'validation.json').write_text(json.dumps(validation, indent=2)+'\n')
-    plot(a.out, rows, summaries, names, policies)
+    plot(a.out, rows, summaries, names, policies, action_count, bool(fixed_registry))
     print(json.dumps(summaries, indent=2))
 
 
-def plot(out, rows, summaries, names, policies):
+def plot(out, rows, summaries, names, policies, action_count=16, archived_fixed=True):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -218,9 +242,8 @@ def plot(out, rows, summaries, names, policies):
                   'I5: step 50k, switch warmup 1k, gamma .990\n'
                   'Both: exploration .01, bandwidth penalty .05\n'
                   'Retest interval: every 4 candidate choices\n\n'
-                  'Selected fixed data use latest-h2dv-fixed archive.\n'
-                  'This experiment has 16 actions (15 geometries + L1-only).\n'
-                  'Ranks are restricted to these 16 actions.\n\n'
+                  f'Fixed data: {"latest-h2dv-fixed archive" if archived_fixed else "original reused fixed sweep"}.\n'
+                  f'Actions: {action_count}; ranks restricted to these actions.\n\n'
                   'Different binaries/training: historical comparison.\n'
                   'Both new and old: no selection during global warmup.\n'
                   'No isolated causal claim for policy changes.',va='top',fontsize=12,linespacing=1.5)
