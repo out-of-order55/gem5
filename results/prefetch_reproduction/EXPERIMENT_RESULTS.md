@@ -1,5 +1,51 @@
 # 当前实验结果整理
 
+<!-- h2dv-legacy-I5I7-20261117:begin -->
+## 2026-11-17：core1 原始15动作 DUCB：I5完整验收，I7资源路径失败
+
+- I5于2026-11-17 18:26:38（北京时间）完成176/176：165固定点、11在线点；失败0、重试0，无相关runner/gem5残留。I7于18:26:38启动，11个S256W12参考任务均因/data2/cpu_workload下SimPoint路径不存在而退出1，其余165项跳过（包括全部11在线点），0/176成功，无残留。status.failed=176包含skipped，实际进程失败11次。不能称两组实验全部成功；不计算I7或两组合并聚合，整轮仍留06_running。
+- 本次命令未指定reuse-fixed-experiment，所以重新运行固定矩阵，并以每个workload新测S256W12作为在线IPC和双带宽参考；归档Base PDIP只用于结果对照。I5参数gamma0.990/exploration0.010、step50000、switch-warmup1000、超105%扣0.05一次、10M/100M、jobs48、timeout72000。原15动作，core1 PDIP，其他核FDIP；bit-reverse/shared-tail，PTW-off，全量预取DB关闭，仅控制器SQLite。
+- 已通过每点exit/精确argv/唯一SimPoint标记/两块warmup和ROI统计/SQLite完整性与外键/core1隔离/PTW-off/metadata和DRAM闭合；11在线轨迹独立逐窗口reward、Q/count/sample、UCB决策及measured/excluded/tail闭合。165新固定点IPC与所选归档逐点完全一致，实际配置仅readfile路径不同且内容哈希一致。binary与归档Base PDIP/fixed相同：c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52。CPU/缓存/翻译配置匹配，保留H2DV所需prefetch/MMIO控制节点差异。
+- 外部kernel/disk/checkpoint/SimPoint启动路径及sid与归档命令一致，但runner未冻结外部文件内容哈希；目前/data2/cpu_workload不存在，因此无法补做输入内容校验。不把本轮注册为新的可复用baseline。
+
+下表IPC百分比均相对当前归档Base PDIP；“选中固定”是最终最高Q配置的独立固定测量，并非在线运行IPC。
+
+| Workload | 在线IPC | 在线变化 | 最终选中 | 选中固定变化 | 15动作固定IPC最优 | 最优固定变化 |
+|---|---:|---:|---|---:|---|---:|
+| noop | 0.546464 | +1.433% | S256W6 | +3.513% | S512W6 | +5.312% |
+| sibench | 0.575099 | +0.065% | S128W12 | +0.681% | S512W6 | +1.304% |
+| smallbank | 0.497705 | -2.083% | S128W18 | +0.761% | S512W6 | +2.212% |
+| tatp | 0.563540 | -1.223% | S256W12 | +1.460% | S512W6 | +1.486% |
+| tpcc2 | 0.909038 | +0.118% | S1024W18 | +0.311% | S1024W6 | +3.398% |
+| twitter | 0.845232 | -1.282% | S64W18 | -0.888% | S1024W12 | -0.247% |
+| voter | 0.824319 | -0.792% | S256W18 | -0.246% | S128W18 | -0.180% |
+| ycsb | 0.854424 | -0.090% | S64W6 | +0.007% | S1024W6 | +0.202% |
+| kafka | 0.764873 | -0.886% | S512W6 | +1.502% | S512W6 | +1.502% |
+| tomcat | 0.798813 | -0.859% | S1024W6 | -0.992% | S128W6 | -0.170% |
+| verilator | 1.008751 | -0.546% | S128W12 | -0.024% | S64W18 | +0.499% |
+| GeoMean（仅完整I5） | — | -0.563% | — | +0.546% | — | +1.379% |
+
+- 观察：最终配置固定收益为正但在线损失，提示最终选择质量与整段动态执行要分开。Kafka最终选中固定IPC第1的S512W6（+1.502%），在线却-0.886%，有效窗口中该配置占周期71.69%；其余阶段与表状态动态均可能影响，不把差额全算作切换开销。TATP最终S256W12固定+1.460%，在线-1.223%，实际占有效测量周期最多的是S64W12（50.00%）。Smallbank最终S128W18固定+0.761%，在线-2.083%，该配置占有效窗口周期80.69%。
+- 选择质量：Noop选中IPC第4、Smallbank第6、TPCC2第9、Twitter第12、Verilator第9，仍有固定最优差距。Kafka纯IPC最优S512W6在固定reward仅第9：相对S256W12双带宽超限后的reward为-0.019824，而S64W12为+0.028686，说明当前带宽惩罚目标不等于纯IPC目标。
+- 动态行为：全11点3084有效窗口、781次切换；逐workload的次数和驻留比例见CSV。Voter199窗口/123切换、Twitter183/101、Tomcat119/68；不能只由这些计数推断性能损失因果。Sibench S256W12异常IPC0.350209仍保留，全部505在线窗口相对该参考带宽超限；在线相对Base PDIP只有+0.065%，不能把相对异常S256W12的大reward解释为实际大提升。
+- 指标：在线FEC MPKI、L2 demand MPKI、L2-L3 payload和DRAM burst带宽逐workload绝对值、Base值及归一化比率均在per-workload.csv，所有176点的绝对值在all-metrics.csv。miss和带宽是观测，不单独证明污染、预取无用或切换的因果。
+
+产物：[逐workload](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2/per-workload.csv)、[176点原始指标](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2/all-metrics.csv)、[固定点重现](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2/fixed-repeat-vs-archive.csv)、[驻留与Q](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2/configuration-occupancy.csv)、[验收和I7失败明细](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2/validation.json)、[IPC图PNG](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2/ipc-vs-base-pdip.png)、[PDF](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2/ipc-vs-base-pdip.pdf)。PNG已目视检查。
+
+复核完成状态、验收、CSV与绘图使用同一离线命令（输出目录必须新建，不启动gem5）：
+
+```sh
+python3 util/prefetch_reproduction/plots/03_diagnostics/report_h2dv_legacy.py \
+  --experiment results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949 \
+  --profile I5 \
+  --base-registry results/prefetch_reproduction/01_baseline/registry/latest-pdip.json \
+  --fixed-registry results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json \
+  --out "results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-recheck-$(date +%Y%m%d-%H%M%S)"
+```
+
+启动命令保留在I5/I7 manifest.launch_argv和commands.json；本次只做离线分析，未启动或重试正式实验。分析脚本Python编译及完整176点验收通过。
+<!-- h2dv-legacy-I5I7-20261117:end -->
+
 <!-- h2dv-soft-reset-20261117:begin -->
 ## 2026-11-17：分层 DUCB 稳定阶段与 50/100 epoch 局部复测（短测验收通过）
 

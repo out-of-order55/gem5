@@ -1,0 +1,596 @@
+{
+  "benchbase-noop": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          5.16474,
+          36.59168
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          5.16474,
+          36.59168,
+          0.000575825882074829,
+          0.0005495751964548502
+        ],
+        "reference_ipc": 0.5607771164041007,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-noop/fixed-S256W12/benchbase-noop/simpoint-0/readfile_-0x17522b2ef8a8de18",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-noop/online/benchbase-noop/simpoint-0/readfile_-0x17522b2ef8a8de18"
+    ]
+  ],
+  "benchbase-sibench": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          2.9627799407444013,
+          1.5051499698970006
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          2.9627799407444013,
+          1.5051499698970006,
+          1.8463311133099735e-09,
+          5.923418990097869e-08
+        ],
+        "reference_ipc": 0.35020913736315407,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-sibench/fixed-S256W12/benchbase-sibench/simpoint-0/readfile_0x3861770ee455e9d7",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-sibench/online/benchbase-sibench/simpoint-0/readfile_0x3861770ee455e9d7"
+    ]
+  ],
+  "benchbase-smallbank": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          6.597799868044002,
+          19.139239617215207
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          6.597799868044002,
+          19.139239617215207,
+          1.6331879074308108e-05,
+          4.915521930745631e-05
+        ],
+        "reference_ipc": 0.513927821418843,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-smallbank/fixed-S256W12/benchbase-smallbank/simpoint-1/readfile_0x7ada3e8fe75e56f0",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-smallbank/online/benchbase-smallbank/simpoint-1/readfile_0x7ada3e8fe75e56f0"
+    ]
+  ],
+  "benchbase-tatp": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          5.343269679403819,
+          9.880349407179036
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          5.343269679403819,
+          9.880349407179036,
+          0.00017844956629175365,
+          0.0004074934611814323
+        ],
+        "reference_ipc": 0.5788467048525254,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-tatp/fixed-S256W12/benchbase-tatp/simpoint-0/readfile_-0x6d838c7c100abb9d",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-tatp/online/benchbase-tatp/simpoint-0/readfile_-0x6d838c7c100abb9d"
+    ]
+  ],
+  "benchbase-tpcc2.no_security_features": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.4427999278600037,
+          8.19411959029402
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          1.4427999278600037,
+          8.19411959029402,
+          0.001257771686595981,
+          0.0008847894564097996
+        ],
+        "reference_ipc": 0.918748808612542,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-tpcc2.no_security_features/fixed-S256W12/benchbase-tpcc2.no_security_features/simpoint-2/readfile_0x5e0ff60e8dba825b",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-tpcc2.no_security_features/online/benchbase-tpcc2.no_security_features/simpoint-2/readfile_0x5e0ff60e8dba825b"
+    ]
+  ],
+  "benchbase-twitter": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          3.3127399337452013,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          3.3127399337452013,
+          0.9868999802620004,
+          0.00019811628117110048,
+          0.0001641650166588087
+        ],
+        "reference_ipc": 0.8488240709864766,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-twitter/fixed-S256W12/benchbase-twitter/simpoint-3/readfile_0x6687c393312b4a6e",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-twitter/online/benchbase-twitter/simpoint-3/readfile_0x6687c393312b4a6e"
+    ]
+  ],
+  "benchbase-voter": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          3.90006,
+          2.1228
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          3.90006,
+          2.1228,
+          0.00031964457331811787,
+          0.000284185882768951
+        ],
+        "reference_ipc": 0.8264955018726157,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-voter/fixed-S256W12/benchbase-voter/simpoint-3/readfile_-0x79e422c54a9cdde5",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-voter/online/benchbase-voter/simpoint-3/readfile_-0x79e422c54a9cdde5"
+    ]
+  ],
+  "benchbase-ycsb": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          3.097149876114005,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          3.097149876114005,
+          0.9880899604764016,
+          0.00020061533212244705,
+          0.0001651373003904663
+        ],
+        "reference_ipc": 0.8564360136125361,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-ycsb/fixed-S256W12/benchbase-ycsb/simpoint-3/readfile_0x5231a217017b1176",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/benchbase-ycsb/online/benchbase-ycsb/simpoint-3/readfile_0x5231a217017b1176"
+    ]
+  ],
+  "kafka.final": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.17522,
+          5.69196
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          1.17522,
+          5.69196,
+          0.0007922131371969929,
+          0.0007162126522130858
+        ],
+        "reference_ipc": 0.7603535479761723,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/kafka.final/fixed-S256W12/kafka.final/simpoint-2/readfile_0x1439067b40d44c89",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/kafka.final/online/kafka.final/simpoint-2/readfile_0x1439067b40d44c89"
+    ]
+  ],
+  "tomcat.dacapo-new": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          6.44545974218161
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.9543799618248016,
+          6.44545974218161,
+          0.0008713528670402541,
+          0.0007250728453827514
+        ],
+        "reference_ipc": 0.7996419843051076,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/tomcat.dacapo-new/fixed-S256W12/tomcat.dacapo-new/simpoint-1/readfile_0x707004e1cc233f7e",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/tomcat.dacapo-new/online/tomcat.dacapo-new/simpoint-1/readfile_0x707004e1cc233f7e"
+    ]
+  ],
+  "verilator": [
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          3.3329798666808053,
+          12.960989481560421
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          3.3329798666808053,
+          12.960989481560421,
+          0.0017016041048395771,
+          0.001681312234519818
+        ],
+        "reference_ipc": 1.019159390641771,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "legacy",
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000
+      }
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/verilator/fixed-S256W12/verilator/simpoint-0/readfile_-0x2d5c3e1e48823e73",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/I5/verilator/online/verilator/simpoint-0/readfile_-0x2d5c3e1e48823e73"
+    ]
+  ]
+}
