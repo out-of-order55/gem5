@@ -1,5 +1,56 @@
 # 当前实验结果整理
 
+<!-- h2dv-continuous-i5i7-20261117:begin -->
+## 2026-11-17：I5/I7 15 动作 core1 连续分层搜索（22/22 验收通过）
+
+- I5 于 01:43:13、I7 于 04:33:17（北京时间）完成，各 11/11；失败 0、重试 0，无相关 runner/gem5 残留。每点唯一 SimPoint 完成标记、正确 10M/100M stats、SQLite integrity/foreign key、在线 pooled calibration、逐窗口 UCB 状态与决策、reward/双带宽阈值和 measured/excluded/tail ROI 闭合均通过。
+- 仅 core1 开启 PDIP；其他核仅 FDIP；PTW cache 关闭，仅控制器 h2dv.sqlite，未启用全量预取 DB。候选为 5 种 sets、W6/W12/W18 共 15 动作；校准3、选sets15、选ways9个有效epoch，每轮结束立即重启，无锁定停留阶段。I5 gamma0.990/exploration0.010，I7 gamma0.995/exploration0.005；step50000、切换预热1000 demand accesses；带宽超参考105%时 reward 扣0.05，两路同时检查。
+- 在线运行 binary SHA256 `0be94e5cb29c665bb34d2188e66eaeb83485faf534e6226d47c0392e85158b22`；新归档 fixed/Base PDIP binary 为 `c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52`。下表对照用户指定新 baseline，属于跨二进制描述性比较；本实验没有同 binary 静态对照，不能据此隔离控制器的因果收益。两在线 profile 的同 workload 配置仅 gamma/exploration/readfile 路径不同，readfile 内容相同。
+
+| Workload | Base PDIP IPC | I5 在线 IPC | I5 相对 Base | I7 在线 IPC | I7 相对 Base |
+|---|---:|---:|---:|---:|---:|
+| noop | 0.538741 | 0.490586 | -8.938% | 0.487982 | -9.422% |
+| sibench | 0.574724 | 0.572875 | -0.322% | 0.572304 | -0.421% |
+| smallbank | 0.508293 | 0.481204 | -5.329% | 0.480901 | -5.389% |
+| tatp | 0.570519 | 0.544561 | -4.550% | 0.555360 | -2.657% |
+| tpcc2 | 0.907969 | 0.910039 | +0.228% | 0.909843 | +0.206% |
+| twitter | 0.856210 | 0.847960 | -0.964% | 0.847232 | -1.049% |
+| voter | 0.830903 | 0.823078 | -0.942% | 0.823214 | -0.925% |
+| ycsb | 0.855195 | 0.854156 | -0.121% | 0.852932 | -0.265% |
+| kafka | 0.771710 | 0.762636 | -1.176% | 0.754260 | -2.261% |
+| tomcat | 0.805735 | 0.795144 | -1.314% | 0.794885 | -1.347% |
+| verilator | 1.014286 | 1.004506 | -0.964% | 1.003418 | -1.072% |
+| GeoMean | — | — | -2.256% | — | -2.275% |
+
+| Workload | I5 完整搜索轮数 / 切换次数 | I7 完整搜索轮数 / 切换次数 |
+|---|---:|---:|
+| noop | 14 / 188 | 14 / 187 |
+| sibench | 18 / 267 | 19 / 269 |
+| smallbank | 19 / 255 | 19 / 265 |
+| tatp | 18 / 261 | 18 / 272 |
+| tpcc2 | 3 / 60 | 3 / 58 |
+| twitter | 6 / 107 | 6 / 96 |
+| voter | 7 / 115 | 7 / 105 |
+| ycsb | 7 / 132 | 7 / 114 |
+| kafka | 4 / 78 | 4 / 79 |
+| tomcat | 4 / 71 | 4 / 53 |
+| verilator | 6 / 89 | 6 / 86 |
+
+- I5 总计3037有效窗口、106完整轮次、1623次切换；I7为3078窗口、107轮、1584次切换。持续搜索每27个有效窗口清空阶段学习状态并重新校准，没有独立利用阶段。每轮固定3个校准窗口，sets初始化5次、ways初始化3次，短期初始化反复发生；不能把所有剩余窗口都视为对胜出完整配置的利用。
+- Noop、Smallbank、TATP下降较大。Noop在有效测量窗口中占CPU周期最多的是S64W12，I5占26.7%、I7占36.6%；相同15动作的归档固定IPC最高为S512W6。这里提示小表驻留和反复搜索值得排查，不能证明某个单独机制导致下降。
+- 排除在reward窗口之外的ROI周期占比逐workload约1.18%–2.02%，完整ROI IPC仍包含这些周期。该占比是切换/排空/预热等统计区间占比，不是相对不切换反事实的净开销；缓存、表状态扰动的后续影响也不能由此单独量化。
+- Sibench归档S256W12异常点保留；不把受此点影响的相对单一S256W12聚合提升当成控制器改进证据。没有固定胜者重跑；最后一轮胜者、当前阶段和有效窗口驻留占比均在CSV中明确区分。
+
+产物：[逐workload在线指标及配置](06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/analysis-online-20261117/per-workload.csv)、[GeoMean](06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/analysis-online-20261117/geomean.csv)、[逐轮胜者](06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/analysis-online-20261117/round-winners.csv)、[15动作窗口驻留](06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/analysis-online-20261117/configuration-occupancy.csv)、[验收](06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/analysis-online-20261117/validation.json)、[配置差异](06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/analysis-online-20261117/baseline-config-differences.json)、[IPC PNG](06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/analysis-online-20261117/online-ipc-vs-base-pdip.png)、[PDF](06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/analysis-online-20261117/online-ipc-vs-base-pdip.pdf)。
+
+启动记录：本次为完成结果的离线验收，未启动gem5。用户原始启动参数保存在I5/I7各自manifest.json的launch_argv，11条精确argv各在commands.json；不重新执行正式启动。完成检查、CSV与图表重建（输出须为新目录）：
+
+```sh
+python3 util/prefetch_reproduction/plots/03_diagnostics/report_h2dv_continuous.py   --experiment results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351   --base-registry results/prefetch_reproduction/01_baseline/registry/pdip-base-event-delta34-core1only-ptwoff-10m100m-20261117-052150.json   --fixed-registry results/prefetch_reproduction/01_baseline/registry/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150.json   --out "results/prefetch_reproduction/06_running/h2dv-continuous-analysis-replay-$(date +%Y%m%d-%H%M%S)"
+```
+
+<!-- h2dv-continuous-i5i7-20261117:end -->
+
 <!-- h2dv-core1-default-baselines-20261117:begin -->
 ## 当前默认固定配置与 PDIP baseline（用户指定，2026-11-17）
 

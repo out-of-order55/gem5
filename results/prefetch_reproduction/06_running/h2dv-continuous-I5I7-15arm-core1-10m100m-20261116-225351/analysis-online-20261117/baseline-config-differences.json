@@ -1,0 +1,4512 @@
+{
+  "I5/benchbase-noop": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-noop/base-pdip/benchbase-noop/simpoint-0/readfile_-0x17522b2ef8a8de18",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/benchbase-noop/online-hierarchical/benchbase-noop/simpoint-0/readfile_-0x17522b2ef8a8de18"
+    ]
+  ],
+  "I5/benchbase-sibench": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-sibench/base-pdip/benchbase-sibench/simpoint-0/readfile_0x3861770ee455e9d7",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/benchbase-sibench/online-hierarchical/benchbase-sibench/simpoint-0/readfile_0x3861770ee455e9d7"
+    ]
+  ],
+  "I5/benchbase-smallbank": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-smallbank/base-pdip/benchbase-smallbank/simpoint-1/readfile_0x7ada3e8fe75e56f0",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/benchbase-smallbank/online-hierarchical/benchbase-smallbank/simpoint-1/readfile_0x7ada3e8fe75e56f0"
+    ]
+  ],
+  "I5/benchbase-tatp": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-tatp/base-pdip/benchbase-tatp/simpoint-0/readfile_-0x6d838c7c100abb9d",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/benchbase-tatp/online-hierarchical/benchbase-tatp/simpoint-0/readfile_-0x6d838c7c100abb9d"
+    ]
+  ],
+  "I5/benchbase-tpcc2.no_security_features": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-tpcc2.no_security_features/base-pdip/benchbase-tpcc2.no_security_features/simpoint-2/readfile_0x5e0ff60e8dba825b",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/benchbase-tpcc2.no_security_features/online-hierarchical/benchbase-tpcc2.no_security_features/simpoint-2/readfile_0x5e0ff60e8dba825b"
+    ]
+  ],
+  "I5/benchbase-twitter": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-twitter/base-pdip/benchbase-twitter/simpoint-3/readfile_0x6687c393312b4a6e",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/benchbase-twitter/online-hierarchical/benchbase-twitter/simpoint-3/readfile_0x6687c393312b4a6e"
+    ]
+  ],
+  "I5/benchbase-voter": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-voter/base-pdip/benchbase-voter/simpoint-3/readfile_-0x79e422c54a9cdde5",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/benchbase-voter/online-hierarchical/benchbase-voter/simpoint-3/readfile_-0x79e422c54a9cdde5"
+    ]
+  ],
+  "I5/benchbase-ycsb": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-ycsb/base-pdip/benchbase-ycsb/simpoint-3/readfile_0x5231a217017b1176",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/benchbase-ycsb/online-hierarchical/benchbase-ycsb/simpoint-3/readfile_0x5231a217017b1176"
+    ]
+  ],
+  "I5/kafka.final": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/kafka.final/base-pdip/kafka.final/simpoint-2/readfile_0x1439067b40d44c89",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/kafka.final/online-hierarchical/kafka.final/simpoint-2/readfile_0x1439067b40d44c89"
+    ]
+  ],
+  "I5/tomcat.dacapo-new": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/tomcat.dacapo-new/base-pdip/tomcat.dacapo-new/simpoint-1/readfile_0x707004e1cc233f7e",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/tomcat.dacapo-new/online-hierarchical/tomcat.dacapo-new/simpoint-1/readfile_0x707004e1cc233f7e"
+    ]
+  ],
+  "I5/verilator": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.01,
+        "gamma": 0.99,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/verilator/base-pdip/verilator/simpoint-0/readfile_-0x2d5c3e1e48823e73",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I5/verilator/online-hierarchical/verilator/simpoint-0/readfile_-0x2d5c3e1e48823e73"
+    ]
+  ],
+  "I7/benchbase-noop": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-noop/base-pdip/benchbase-noop/simpoint-0/readfile_-0x17522b2ef8a8de18",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/benchbase-noop/online-hierarchical/benchbase-noop/simpoint-0/readfile_-0x17522b2ef8a8de18"
+    ]
+  ],
+  "I7/benchbase-sibench": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-sibench/base-pdip/benchbase-sibench/simpoint-0/readfile_0x3861770ee455e9d7",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/benchbase-sibench/online-hierarchical/benchbase-sibench/simpoint-0/readfile_0x3861770ee455e9d7"
+    ]
+  ],
+  "I7/benchbase-smallbank": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-smallbank/base-pdip/benchbase-smallbank/simpoint-1/readfile_0x7ada3e8fe75e56f0",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/benchbase-smallbank/online-hierarchical/benchbase-smallbank/simpoint-1/readfile_0x7ada3e8fe75e56f0"
+    ]
+  ],
+  "I7/benchbase-tatp": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-tatp/base-pdip/benchbase-tatp/simpoint-0/readfile_-0x6d838c7c100abb9d",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/benchbase-tatp/online-hierarchical/benchbase-tatp/simpoint-0/readfile_-0x6d838c7c100abb9d"
+    ]
+  ],
+  "I7/benchbase-tpcc2.no_security_features": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-tpcc2.no_security_features/base-pdip/benchbase-tpcc2.no_security_features/simpoint-2/readfile_0x5e0ff60e8dba825b",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/benchbase-tpcc2.no_security_features/online-hierarchical/benchbase-tpcc2.no_security_features/simpoint-2/readfile_0x5e0ff60e8dba825b"
+    ]
+  ],
+  "I7/benchbase-twitter": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-twitter/base-pdip/benchbase-twitter/simpoint-3/readfile_0x6687c393312b4a6e",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/benchbase-twitter/online-hierarchical/benchbase-twitter/simpoint-3/readfile_0x6687c393312b4a6e"
+    ]
+  ],
+  "I7/benchbase-voter": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-voter/base-pdip/benchbase-voter/simpoint-3/readfile_-0x79e422c54a9cdde5",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/benchbase-voter/online-hierarchical/benchbase-voter/simpoint-3/readfile_-0x79e422c54a9cdde5"
+    ]
+  ],
+  "I7/benchbase-ycsb": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-ycsb/base-pdip/benchbase-ycsb/simpoint-3/readfile_0x5231a217017b1176",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/benchbase-ycsb/online-hierarchical/benchbase-ycsb/simpoint-3/readfile_0x5231a217017b1176"
+    ]
+  ],
+  "I7/kafka.final": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/kafka.final/base-pdip/kafka.final/simpoint-2/readfile_0x1439067b40d44c89",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/kafka.final/online-hierarchical/kafka.final/simpoint-2/readfile_0x1439067b40d44c89"
+    ]
+  ],
+  "I7/tomcat.dacapo-new": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/tomcat.dacapo-new/base-pdip/tomcat.dacapo-new/simpoint-1/readfile_0x707004e1cc233f7e",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/tomcat.dacapo-new/online-hierarchical/tomcat.dacapo-new/simpoint-1/readfile_0x707004e1cc233f7e"
+    ]
+  ],
+  "I7/verilator": [
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].backing_size",
+      45056,
+      32768
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].buffered_trigger_training",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_enabled",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_mapping",
+      "stride",
+      "bit-reverse"
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_shared_tail",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].e2dv_ways",
+      16,
+      12
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].event_trigger_training",
+      true,
+      false
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].local_entries",
+      512,
+      256
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].shared_base_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_relative_target_encoding",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers[1].source_virtualization",
+      false,
+      true
+    ],
+    [
+      ".board.cache_hierarchy.membus.mem_side_ports.peer",
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ],
+      [
+        "board.bridge.cpu_side_port",
+        "board.memory.mem_ctrl.port",
+        "board.cache_hierarchy.pdip_metadata_controls.pio",
+        "board.processor.cores0.core.interrupts.pio",
+        "board.processor.cores0.core.interrupts.int_responder",
+        "board.processor.cores1.core.interrupts.pio",
+        "board.processor.cores1.core.interrupts.int_responder",
+        "board.processor.cores2.core.interrupts.pio",
+        "board.processor.cores2.core.interrupts.int_responder"
+      ]
+    ],
+    [
+      ".board.cache_hierarchy.pdip_metadata_controls",
+      "<missing>",
+      [
+        {
+          "type": "PdipMetadataControl",
+          "cxx_class": "gem5::prefetch::PdipMetadataControl",
+          "name": "pdip_metadata_controls",
+          "path": "board.cache_hierarchy.pdip_metadata_controls",
+          "clk_domain": "board.clk_domain",
+          "eventq_index": 0,
+          "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+          "pio_addr": 17592186048512,
+          "pio_latency": 100000,
+          "pio_size": 4096,
+          "power_model": [],
+          "power_state": {
+            "type": "PowerState",
+            "cxx_class": "gem5::PowerState",
+            "name": "power_state",
+            "path": "board.cache_hierarchy.pdip_metadata_controls.power_state",
+            "clk_gate_bins": 20,
+            "clk_gate_max": 1000000000000,
+            "clk_gate_min": 1000,
+            "default_state": "UNDEFINED",
+            "eventq_index": 0,
+            "leaders": [],
+            "possible_states": []
+          },
+          "system": "board",
+          "pio": {
+            "role": "GEM5 RESPONDER",
+            "peer": "board.cache_hierarchy.membus.mem_side_ports[2]",
+            "is_source": "False"
+          }
+        }
+      ]
+    ],
+    [
+      ".board.h2dv_bandit",
+      "<missing>",
+      {
+        "type": "H2dvBandit",
+        "cxx_class": "gem5::prefetch::H2dvBandit",
+        "name": "h2dv_bandit",
+        "path": "board.h2dv_bandit",
+        "auto_start": false,
+        "bandwidth_penalty": false,
+        "bus_path": "board.cache_hierarchy.l3bus",
+        "calibration_epochs": 3,
+        "cpu_path": "board.processor.cores1.core",
+        "dram_paths": [
+          "board.memory.mem_ctrl.dram"
+        ],
+        "eventq_index": 0,
+        "exploration": 0.005,
+        "gamma": 0.995,
+        "hierarchical_continuous": true,
+        "include_l1_only": false,
+        "ipc_bandwidth_penalty": 0.05,
+        "l2": "board.cache_hierarchy.l2caches1",
+        "l3_path": "board.cache_hierarchy.l3cache",
+        "mpki_scale": [
+          1.0,
+          1.0
+        ],
+        "pdip": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_ipc": 0.0,
+        "retest_interval": 4,
+        "reward_mode": "ipc",
+        "reward_weights": [
+          0.35,
+          0.25,
+          0.2,
+          0.2
+        ],
+        "selection_mode": "hierarchical",
+        "sets_epochs": 15,
+        "step_accesses": 50000,
+        "switch_warmup_accesses": 1000,
+        "ways_epochs": 9
+      }
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[3]",
+      "board.cache_hierarchy.membus.mem_side_ports[4]"
+    ],
+    [
+      ".board.processor.cores[0].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[2]",
+      "board.cache_hierarchy.membus.mem_side_ports[3]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[5]",
+      "board.cache_hierarchy.membus.mem_side_ports[6]"
+    ],
+    [
+      ".board.processor.cores[1].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[4]",
+      "board.cache_hierarchy.membus.mem_side_ports[5]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].int_responder.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[7]",
+      "board.cache_hierarchy.membus.mem_side_ports[8]"
+    ],
+    [
+      ".board.processor.cores[2].core.interrupts[0].pio.peer",
+      "board.cache_hierarchy.membus.mem_side_ports[6]",
+      "board.cache_hierarchy.membus.mem_side_ports[7]"
+    ],
+    [
+      ".board.readfile",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/verilator/base-pdip/verilator/simpoint-0/readfile_-0x2d5c3e1e48823e73",
+      "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/I7/verilator/online-hierarchical/verilator/simpoint-0/readfile_-0x2d5c3e1e48823e73"
+    ]
+  ]
+}
