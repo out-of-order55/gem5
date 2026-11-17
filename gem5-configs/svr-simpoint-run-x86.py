@@ -34,6 +34,10 @@ hierarchical_h2dv = args.h2dv_ducb_selection_mode == 'hierarchical'
 online_h2dv = bool(args.h2dv_ducb_reference) or hierarchical_h2dv
 if args.h2dv_ducb_hierarchical_continuous and not hierarchical_h2dv:
     raise ValueError('Continuous search requires hierarchical H2DV')
+if (args.h2dv_ducb_soft_reset_epochs < 0 or args.h2dv_ducb_soft_reset_epochs > 0xffffffff or
+        (args.h2dv_ducb_soft_reset_epochs and
+         (not hierarchical_h2dv or args.h2dv_ducb_hierarchical_continuous))):
+    raise ValueError('Soft reset requires non-continuous hierarchical H2DV and a positive uint32 epoch interval')
 if hierarchical_h2dv:
     if (args.h2dv_ducb_reference or args.h2dv_ducb_include_l1_only or
             args.h2dv_ducb_reward_mode != 'ipc'):
@@ -264,6 +268,10 @@ def attach_h2dv_bandit(board):
         policy_options.update(hierarchical_continuous=args.h2dv_ducb_hierarchical_continuous,
             calibration_epochs=args.h2dv_ducb_calibration_epochs,
             sets_epochs=args.h2dv_ducb_sets_epochs, ways_epochs=args.h2dv_ducb_ways_epochs)
+        if args.h2dv_ducb_soft_reset_epochs:
+            if 'hierarchical_soft_reset_epochs' not in H2dvBandit._params:
+                raise ValueError('This binary needs rebuilding for H2DV soft reset')
+            policy_options['hierarchical_soft_reset_epochs'] = args.h2dv_ducb_soft_reset_epochs
     h2dv_bandit = H2dvBandit(
         pdip=board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1],
         l2=board.cache_hierarchy.l2caches[MEASUREMENT_CORE],

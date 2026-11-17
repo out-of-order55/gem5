@@ -20,7 +20,7 @@ def close(a, b):
     assert math.isclose(a, b, rel_tol=1e-10, abs_tol=1e-9), (a, b)
 
 
-def validate(run, warmup, measurement, require_locked=False, min_rounds=0):
+def validate(run, warmup, measurement, require_locked=False, min_rounds=0, min_refinements=0):
     run = Path(run)
     metrics = read_metrics(run, warmup, measurement)
     board = json.loads((run / 'config.json').read_text())['board']
@@ -52,6 +52,9 @@ def validate(run, warmup, measurement, require_locked=False, min_rounds=0):
     calibration, updates, violations, switches = [], 0, 0, 0
     rounds = 0
     continuous = cfg['hierarchical_continuous']
+    soft_reset = cfg.get('hierarchical_soft_reset_epochs', 0)
+    assert not (continuous and soft_reset)
+    refinements, fresh_rewards = 0, []
     reference, reference_ipc = None, None
     stage_counts = Counter()
     gamma, exploration = cfg['gamma'], cfg['exploration']
@@ -76,7 +79,7 @@ def validate(run, warmup, measurement, require_locked=False, min_rounds=0):
         assert not row['busy'] and row['valid']
         assert row['reserved_bytes'] == 64 * row['sets'] * (row['ways'] // 6)
         stage_counts[stage] += 1
-        learning = stage in (1, 2)
+        learning = stage in (1, 2) or bool(soft_reset and stage in (3, 4))
         assert bool(h['learning_update']) == learning and bool(h['reference_ready']) == (stage != 0)
         for i, state in enumerate(states[w]):
             close(state['before_count'], count[i]); close(state['before_mean'], mean[i])
@@ -124,7 +127,8 @@ def validate(run, warmup, measurement, require_locked=False, min_rounds=0):
                     selected_set = SETS[best() // 3]
                     first = best() // 3 * 3
                     active = [first, first + 1, first + 2]
-                    count, mean, samples = [0.] * 15, [0.] * 15, [0] * 15
+                    if not soft_reset:
+                        count, mean, samples = [0.] * 15, [0.] * 15, [0] * 15
                     stage, epochs = 2, 0
                 elif stage == 2 and epochs == cfg['ways_epochs']:
                     locked, stage, epochs = best(), 3, 0
@@ -133,7 +137,28 @@ def validate(run, warmup, measurement, require_locked=False, min_rounds=0):
                         count, mean, samples = [0.] * 15, [0.] * 15, [0] * 15
                         active, stage, selected_set = [1, 4, 7, 10, 13], 0, 0
                         calibration, reference, reference_ipc = [], None, None
-            next_arm = 7 if stage == 0 else locked if stage == 3 else choose()
+                elif stage == 3 and soft_reset:
+                    assert current == locked
+                    if epochs == soft_reset:
+                        s, way = divmod(locked, 3)
+                        active = [locked]
+                        if s > 0: active.append(locked - 3)
+                        if s < 4: active.append(locked + 3)
+                        if way > 0: active.append(locked - 1)
+                        if way < 2: active.append(locked + 1)
+                        fresh_rewards = []
+                        stage, epochs = 4, 0
+                elif stage == 4:
+                    assert current == active[epochs - 1]
+                    fresh_rewards.append(expected_reward)
+                    if epochs == len(active):
+                        # First maximum retains the incumbent on ties.
+                        locked = active[max(range(len(active)), key=fresh_rewards.__getitem__)]
+                        selected_set = SETS[locked // 3]
+                        refinements += 1
+                        stage, epochs = 3, 0
+            next_arm = (7 if stage == 0 else locked if stage == 3 else
+                        active[epochs] if stage == 4 else choose())
         assert (h['next_stage'], h['next_stage_epochs'], h['selected_set'], h['locked_arm']) == (stage, epochs, selected_set, locked)
         assert row['next_arm'] == next_arm
         for i, state in enumerate(states[w]):
@@ -147,13 +172,16 @@ def validate(run, warmup, measurement, require_locked=False, min_rounds=0):
         current = next_arm
     h = summary['hierarchy']
     assert h['continuous'] == continuous and h['completed_rounds'] == rounds
+    assert h.get('soft_reset_epochs', 0) == soft_reset
+    assert h.get('completed_refinements', 0) == refinements
+    assert refinements >= min_refinements
     assert rounds >= min_rounds
     if continuous:
         assert not stage_counts[3]
         assert sum(key.startswith('calibrated_reference_ipc_round_') for key in info) == rounds + int(stage != 0)
     assert h['reference_ready'] == (stage != 0)
     assert (h['stage'], h['stage_epochs'], h['selected_set'], h['locked_arm'], h['learning_updates']) == (stage, epochs, selected_set, locked, updates)
-    expected_best = 7 if stage == 0 else locked if stage == 3 else best()
+    expected_best = 7 if stage == 0 else locked if stage in (3, 4) else best()
     assert summary['best_arm'] == expected_best
     if require_locked:
         assert stage == 3 and stage_counts[0] == cfg['calibration_epochs']
@@ -192,11 +220,15 @@ def validate(run, warmup, measurement, require_locked=False, min_rounds=0):
     assert {p.name for p in run.iterdir() if '.sqlite' in p.name or p.suffix == '.db'} == {'h2dv.sqlite'}
     return dict(passed=True, windows=len(rows), stage_windows=dict(stage_counts),
         selected_sets=selected_set, selected_ways=WAYS[expected_best % 3],
-        locked=stage == 3, continuous=continuous, completed_rounds=rounds, learning_updates=updates, reference_ipc=reference_ipc,
+        locked=stage == 3, continuous=continuous, completed_rounds=rounds,
+        soft_reset_epochs=soft_reset, completed_refinements=refinements,
+        learning_updates=updates, reference_ipc=reference_ipc,
         switches=summary['switches'], violations=violations,
         global_warmup_selection_steps=0, offline_reference=False,
         checks=['pooled online calibration', 'masked per-epoch UCB replay',
-                'fresh way-stage estimates', 'frozen references', 'locked state does not learn',
+                'retained way-stage history' if soft_reset else 'fresh way-stage estimates',
+                'frozen references',
+                'stable updates and fresh local sweep' if soft_reset else 'locked state does not learn',
                 'measured/excluded/tail ROI closure', 'per-window state replay',
                 'core1-only PDIP', 'SQLite integrity and foreign keys'])
 
@@ -208,9 +240,10 @@ def main():
     p.add_argument('--measurement', type=int, required=True)
     p.add_argument('--require-locked', action='store_true')
     p.add_argument('--min-rounds', type=int, default=0)
+    p.add_argument('--min-refinements', type=int, default=0)
     p.add_argument('--out', type=Path, required=True)
     a = p.parse_args()
-    result = validate(a.run, a.warmup, a.measurement, a.require_locked, a.min_rounds)
+    result = validate(a.run, a.warmup, a.measurement, a.require_locked, a.min_rounds, a.min_refinements)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result, indent=2))

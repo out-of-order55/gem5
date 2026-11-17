@@ -42,9 +42,15 @@ H2dvBandit::H2dvBandit(const Params &p)
              "H2DV policy modes require IPC reward and a positive retest interval");
     if (p.selection_mode == "hierarchical") {
         fatal_if(p.include_l1_only, "Hierarchical H2DV searches the original 15 geometries only");
-        hierarchy = std::make_unique<H2dvHierarchical>(p.calibration_epochs, p.sets_epochs, p.ways_epochs, p.hierarchical_continuous);
+        fatal_if(p.hierarchical_continuous && p.hierarchical_soft_reset_epochs,
+                 "Local refinement requires a stable stage, not continuous global search");
+        hierarchy = std::make_unique<H2dvHierarchical>(p.calibration_epochs,
+            p.sets_epochs, p.ways_epochs, p.hierarchical_continuous,
+            p.hierarchical_soft_reset_epochs);
     } else if (p.selection_mode != "legacy")
         policy = std::make_unique<H2dvPolicy>(p.selection_mode, p.retest_interval, ducb.arms);
+    fatal_if(p.hierarchical_soft_reset_epochs && !hierarchy,
+             "Local refinement requires hierarchical H2DV");
     fatal_if(p.reward_mode != "mpki" && p.reward_mode != "ipc", "Invalid H2DV reward mode");
     fatal_if(!std::isfinite(ipcBandwidthPenalty) || ipcBandwidthPenalty < 0 ||
              (ipcMode && ((!hierarchy && (!std::isfinite(referenceIpc) || referenceIpc <= 0)) || bandwidthPenalty)),
@@ -158,7 +164,8 @@ H2dvBandit::start()
     if (hierarchy) {
         trace->enableHierarchy();
         trace->metadata("hierarchical_continuous", hierarchy->continuous ? "true" : "false");
-        trace->metadata("hierarchy_stages", "0=calibration,1=sets,2=ways,3=locked");
+        trace->metadata("hierarchy_stages", "0=calibration,1=sets,2=ways,3=locked,4=local-refine");
+        trace->metadata("hierarchical_soft_reset_epochs", std::to_string(hierarchy->softResetEpochs));
         trace->metadata("hierarchy_budgets", std::to_string(hierarchy->calibrationBudget) + "," +
             std::to_string(hierarchy->setsBudget) + "," + std::to_string(hierarchy->waysBudget));
         trace->metadata("reference_source", "Online S256W12 pooled counters; frozen within each search round; no offline reference");
@@ -369,7 +376,7 @@ H2dvBandit::closeWindow()
     const auto before = ducb;
     const bool ready = !hierarchy || hierarchy->ready();
     const unsigned oldStage = hierarchy ? hierarchy->stage : 0;
-    const unsigned oldEpochs = hierarchy ? hierarchy->epochs : 0;
+    const uint64_t oldEpochs = hierarchy ? hierarchy->epochs : 0;
     // Record the exact denominator used for this observation, before any
     // calibration completion or stage transition changes controller state.
     const double scoredReference = ready ? referenceIpc : NAN;
@@ -415,7 +422,9 @@ H2dvBandit::closeWindow()
         }
         hierarchyRow = {double(windows + invalid), double(oldStage), double(hierarchy->stage),
             double(oldEpochs), double(hierarchy->epochs),
-            double(valid && (oldStage == H2dvHierarchical::Sets || oldStage == H2dvHierarchical::Ways)),
+            double(valid && (oldStage == H2dvHierarchical::Sets || oldStage == H2dvHierarchical::Ways ||
+                (hierarchy->softResetEpochs && (oldStage == H2dvHierarchical::Locked ||
+                                               oldStage == H2dvHierarchical::LocalRefine)))),
             double(ready), scoredReference, scoredBw23, scoredDram,
             double(hierarchy->selectedSet), double(hierarchy->lockedArm)};
     } else {
@@ -505,6 +514,8 @@ H2dvBandit::finish()
     if (hierarchy) {
         *out << ",\"hierarchy\":{\"stage\":" << hierarchy->stage
             << ",\"continuous\":" << (hierarchy->continuous ? "true" : "false")
+            << ",\"soft_reset_epochs\":" << hierarchy->softResetEpochs
+            << ",\"completed_refinements\":" << hierarchy->completedRefinements
             << ",\"completed_rounds\":" << hierarchy->completedRounds
             << ",\"stage_epochs\":" << hierarchy->epochs
             << ",\"selected_set\":" << hierarchy->selectedSet

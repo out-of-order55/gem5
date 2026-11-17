@@ -186,6 +186,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
             set_option(argv, flag, value)
         if getattr(a, 'hierarchical_continuous', False):
             argv.append('--h2dv-ducb-hierarchical-continuous')
+        soft_reset = getattr(a, 'soft_reset_epochs', 100) if getattr(a, 'hierarchical_soft_reset', False) else 0
+        if soft_reset:
+            set_option(argv, '--h2dv-ducb-soft-reset-epochs', soft_reset)
         command = dict(arm='online-hierarchical', run=str(run), argv=argv)
         manifest = dict(created_at=now(), workload=name, runs=1, **common,
             warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
@@ -202,6 +205,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
             controller_start='After global warmup dump/reset; fixed S256W12 during warmup',
             arithmetic_model='Zero simulated-cycle controller arithmetic; existing reconfiguration costs retained',
             restart_search=getattr(a, 'hierarchical_continuous', False), offline_results_reused=False)
+        manifest.update(soft_reset_epochs=soft_reset,
+            local_refinement='Incumbent first, adjacent sets then ways; one fresh epoch each, ties retain incumbent' if soft_reset else None,
+            reference_frozen_for_roi=bool(soft_reset), preserve_learning_history=bool(soft_reset))
         (root / 'commands.json').write_text(json.dumps([command], indent=2) + '\n')
         (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
         return dict(name=name, root=root, commands=[command], baseline=None, online=command,
@@ -428,6 +434,10 @@ def main():
                    help='Online calibration, five-set UCB, three-way UCB, then lock; core1 PDIP only; no offline reference')
     p.add_argument('--hierarchical-continuous', action='store_true',
                    help='Repeat online calibration/set/way search without locking; requires --hierarchical-ucb')
+    p.add_argument('--hierarchical-soft-reset', action='store_true',
+                   help='Keep learned state, hold the winner, periodically remeasure its adjacent sets/ways')
+    p.add_argument('--soft-reset-epochs', type=int, default=100,
+                   help='Stable valid epochs between local sweeps when --hierarchical-soft-reset is enabled')
     p.add_argument('--calibration-epochs', type=int, default=3)
     p.add_argument('--sets-epochs', type=int, default=15)
     p.add_argument('--ways-epochs', type=int, default=9)
@@ -454,6 +464,10 @@ def main():
     a = p.parse_args()
     if a.hierarchical_continuous and not a.hierarchical_ucb:
         p.error('--hierarchical-continuous requires --hierarchical-ucb')
+    if a.hierarchical_soft_reset and (not a.hierarchical_ucb or a.hierarchical_continuous):
+        p.error('--hierarchical-soft-reset requires --hierarchical-ucb and excludes --hierarchical-continuous')
+    if not 1 <= a.soft_reset_epochs <= 0xffffffff:
+        p.error('--soft-reset-epochs must be a positive uint32 epoch interval')
     if a.hierarchical_ucb:
         if (a.fixed_only or a.fixed_l1_only or a.fixed_ways or a.include_l1_only or
                 a.base_pdip_registry or a.reuse_fixed_experiment or a.tuning_suite or

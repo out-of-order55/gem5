@@ -1,0 +1,101 @@
+{
+  "passed": true,
+  "completed": 2,
+  "total": 2,
+  "failures": 0,
+  "checked_at": "2026-11-17T13:28:24.712358+08:00",
+  "tests": [
+    {
+      "passed": true,
+      "windows": 93,
+      "stage_windows": {
+        "0": 1,
+        "1": 5,
+        "2": 3,
+        "3": 79,
+        "4": 5
+      },
+      "selected_sets": 64,
+      "selected_ways": 12,
+      "locked": true,
+      "continuous": false,
+      "completed_rounds": 1,
+      "soft_reset_epochs": 50,
+      "completed_refinements": 1,
+      "learning_updates": 92,
+      "reference_ipc": 0.8246947322018955,
+      "switches": 13,
+      "violations": 31,
+      "global_warmup_selection_steps": 0,
+      "offline_reference": false,
+      "checks": [
+        "pooled online calibration",
+        "masked per-epoch UCB replay",
+        "retained way-stage history",
+        "frozen references",
+        "stable updates and fresh local sweep",
+        "measured/excluded/tail ROI closure",
+        "per-window state replay",
+        "core1-only PDIP",
+        "SQLite integrity and foreign keys"
+      ],
+      "test": "h2dv-soft-reset-smoke-20261117-132210",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/h2dv-soft-reset-smoke-20261117-132210/online-hierarchical/verilator/simpoint-0",
+      "binary_sha256": "d7c2ce7bc5149e24fbb6b71162b7f0a404b32061fe42fe84d004f14e8cb995e6",
+      "stats_sha256": "268350af7ecb7e198e6573aa8b4b466478433a473bafc0f4343956a85dc3101b",
+      "config_sha256": "af18fdf7bed33d96f009c51a01656e7fe1dec5d6ef8677c18e82ad81e1ba8fc1",
+      "database_sha256": "9982b32aaf2b61326f8a077bf4375ae82b6908c517b13794b4803cb4d7ae422a"
+    },
+    {
+      "passed": true,
+      "windows": 275,
+      "stage_windows": {
+        "0": 1,
+        "1": 5,
+        "2": 3,
+        "3": 258,
+        "4": 8
+      },
+      "selected_sets": 512,
+      "selected_ways": 12,
+      "locked": true,
+      "continuous": false,
+      "completed_rounds": 1,
+      "soft_reset_epochs": 100,
+      "completed_refinements": 2,
+      "learning_updates": 274,
+      "reference_ipc": 0.32431065013913485,
+      "switches": 16,
+      "violations": 64,
+      "global_warmup_selection_steps": 0,
+      "offline_reference": false,
+      "checks": [
+        "pooled online calibration",
+        "masked per-epoch UCB replay",
+        "retained way-stage history",
+        "frozen references",
+        "stable updates and fresh local sweep",
+        "measured/excluded/tail ROI closure",
+        "per-window state replay",
+        "core1-only PDIP",
+        "SQLite integrity and foreign keys"
+      ],
+      "test": "h2dv-soft-reset-100-smoke-20261117-132422",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/05_smoke_setup/h2dv-soft-reset-100-smoke-20261117-132422/online-hierarchical/verilator/simpoint-0",
+      "binary_sha256": "d7c2ce7bc5149e24fbb6b71162b7f0a404b32061fe42fe84d004f14e8cb995e6",
+      "stats_sha256": "952e082a86faa66af3b54a34dedd9b1a0dcd80f1812f5b643e2f287cda11d292",
+      "config_sha256": "a6b1b163a715d01391d307eaee2b6573225e0afe58e6df43b2b02af361162393",
+      "database_sha256": "58d5158fb749c353ca3aa766c0deed363dbd54e05917e87a7bd96d6e6c85f319"
+    }
+  ],
+  "residual_processes": [],
+  "scope": "Bounded controller correctness at 50/100 stable epochs; no formal performance claim",
+  "command_argv": [
+    "util/prefetch_reproduction/plots/05_smoke_setup/validate_h2dv_soft_reset.py",
+    "--experiment",
+    "results/prefetch_reproduction/05_smoke_setup/h2dv-soft-reset-smoke-20261117-132210",
+    "results/prefetch_reproduction/05_smoke_setup/h2dv-soft-reset-100-smoke-20261117-132422",
+    "--out",
+    "results/prefetch_reproduction/05_smoke_setup/h2dv-soft-reset-validation-20261117-1330"
+  ]
+}

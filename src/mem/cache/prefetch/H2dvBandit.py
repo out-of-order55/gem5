@@ -29,6 +29,8 @@ class H2dvBandit(SimObject):
     include_l1_only = Param.Bool(False, "Append L1-only action with zero L2 metadata reservation")
     selection_mode = Param.String("legacy", "legacy, retest, nearby, combined or hierarchical")
     hierarchical_continuous = Param.Bool(False, "Repeat calibration/set/way search without locking")
+    hierarchical_soft_reset_epochs = Param.Unsigned(0,
+        "Stable valid epochs before a fresh incumbent plus adjacent sets/ways sweep; zero disables")
     calibration_epochs = Param.Unsigned(3, "Online S256W12 calibration epochs for hierarchical UCB")
     sets_epochs = Param.Unsigned(15, "Valid set-stage epochs, including five-arm initialization")
     ways_epochs = Param.Unsigned(9, "Valid way-stage epochs, including three-arm initialization")

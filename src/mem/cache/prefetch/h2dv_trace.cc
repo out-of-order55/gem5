@@ -102,6 +102,7 @@ H2dvTrace::enableHierarchy()
         "h.learning_update,h.reference_ready,h.reference_ipc,h.reference_bw23,h.reference_dram,"
         "CASE WHEN w.valid=0 THEN 'invalid-retain' WHEN h.next_stage=0 THEN 'calibration' "
         "WHEN h.next_stage=3 THEN 'locked' "
+        "WHEN h.next_stage=4 THEN 'local-refine' "
         "WHEN EXISTS(SELECT 1 FROM arm_states a WHERE a.window=w.window AND a.arm=w.next_arm AND a.untried=1) "
         "THEN 'initialization' ELSE 'ucb' END AS selection_reason "
         "FROM windows w JOIN hierarchy_updates h USING(window);");

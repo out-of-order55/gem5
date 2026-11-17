@@ -1,5 +1,23 @@
 # 当前实验结果整理
 
+<!-- h2dv-soft-reset-20261117:begin -->
+## 2026-11-17：分层 DUCB 稳定阶段与 50/100 epoch 局部复测（短测验收通过）
+
+- 新增可选 `--hierarchical-ucb --hierarchical-soft-reset`，默认稳定100个有效epoch，`--soft-reset-epochs 50`可缩短为50。初次在线校准、sets和ways搜索后进入稳定阶段；进入ways保留既有DUCB历史，稳定阶段继续更新和折扣，不清空Q/count/samples。
+- 到期后先重新测当前配置，再测相邻sets和相邻ways，最多4个邻居；每项1个有效epoch，以本轮新reward选胜者，同分保留当前配置，随后重新计时稳定。候选仍为原15动作，不含对角线或索引绕回。初始在线校准参考在ROI内冻结；不与旧continuous全局重搜模式同时启用。
+- 实现选择：额外保存最多5项临时新reward，不新增第二张历史Q表。控制器计算仍为零模拟周期模型；沿用已有重配置、排空及切换预热路径，未实现物理低功耗计数器。PDIP表重配置语义不变，不能把保留控制器历史解释为任何几何切换均完整保留所有表项。
+- 验证：`scons build/X86/gem5.fast -j16`通过；C++独立测试覆盖全部15几何的二维邻居、精确50/100周期、历史保留、新观测迁移、同分保留及旧模式；Python编译、旧continuous轨迹回归、逐窗口独立Q/count/sample/reward/决策回放、ROI闭合、core1-only PDIP、PTW-off、SQLite integrity/foreign keys均通过。binary SHA256 `d7c2ce7bc5149e24fbb6b71162b7f0a404b32061fe42fe84d004f14e8cb995e6`。
+
+| 短测workload | 稳定周期 | Warmup / ROI指令 | 总有效窗口 | 稳定窗口 | 局部复测窗口 | 完整复测轮数 | 完成时间（北京时间） |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Verilator | 50 | 100k / 10M | 93 | 79 | 5 | 1 | 2026-11-17 13:26:43 |
+| Verilator | 100 | 100k / 3M | 275 | 258 | 8 | 2 | 2026-11-17 13:26:03 |
+
+- 两点均采用缩短的校准/sets/ways预算1/5/3；50周期使用step10000/switch1000，100周期使用step1000/switch100。因此只验收状态机，不比较两点性能。2/2完成、失败0、重试0，无本短测runner/gem5残留；不影响其他正在运行的正式实验。先前3M/step10000短测只产生28窗口，未达到50周期，仅作为初始阶段验证，不计入上述完整复测验收。
+- 正式11-workload矩阵尚未启动，未发布性能、speedup或GeoMean。
+- 证据：[验收JSON](05_smoke_setup/h2dv-soft-reset-validation-20261117-1330/validation.json)、[阶段CSV](05_smoke_setup/h2dv-soft-reset-validation-20261117-1330/stage-coverage.csv)、[复测胜者CSV](05_smoke_setup/h2dv-soft-reset-validation-20261117-1330/refinement-winners.csv)、[阶段覆盖PNG](05_smoke_setup/h2dv-soft-reset-validation-20261117-1330/stage-coverage.png)、[PDF](05_smoke_setup/h2dv-soft-reset-validation-20261117-1330/stage-coverage.pdf)。PNG已目视检查；原始commands/manifest/status、冻结binary和SQLite保留在对应smoke目录。
+<!-- h2dv-soft-reset-20261117:end -->
+
 <!-- h2dv-continuous-i5i7-20261117:begin -->
 ## 2026-11-17：I5/I7 15 动作 core1 连续分层搜索（22/22 验收通过）
 
