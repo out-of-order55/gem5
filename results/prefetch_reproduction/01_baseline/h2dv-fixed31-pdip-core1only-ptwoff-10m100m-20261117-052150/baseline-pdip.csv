@@ -1,0 +1,12 @@
+workload,sid,ipc
+benchbase-noop,0,0.5387413652824486
+benchbase-sibench,0,0.5747243725469903
+benchbase-smallbank,1,0.5082929777516303
+benchbase-tatp,0,0.5705194096461526
+benchbase-tpcc2.no_security_features,2,0.9079692320110533
+benchbase-twitter,3,0.8562103719095194
+benchbase-voter,3,0.8309032073893484
+benchbase-ycsb,3,0.8551953184008477
+kafka.final,2,0.7717103188831124
+tomcat.dacapo-new,1,0.805735245926386
+verilator,0,1.0142862208492123

@@ -5,22 +5,21 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
 
 ## Default H2DV fixed configuration reference
 
-- User-selected 2026-11-16: unless explicitly overridden, use
+- User-selected 2026-11-17: unless explicitly overridden, use
   `results/prefetch_reproduction/01_baseline/latest-h2dv-fixed/` and
   `01_baseline/registry/latest-h2dv-fixed.json` for H2DV fixed-configuration
   data, comparisons, heatmaps, and the fixed geometry grid. Version:
-  `h2dv-fixed-31config-ptwoff-10m100m-20261116-162500`.
+  `h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150`.
 - The grid uses sets 64/128/256/512/1024 and ways 4/6/8/12/16/18, plus
   L1-only: 31 configurations, 11 workloads. Local table is 256 entries,
   8 ways; bit-reverse mapping and shared-tail; PTW cache off; 10M warmup
   and 100M measurement on core1. Actual archived configs remain authoritative.
-- Preserve source boundaries: 4/8/16-way points vary all cores in the historical
-  E2DV sweep; 6/12/18-way and L1-only vary core1 with other cores fixed S256W12.
-  The main table uses H2DV 12-way; the separate CSV retains E2DV 12-way results.
-- The main grid contains 339 accepted points out of 341. Smallbank S128W16
-  and S256W16 timed out and remain missing. Use completed per-point data only;
-  do not present this mixed historical set as a complete controlled matrix or
-  compute a partial aggregate. Retain binary/training/core-scope caveats.
+- All 341 fixed points and 11 same-binary Base PDIP points passed acceptance.
+  Only core1 has PDIP; core0/core2 use FDIP only in every arm. DB and PTW
+  cache are disabled. Do not mix the previous historical multi-core grid into
+  this matrix. Preserve the old versions and original source experiment.
+- Sibench S256W12 has a large IPC regression with unresolved cause; retain
+  the accepted point and its annotation in comparisons and aggregates.
 - This selects the default fixed reference set, not a single winning geometry
   or an instruction to expand an online controller's action space. Base PDIP
   normalization continues to use `01_baseline/registry/latest-pdip.json`.
@@ -76,16 +75,29 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
 
 ## Unified PDIP baseline
 
-- Default measured references (user-selected 2026-10-17): unless the user says
-  otherwise, compare against the FDIP and PDIP pair at
-  `results/prefetch_reproduction/01_baseline/latest-fdip-pdip/`, using
-  `baseline-fdip.csv` and `baseline-pdip.csv`. The version is
-  `fdip-pdip-l2tlb1536-ptwoff-10m100m-20261015-215014`: 11 fixed points,
-  10M warmup / 100M measurement, L2 TLB 1536/8 cycles, PTW cache off;
-  PDIP uses event-trigger/raw-VA, ignores Return, and disables buffering,
-  encoding and repeat filtering. Registry: `01_baseline/registry/latest.json`.
-  This selects the default comparison data; preserve historical definitions
-  and disclose binary/configuration differences in cross-version comparisons.
+- Default measured PDIP reference (user-selected 2026-11-17): use
+  `results/prefetch_reproduction/01_baseline/latest-pdip/`
+  and its `baseline-pdip.csv`, registered in
+  `01_baseline/registry/latest-pdip.json`. Version
+  `pdip-base-event-delta34-core1only-ptwoff-10m100m-20261117-052150` contains 11 fixed
+  points, 10M warmup / 100M measurement, signed delta34 v6, and PTW cache
+  disabled. It archives the accepted `Base-PDIP` arm of the 352/352 matrix
+  `h2dv-fixed31-base-core1only-10m100m-20261116-202250`, alongside the
+  341 accepted fixed points. Only core1 enables PDIP; core0/core2 use FDIP
+  only. The arm includes shared FDIP plus Base PDIP; it is not PDIP-only.
+  The previous 2026-10-28 PTW-off version remains historical. For explicitly requested,
+  matched PTW32 comparisons use `01_baseline/latest-pdip-ptw32/` or the fixed
+  version `pdip-base-event-delta34-ptw32-10m100m-20261027-1835`; never use
+  the PTW-off default as a PTW32 denominator. For a historical pure-FDIP reference use
+  `results/prefetch_reproduction/01_baseline/latest-fdip-pdip/baseline-fdip.csv`
+  (registry `01_baseline/registry/latest.json`). That FDIP uses a different
+  binary and PTW-off configuration, so cross-version comparisons are
+  descriptive. Preserve both historical pair files and disclose binary and
+  configuration differences. Reuse the selected PTW-off PDIP only with matching
+  binary, nonprefetch configuration, frozen inputs and measurement scope.
+  A controlled FDIP-only comparison still requires a freshly measured FDIP
+  using the same binary and nonprefetch configuration. Register new versions
+  only after their complete acceptance gates pass.
 - The common baseline for all subsequent experiments is FDIP+PDIP with
   `pdip_key_mode=unified-trigger` (T0): lookup uses the current FTQ start/end
   line; v3 training uses the event snapshot frozen at downstream FTQ insertion.

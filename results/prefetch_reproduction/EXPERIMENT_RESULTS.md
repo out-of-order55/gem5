@@ -1,5 +1,46 @@
 # 当前实验结果整理
 
+<!-- h2dv-core1-default-baselines-20261117:begin -->
+## 当前默认固定配置与 PDIP baseline（用户指定，2026-11-17）
+
+默认归档为 [h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150](01_baseline/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150/README.md)。固定配置入口 [latest-h2dv-fixed](01_baseline/latest-h2dv-fixed/)，PDIP 分母入口 [latest-pdip](01_baseline/latest-pdip/)，对应 [固定配置 registry](01_baseline/registry/latest-h2dv-fixed.json) 和 [PDIP registry](01_baseline/registry/latest-pdip.json)。本次为离线归档，未启动新的 gem5 运行。
+
+- 原实验于 2026-11-17 05:21:50（北京时间）完成；固定配置 341/341、同批 Base PDIP 11/11，合计 352/352，失败 0、重试 0，无相关残留进程。归档复核通过 4 311 个文件哈希及逐点 stats/config/完成标记/IPC；DB 关闭，无 SQLite 待检。
+- 全部 arm 仅 core1 开启 PDIP，core0/core2 仅 FDIP；PTW cache 关闭，10M 预热、100M ROI。固定表 sets 64/128/256/512/1024、ways 4/6/8/12/16/18，加 L1-only；local256/8，bit-reverse、shared-tail。Base PDIP 为同 binary 的 event-trigger signed delta34、512 sets / 8 ways、tag10、25% training。
+- [固定配置逐点 CSV](01_baseline/latest-h2dv-fixed/fixed-configurations.csv)、[Base PDIP CSV](01_baseline/latest-pdip/baseline-pdip.csv)、[PDIP speedup 矩阵（含 GeoMean）](01_baseline/latest-h2dv-fixed/analysis/fdip-pdip-speedup/speedup-vs-pdip-matrix.csv)、[FDIP speedup 矩阵（含 GeoMean）](01_baseline/latest-h2dv-fixed/analysis/fdip-pdip-speedup/speedup-vs-fdip-matrix.csv)、[GeoMean CSV](01_baseline/latest-h2dv-fixed/analysis/fdip-pdip-speedup/geomean.csv)。图：[相对 PDIP PNG](01_baseline/latest-h2dv-fixed/analysis/fdip-pdip-speedup/speedup-vs-pdip.png)、[PDF](01_baseline/latest-h2dv-fixed/analysis/fdip-pdip-speedup/speedup-vs-pdip.pdf)，以及 [相对历史 FDIP PNG](01_baseline/latest-h2dv-fixed/analysis/fdip-pdip-speedup/speedup-vs-fdip.png)、[PDF](01_baseline/latest-h2dv-fixed/analysis/fdip-pdip-speedup/speedup-vs-fdip.pdf)。
+- Sibench S256W12 相对同批 Base PDIP IPC 下降约 39.06%；完成、配置和 ROI 检查通过，原因尚未定位，保留此点及其聚合贡献。单 workload 单 SimPoint、无重复试验；数据集默认选择不指定单一最优 geometry，也不改变在线动作空间。
+- 原始实验、旧固定配置和旧 PDIP 版本保留；历史 FDIP registry 与数据未切换。原始 command/log/config 保留，归档内 binary 链接已改为内部链接，每个 run 的 command.json 供 runner 复用。
+
+归档已执行，目标必须不存在，不要覆盖重跑：
+
+```sh
+python3 util/prefetch_reproduction/plots/01_baseline/archive_h2dv_core1_baselines.py \
+  --source results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250 \
+  --out results/prefetch_reproduction/01_baseline/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150 \
+  --pdip-version pdip-base-event-delta34-core1only-ptwoff-10m100m-20261117-052150
+```
+
+归档完成检查（可重复执行）：
+
+```sh
+python3 util/prefetch_reproduction/plots/01_baseline/archive_h2dv_core1_baselines.py \
+  --verify-only --out results/prefetch_reproduction/01_baseline/latest-h2dv-fixed
+```
+
+分析、逐点 CSV 与图表离线重建，输出须为新目录；原始启动 argv 保存在归档 commands.json，本次不需要新实验启动命令：
+
+```sh
+python3 util/prefetch_reproduction/plots/03_diagnostics/report_h2dv_fixed_core1.py \
+  --experiment results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250 \
+  --fdip-registry results/prefetch_reproduction/01_baseline/registry/fdip-pdip-l2tlb1536-ptwoff-10m100m-20261015-215014.json \
+  --out "results/prefetch_reproduction/06_running/h2dv-fixed-core1-analysis-replay-$(date +%Y%m%d-%H%M%S)"
+```
+
+- 复用要求binary SHA256、实际配置、输入指纹、workload/SimPoint和测量区间全部匹配；源码、结构、binary或scope变化后需新版本。
+- 历史FDIP仍取[latest-fdip-pdip](01_baseline/latest-fdip-pdip/)的`baseline-fdip.csv`，其binary不同且PTW关闭，仅作描述性参考，不作为受控配对数据。
+
+<!-- h2dv-core1-default-baselines-20261117:end -->
+
 <!-- pdip-buffered-historical:20261011:begin -->
 ## 用户请求比较：hist buffer PDIP 与原版 PDIP 的历史数据
 

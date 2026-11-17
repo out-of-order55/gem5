@@ -1,0 +1,90 @@
+[
+  {
+    "workload": "benchbase-noop",
+    "sid": 0,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "benchbase-sibench",
+    "sid": 0,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "benchbase-smallbank",
+    "sid": 1,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "benchbase-tatp",
+    "sid": 0,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "benchbase-tpcc2.no_security_features",
+    "sid": 2,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "benchbase-twitter",
+    "sid": 3,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "benchbase-voter",
+    "sid": 3,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "benchbase-ycsb",
+    "sid": 3,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "kafka.final",
+    "sid": 2,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "tomcat.dacapo-new",
+    "sid": 1,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64-java/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64-java/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64-java",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64-java"
+  },
+  {
+    "workload": "verilator",
+    "sid": 0,
+    "kernel": "/data2/cpu_workload/gem5/server_workload/kernel/amd64/kernel",
+    "disk": "/data2/cpu_workload/gem5/server_workload/disk/amd64/disk.img",
+    "checkpoint_dir": "/data2/cpu_workload/gem5/server_workload/checkpoints/simpoint/amd64",
+    "simpoint_dir": "/data2/cpu_workload/gem5/server_workload/simpoints/clusters/amd64"
+  }
+]

@@ -1,10 +1,26 @@
 {
-  "dataset_version": "h2dv-fixed-31config-ptwoff-10m100m-20261116-162500",
-  "status": "validated-per-point-incomplete-grid",
-  "selected_by_user": "2026-11-16",
-  "registered_at": "2026-11-16T16:26:22.747896+08:00",
-  "experiment_root": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-fixed-31config-ptwoff-10m100m-20261116-162500",
-  "default_for": "H2DV fixed-configuration data and geometry grid unless explicitly overridden",
+  "status": "validated",
+  "selected_by_user": "2026-11-17",
+  "registered_at": "2026-11-17T12:04:41.045575+08:00",
+  "experiment_root": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150",
+  "source_experiment": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250",
+  "source_commit": "d2d9b87ad9bda3bebf9021b9a6a5d2868fffe98a",
+  "binary_sha256": "c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52",
+  "binary_path": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150/binary/gem5.fast",
+  "warmup": 10000000,
+  "measurement": 100000000,
+  "measurement_core": 1,
+  "pdip_measurement_core_only": true,
+  "other_cores": "FDIP only; no PDIP",
+  "ptw_cache_enabled": false,
+  "jobs": 48,
+  "timeout": 72000,
+  "completed_at": "2026-11-17T05:21:50.722656+08:00",
+  "inputs": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150/inputs.json",
+  "verify_tool": "util/prefetch_reproduction/plots/01_baseline/archive_h2dv_core1_baselines.py",
+  "reuse_rule": "Match binary, actual configuration, frozen workload/SimPoint inputs and 10M/100M scope. Only core1 has PDIP. Source, binary, input, nonprefetch config or scope changes require a new version.",
+  "dataset_version": "h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150",
+  "default_for": "H2DV fixed-configuration data, comparisons, heatmaps and geometry grid unless explicitly overridden",
   "sets": [
     64,
     128,
@@ -23,78 +39,22 @@
   "include_l1_only": true,
   "configurations": 31,
   "workloads": 11,
-  "complete_points": 339,
+  "complete_points": 341,
   "total_points": 341,
-  "missing_points": [
-    {
-      "workload": "benchbase-smallbank",
-      "configuration": "S128W16",
-      "status": "timeout",
-      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/e2dv-bitreverse-20261113-131144/S128W16/benchbase-smallbank/simpoint-1"
-    },
-    {
-      "workload": "benchbase-smallbank",
-      "configuration": "S256W16",
-      "status": "timeout",
-      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/e2dv-bitreverse-20261113-131144/S256W16/benchbase-smallbank/simpoint-1"
-    }
-  ],
-  "warmup": 10000000,
-  "measurement": 100000000,
-  "measurement_core": 1,
-  "ptw_cache_enabled": false,
+  "missing_points": [],
   "local_entries": 256,
   "local_assoc": 8,
   "mapping": "bit-reverse",
   "shared_tail": true,
-  "sources": {
-    "e2dv-all-cores": {
-      "root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/e2dv-bitreverse-20261113-131144",
-      "complete": 218,
-      "total": 220,
-      "last_exit_status_at": "2026-11-13T21:08:45.044066+08:00",
-      "residual_processes": [],
-      "retries": 0
-    },
-    "h2dv-core1": {
-      "root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454",
-      "complete": 165,
-      "total": 165,
-      "last_exit_status_at": "2026-11-14T05:13:06.051754+08:00",
-      "residual_processes": [],
-      "retries": 0
-    },
-    "l1-only-core1": {
-      "root": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed-l1only-10m100m-20261116-130610",
-      "complete": 11,
-      "total": 11,
-      "last_exit_status_at": "2026-11-16T15:50:30.533937+08:00",
-      "residual_processes": [],
-      "retries": 0
-    }
-  },
-  "column_source": {
-    "4,8,16": "e2dv-all-cores",
-    "6,12,18": "h2dv-core1",
-    "L1-only": "l1-only-core1"
-  },
-  "other_cores": {
-    "e2dv-all-cores": "same geometry as measurement core",
-    "h2dv-core1": "fixed S256W12",
-    "l1-only-core1": "fixed S256W12"
-  },
-  "csv": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-fixed-31config-ptwoff-10m100m-20261116-162500/fixed-configurations-vs-base-pdip.csv",
-  "overlapping_12way_csv": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-fixed-31config-ptwoff-10m100m-20261116-162500/overlapping-e2dv-12way-vs-base-pdip.csv",
-  "binary_by_sha256": {
-    "def0390d9ab31559757c680a743cf70a71b96bc57591d9b185c514cde95d9078": "binary/def0390d9ab31559757c680a743cf70a71b96bc57591d9b185c514cde95d9078.gem5.fast",
-    "5c3509f5aa0e2b5dc523df97a5ff9232c4e472a74855da05bee070c131cd2b08": "binary/5c3509f5aa0e2b5dc523df97a5ff9232c4e472a74855da05bee070c131cd2b08.gem5.fast",
-    "d3090aaa1e3f1f83bc1ca370089acd86256ba74da29aa17ae78ea97a38c3969e": "binary/d3090aaa1e3f1f83bc1ca370089acd86256ba74da29aa17ae78ea97a38c3969e.gem5.fast"
-  },
-  "base_pdip_version": "pdip-base-event-delta34-ptwoff-10m100m-20261028-0033",
-  "base_pdip_registry": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-pdip.json",
-  "base_registry_sha256": "a73dc5f453f88d19b375e191411d55bb1cce631a067d04d1ac7e195172b383a4",
-  "aggregate_computed": false,
-  "source_analysis": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed-union-heatmap-20261116-161701",
-  "reuse_rule": "Use completed per-point values only. Preserve source-family and binary labels. Two Smallbank 16-way timeouts remain missing. This selects a fixed reference set, not a single winning configuration or a new online action-space definition.",
-  "limitation": "Historical descriptive comparison across binary/training/core-scope differences; not a controlled sweep. Two timeouts excluded from values; no aggregate or ranking."
+  "csv": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150/fixed-configurations.csv",
+  "acceptance": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150/archive-validation.json",
+  "base_pdip_version": "pdip-base-event-delta34-core1only-ptwoff-10m100m-20261117-052150",
+  "base_pdip_registry": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/pdip-base-event-delta34-core1only-ptwoff-10m100m-20261117-052150.json",
+  "aggregate_computed": true,
+  "analysis": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150/analysis/fdip-pdip-speedup",
+  "supersedes": "h2dv-fixed-31config-ptwoff-10m100m-20261116-162500",
+  "known_observations": [
+    "Sibench S256W12: IPC change vs same-batch Base PDIP is -39.0648536774%; completion/configuration/ROI checks passed; cause unresolved; retained in all aggregates."
+  ],
+  "scope": "Complete same-binary core1-only 31-configuration matrix; one SimPoint/workload, no repeated trials. Default dataset selection does not select a single winning geometry or change online action spaces."
 }

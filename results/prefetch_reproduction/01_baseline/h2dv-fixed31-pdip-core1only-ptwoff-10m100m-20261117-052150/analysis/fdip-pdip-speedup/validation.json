@@ -1,0 +1,5080 @@
+{
+  "passed": true,
+  "completed": 352,
+  "total": 352,
+  "failures": 0,
+  "retries": 0,
+  "completed_at": "2026-11-17T05:21:50.722656+08:00",
+  "checked_at": "2026-11-17T11:48:21.331112+08:00",
+  "residual_processes": [],
+  "binary_sha256": "c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52",
+  "fdip_binary_sha256": "5c90b6c0228d4654d96e8f592a8db66063df96d22a1379e5dbb940b595b197fd",
+  "fdip_registry": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/fdip-pdip-l2tlb1536-ptwoff-10m100m-20261015-215014.json",
+  "fdip_configuration_differences": {
+    "benchbase-noop": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/benchbase-noop/fdip/simpoint-0/readfile_-0x17522b2ef8a8de18",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-noop/base-pdip/benchbase-noop/simpoint-0/readfile_-0x17522b2ef8a8de18"
+      ]
+    ],
+    "benchbase-sibench": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/benchbase-sibench/fdip/simpoint-0/readfile_0x3861770ee455e9d7",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-sibench/base-pdip/benchbase-sibench/simpoint-0/readfile_0x3861770ee455e9d7"
+      ]
+    ],
+    "benchbase-smallbank": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/benchbase-smallbank/fdip/simpoint-1/readfile_0x7ada3e8fe75e56f0",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-smallbank/base-pdip/benchbase-smallbank/simpoint-1/readfile_0x7ada3e8fe75e56f0"
+      ]
+    ],
+    "benchbase-tatp": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/benchbase-tatp/fdip/simpoint-0/readfile_-0x6d838c7c100abb9d",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-tatp/base-pdip/benchbase-tatp/simpoint-0/readfile_-0x6d838c7c100abb9d"
+      ]
+    ],
+    "benchbase-tpcc2.no_security_features": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/benchbase-tpcc2.no_security_features/fdip/simpoint-2/readfile_0x5e0ff60e8dba825b",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-tpcc2.no_security_features/base-pdip/benchbase-tpcc2.no_security_features/simpoint-2/readfile_0x5e0ff60e8dba825b"
+      ]
+    ],
+    "benchbase-twitter": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/benchbase-twitter/fdip/simpoint-3/readfile_0x6687c393312b4a6e",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-twitter/base-pdip/benchbase-twitter/simpoint-3/readfile_0x6687c393312b4a6e"
+      ]
+    ],
+    "benchbase-voter": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/benchbase-voter/fdip/simpoint-3/readfile_-0x79e422c54a9cdde5",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-voter/base-pdip/benchbase-voter/simpoint-3/readfile_-0x79e422c54a9cdde5"
+      ]
+    ],
+    "benchbase-ycsb": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/benchbase-ycsb/fdip/simpoint-3/readfile_0x5231a217017b1176",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/benchbase-ycsb/base-pdip/benchbase-ycsb/simpoint-3/readfile_0x5231a217017b1176"
+      ]
+    ],
+    "kafka.final": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/kafka.final/fdip/simpoint-2/readfile_0x1439067b40d44c89",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/kafka.final/base-pdip/kafka.final/simpoint-2/readfile_0x1439067b40d44c89"
+      ]
+    ],
+    "tomcat.dacapo-new": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/tomcat.dacapo-new/fdip/simpoint-1/readfile_0x707004e1cc233f7e",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/tomcat.dacapo-new/base-pdip/tomcat.dacapo-new/simpoint-1/readfile_0x707004e1cc233f7e"
+      ]
+    ],
+    "verilator": [
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.iocache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.iocache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1dcaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[0].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[1].prefetcher.prefetchers",
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          }
+        ],
+        [
+          {
+            "type": "FetchDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::FetchDirectedPrefetcher",
+            "name": "prefetchers0",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0",
+            "block_size": 64,
+            "cache_snoop": true,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "eventq_index": 0,
+            "latency": 1,
+            "mark_req_as_prefetch": true,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "page_bytes": 4096,
+            "pfq_size": 40,
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers0.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "tq_size": 64,
+            "use_virtual_addresses": true
+          },
+          {
+            "type": "PriorityDirectedPrefetcher",
+            "cxx_class": "gem5::prefetch::PriorityDirectedPrefetcher",
+            "name": "prefetchers1",
+            "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1",
+            "backing_size": 45056,
+            "block_size": 64,
+            "buffered_trigger_entries": 6,
+            "buffered_trigger_queue_margin": 10,
+            "buffered_trigger_training": false,
+            "cache_snoop": true,
+            "call_cond_monitor": false,
+            "clk_domain": "board.clk_domain",
+            "cpu": "board.processor.cores1.core",
+            "e2dv_enabled": false,
+            "e2dv_mapping": "stride",
+            "e2dv_sets": 256,
+            "e2dv_shared_tail": false,
+            "e2dv_ways": 16,
+            "enabled": true,
+            "event_trigger_training": true,
+            "eventq_index": 0,
+            "fec_promotion_denominator": 32,
+            "high_cost_cycles": 10,
+            "ignore_returns": true,
+            "latency": 1,
+            "local_assoc": 8,
+            "local_entries": 512,
+            "mark_req_as_prefetch": true,
+            "min_free_mshrs": 2,
+            "monitor_only": false,
+            "on_data": true,
+            "on_inst": true,
+            "on_miss": false,
+            "on_read": true,
+            "on_write": true,
+            "overflow_extra_entries": 0,
+            "overflow_extra_policy": "original",
+            "page_bytes": 4096,
+            "pdip_debug_db": "",
+            "pdip_debug_mode": "full",
+            "pdip_key_mode": "unified-trigger",
+            "pfq_size": 40,
+            "pgo_candidate_bytes": [
+              4096,
+              4096,
+              4096,
+              8192,
+              8192,
+              8192,
+              16384,
+              16384,
+              16384,
+              24576,
+              24576,
+              24576,
+              32768,
+              32768,
+              32768,
+              40960,
+              40960,
+              40960,
+              81920,
+              81920,
+              81920
+            ],
+            "pgo_candidate_ways": [
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16,
+              4,
+              8,
+              16
+            ],
+            "pgo_enabled": false,
+            "pgo_sample_seed": 1,
+            "pgo_sample_sets": 64,
+            "phr_call_history_length": 7,
+            "phr_cond_history_length": 16,
+            "phr_stability_db": "",
+            "power_model": [],
+            "power_state": {
+              "type": "PowerState",
+              "cxx_class": "gem5::PowerState",
+              "name": "power_state",
+              "path": "board.cache_hierarchy.l1icaches1.prefetcher.prefetchers1.power_state",
+              "clk_gate_bins": 20,
+              "clk_gate_max": 1000000000000,
+              "clk_gate_min": 1000,
+              "default_state": "UNDEFINED",
+              "eventq_index": 0,
+              "leaders": [],
+              "possible_states": []
+            },
+            "prefetch_on_access": false,
+            "prefetch_on_pf_hit": true,
+            "repeat_trigger_filter": false,
+            "require_backend_stall": true,
+            "row_replacement": "nru",
+            "shared_base_target_encoding": false,
+            "source_relative_target_encoding": false,
+            "source_virtualization": false,
+            "squash_prefetches": true,
+            "sys": "board",
+            "table_assoc": 8,
+            "table_sets": 512,
+            "tag_bits": 10,
+            "target_address_bits": 34,
+            "target_encoding_confidence_bits": 0,
+            "target_encoding_issue_all": false,
+            "target_encoding_payload_bits": 60,
+            "target_encoding_usefulness_feedback": false,
+            "target_mask_bits": 4,
+            "targets_per_entry": 2,
+            "tq_size": 64,
+            "training_probability": 25,
+            "use_trigger_position": false,
+            "use_virtual_addresses": false
+          }
+        ]
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l1icaches[2].prefetcher.prefetchers[0].repeat_trigger_filter",
+        "<missing>",
+        false
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[0].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[1].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l2caches[2].pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_db",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.capacity_trace_history_entries",
+        "<missing>",
+        65536
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_assoc",
+        "<missing>",
+        16
+      ],
+      [
+        ".board.cache_hierarchy.l3cache.pdip_metadata_trace",
+        "<missing>",
+        ""
+      ],
+      [
+        ".board.readfile",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-pdip-pdipopt-l2tlb1536-ptwoff-20261015-215014/formal/results/verilator/fdip/simpoint-0/readfile_-0x2d5c3e1e48823e73",
+        "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/verilator/base-pdip/verilator/simpoint-0/readfile_-0x2d5c3e1e48823e73"
+      ]
+    ]
+  },
+  "source_manifest_sha256": "8afc1d5d0295ae65f66214a79a39b0544ab1c457c4c2003fa77ecf7bad16de5c",
+  "command_argv": [
+    "util/prefetch_reproduction/plots/03_diagnostics/report_h2dv_fixed_core1.py",
+    "--experiment",
+    "results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250",
+    "--fdip-registry",
+    "results/prefetch_reproduction/01_baseline/registry/latest.json",
+    "--out",
+    "results/prefetch_reproduction/06_running/h2dv-fixed31-base-core1only-10m100m-20261116-202250/analysis/fdip-pdip-speedup"
+  ],
+  "limitations": [
+    "FDIP is the user-selected historical cross-binary reference; no same-binary FDIP arm in this batch.",
+    "PDIP reference is the freshly measured same-binary core1-only Base-PDIP arm.",
+    "31 fixed configurations, each has 11 workloads, one SimPoint per workload, no repeated trials.",
+    "Per-workload best is an offline upper bound, not one universal fixed configuration."
+  ]
+}

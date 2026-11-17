@@ -1,0 +1,213 @@
+{
+  "definition": "fdip-pdip-event-trigger-delta34-base-ptwoff",
+  "measurement_version": "pdip-base-event-delta34-ptwoff-10m100m-20261028-0033",
+  "status": "validated",
+  "selected_by_user": "2026-10-28",
+  "default_for": "Future matched PTW-off PDIP comparisons; shared FDIP plus Base PDIP",
+  "validated_at": "2026-10-28T09:40:42.317864+08:00",
+  "source_commit": "4b09c885d42a5dbf2675e2ee225da00857c28a96",
+  "runner_commit": "6042d2f0c2b6a3aa05d85be57e96516a50aea6ad",
+  "binary_sha256": "e59280a8da4803b6aea975aaaa8dcbc7448e832fee88dca1aeae81c8e0422b8b",
+  "binary_path": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/pdip-base-event-delta34-ptwoff-10m100m-20261028-0033/binary/gem5.fast",
+  "experiment_root": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/pdip-base-event-delta34-ptwoff-10m100m-20261028-0033",
+  "source_experiment": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-delta34-ptwoff-four-pdip-20261027-203800",
+  "result_root": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/pdip-base-event-delta34-ptwoff-10m100m-20261028-0033/formal/results",
+  "provenance": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/pdip-base-event-delta34-ptwoff-10m100m-20261028-0033/source-evidence/provenance.json",
+  "run_status": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/pdip-base-event-delta34-ptwoff-10m100m-20261028-0033/formal/run-status.json",
+  "acceptance": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/pdip-base-event-delta34-ptwoff-10m100m-20261028-0033/archive-validation.json",
+  "arms": [
+    "base"
+  ],
+  "arm_description": "Shared FDIP plus Base PDIP; not PDIP-only.",
+  "csv": {
+    "pdip": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/pdip-base-event-delta34-ptwoff-10m100m-20261028-0033/baseline-pdip.csv"
+  },
+  "baseline_csv_sha256": "c3f7c572ad76a2d5fc3288fb8fded6089d9166d29e25d0c322a58a1935cb5939",
+  "params": {
+    "table_sets": 512,
+    "table_assoc": 8,
+    "tag_bits": 10,
+    "training_probability": 25,
+    "targets_per_entry": 2,
+    "target_address_bits": 34,
+    "pdip_key_mode": "unified-trigger",
+    "event_trigger_training": true,
+    "ignore_returns": true,
+    "repeat_trigger_filter": false,
+    "source_virtualization": false,
+    "source_relative_target_encoding": false,
+    "buffered_trigger_training": false,
+    "row_replacement": "nru"
+  },
+  "ptw_cache_enabled": false,
+  "configuration_source": "All 11 actual config.json checked; PTW caches/MMU buses absent; walkers directly connect L2.",
+  "workloads": [
+    {
+      "workload": "verilator",
+      "sid": 0
+    },
+    {
+      "workload": "kafka.final",
+      "sid": 2
+    },
+    {
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2
+    },
+    {
+      "workload": "tomcat.dacapo-new",
+      "sid": 1
+    },
+    {
+      "workload": "benchbase-ycsb",
+      "sid": 3
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3
+    },
+    {
+      "workload": "benchbase-voter",
+      "sid": 3
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "sid": 1
+    },
+    {
+      "workload": "benchbase-tatp",
+      "sid": 0
+    },
+    {
+      "workload": "benchbase-sibench",
+      "sid": 0
+    },
+    {
+      "workload": "benchbase-noop",
+      "sid": 0
+    }
+  ],
+  "warmup": 10000000,
+  "measurement": 100000000,
+  "measurement_core": 1,
+  "jobs": 16,
+  "timeout": 12000,
+  "started_at": "2026-10-27T12:41:11+00:00",
+  "completed_at": "2026-10-27T16:33:32+00:00",
+  "analysis": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/pdip-base-event-delta34-ptwoff-10m100m-20261028-0033/source-analysis/validation.json",
+  "runs": [
+    {
+      "workload": "verilator",
+      "sid": 0,
+      "arm": "base",
+      "path": "formal/results/verilator/base/simpoint-0",
+      "ipc": 1.0142862208492123,
+      "stats_sha256": "0f985e0d19f9260cfb9772a92326cacbdfd08fd7c4e5ce45e3fe25d69bdd03b1",
+      "config_sha256": "49b992021f91618e6f3f51c795c4564303aceb764cc54c26327dac9d2e37cc2f",
+      "gem5_log_sha256": "3455e0d4cec0c819036f86ce584ce8de1cc9544eb1af3b6c70f3006fc1835b74"
+    },
+    {
+      "workload": "kafka.final",
+      "sid": 2,
+      "arm": "base",
+      "path": "formal/results/kafka.final/base/simpoint-2",
+      "ipc": 0.7717103188831124,
+      "stats_sha256": "4d32186ab4479efa682d9d50c7732a9241d46f84be259098b167a47a097fd306",
+      "config_sha256": "c39b374f456ef25bae953d098d7c504bb0bf1601a3ce501b2026a212daa2173d",
+      "gem5_log_sha256": "8ff47030772a7fd8ddec15cefa9697dd62130b267ee23f1c2e9fc923130a879b"
+    },
+    {
+      "workload": "benchbase-tpcc2.no_security_features",
+      "sid": 2,
+      "arm": "base",
+      "path": "formal/results/benchbase-tpcc2.no_security_features/base/simpoint-2",
+      "ipc": 0.9079692320110533,
+      "stats_sha256": "2d26a2074964c8d65ebf565434c789823e00de34c99fd53db9325cb6ca0340a7",
+      "config_sha256": "0738baf1d8d13fb4cd042072e33c1552b181de1b6c532f5bc71fe8ab9bb907ae",
+      "gem5_log_sha256": "b754036e451f2518b56d25eb263627507f6689f960b1323a06fedb640dc412e5"
+    },
+    {
+      "workload": "tomcat.dacapo-new",
+      "sid": 1,
+      "arm": "base",
+      "path": "formal/results/tomcat.dacapo-new/base/simpoint-1",
+      "ipc": 0.805735245926386,
+      "stats_sha256": "bd87afaf483ab9bc6966a9d308084aaf1946bcb1466eb73c4f7fd8ba41fc4ba8",
+      "config_sha256": "c9697e3d299c3927b3687c6954c1e87966083cbf41bfcc89eeddf785d557dc08",
+      "gem5_log_sha256": "b42aa9cc808f2642eec41cd88efb3931a2c88263289bc571e08ad8453bc6807c"
+    },
+    {
+      "workload": "benchbase-ycsb",
+      "sid": 3,
+      "arm": "base",
+      "path": "formal/results/benchbase-ycsb/base/simpoint-3",
+      "ipc": 0.8551953184008477,
+      "stats_sha256": "9314f913b681c62abe3a22fc90eef6fbb19fa04015a4d1624fcf12cadd62e56e",
+      "config_sha256": "c55a3d51fd0680b782d067ce8b36672c223703e3920ba9457a2b662b88bc6414",
+      "gem5_log_sha256": "58c4fb81447385620f7363560f8c1f56adc4a0ce3d805740a694136126b07032"
+    },
+    {
+      "workload": "benchbase-twitter",
+      "sid": 3,
+      "arm": "base",
+      "path": "formal/results/benchbase-twitter/base/simpoint-3",
+      "ipc": 0.8562103719095194,
+      "stats_sha256": "43c94fceec28f644db9f04e8d2420204fe41d93507174ce7521a330d4e8a1a09",
+      "config_sha256": "81ef6560384585ea4a4be00a948eeae5ff08d365b0495001634d3660b4f0bfb5",
+      "gem5_log_sha256": "bc662655fcfb50cf55e1211da09343da12141d976f732a727006a445ca95e474"
+    },
+    {
+      "workload": "benchbase-voter",
+      "sid": 3,
+      "arm": "base",
+      "path": "formal/results/benchbase-voter/base/simpoint-3",
+      "ipc": 0.8309032073893484,
+      "stats_sha256": "dee22a39e8845156c2a103996b633fcc9025a9ef133238d62a1fcabf68519802",
+      "config_sha256": "ba7b88b9630d74fd30bdc7b4c7b8510f72cdc47fdb5bd541db2a8ecc60518a83",
+      "gem5_log_sha256": "465e8c08784b03b51fa40344dcc66a6d569861ad2a5ade7f6301606fb989b288"
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "sid": 1,
+      "arm": "base",
+      "path": "formal/results/benchbase-smallbank/base/simpoint-1",
+      "ipc": 0.5082929777516303,
+      "stats_sha256": "21a496cc3d2156fe8c1ee1d0096b6141c2cd9c4be3be0991124ef196c4566ff8",
+      "config_sha256": "820d66537e89b55871a8e49f9bcc58b38aac2ca4edec42c55c21832fea777f7b",
+      "gem5_log_sha256": "503f91ebf193c4927c8e07bd594b3891f1d5cf1fcb15f7899211e86b3a0d8cf6"
+    },
+    {
+      "workload": "benchbase-tatp",
+      "sid": 0,
+      "arm": "base",
+      "path": "formal/results/benchbase-tatp/base/simpoint-0",
+      "ipc": 0.5705194096461526,
+      "stats_sha256": "a8eab4d6ce68273c157020cc1ff91f03548f3a0819728f4abe843fb28ff02637",
+      "config_sha256": "d06f93c76f755cd17c1fa06ffb2ffdacfd76bf68d4ee451ee706ada3e0b1b870",
+      "gem5_log_sha256": "032200be56834e0bfce7f0cb324370a032bfaff58be6cc2a5ae13fe5964e1817"
+    },
+    {
+      "workload": "benchbase-sibench",
+      "sid": 0,
+      "arm": "base",
+      "path": "formal/results/benchbase-sibench/base/simpoint-0",
+      "ipc": 0.5747243725469903,
+      "stats_sha256": "51ea1ba51a2b739a5cb7ea9c35df0479fd9a4bed3a0828e396f8702c9ccef2ce",
+      "config_sha256": "d3fa73bbf62a355e134398aff26ecfeecfc2f9624cc46253d31b4259aa7ed73b",
+      "gem5_log_sha256": "ab39cfc7483a37aa6c8d6557f6f05373a1d012a6f2b89466756166d537a453e9"
+    },
+    {
+      "workload": "benchbase-noop",
+      "sid": 0,
+      "arm": "base",
+      "path": "formal/results/benchbase-noop/base/simpoint-0",
+      "ipc": 0.5387413652824486,
+      "stats_sha256": "f32ac8c8af72e78975002866b9966a3ea15477921089ee51098b29bef509102d",
+      "config_sha256": "26175b26761eaadecc55e4a7e53e4f94c1258d23c51d55ec458fd7590268fd37",
+      "gem5_log_sha256": "ed022706615105e94e9352fe59b5c8d83ae36a0c07612eb8f935cb834e3991a3"
+    }
+  ],
+  "previous_default": "pdip-base-event-delta34-ptw32-10m100m-20261027-1835",
+  "historical_fdip_reference": "latest-fdip-pdip/baseline-fdip.csv; different binary; descriptive only.",
+  "reuse_rule": "Match binary SHA256, nonprefetch config, frozen inputs/workload/SimPoint and 10M/100M. Rerun after changes."
+}
