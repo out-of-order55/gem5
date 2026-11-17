@@ -1,5 +1,27 @@
 # 当前实验结果整理
 
+<!-- h2dv-workload-capacity-20261117:begin -->
+## 2026-11-17：H2DV逐workload最优固定容量与性能图
+
+状态：离线绘图完成，未启动gem5；类别03_diagnostics。输入为默认latest-h2dv-fixed与latest-pdip注册版本，352/352源点已通过归档验收；本次核对341固定点、11 Base PDIP、CSV哈希、同binary和归一化闭合，无失败或重试。离线输出时间2026-11-17 21:21 +08:00；没有启动模拟器进程，源实验残留进程检查沿用归档验收。
+
+31配置中按每workload最高IPC选优，GeoMean相对Base PDIP为+1.448%。最佳L2 backing预留容量为5.375–128 KiB，各点和容量见[11点CSV](03_diagnostics/h2dv-workload-capacity-20261117-v2/best-per-workload.csv)；[341点CSV](03_diagnostics/h2dv-workload-capacity-20261117-v2/all-fixed-points.csv)、[数据校验](03_diagnostics/h2dv-workload-capacity-20261117-v2/validation.json)。[汇总PNG](03_diagnostics/h2dv-workload-capacity-20261117-v2/best-capacity-and-speedup.png)及[PDF](03_diagnostics/h2dv-workload-capacity-20261117-v2/best-capacity-and-speedup.pdf)展示11点最优容量与IPC提升，包含GeoMean；[逐workload敏感性PNG](03_diagnostics/h2dv-workload-capacity-20261117-v2/per-workload-capacity-sensitivity.png)及[PDF](03_diagnostics/h2dv-workload-capacity-20261117-v2/per-workload-capacity-sensitivity.pdf)展示全部31配置。Python编译、完整离线读取和两张图目视检查通过。
+
+观察支持不同workload的最优容量与组织不同、增大容量不保证IPC提高。容量仅含L2 backing，不含共同的256 entries/8 ways本地表；同容量不同sets/ways仍可有不同结果。仅单SimPoint且无重复，微小差距无显著性保证；最优点不等于最低容量需求。Twitter/Voter/Tomcat最优点仍弱于Base PDIP。保留Sibench S256W12异常和未明原因标注。
+
+复核、CSV与绘图命令（在/data1/GB/gem5执行；输出目录必须不存在）：
+
+```sh
+python3 -m py_compile util/prefetch_reproduction/plots/03_diagnostics/plot_h2dv_workload_capacity.py &&
+python3 util/prefetch_reproduction/plots/03_diagnostics/plot_h2dv_workload_capacity.py \
+  --fixed-registry results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json \
+  --base-registry results/prefetch_reproduction/01_baseline/registry/latest-pdip.json \
+  --out "results/prefetch_reproduction/03_diagnostics/h2dv-workload-capacity-$(date +%Y%m%d-%H%M%S)"
+```
+
+正式实验启动/终止检查不适用：复用已验收归档，不重新测量。
+<!-- h2dv-workload-capacity-20261117:end -->
+
 <!-- h2dv-I5-vs-S256W8-20261117:begin -->
 ## 2026-11-17：I5在线与归档固定S256W8的性能和带宽对照
 

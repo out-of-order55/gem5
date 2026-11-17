@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "points": 341,
+  "workloads": 11,
+  "configurations": 31,
+  "baseline_points": 11,
+  "same_binary": true,
+  "binary_sha256": "c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52",
+  "geomean_best_fixed_ratio": 1.01447881921429,
+  "fixed_registry": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json",
+  "base_registry": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-pdip.json",
+  "checked_at": "2026-11-17T21:21:42.721064+08:00",
+  "command_argv": [
+    "util/prefetch_reproduction/plots/03_diagnostics/plot_h2dv_workload_capacity.py",
+    "--fixed-registry",
+    "results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json",
+    "--base-registry",
+    "results/prefetch_reproduction/01_baseline/registry/latest-pdip.json",
+    "--out",
+    "results/prefetch_reproduction/03_diagnostics/h2dv-workload-capacity-20261117-v2"
+  ],
+  "limitations": [
+    "One SimPoint per workload; no repetitions or confidence intervals.",
+    "Offline per-workload selection; not online controller performance or a single geometry.",
+    "Backing reservation excludes the common local table; capacity alone does not specify geometry.",
+    "Sibench S256W12 anomaly is retained."
+  ]
+}
