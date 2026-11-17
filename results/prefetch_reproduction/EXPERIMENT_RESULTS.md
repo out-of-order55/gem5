@@ -1,5 +1,38 @@
 # 当前实验结果整理
 
+<!-- h2dv-I5-vs-S256W8-20261117:begin -->
+## 2026-11-17：I5在线与归档固定S256W8的性能和带宽对照
+
+复用完整I5验收及默认31配置归档，不启动gem5。11/11归档S256W8重新核对stats/config哈希、完成标记、10M/100M统计、core1指标和带宽闭合；同binary。在线IPC GeoMean相对S256W8为-1.168%，8/11点下降；外部输入内容哈希未由在线runner冻结的限制沿用。S256W8是比较对象，未加入在线15动作。带宽为core1 L2→L3 payload和系统DRAM读写burst，取整段ROI平均。
+
+| Workload | S256W8 IPC | I5 IPC | IPC变化 | L2-L3带宽变化 | DRAM带宽变化 |
+|---|---:|---:|---:|---:|---:|
+| noop | 0.561109 | 0.546464 | -2.610% | +4.576% | +4.663% |
+| sibench | 0.580097 | 0.575099 | -0.861% | +17.274% | +0.760% |
+| smallbank | 0.515238 | 0.497705 | -3.403% | +15.525% | +4.780% |
+| tatp | 0.576877 | 0.563540 | -2.312% | +13.377% | +5.259% |
+| tpcc2 | 0.903374 | 0.909038 | +0.627% | -2.446% | -3.569% |
+| twitter | 0.849576 | 0.845232 | -0.511% | +0.185% | +0.257% |
+| voter | 0.827139 | 0.824319 | -0.341% | +2.257% | +2.269% |
+| ycsb | 0.852831 | 0.854424 | +0.187% | +1.017% | +0.985% |
+| kafka | 0.786211 | 0.764873 | -2.714% | -2.682% | +0.198% |
+| tomcat | 0.797977 | 0.798813 | +0.105% | +1.932% | +1.213% |
+| verilator | 1.018094 | 1.008751 | -0.918% | +7.009% | +7.052% |
+| GeoMean | — | — | -1.168% | — | — |
+
+产物：[逐workload绝对值与变化CSV](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-vs-S256W8-20261117/per-workload.csv)、[验收](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-vs-S256W8-20261117/validation.json)、[PNG](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-vs-S256W8-20261117/comparison.png)、[PDF](06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-vs-S256W8-20261117/comparison.pdf)。图已目视检查；带宽不合并不同workload的GB/s。Python编译和完整11点离线读取通过。
+
+复核、CSV和绘图命令（新输出目录）：
+
+```sh
+python3 util/prefetch_reproduction/plots/03_diagnostics/report_h2dv_geometry_comparison.py \
+  --online-analysis results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2 \
+  --fixed-registry results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json \
+  --geometry S256W8 \
+  --out "results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-S256W8-recheck-$(date +%Y%m%d-%H%M%S)"
+```
+<!-- h2dv-I5-vs-S256W8-20261117:end -->
+
 <!-- h2dv-legacy-I5I7-20261117:begin -->
 ## 2026-11-17：core1 原始15动作 DUCB：I5完整验收，I7资源路径失败
 

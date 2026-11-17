@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "workloads": 11,
+  "fixed_geometry": "S256W8",
+  "binary_sha256": "c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52",
+  "geomean_ipc_ratio": 0.9883210442039315,
+  "online_acceptance": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2/validation.json",
+  "fixed_registry": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json",
+  "scope": "Whole 100M ROI; core1 L2-to-L3 payload, system DRAM read+write bursts; same binary; external input content hashes not frozen by online runner"
+}
