@@ -417,7 +417,8 @@ def prepare(a, candidate, root, name, shared_binary, common):
     reference_info = None
     if reused_reference is not None:
         source_manifest = json.loads((reused_reference / 'manifest.json').read_text())
-        assert source_manifest['binary_sha256'] == common['binary_sha256'], 'reference binary mismatch'
+        binary_matches = source_manifest['binary_sha256'] == common['binary_sha256']
+        assert binary_matches or getattr(a, 'allow_reference_binary_mismatch', False), 'reference binary mismatch'
         assert source_manifest['warmup_insts'] == a.warmup_insts
         assert source_manifest['measurement_insts'] == a.measurement_insts
         assert source_manifest['pdip_measurement_core_only']
@@ -429,13 +430,16 @@ def prepare(a, candidate, root, name, shared_binary, common):
         assert reference_args(old_baseline['argv']) == reference_args(baseline['argv']), 'reference configuration mismatch'
         reference_path = source / 'reference.json'
         reference = json.loads(reference_path.read_text())
-        assert reference['binary_sha256'] == common['binary_sha256']
+        assert reference['binary_sha256'] == source_manifest['binary_sha256']
         assert reference['source_run'] == old_baseline['run']
         measured = read_metrics(Path(old_baseline['run']), a.warmup_insts, a.measurement_insts)
         assert reference['raw'] == measured, 'reference counters/provenance mismatch'
         (root / 'reference.json').write_text(json.dumps(reference, indent=2) + '\n')
         reference_info = dict(source_reference=str(reference_path.resolve()),
             reference_sha256=digest(reference_path), source_run=old_baseline['run'],
+            binary_sha256=source_manifest['binary_sha256'],
+            controller_binary_sha256=common['binary_sha256'],
+            binary_matches_controller=binary_matches,
             source_lazy_claim=source_manifest.get('lazy_claim', False),
             scope='user-requested shared reward reference; no fixed/reference simulation launched')
         commands = [r for r in commands if r['arm'].startswith('online')]
@@ -573,6 +577,8 @@ def main():
                    help='Opt-in timed ownership checks and first-write backing claims; core1-only runs')
     p.add_argument('--reuse-reference-experiment', type=Path,
                    help='With --online-only, reuse saved same-binary reward references and launch online tasks only')
+    p.add_argument('--allow-reference-binary-mismatch', action='store_true',
+                   help='Explicitly reuse the old reward scale with a new binary; record both hashes, without treating it as a matched performance baseline')
     p.add_argument('--hierarchical-ucb', action='store_true',
                    help='Online calibration, five-set UCB, three-way UCB, then lock; core1 PDIP only; no offline reference')
     p.add_argument('--hierarchical-continuous', action='store_true',
@@ -609,6 +615,8 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.allow_reference_binary_mismatch and a.reuse_reference_experiment is None:
+        p.error('--allow-reference-binary-mismatch requires --reuse-reference-experiment')
     if a.reuse_reference_experiment is not None:
         if (not a.online_only or not a.pdip_measurement_core_only or
                 a.reuse_fixed_experiment or a.base_pdip_registry):

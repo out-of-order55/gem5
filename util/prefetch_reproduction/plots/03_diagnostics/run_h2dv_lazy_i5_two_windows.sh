@@ -6,6 +6,8 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd -- "$script_dir/../../../.." && pwd)
 results_root=/data1/GB/gem5/results/prefetch_reproduction
 jobs_per_profile=16
+binary="$repo_root/results/prefetch_reproduction/05_smoke_setup/h2dv-lazy-validated-20261118/binary/gem5.fast"
+reference_options=()
 out_root=""
 dry_run=()
 
@@ -14,6 +16,8 @@ usage() {
 Usage: bash run_h2dv_lazy_i5_two_windows.sh [options]
   --jobs-per-profile N  Parallel jobs per profile (default: 16)
   --out DIR             New parent output directory (default: timestamped)
+  --binary FILE         Simulator binary (default: original validated lazy binary)
+  --allow-reference-binary-mismatch  Reuse old reward scale with a new binary
   --dry-run             Prepare both profiles without starting gem5
   -h, --help            Show this help
 
@@ -24,12 +28,17 @@ EOF
 
 while (($#)); do
   case "$1" in
-    --jobs-per-profile|--out)
+    --jobs-per-profile|--out|--binary)
       if (($# < 2)); then echo "Missing value for $1" >&2; exit 2; fi
-      if [[ "$1" == --jobs-per-profile ]]; then jobs_per_profile=$2; else out_root=$2; fi
+      case "$1" in
+        --jobs-per-profile) jobs_per_profile=$2 ;;
+        --out) out_root=$2 ;;
+        --binary) binary=$2 ;;
+      esac
       shift 2
       ;;
     --dry-run) dry_run=(--dry-run); shift ;;
+    --allow-reference-binary-mismatch) reference_options=(--allow-reference-binary-mismatch); shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -56,12 +65,13 @@ for variant in step50k-warm1k step100k-warm3k; do
   esac
   python3 "$script_dir/run_h2dv_ducb.py" \
     --reference-commands "$results_root/06_running/e2dv-bitreverse-20261113-131144/commands.json" \
-    --binary "$repo_root/results/prefetch_reproduction/05_smoke_setup/h2dv-lazy-validated-20261118/binary/gem5.fast" \
+    --binary "$binary" \
     --workload all \
     --pdip-measurement-core-only \
     --online-only \
     --lazy-claim \
     --reuse-reference-experiment "$results_root/06_running/h2dv-lazy-vs-eager-I5-core1-10m100m-20261118-144157/eager" \
+    "${reference_options[@]}" \
     --selection-modes legacy \
     --reward-mode ipc \
     --step-accesses "$step" \
