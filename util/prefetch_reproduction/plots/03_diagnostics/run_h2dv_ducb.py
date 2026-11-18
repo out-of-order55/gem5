@@ -193,6 +193,32 @@ def stage_functional_inputs(a, names):
         (simpoint / 'results.weights').write_text('1.0\n')
 
 
+def base_control_commands(a, root, name, argv):
+    commands = []
+    if not getattr(a, 'base_pdip_registry', None): return commands
+    sid = argv[argv.index('--sid') + 1]
+    cmd = list(a.base_pdip_commands[name])
+    for flag in ('--workload', '--sid', '--kernel', '--disk',
+                 '--checkpoint-dir', '--simpoint-dir'):
+        assert cmd[cmd.index(flag) + 1] == argv[argv.index(flag) + 1], (name, flag)
+    assert '--disable-ptw-cache' in cmd
+    run = root / 'base-pdip' / name / ('simpoint-' + sid)
+    cmd[:3] = [argv[0], '--outdir=' + str(run), argv[2]]
+    set_option(cmd, '--warmup-insts', a.warmup_insts)
+    set_option(cmd, '--measurement-insts', a.measurement_insts)
+    if a.pdip_measurement_core_only and '--pdip-measurement-core-only' not in cmd:
+        cmd.append('--pdip-measurement-core-only')
+    commands.append(dict(arm='Base-PDIP', run=str(run), argv=cmd))
+    if getattr(a, 'include_base_fdip', False):
+        run = root / 'base-fdip' / name / ('simpoint-' + sid)
+        cmd = [arg for arg in cmd if arg not in (
+            '--pdip', '--pdip-measurement-core-only', '--pdip-event-trigger-training')]
+        cmd[1] = '--outdir=' + str(run)
+        cmd.append('--fdp')
+        commands.append(dict(arm='Base-FDIP', run=str(run), argv=cmd))
+    return commands
+
+
 def prepare_fixed_matrix(a, root, name, argv, common):
     commands = []
     ways = a.fixed_ways or [6, 12, 18]
@@ -209,26 +235,7 @@ def prepare_fixed_matrix(a, root, name, argv, common):
         cmd = list(argv); cmd[1] = '--outdir=' + str(run)
         cmd.append('--h2dv-fixed-l1-only')
         commands.append(dict(arm='L1-only', run=str(run), argv=cmd, backing_bytes=0))
-    if a.base_pdip_registry:
-        cmd = list(a.base_pdip_commands[name])
-        for flag in ('--workload', '--sid', '--kernel', '--disk',
-                     '--checkpoint-dir', '--simpoint-dir'):
-            assert cmd[cmd.index(flag) + 1] == argv[argv.index(flag) + 1], (name, flag)
-        assert '--disable-ptw-cache' in cmd
-        run = root / 'base-pdip' / name / ('simpoint-' + sid)
-        cmd[:3] = [argv[0], '--outdir=' + str(run), argv[2]]
-        set_option(cmd, '--warmup-insts', a.warmup_insts)
-        set_option(cmd, '--measurement-insts', a.measurement_insts)
-        if a.pdip_measurement_core_only and '--pdip-measurement-core-only' not in cmd:
-            cmd.append('--pdip-measurement-core-only')
-        commands.append(dict(arm='Base-PDIP', run=str(run), argv=cmd))
-        if getattr(a, 'include_base_fdip', False):
-            run = root / 'base-fdip' / name / ('simpoint-' + sid)
-            cmd = [arg for arg in cmd if arg not in (
-                '--pdip', '--pdip-measurement-core-only', '--pdip-event-trigger-training')]
-            cmd[1] = '--outdir=' + str(run)
-            cmd.append('--fdp')
-            commands.append(dict(arm='Base-FDIP', run=str(run), argv=cmd))
+    commands.extend(base_control_commands(a, root, name, argv))
     manifest = dict(created_at=now(), workload=name, runs=len(commands),
         warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
         jobs=a.jobs, timeout=a.timeout, **common, launch_argv=sys.argv,
@@ -255,6 +262,10 @@ def prepare(a, candidate, root, name, shared_binary, common):
         binary.symlink_to(shared_binary)
     argv = list(candidate['argv'])
     argv[0] = str(binary)
+    if getattr(a, 'lazy_claim', False) or getattr(a, 'online_only', False):
+        argv[2] = str(ROOT / 'gem5-configs/svr-simpoint-run-x86.py')
+    if getattr(a, 'lazy_claim', False):
+        argv.append('--pdip-e2dv-lazy-claim')
     if getattr(a, 'pdip_measurement_core_only', False):
         if '--pdip-measurement-core-only' not in argv:
             argv.append('--pdip-measurement-core-only')
@@ -400,6 +411,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
             scope='user-requested reuse of accepted fixed measurements; binary differences disclosed')
         commands = [row for row in commands if 'sets' not in row]
         baseline = None
+    if getattr(a, 'online_only', False):
+        commands = [r for r in commands if r is baseline or r['arm'].startswith('online')]
+    commands.extend(base_control_commands(a, root, name, argv))
     (root / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
     manifest = dict(created_at=now(), workload=name, runs=len(commands),
                     warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
@@ -418,6 +432,7 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     bandwidth_penalty=not a.no_bandwidth_penalty,
                     arithmetic_model='zero simulated-cycle; existing reconfiguration costs retained')
     manifest['include_l1_only'] = getattr(a, 'include_l1_only', False)
+    manifest['online_only'] = getattr(a, 'online_only', False)
     manifest['action_count'] = 16 if manifest['include_l1_only'] else 15
     manifest['action_labels'] = [f'S{s}W{w}' for s in manifest['arm_sets'] for w in manifest['arm_ways']] + (['L1-only'] if manifest['include_l1_only'] else [])
     manifest['online_variants'] = {arm: policy['reward_weights'] for arm, policy in profiles.items()}
@@ -524,6 +539,10 @@ def main():
                    help='Include local-only action, or a fixed local-only run with --fixed-only')
     p.add_argument('--fixed-only', action='store_true',
                    help='Fresh fixed matrix only; no DUCB or reuse of old measurements')
+    p.add_argument('--online-only', action='store_true',
+                   help='Measure fresh S256W12 reference and online policies; omit the other fixed geometries')
+    p.add_argument('--lazy-claim', action='store_true',
+                   help='Opt-in timed ownership checks and first-write backing claims; fresh core1-only runs')
     p.add_argument('--hierarchical-ucb', action='store_true',
                    help='Online calibration, five-set UCB, three-way UCB, then lock; core1 PDIP only; no offline reference')
     p.add_argument('--hierarchical-continuous', action='store_true',
@@ -578,11 +597,17 @@ def main():
     if a.fixed_only and (a.fixed_l1_only or a.reuse_fixed_experiment or a.tuning_suite or
                          a.comparison_weights or a.selection_modes != ['legacy']):
         p.error('--fixed-only excludes online options, fixed-result reuse and --fixed-l1-only')
-    if (a.fixed_ways is not None or a.base_pdip_registry) and not a.fixed_only:
-        p.error('--fixed-ways and --base-pdip-registry require --fixed-only')
+    if a.fixed_ways is not None and not a.fixed_only:
+        p.error('--fixed-ways requires --fixed-only')
     if a.fixed_ways is not None and len(set(a.fixed_ways)) != len(a.fixed_ways):
         p.error('--fixed-ways must not contain duplicates')
-    if a.include_base_fdip and (not a.fixed_only or not a.base_pdip_registry):
+    if a.lazy_claim and (not a.pdip_measurement_core_only or a.reuse_fixed_experiment):
+        p.error('--lazy-claim requires core1-only PDIP and fresh fixed/reference measurements')
+    if a.online_only and (a.fixed_only or a.fixed_l1_only or a.reuse_fixed_experiment or a.hierarchical_ucb):
+        p.error('--online-only excludes fixed-only, fixed-l1-only, reused fixed and hierarchical modes')
+    if a.base_pdip_registry and not (a.fixed_only or a.online_only):
+        p.error('--base-pdip-registry requires --fixed-only or --online-only')
+    if a.include_base_fdip and not a.base_pdip_registry:
         p.error('--include-base-fdip requires --fixed-only and --base-pdip-registry')
     if a.functional_checkpoint_root and (not a.fixed_only or not a.pdip_measurement_core_only):
         p.error('--functional-checkpoint-root requires --fixed-only and --pdip-measurement-core-only')
@@ -674,7 +699,7 @@ def main():
     (root / 'binary').mkdir()
     binary = root / 'binary/gem5.fast'
     shutil.copy2(a.binary, binary)
-    common = dict(binary_sha256=digest(binary), source_commit=__import__('subprocess').check_output(
+    common = dict(lazy_claim=a.lazy_claim, binary_sha256=digest(binary), source_commit=__import__('subprocess').check_output(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
     if functional_inputs is not None:
         common.update(checkpoint_kind='functional',

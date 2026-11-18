@@ -909,6 +909,9 @@ class PriorityDirectedPrefetcher(BasePrefetcher):
         "stride", "E2DV physical placement: stride or bit-reverse; "
         "bit-reverse permits runtime S/W switching without moving records",
     )
+    e2dv_lazy_claim = Param.Bool(
+        False, "Claim bit-reverse backing lines on first write; preserve old ordinary hits",
+    )
     local_entries = Param.Unsigned(
         512, "Virtualized local entries; 0 selects direct L2 without a local table"
     )

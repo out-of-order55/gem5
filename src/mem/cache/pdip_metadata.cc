@@ -57,7 +57,23 @@ BaseCache::MetadataStats::MetadataStats(statistics::Group *parent)
       ADD_STAT(capacityRecords, statistics::units::Count::get(),
                "Serialized metadata records fitting in reservation"),
       ADD_STAT(resizeWritebacks, statistics::units::Count::get(),
-               "Dirty ordinary blocks evicted during resize")
+               "Dirty ordinary blocks evicted during resize"),
+      ADD_STAT(claimedBytes, statistics::units::Byte::get(),
+               "Backing bytes actually owned by metadata at dump"),
+      ADD_STAT(retainedOrdinaryBytes, statistics::units::Byte::get(),
+               "Valid ordinary bytes retained inside the target partition at dump"),
+      ADD_STAT(typeChecks, statistics::units::Count::get(),
+               "Timed backing line ownership tag checks"),
+      ADD_STAT(unclaimedLineReads, statistics::units::Count::get(),
+               "Ownership checks skipping ordinary/unclaimed data arrays"),
+      ADD_STAT(lazyClaims, statistics::units::Count::get(),
+               "Backing lines claimed by metadata writes"),
+      ADD_STAT(lazyClaimWritebacks, statistics::units::Count::get(),
+               "Dirty ordinary blocks written back on first metadata write"),
+      ADD_STAT(lazyClaimWaits, statistics::units::Count::get(),
+               "Metadata claim attempts deferred for ordinary MSHR/readiness or write buffer"),
+      ADD_STAT(retainedOrdinaryHits, statistics::units::Count::get(),
+               "Satisfied ordinary requests in the unclaimed target partition")
 {
     logicalRecordBits = PdipBaselineRecordBits;
     serializedRecordBytes = PdipMetadataRecordBytes;
@@ -66,7 +82,7 @@ BaseCache::MetadataStats::MetadataStats(statistics::Group *parent)
 void
 BaseCache::configurePdipMetadataRecord(bool raw_targets, bool e2dv,
     unsigned logical_sets, unsigned logical_ways, bool shared_tail,
-    bool bit_reverse)
+    bool bit_reverse, bool lazy_claim)
 {
     fatal_if(!metadataBlocks.empty() || !pdipMetadataIdle(),
              "PDIP record layout must be configured before reserving backing");
@@ -74,6 +90,21 @@ BaseCache::configurePdipMetadataRecord(bool raw_targets, bool e2dv,
     metadataE2dv = e2dv;
     metadataSharedTail = shared_tail;
     metadataBitReverse = bit_reverse;
+    metadataLazyClaim = lazy_claim;
+    fatal_if(lazy_claim && !bit_reverse,
+             "Lazy claim requires bit-reverse E2DV");
+    if (lazy_claim) {
+        tags->pdipAllocationBlocked = [this](const CacheBlk *blk) {
+            if (!metadataActiveBytes) return false;
+            const unsigned stride = metadataPhysicalSets / metadataLogicalSets;
+            const unsigned full = metadataLogicalWays / 6;
+            const unsigned tail = pdipE2dvLineCount(metadataLogicalSets,
+                metadataLogicalWays, metadataSharedTail) - metadataLogicalSets * full;
+            return blk->getSet() % stride == 0 &&
+                (blk->getWay() < full || (blk->getWay() == full &&
+                 blk->getSet() / stride < tail));
+        };
+    }
     fatal_if(bit_reverse && !e2dv, "Bit-reverse mapping requires E2DV");
     fatal_if(shared_tail && !e2dv, "Shared tail requires E2DV mapping");
     metadataLogicalSets = logical_sets;
@@ -257,6 +288,7 @@ BaseCache::reconfigurePdipE2dv(unsigned bytes, unsigned sets, unsigned ways)
     // existing pdipMetadata flag remembers each reservation; old records and
     // the old pointer ordering remain intact until the operation commits.
     for (auto *blk : selected) {
+        if (metadataLazyClaim) break;
         if (blk->pdipMetadata) continue;
         if (blk->isValid()) {
             metadataStats.resizeWritebacks += blk->isSet(CacheBlk::DirtyBit);
@@ -278,10 +310,12 @@ BaseCache::reconfigurePdipE2dv(unsigned bytes, unsigned sets, unsigned ways)
             pdipE2dvKeepFullLine(blk->getSet(), blk->getWay(),
                 metadataPhysicalSets, metadataLogicalSets,
                 metadataLogicalWays, sets, ways));
-        if (!keep) std::memset(blk->data, 0, blkSize);
+        if (!keep && blk->pdipMetadata)
+            std::memset(blk->data, 0, blkSize);
     }
     for (auto *blk : metadataBlocks) {
         if (wanted(blk)) continue;
+        if (metadataLazyClaim && !blk->pdipMetadata) continue;
         panic_if(blk->isValid(), "Releasing a valid metadata block");
         std::memset(blk->data, 0, blkSize);
         blk->pdipMetadata = false;
@@ -296,6 +330,34 @@ BaseCache::reconfigurePdipE2dv(unsigned bytes, unsigned sets, unsigned ways)
     metadataStats.reservedBytes = bytes;
     metadataStats.capacityRecords = bytes ? sets * ways : 0;
     tracePdipMetadata("resize");
+    return true;
+}
+
+bool
+BaseCache::claimPdipMetadataLine(unsigned line)
+{
+    auto *blk = metadataBlocks.at(line);
+    if (blk->pdipMetadata) return true;
+    panic_if(!metadataLazyClaim, "Unclaimed line in eager backing");
+    if (blk->isValid()) {
+        const Addr addr = regenerateBlkAddr(blk);
+        if (mshrQueue.findMatch(addr, blk->isSecure()) ||
+            !blk->isSet(CacheBlk::ReadableBit) || curTick() < blk->getWhenReady() ||
+            writeBuffer.isFull()) {
+            metadataStats.lazyClaimWaits++;
+            return false;
+        }
+        metadataStats.lazyClaimWritebacks += blk->isSet(CacheBlk::DirtyBit);
+        PacketList writebacks;
+        evictBlock(blk, writebacks);
+        // evictBlock saves the data into an ordinary coherence packet before
+        // invalidation; doWritebacks owns that packet before SRAM is reused.
+        doWritebacks(writebacks, clockEdge(forwardLatency));
+    }
+    blk->pdipMetadata = true;
+    std::memset(blk->data, 0, blkSize);
+    metadataStats.lazyClaims++;
+    tracePdipMetadata("lazy-claim");
     return true;
 }
 
@@ -358,6 +420,7 @@ BaseCache::servicePdipMetadata()
             tx->pendingReads != 0)
             continue;
         tx->result = evaluatePdipMetadata(*tx);
+        if (tx->retryEvaluation) continue;
         tx->evaluated = true;
         if (!tx->request.write) {
             auto callback = std::move(tx->request.callback);
@@ -371,6 +434,8 @@ BaseCache::servicePdipMetadata()
     bool selectedRead = false;
     unsigned selectedLine = 0;
     auto available = [this](unsigned line) {
+        if (metadataLazyClaim && curTick() < metadataTagPortUntil)
+            return false;
         const unsigned way = metadataBlocks[line]->getWay();
         const bool free = way >= metadataNormalWayUntil.size() ||
             curTick() >= metadataNormalWayUntil[way];
@@ -413,7 +478,12 @@ BaseCache::servicePdipMetadata()
         if (selectedRead) {
             ++tx->nextRead;
             ++tx->pendingReads;
-            metadataStats.dataReadLines++;
+            if (metadataLazyClaim)
+                metadataStats.typeChecks++;
+            if (!metadataLazyClaim || metadataBlocks[selectedLine]->pdipMetadata)
+                metadataStats.dataReadLines++;
+            else
+                metadataStats.unclaimedLineReads++;
             metadataPreferWrite = true;
         } else {
             ++tx->nextWrite;
@@ -421,11 +491,16 @@ BaseCache::servicePdipMetadata()
             metadataStats.dataWriteLines++;
             metadataPreferWrite = false;
         }
-        metadataStats.bytes += blkSize;
+        const bool unclaimed = selectedRead && metadataLazyClaim &&
+            !metadataBlocks[selectedLine]->pdipMetadata;
+        if (!unclaimed) metadataStats.bytes += blkSize;
         ++metadataInflight;
-        const Cycles delay = (sequentialAccess ?
+        const Cycles delay = metadataLazyClaim ?
+            (selectedRead ? lookupLatency + (unclaimed ? Cycles(0) : dataLatency) :
+                            dataLatency) + responseLatency : (sequentialAccess ?
             lookupLatency + dataLatency : std::max(lookupLatency, dataLatency)) +
             responseLatency;
+        if (metadataLazyClaim) metadataTagPortUntil = clockEdge(Cycles(1));
         auto *event = new EventFunctionWrapper([this, tx, selectedRead] {
             --metadataInflight;
             if (selectedRead) {
@@ -433,8 +508,8 @@ BaseCache::servicePdipMetadata()
                 if (!tx->evaluated && tx->nextRead == tx->readLines.size() &&
                     tx->pendingReads == 0) {
                     tx->result = evaluatePdipMetadata(*tx);
-                    tx->evaluated = true;
-                    if (!tx->request.write) {
+                    tx->evaluated = !tx->retryEvaluation;
+                    if (tx->evaluated && !tx->request.write) {
                         auto callback = std::move(tx->request.callback);
                         tx->callbackSent = true;
                         callback(tx->result);
@@ -473,6 +548,7 @@ BaseCache::servicePdipMetadata()
     bool runnable = !metadataRequests.empty();
     for (const auto &tx : metadataTransactions)
         runnable |= tx->nextRead < tx->readLines.size() ||
+            (!tx->evaluated && tx->pendingReads == 0) ||
             (tx->evaluated && tx->nextWrite < tx->writeLines.size());
     if (runnable && !metadataEvent.scheduled())
         schedule(metadataEvent, clockEdge(Cycles(1)));
@@ -481,6 +557,7 @@ BaseCache::servicePdipMetadata()
 PdipMetadataResult
 BaseCache::evaluatePdipMetadata(MetadataTransaction &tx)
 {
+    tx.retryEvaluation = false;
     const auto &request = tx.request;
     const unsigned slots = pdipMetadataRecordCapacity(metadataBlocks.size() * blkSize);
     PdipMetadataResult result;
@@ -584,6 +661,11 @@ BaseCache::evaluatePdipMetadata(MetadataTransaction &tx)
                     way = 0;
                 }
             }
+            if (metadataLazyClaim && !claimPdipMetadataLine(
+                    pdipMetadataRecordOffset(first + way) / blkSize)) {
+                tx.retryEvaluation = true;
+                return {};
+            }
             metadataStats.evictions += !hit && rows[way].targetCount() != 0;
             auto incoming = *request.write;
             incoming.putBits(2, 10, tag);
@@ -618,7 +700,9 @@ BaseCache::readPdipMetadataRecord(unsigned slot) const
         const unsigned absolute = bit_base + bit;
         const unsigned byte = absolute / 8;
         const unsigned bit_in_byte = absolute % 8;
-        const auto *data = metadataBlocks[byte / blkSize]->data;
+        const auto *blk = metadataBlocks[byte / blkSize];
+        if (metadataLazyClaim && !blk->pdipMetadata) continue;
+        const auto *data = blk->data;
         if ((data[byte % blkSize] >> bit_in_byte) & 1)
             record.bytes[bit / 8] |= uint8_t(1U << (bit % 8));
     }
@@ -667,6 +751,8 @@ BaseCache::writePdipMetadataRecord(MetadataTransaction &tx, unsigned slot,
     for (unsigned byte = 0; byte < metadataRecordBytes; ++byte) {
         if (previous.bytes[byte] == record.bytes[byte]) continue;
         const unsigned line = (offset + byte) / blkSize;
+        panic_if(metadataLazyClaim && !metadataBlocks[line]->pdipMetadata,
+                 "Metadata write without owning the physical line");
         panic_if(std::find(tx.readLines.begin(), tx.readLines.end(), line) ==
                      tx.readLines.end() || !metadataLockedLines.count(line),
                  "PDIP write must hold its backing line lock");

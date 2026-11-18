@@ -101,6 +101,9 @@ void
 BaseTags::insertBlock(const PacketPtr pkt, CacheBlk *blk)
 {
     assert(!blk->isValid());
+    panic_if(blk->pdipMetadata ||
+        (pdipAllocationBlocked && pdipAllocationBlocked(blk)),
+        "Ordinary allocation entered the PDIP metadata partition");
 
     // Previous block, if existed, has been removed, and now we have
     // to insert the new one

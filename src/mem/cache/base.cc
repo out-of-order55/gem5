@@ -196,6 +196,13 @@ BaseCache::preDumpStats()
     metadataStats.serializedRecordBytes = metadataRecordBytes;
     metadataStats.capacityRecords =
         pdipMetadataRecordCapacity(metadataBlocks.size() * blkSize);
+    unsigned claimed = 0, ordinary = 0;
+    for (const auto *blk : metadataBlocks) {
+        claimed += blk->pdipMetadata;
+        ordinary += !blk->pdipMetadata && blk->isValid();
+    }
+    metadataStats.claimedBytes = claimed * blkSize;
+    metadataStats.retainedOrdinaryBytes = ordinary * blkSize;
     if (mshrTrace) mshrTrace->boundary("dump");
     if (capacityTrace) capacityTrace->boundary("dump");
 }
@@ -553,6 +560,15 @@ BaseCache::recvTimingReq(PacketPtr pkt)
         // Note that lat is passed by reference here. The function
         // access() will set the lat value.
         satisfied = access(pkt, blk, lat, writebacks);
+        if (metadataLazyClaim) {
+            // Conservative shared tag-issue budget: normal traffic has
+            // priority, and the next metadata tag check issues next cycle.
+            metadataTagPortUntil = std::max(metadataTagPortUntil,
+                                          clockEdge(Cycles(1)));
+            if (satisfied && blk && !blk->pdipMetadata &&
+                tags->pdipAllocationBlocked && tags->pdipAllocationBlocked(blk))
+                metadataStats.retainedOrdinaryHits++;
+        }
 
         if (!metadataBlocks.empty() && blk && blk->isValid()) {
             const unsigned way = blk->getWay();

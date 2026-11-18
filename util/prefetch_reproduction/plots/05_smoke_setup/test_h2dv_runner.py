@@ -18,6 +18,33 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_lazy_online_only_keeps_fresh_reference_and_same_binary_control(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory); binary=root/'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            argv=['gem5','--outdir=old','config.py','--workload','test',
+                '--sid','0','--kernel','kernel','--disk','disk',
+                '--checkpoint-dir','checkpoints','--simpoint-dir','simpoints',
+                '--pdip','--disable-ptw-cache','--pdip-local-entries','256']
+            args=SimpleNamespace(reference_commands=root/'reference.json',
+                lazy_claim=True, online_only=True, pdip_measurement_core_only=True,
+                warmup_insts=100000, measurement_insts=2000000,
+                step_accesses=1000, switch_warmup_accesses=100,
+                gamma=.99,exploration=.01,reward_mode='ipc',
+                ipc_bandwidth_penalty=.05,no_bandwidth_penalty=True,
+                reward_weights=[.6,.4,0,0],jobs=4,timeout=300,
+                base_pdip_registry=root/'base.json',
+                base_pdip_commands={'test':argv+['--pdip-event-trigger-training']})
+            ctx=runner.prepare(args,dict(run='/old/test/simpoint-0',argv=argv),
+                root,'test',binary,{})
+            self.assertEqual([r['arm'] for r in ctx['commands']],
+                ['S256W12','online','Base-PDIP'])
+            self.assertEqual(ctx['baseline']['arm'],'S256W12')
+            for r in ctx['commands']:
+                self.assertEqual(r['argv'][0],str(binary))
+                self.assertEqual(r['argv'][2],str(runner.ROOT/'gem5-configs/svr-simpoint-run-x86.py'))
+                self.assertEqual('--pdip-e2dv-lazy-claim' in r['argv'],r['arm']!='Base-PDIP')
+
     def test_functional_scope_and_matched_fdip_pdip_matrix(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

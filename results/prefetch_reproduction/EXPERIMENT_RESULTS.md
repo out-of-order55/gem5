@@ -1,5 +1,60 @@
 # 当前实验结果整理
 
+<!-- h2dv-lazy-claim-20261118:begin -->
+## 2026-11-18：H2DV按首次metadata写入接管普通L2行，构建和短验证通过
+
+隔离worktree `/data1/GB/gem5-h2dv-lazy`，分支`h2dv-lazy-20261118`。原仓库正在运行的924项functional实验使用原归档binary和配置脚本，本次没有修改其源脚本/输出或重启进程。新功能默认关闭；参数`--pdip-e2dv-lazy-claim`（配置脚本）/`--lazy-claim`（runner）。当前core1-only范围在线表现最佳的是原始15动作legacy I5（gamma0.990、c0.010、step50000、switchwarmup1000、IPC reward、任一路带宽超105%扣0.05），不把早期多核背景I4/I7的描述性排名当作受控依据。
+
+行为：扩容更新目标分区，新增位置保留普通有效/脏数据和普通读写命中；普通victim选择排除目标分区全部位置，防止新普通分配。复用既有逐行pdipMetadata类型位，目标分区通过geometry计算的模拟器callback给出，不新增逐行分区bitmap、full-source副本或隐藏metadata缓存。查询先进行类型检查，未接管行返回空记录、不读数据阵列；首次有实际payload的metadata插入才处理目标64B物理行。脏普通数据先被evictBlock复制到一致性writeback包并交给writebuffer，随后SRAM才能清零、置metadata并写入；冲突MSHR、不可读/未ready行、写buffer满时延迟重试。每个已有metadata事务额外增加一个retryEvaluation瞬态布尔标志。缩容对未接管普通数据不清零，对释放的metadata行正常释放；保留原兼容full-line保留规则，无额外记录迁移。
+
+时序选择：先type tag后metadata数据的保守串行模型，type检查支付现有L2 lookupLatency（正式配置10cycle）；已接管行额外经过dataLatency。每cycle至多一个metadata行操作，普通请求优先占用模拟tag issue预算，同way普通数据仲裁继续保留。未接管行跳过data-array读取；首次接管写回继续走真实缓存writebuffer及下级协议，不等于免费写回。本实现是体系结构时序模型，不提供RTL面积/能耗/精确SRAM端口证明。控制器算术延续零模拟周期模型。
+
+新增计数在实际L2对象`pdipMetadata`下：typeChecks、unclaimedLineReads、lazyClaims、lazyClaimWritebacks、lazyClaimWaits、retainedOrdinaryHits；新增dump gauge claimedBytes/retainedOrdinaryBytes。reservedBytes保留“目标分区字节”含义，claimedBytes才是实际metadata占有，不能混用。其他核/普通Base PDIP的新增计数为0。计数闭合：reads=hits+misses；bytes=64*(dataReadLines+dataWriteLines)；lazy时typeChecks=dataReadLines+unclaimedLineReads；最终SE事务started=completed。实时阶段可有响应tail，不能把尚未完成的事务当丢失。
+
+验收：`scons build/X86/gem5.fast -j8`通过；19项runner回归和Python编译通过；5组SE（新/旧W12及新W4/W8/W16 shared-tail）全部正常guest退出并完成已知数据逐项校验，响应tail完成后事务闭合；6项FS（新/旧各S256W12参考、在线I5、Base PDIP）全部正确100K/2M双统计块、完成标记和exit0，新在线192窗口覆盖15动作，旧在线也覆盖15动作，两组均通过独立UCB/reward/SQLite/state/ROI measured-excluded-tail闭合及core1-only/PTW-off校验，所有短测无残留。没有启动正式性能实验，不发布IPC/GeoMean收益。
+
+定向W12短测：新机制0→S64→S128查询阶段实际占用均0，扩容后16384B普通数据保留；训练后按需占用3328B（52行），产生52次脏普通写回，扩容写回0；缩回S64后实际占用1536B，旧数据核对仍正确。旧机制S64/S128实际预留并清空8192/16384B，累计扩容脏写回124/248次。这里只证明机制和计数差异，不外推正式程序性能。
+
+证据：[验证JSON](05_smoke_setup/h2dv-lazy-validated-20261118/validation.json)、[阶段计数CSV](05_smoke_setup/h2dv-lazy-validated-20261118/phase-counters.csv)、[PNG](05_smoke_setup/h2dv-lazy-validated-20261118/claim-phases.png)、[PDF](05_smoke_setup/h2dv-lazy-validated-20261118/claim-phases.pdf)。图已目视检查。最终可运行binary冻结在`05_smoke_setup/h2dv-lazy-validated-20261118/binary/gem5.fast`，SHA256 `3c0a7024c5e9280c395bf7e4e585eb66c2a1877aad83586e6a3fb377522b3737`。raw SE为`05_smoke_setup/h2dv-{lazy,eager}-se-drained-W12-20261118`及lazy W4/W8/W16，raw FS为`h2dv-{lazy,eager}-fs-I5-20261118`。早期未等待reconfiguration/response tail的harness运行不纳入验证，最终以drained cases为准。
+
+验证复现（在隔离worktree中执行，全部是短测试/离线检查）：
+
+```sh
+python3 util/prefetch_reproduction/plots/05_smoke_setup/generate_h2dv_lazy_workload.py --out /tmp/h2dv-lazy-workload-new
+# SE示例；换--ways为4/8/16或去掉--lazy测试旧路径，各用新outdir。
+build/X86/gem5.fast --outdir=/tmp/h2dv-lazy-se-new \
+  util/prefetch_reproduction/plots/05_smoke_setup/h2dv_lazy_claim_smoke.py \
+  --binary /tmp/h2dv-lazy-workload-new/workload --lazy --ways 12
+python3 util/prefetch_reproduction/plots/05_smoke_setup/validate_h2dv_lazy_claim.py \
+  --smoke-root results/prefetch_reproduction/05_smoke_setup \
+  --out "results/prefetch_reproduction/05_smoke_setup/h2dv-lazy-check-$(date +%Y%m%d-%H%M%S)"
+```
+
+正式对照命令待用户执行：11个原SimPoint workload，每种机制新测11个S256W12参考、11个I5在线、11个Base PDIP，33项一组，两组合计66项。`--online-only`是本次增加的runner选择，避免重跑165点固定sweep；禁止新机制复用旧固定reference。Base PDIP参数从registry继承、测量重新进行且使用同binary，不复用旧IPC。其他固定几何最优重放不属于这次66项范围。两组reference各自校准，因此比较是新机制的整体在线策略效果，不是固定调度下仅隔离写回开销的实验。
+
+```bash
+cd /data1/GB/gem5-h2dv-lazy &&
+h2dv_out_root="/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-lazy-vs-eager-I5-core1-10m100m-$(date +%Y%m%d-%H%M%S)" &&
+for h2dv_mechanism in eager lazy; do
+  h2dv_options=()
+  if [ "$h2dv_mechanism" = lazy ]; then h2dv_options+=(--lazy-claim); fi
+  python3 util/prefetch_reproduction/plots/03_diagnostics/run_h2dv_ducb.py \
+    --reference-commands /data1/GB/gem5/results/prefetch_reproduction/06_running/e2dv-bitreverse-20261113-131144/commands.json \
+    --binary results/prefetch_reproduction/05_smoke_setup/h2dv-lazy-validated-20261118/binary/gem5.fast \
+    --workload all --pdip-measurement-core-only --online-only \
+    --base-pdip-registry /data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-pdip.json \
+    --selection-modes legacy --reward-mode ipc \
+    --step-accesses 50000 --switch-warmup-accesses 1000 \
+    --gamma 0.990 --exploration 0.010 --ipc-bandwidth-penalty 0.05 \
+    --warmup-insts 10000000 --measurement-insts 100000000 \
+    --jobs 32 --timeout 72000 "${h2dv_options[@]}" \
+    --out "$h2dv_out_root/$h2dv_mechanism" || break
+done
+```
+
+新runner明确选择隔离worktree的配置脚本，不会回落到reference argv里的原仓库配置脚本。当前分析器默认假定15点固定sweep，正式结果分析需按online-only的三臂范围读取并沿用单run独立验证，不要直接套用旧完整矩阵analyzer。正式性能结果仍待用户运行及完整22在线/22参考/22Base全部验收。
+<!-- h2dv-lazy-claim-20261118:end -->
+
 <!-- h2dv-mab-ranking-20261118:begin -->
 ## 2026-11-18：46组完整历史MAB统一固定归档选优排名
 

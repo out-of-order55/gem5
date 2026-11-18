@@ -177,8 +177,10 @@ class BaseSetAssoc : public BaseTags
             indexingPolicy->getPossibleEntries(key);
 
         entries.erase(std::remove_if(entries.begin(), entries.end(),
-            [](ReplaceableEntry *e) {
-                return static_cast<CacheBlk *>(e)->pdipMetadata;
+            [this](ReplaceableEntry *e) {
+                const auto *blk = static_cast<CacheBlk *>(e);
+                return blk->pdipMetadata ||
+                    (pdipAllocationBlocked && pdipAllocationBlocked(blk));
             }), entries.end());
 
         // Filter entries based on PartitionID

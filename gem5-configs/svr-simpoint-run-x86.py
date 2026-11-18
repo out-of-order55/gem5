@@ -51,6 +51,9 @@ if hierarchical_h2dv:
 
 if args.pdip_measurement_core_only and not args.pdip:
     raise ValueError("--pdip-measurement-core-only requires --pdip")
+if args.pdip_e2dv_lazy_claim and not (args.pdip and args.pdip_source_virtualization and
+        args.pdip_e2dv and args.pdip_e2dv_mapping == 'bit-reverse'):
+    raise ValueError("Lazy claim requires virtualized bit-reverse H2DV")
 
 if args.h2dv_ducb_only_db:
     if not online_h2dv:
@@ -297,6 +300,8 @@ def attach_h2dv_bandit(board):
 class OnlineGNRCacheHierarchy(GNRCacheHierarchy):
     def incorporate_cache(self, board):
         super().incorporate_cache(board)
+        if args.pdip_e2dv_lazy_claim:
+            self.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1].e2dv_lazy_claim = True
         if args.h2dv_fixed_l1_only:
             if (args.h2dv_fixed_sets is not None or args.h2dv_fixed_ways is not None or
                     online_h2dv or not args.pdip or

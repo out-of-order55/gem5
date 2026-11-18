@@ -161,6 +161,9 @@ class BaseTags : public ClockedObject
     } stats;
 
   public:
+    // Simulator callback for a geometry-derived allocation mask, not a
+    // second per-line ownership array. Ordinary tag hits remain permitted.
+    std::function<bool(const CacheBlk *)> pdipAllocationBlocked;
     PARAMS(BaseTags);
     BaseTags(const Params &p);
 

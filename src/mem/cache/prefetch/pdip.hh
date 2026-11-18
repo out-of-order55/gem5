@@ -732,6 +732,7 @@ class PriorityDirectedPrefetcher : public Base
     unsigned e2dvWays;
     const bool e2dvSharedTail;
     const bool e2dvBitReverse;
+    const bool e2dvLazyClaim;
     unsigned pendingE2dvSets;
     unsigned pendingE2dvWays;
     unsigned activeBackingSize = 0;

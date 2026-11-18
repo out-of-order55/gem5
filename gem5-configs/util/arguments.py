@@ -357,6 +357,8 @@ parser.add_argument("--pdip-e2dv-shared-tail", action="store_true",
                     help="Share incomplete E2DV Super-Lines across logical sets.")
 parser.add_argument("--pdip-e2dv-mapping", choices=["stride", "bit-reverse"],
                     default="stride", help="E2DV physical set placement.")
+parser.add_argument("--pdip-e2dv-lazy-claim", action="store_true",
+                    help="Preserve ordinary hits; claim backing lines on first metadata write, with timed type checks.")
 parser.add_argument("--pdip-e2dv-sets", type=int, default=256,
                     help="E2DV logical PDIP set count (must divide physical L2 sets).")
 parser.add_argument("--pdip-e2dv-ways", type=int, default=16,

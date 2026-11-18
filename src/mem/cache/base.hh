@@ -1200,7 +1200,8 @@ class BaseCache : public ClockedObject
     bool validPdipE2dvGeometry(unsigned sets, unsigned ways) const;
     void configurePdipMetadataRecord(bool raw_targets, bool e2dv = false,
         unsigned logical_sets = 0, unsigned logical_ways = 0,
-        bool shared_tail = false, bool bit_reverse = false);
+        bool shared_tail = false, bool bit_reverse = false,
+        bool lazy_claim = false);
     unsigned pdipMetadataRecordCapacity(unsigned bytes) const
     { if (metadataE2dv)
           return bytes / (pdipE2dvLineCount(metadataLogicalSets,
@@ -1241,6 +1242,7 @@ class BaseCache : public ClockedObject
         unsigned pendingReads = 0, pendingWrites = 0;
         bool evaluated = false;
         bool callbackSent = false;
+        bool retryEvaluation = false;
         PdipMetadataResult result;
     };
     std::deque<std::shared_ptr<MetadataTransaction>> metadataTransactions;
@@ -1255,6 +1257,8 @@ class BaseCache : public ClockedObject
     bool metadataE2dv = false;
     bool metadataSharedTail = false;
     bool metadataBitReverse = false;
+    bool metadataLazyClaim = false;
+    Tick metadataTagPortUntil = 0;
     unsigned metadataLogicalSets = 0;
     unsigned metadataLogicalWays = 0;
     unsigned metadataPhysicalSets = 0;
@@ -1268,6 +1272,7 @@ class BaseCache : public ClockedObject
     EventFunctionWrapper metadataEvent{
         [this] { servicePdipMetadata(); }, name() + ".pdipMetadata", false, 10};
     void servicePdipMetadata();
+    bool claimPdipMetadataLine(unsigned line);
     PdipMetadataResult evaluatePdipMetadata(MetadataTransaction &tx);
     unsigned pdipMetadataRecordOffset(unsigned slot) const;
     PdipMetadataRecord readPdipMetadataRecord(unsigned slot) const;
@@ -1282,6 +1287,10 @@ class BaseCache : public ClockedObject
         statistics::Scalar logicalRecordBits, serializedRecordBytes,
             capacityRecords;
         statistics::Scalar resizeWritebacks;
+        statistics::Scalar claimedBytes, retainedOrdinaryBytes;
+        statistics::Scalar typeChecks, unclaimedLineReads;
+        statistics::Scalar lazyClaims, lazyClaimWritebacks, lazyClaimWaits;
+        statistics::Scalar retainedOrdinaryHits;
     } metadataStats{this};
 
   public:

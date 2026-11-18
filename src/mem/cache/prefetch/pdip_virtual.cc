@@ -19,7 +19,8 @@ PriorityDirectedPrefetcher::startup()
         return;
     fatal_if(!fecCache, "Source-virtualized PDIP requires registered L2 backing cache");
     fecCache->configurePdipMetadataRecord(!sourceRelativeTargetEncoding,
-        e2dvEnabled, e2dvSets, e2dvWays, e2dvSharedTail, e2dvBitReverse);
+        e2dvEnabled, e2dvSets, e2dvWays, e2dvSharedTail, e2dvBitReverse,
+        e2dvLazyClaim);
     if (pgoEnabled) {
         fatal_if(fecCache->pdipMetadataWays() != 16 ||
                  (pgoSamples != 32 && pgoSamples != 64),

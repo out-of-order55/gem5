@@ -84,6 +84,7 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
       e2dvWays(p.e2dv_ways),
       e2dvSharedTail(p.e2dv_shared_tail),
       e2dvBitReverse(p.e2dv_mapping == "bit-reverse"),
+      e2dvLazyClaim(p.e2dv_lazy_claim),
       pendingE2dvSets(p.e2dv_sets),
       pendingE2dvWays(p.e2dv_ways),
       stats(this)
@@ -94,6 +95,8 @@ PriorityDirectedPrefetcher::PriorityDirectedPrefetcher(const Params &p)
              "E2DV bit-reverse mapping requires e2dv_enabled");
     fatal_if(e2dvSharedTail && !e2dvEnabled,
              "E2DV shared tail requires e2dv_enabled");
+    fatal_if(e2dvLazyClaim && (!e2dvBitReverse || !sourceVirtualization),
+             "Lazy metadata claim requires bit-reverse virtualized E2DV");
     fatal_if(pgoEnabled && (!sourceVirtualization ||
         !sharedBaseTargetEncoding || p.local_entries ||
         p.overflow_extra_entries || p.backing_size != 320 * 1024 || monitorOnly),
