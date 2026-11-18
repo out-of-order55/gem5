@@ -1,5 +1,46 @@
 # 当前实验结果整理
 
+<!-- h2dv-softreset-results-20261118:begin -->
+## 2026-11-18：I5软重置50/100完整数据独立验收，I7尚未生成
+
+类别03_diagnostics；原始结果和分析保留06_running，因为用户请求的四组矩阵尚未完成。I5-stable50为11/11，runner完成于2026-11-17 16:39:18 +08:00；I5-stable100的11/11原始点均有SimPoint结束标记、两段正确10M/100M统计和完整SQLite，最后产物更新于19:25:20 +08:00。后者runner状态停在9/11、Smallbank/Verilator缺少exit-status；保留原记录，通过独立状态机重放、ROI measured/excluded/tail闭合、SQLite integrity/foreign_key、core1-only配置、binary/config/stats哈希复核接受其数据。22/22独立验收通过，统计失败0；已有20个runner退出码均为0；目录内未发现重试记录，本次没有启动/重试实验。根目录对应runner/gem5残留进程0。I7-stable50/100目录都不存在，未启动的原因不能由现有产物确定，不给出44点矩阵整体结果。
+
+两组I5同binary d7c2ce7bc5149e24fbb6b71162b7f0a404b32061fe42fe84d004f14e8cb995e6，初始搜索和首轮稳定阶段对应窗口一致；100相对50的完整11点IPC GeoMean为+0.158%。下表是整段100M ROI IPC，包含初始搜索、切换和局部复测，排除全局10M预热。配置列为最终incumbent，ROI可在局部复测中结束，不能等同最后实际活动配置。
+
+| Workload | IPC50 | IPC100 | 100比50 | 最终incumbent50 | 最终incumbent100 | 切换50/100 | 完成复测50/100 |
+|---|---:|---:|---:|---|---|---:|---:|
+| noop | 0.509934 | 0.507192 | -0.538% | S128W12 | S128W12 | 38/24 | 6/3 |
+| sibench | 0.576452 | 0.576594 | +0.025% | S64W12 | S128W12 | 40/24 | 8/4 |
+| smallbank | 0.499022 | 0.505500 | +1.298% | S128W6 | S128W12 | 47/26 | 9/4 |
+| tatp | 0.565110 | 0.570348 | +0.927% | S64W12 | S256W6 | 51/27 | 9/4 |
+| tpcc2 | 0.914253 | 0.915038 | +0.086% | S512W18 | S512W18 | 19/15 | 1/0 |
+| twitter | 0.849444 | 0.849456 | +0.001% | S64W6 | S64W12 | 21/17 | 2/1 |
+| voter | 0.825533 | 0.825484 | -0.006% | S128W12 | S128W12 | 30/20 | 3/1 |
+| ycsb | 0.854305 | 0.856780 | +0.290% | S128W6 | S64W12 | 27/20 | 3/1 |
+| kafka | 0.763597 | 0.760190 | -0.446% | S256W12 | S512W12 | 15/12 | 1/0 |
+| tomcat | 0.798264 | 0.797531 | -0.092% | S256W12 | S256W12 | 14/9 | 1/0 |
+| verilator | 1.012639 | 1.014736 | +0.207% | S256W18 | S128W12 | 21/17 | 2/1 |
+| GeoMean | — | — | +0.158% | — | — | — | — |
+
+稳定阶段已形成，但选优仍不可靠：Noop初选S64W12，100组到第339窗口才改成S128W12；局部各候选只测一次，50组Smallbank在第79窗口S128W6得到IPC约0.5640，而第80窗口S512W6约0.5227，因此迁向小配置，未消除程序阶段和切换后状态差异。Tomcat校准IPC0.472646，ways阶段7/9窗口reward为+1，50组局部复测4/5窗口为+1，饱和令高IPC候选和带宽扣分难以区分；Kafka校准0.451688、ways末尾2窗口饱和，100组仅有100个稳定窗口，在ROI结束前未完成局部复测。100比50的Smallbank/TATP提升约1.298%/0.927%，不能全归因于直接切换耗时：已记录drain/warmup仅分别从0.302%/0.304% ROI周期降至0.166%/0.194%；还改变了驻留配置、程序阶段对应关系和后续表状态，尚无分离因果证据。
+
+默认归档Base PDIP的binary是c976f7c4…，与本次不同；CSV中相对它的百分比仅作逐workload跨binary描述性参考，不据此发布受控speedup或归一化GeoMean，也不把归档固定点当作本次同binary重放。两组同binary比较仍缺少外部workload文件内容哈希冻结和重复试验；细小差异不保证统计显著。按stage筛选IPC覆盖不同指令区间，不能直接计算稳定阶段的性能收益。
+
+证据：[验收JSON](06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/validation.json)、[逐workload全部指标](06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/per-workload.csv)、[100/50比较](06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/matched-100-vs-50.csv)、[阶段指标](06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/stage-metrics.csv)、[全部局部复测窗口](06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/local-refinement-windows.csv)、[性能/切换/复测PNG](06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/comparison.png)、[PDF](06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/comparison.pdf)、[逐workload配置轨迹PNG](06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/configuration-traces.png)、[PDF](06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/configuration-traces.pdf)。编译、完整离线运行、22点独立验收通过，两张PNG目视检查通过。
+
+复核、分析、CSV与绘图（在/data1/GB/gem5执行；仅离线读取，输出新目录）：
+
+```sh
+python3 -m py_compile util/prefetch_reproduction/plots/03_diagnostics/analyze_h2dv_softreset.py &&
+python3 util/prefetch_reproduction/plots/03_diagnostics/analyze_h2dv_softreset.py \
+  --experiment results/prefetch_reproduction/06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253 \
+  --base-registry results/prefetch_reproduction/01_baseline/registry/latest-pdip.json \
+  --out "results/prefetch_reproduction/06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-$(date +%Y%m%d-%H%M%S)"
+```
+
+正式启动命令已由原始每组manifest.launch_argv、commands.json保留，本次只分析，不重新启动。
+<!-- h2dv-softreset-results-20261118:end -->
+
 <!-- h2dv-workload-capacity-20261117:begin -->
 ## 2026-11-17：H2DV逐workload最优固定容量与性能图
 
