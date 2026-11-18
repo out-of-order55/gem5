@@ -456,6 +456,20 @@ def save_reference(ctx, a):
     (ctx['root'] / 'reference.json').write_text(json.dumps(reference, indent=2) + '\n')
 
 
+def initial_tasks(contexts, order='workload-major'):
+    queues = [(ctx, ctx['commands'] if ctx['baseline'] is None else [ctx['baseline']])
+              for ctx in contexts]
+    if order == 'round-robin':
+        for index in range(max((len(rows) for _, rows in queues), default=0)):
+            for ctx, rows in queues:
+                if index < len(rows):
+                    yield ctx, rows[index]
+    else:
+        for ctx, rows in queues:
+            for row in rows:
+                yield ctx, row
+
+
 def execute(contexts, a, status):
     # One shared executor bounds gem5 concurrency across every workload and arm.
     # A workload's online run is admitted only after its own reference passes.
@@ -465,11 +479,8 @@ def execute(contexts, a, status):
             ctx['states'][row['arm']] = 'submitted'
             future = pool.submit(run_one, (Path(row['run']), row['argv']), a.timeout)
             futures[future] = (ctx, row)
-        for ctx in contexts:
-            if ctx['baseline'] is None:
-                for row in ctx['commands']: submit(ctx, row)
-            else:
-                submit(ctx, ctx['baseline'])
+        for ctx, row in initial_tasks(contexts, getattr(a, 'scheduling_order', 'workload-major')):
+            submit(ctx, row)
         status()
         while futures:
             done, _ = wait(futures, return_when=FIRST_COMPLETED)
@@ -545,6 +556,11 @@ def main():
                    help='With --fixed-only and --base-pdip-registry, measure matched FDIP-only controls too')
     p.add_argument('--functional-checkpoint-root', type=Path,
                    help='With --fixed-only, enumerate native Java workload directories and start from functional checkpoints')
+    p.add_argument('--exclude-workloads', nargs='+', default=[],
+                   help='Workload names to omit from --workload all')
+    p.add_argument('--scheduling-order', choices=['workload-major', 'round-robin'],
+                   default='workload-major',
+                   help='Submit all configurations per workload, or one configuration across all workloads before the next')
     p.add_argument('--selection-modes', nargs='+', choices=['legacy', 'retest', 'nearby', 'combined'],
                    default=['legacy'], help='Cross each online policy with these controller modes')
     p.add_argument('--retest-interval', type=int, default=4,
@@ -636,6 +652,12 @@ def main():
         except (OSError, ValueError, KeyError) as error:
             p.error(str(error))
     names = sorted(candidates) if a.workload == 'all' else [a.workload]
+    if a.exclude_workloads:
+        if a.workload != 'all' or set(a.exclude_workloads) - set(candidates):
+            p.error('--exclude-workloads requires --workload all and known workload names')
+        names = [name for name in names if name not in a.exclude_workloads]
+        if functional_inputs is not None:
+            functional_inputs = {name: functional_inputs[name] for name in names}
     if not names or any(name not in candidates for name in names):
         p.error('workload absent from reference commands')
     for name in names:
@@ -674,7 +696,8 @@ def main():
     (root / 'binary').mkdir()
     binary = root / 'binary/gem5.fast'
     shutil.copy2(a.binary, binary)
-    common = dict(binary_sha256=digest(binary), source_commit=__import__('subprocess').check_output(
+    common = dict(scheduling_order=a.scheduling_order, excluded_workloads=a.exclude_workloads,
+        binary_sha256=digest(binary), source_commit=__import__('subprocess').check_output(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
     if functional_inputs is not None:
         common.update(checkpoint_kind='functional',

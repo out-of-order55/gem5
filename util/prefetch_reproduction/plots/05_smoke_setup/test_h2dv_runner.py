@@ -18,6 +18,20 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_round_robin_interleaves_unequal_workload_queues(self):
+        contexts = [dict(name=name, baseline=None,
+                        commands=[dict(arm=arm) for arm in arms])
+                    for name, arms in [('a', ['x', 'y', 'z']),
+                                       ('b', ['x']), ('c', ['x', 'y'])]]
+        actual = [(ctx['name'], row['arm'])
+                  for ctx, row in runner.initial_tasks(contexts, 'round-robin')]
+        self.assertEqual(actual, [('a', 'x'), ('b', 'x'), ('c', 'x'),
+                                  ('a', 'y'), ('c', 'y'), ('a', 'z')])
+        contexts[0]['baseline'] = contexts[0]['commands'][0]
+        actual = [(ctx['name'], row['arm'])
+                  for ctx, row in runner.initial_tasks(contexts, 'round-robin')]
+        self.assertEqual(actual, [('a', 'x'), ('b', 'x'), ('c', 'x'), ('c', 'y')])
+
     def test_functional_scope_and_matched_fdip_pdip_matrix(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
