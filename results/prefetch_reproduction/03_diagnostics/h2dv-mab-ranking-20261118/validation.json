@@ -1,0 +1,2175 @@
+{
+  "passed": true,
+  "checked_at": "2026-11-18T13:23:52.079620+08:00",
+  "profiles": 46,
+  "profile_workloads": 506,
+  "top_raw_checks": [
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-noop/online-I4/benchbase-noop/simpoint-0",
+      "stats_sha256": "948b79b3f2c3e79cbabda6c2c82a834cd57ddbbdd24b4b294d3fd7cf70fce432",
+      "config_sha256": "fb02751a7131ae09c5830432ed8c12b7f44b1e61cffb9b99e7831ee55cf99a31"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-sibench/online-I4/benchbase-sibench/simpoint-0",
+      "stats_sha256": "4e1d57731a57289b34739667f152c546c15fdfb750b87f67c39f3a603dcf8f87",
+      "config_sha256": "40b4122445909df8e32b86f960e469c043cbf19c9f8b3f68325520a443036890"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-smallbank/online-I4/benchbase-smallbank/simpoint-1",
+      "stats_sha256": "e9ef11345fb50915413840f6c797dea467b5bbbc1222e70695f8f18230e2fb1f",
+      "config_sha256": "352807c3f6a52b9f2e66e6f2c6d94c9507490ba3fc0cdda1b44d7cb28ec1c4c2"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-tatp/online-I4/benchbase-tatp/simpoint-0",
+      "stats_sha256": "dac5d8eb64a0a00a1fe87636e01ac59e02a6c18a513e7a086f024f3b1f2796fb",
+      "config_sha256": "8fe453b93bba19fc85bf4187ddcc4bfec5807c6c900367aedf510f27ebdcc828"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-tpcc2.no_security_features/online-I4/benchbase-tpcc2.no_security_features/simpoint-2",
+      "stats_sha256": "94b7b49083bb33175437a39386dab36894ad519f8a658fc913431190a91a982e",
+      "config_sha256": "b1dd751ed6f7ec2e981c16f978fd9c12bec90921627795b068f79e75ab371991"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-twitter/online-I4/benchbase-twitter/simpoint-3",
+      "stats_sha256": "04522e6b8060a0ac03a6f8f767598b58c96c84363b2f83c0b893714fd3b9e932",
+      "config_sha256": "86e6927bfd7bd289db23a34c3d744e097e52eca5bbd48f6e49663677cd1a2721"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-voter/online-I4/benchbase-voter/simpoint-3",
+      "stats_sha256": "55d0653669af186f73f51c20c99459f455944bcc32faf30e418c569255cd2998",
+      "config_sha256": "d4f7c3bd5c102553328530cff6ae5a1ba503b3b3e9ffff083189b31e1c3cd617"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-ycsb/online-I4/benchbase-ycsb/simpoint-3",
+      "stats_sha256": "9ac739cba31314666ac743846a4000771001ead6a5b5125a9db5aab6fc6ba70b",
+      "config_sha256": "777f7a52d60aec87225ca3d3416199cdc3820d354b76c90f9fa378b1972c783e"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/kafka.final/online-I4/kafka.final/simpoint-2",
+      "stats_sha256": "6fecd9c4bf31c14aa8397ac8fec4ac4a90b66c8fe06a2409d55619c50eed3adf",
+      "config_sha256": "7da138b5e1959e634e3c0c1809a0a75c81f38f4c18e62bf4cff2d5701500d322"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/tomcat.dacapo-new/online-I4/tomcat.dacapo-new/simpoint-1",
+      "stats_sha256": "27251d096b6349079e8d4672f6c8617a9fde59f58c015cc2270cef9968313a11",
+      "config_sha256": "736e21e842557e5ad380366b80292c4571a6f3b04e085cf4a6ea6caa4e95b09c"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/verilator/online-I4/verilator/simpoint-0",
+      "stats_sha256": "a44168e409cfdbc5c4e67b71e6a24299f71c09033147976d8df9e70306dcfcbb",
+      "config_sha256": "a56fb31c73e753c1ed12b522b4da45ef87d6d1bfef5064f70119c77ccd4c76a6"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-noop/online-I5/benchbase-noop/simpoint-0",
+      "stats_sha256": "eeb01772795c10ec3f2d101566c353609ded7bc4989b2dc6780fca5818775363",
+      "config_sha256": "17fa810121421ef0a54d55967855d6298be2c90edb79323c4b7e886b1117a182"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-sibench/online-I5/benchbase-sibench/simpoint-0",
+      "stats_sha256": "b72d63023bc9425763f06bcd75e4f9e86e1be28071660e93b3b27b048a5bb271",
+      "config_sha256": "7cfa0a771f0ec9f4ac0d0e855e473a08ad9f8c77f3cc58432a470656dbb26e27"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-smallbank/online-I5/benchbase-smallbank/simpoint-1",
+      "stats_sha256": "d183307d568a339944b980d4274e8a1bb5c9bdef3b6f9f7de3705041e65f3128",
+      "config_sha256": "7e1467c90cce51fefc4d6a1ecb36c46efc43b2fb3d7520a79300b7eb653730b7"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-tatp/online-I5/benchbase-tatp/simpoint-0",
+      "stats_sha256": "ff231e964fdadb47932378a0d50576e56aaedba6a94ee95e902d605641cd3246",
+      "config_sha256": "312d3db75b254e5f079a07165c402dcaa74683b41617daeb89b8af814e3dc7ce"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-tpcc2.no_security_features/online-I5/benchbase-tpcc2.no_security_features/simpoint-2",
+      "stats_sha256": "9b61ccdcb04ca49d9b7c4cfc1b46dc98f5bfa5135f67c8f01dadb046e6d6f880",
+      "config_sha256": "f16f9daa5824d8baa4916dcc4a3265870e76a41548057b7265700e205150f6a3"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-twitter/online-I5/benchbase-twitter/simpoint-3",
+      "stats_sha256": "0b830744b0dbd401949eaa5729a8044cab4754a7e6231035a17d17a545d6a8a1",
+      "config_sha256": "a845ca1c8801e282004a28cb2d86dac9dcc99dde0278e9273a1a3447be7bdf16"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-voter/online-I5/benchbase-voter/simpoint-3",
+      "stats_sha256": "1a52177b27e4f0bbc2a402b0aa33f1d25603b60e6cb0de88d8540625c1b2b9a1",
+      "config_sha256": "573a782b7e6045cedcd90b1723f65d3e0bbb39218c9863c17940dd0989b05fef"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-ycsb/online-I5/benchbase-ycsb/simpoint-3",
+      "stats_sha256": "3998740f7088ee16c69805de2c96718753a6d59bef6a1364cf1b05da15572912",
+      "config_sha256": "11745103664d2d527c3ce8dadf8dc53fd7995368191ebcfb4da4f846abbc8a33"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/kafka.final/online-I5/kafka.final/simpoint-2",
+      "stats_sha256": "1ccbd1ffe6aa5ab0caf73fd2f6e6036913b403df2101170003b246feb0ac7ba0",
+      "config_sha256": "eda67f4b3503683db5aa11389ff6a28f1d4729079b749a5d2754bc8ba083bb01"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/tomcat.dacapo-new/online-I5/tomcat.dacapo-new/simpoint-1",
+      "stats_sha256": "9eed28db6c809663b4e71efbffded6f33d6dd40ffb96c24003f737e58e142867",
+      "config_sha256": "675f8e1380b61c3b54c13a7ddf36681a84df3a642e859593c540b19d52057119"
+    },
+    {
+      "profile": "online-I5",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/verilator/online-I5/verilator/simpoint-0",
+      "stats_sha256": "95dee9c36ba2797e4d26777dfd2101a48505424fac30fe65bc5e5482a6f67472",
+      "config_sha256": "bd21226d6df3118aab10362def653aa035962e7b6907498d20988300a087127d"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-noop/online-I7/benchbase-noop/simpoint-0",
+      "stats_sha256": "d520df9f8f085e6a658b3aa63252b33eb05cdb46c3627dce602854ac72050e77",
+      "config_sha256": "318305f3b9dd56e093aa83eb29c431792271f01c5d86e2bc9a8116f889346bf5"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-sibench/online-I7/benchbase-sibench/simpoint-0",
+      "stats_sha256": "e6a8d1c8ac820db9c54d678969e2324ea8fa11df5a79a0a3fa2ea1af1abe7a19",
+      "config_sha256": "62a94d34a7519a3d1a892e02cb492a31d338201cd24dd3ddfc645fbb74fdbfd9"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-smallbank/online-I7/benchbase-smallbank/simpoint-1",
+      "stats_sha256": "1c640f029c71a3ee222a44db769881d9cbd2176623d5a51b4ae70fa6aa9a8199",
+      "config_sha256": "a3ff050052338040dfed74c46609ad5f624fa981982d1a78143b41559b555e24"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-tatp/online-I7/benchbase-tatp/simpoint-0",
+      "stats_sha256": "50d0c2f09beb51611e8d467459ffc9889818675372628f7c0e811c61aafa55a1",
+      "config_sha256": "5e7229ee469863b1bc70e1137ff3f046fffd41135e7cdfe16111a1611d53cd44"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-tpcc2.no_security_features/online-I7/benchbase-tpcc2.no_security_features/simpoint-2",
+      "stats_sha256": "46301172cfa43371a6a1ed63ba7c4dae988edb85f72e59174aca2e685d3f06c4",
+      "config_sha256": "0554dc3f97681f0eff8a886b24142fc29da016a6be46d8d7b7604b89834da0d1"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-twitter/online-I7/benchbase-twitter/simpoint-3",
+      "stats_sha256": "ecc11eba046a7d39ae1beff36e01cbb30aad08dd2857c4fe6aad86daafaaf8f5",
+      "config_sha256": "7246a203c31017d2e12df0b96674129a6acafaa491e87b0127a5625745e4c16c"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-voter/online-I7/benchbase-voter/simpoint-3",
+      "stats_sha256": "e751de8edaf6202f3514a45546f0c304b853e0781b05cfd39d3b31e352343c83",
+      "config_sha256": "da4b90b0d51cca1059a4657aed4286e85d6fd97bfbf2fb772921f92b4f0cb1c6"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/benchbase-ycsb/online-I7/benchbase-ycsb/simpoint-3",
+      "stats_sha256": "fc45c091b398ff639eef554cf1d4d350de0688b54e36ae0e3dff5accf2368cb7",
+      "config_sha256": "b9d4c5fcf6cea06803654938230b1280b7b0e78afb7de9c7656c233075db4b53"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/kafka.final/online-I7/kafka.final/simpoint-2",
+      "stats_sha256": "b5fd5d9a62114aac2de467ff8240006dddd1f05646f990cb43f5ce34cc1cacd6",
+      "config_sha256": "ed4dc85d9d7460ccf10166b2bfc190302149cce3935841a66ec5610660bb38da"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/tomcat.dacapo-new/online-I7/tomcat.dacapo-new/simpoint-1",
+      "stats_sha256": "16cc35b0d0353f1320d211cde5f8f00384d860d5bf86dacd5d8b49b58eade18c",
+      "config_sha256": "654b8d743f0fa77aeeee3eea2f8c1e7b55972d9874fe0e3e952ecd299383f5db"
+    },
+    {
+      "profile": "online-I7",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/verilator/online-I7/verilator/simpoint-0",
+      "stats_sha256": "066605617bea48d87d8eacd5f1a59e23492943dbf798d9a18bc57e0a662c8dbc",
+      "config_sha256": "515fdd72d2a55baddc95011e05660f882e3ae6b22f94069b067b4daa8ff82996"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/benchbase-noop/online-I4/benchbase-noop/simpoint-0",
+      "stats_sha256": "7629c67a3780be8bb2119b71d75ef09573da4bd0b9b564fceb109c8e5c33e848",
+      "config_sha256": "71af428a948bd1fb04a0acd045f1af39ba62d2c05bd171fd78a5d256c7d654af"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/benchbase-sibench/online-I4/benchbase-sibench/simpoint-0",
+      "stats_sha256": "c259c360ba0c9758c738eeed716659008c3440927408dacf6f42f947e0d4a14f",
+      "config_sha256": "7bfdfe8e5c67a05ab848dec5671a050c50a7f4be434f546231643fbc77fb90de"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/benchbase-smallbank/online-I4/benchbase-smallbank/simpoint-1",
+      "stats_sha256": "ebf79daa992bba674fecc58e0e286216c92dabbebc8592125d3e95dfd9c07431",
+      "config_sha256": "a3a3587a186ca30f816933a79d52c2f4b6c38404d14e33942f8e442f46296230"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/benchbase-tatp/online-I4/benchbase-tatp/simpoint-0",
+      "stats_sha256": "f7519348d8e6a7b618ac9468667b8a168ce37d3dd7d83b63880d90f93b18684d",
+      "config_sha256": "5bb2fff17e07079da63dab1e9db7c0c0efd7d62e7e979b7895832659e2509b68"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/benchbase-tpcc2.no_security_features/online-I4/benchbase-tpcc2.no_security_features/simpoint-2",
+      "stats_sha256": "6374601bb7bbab3c8897c1063e1a1d9810d0f95ba3548d9af77624305872c917",
+      "config_sha256": "cd01bb45f2543ce7a925021c563fc4507f4d98f0a481472da0008e82d7f65412"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/benchbase-twitter/online-I4/benchbase-twitter/simpoint-3",
+      "stats_sha256": "db9b26d2da8922edab0b8621593e42d15f0fd791100e855622ef647e0a621d63",
+      "config_sha256": "73720b7e044261db597448ab85cf55026921ea7d7e9a47e7f6e01e1db9e511e9"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/benchbase-voter/online-I4/benchbase-voter/simpoint-3",
+      "stats_sha256": "b384b358e06d69e7a97fda965420eda2e28e7dd4ac31b9b87acfe6cf878600c0",
+      "config_sha256": "937011eca486bb7342ceb444604d1b190dd5c42c9cbf85a4af7ed469cfc96776"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/benchbase-ycsb/online-I4/benchbase-ycsb/simpoint-3",
+      "stats_sha256": "f25abda1399e0a76558785d28d45c2446e0ad4c534bc39943693d7a2ba8f6ef0",
+      "config_sha256": "82edb5726700dad0e2c6c3dc5132d4a0358b1f83ad12bcf6cd34f6ccd26a65cf"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/kafka.final/online-I4/kafka.final/simpoint-2",
+      "stats_sha256": "90b9ea4e256b7c083fb6ef3dff2d357cab98d64a93bcf0cfc549703227cb348c",
+      "config_sha256": "abc8cfc8b3e88f6893f90ad51f78b4f4f87ac5aacd127b6569490b05b59cce8a"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/tomcat.dacapo-new/online-I4/tomcat.dacapo-new/simpoint-1",
+      "stats_sha256": "c4aed1f0c9bf38c347b297f488be8518893bce3d63b865d3354040039812fd68",
+      "config_sha256": "e248cc50600591a762d4df3824ff82664a3c0d6f9a7abdfac45024317cd6c518"
+    },
+    {
+      "profile": "online-I4",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/verilator/online-I4/verilator/simpoint-0",
+      "stats_sha256": "33fe438adc4640a7d0449ff758cc9a23a7474f56dfeb526b40fd6de5ef94b091",
+      "config_sha256": "d2d00c9248c8fc2133db50f81494a33c42ccdfd311e1a58fc12125a332336b78"
+    }
+  ],
+  "accepted_evidence": [
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/benchbase-noop/acceptance.json",
+      "sha256": "d233c16023317af60c6af712fdaa311a3bee082a9ff816cd7b81a3fe9ff99101"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/benchbase-sibench/acceptance.json",
+      "sha256": "56c148863634b160a7c159dddd0bf000592a97d66a1e44cf286f05baee4083ea"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/benchbase-smallbank/acceptance.json",
+      "sha256": "6f7bb0d4d75f628e69c2fe577a8d5a7cbc219c5d432a71d869c46173c079ab07"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/benchbase-tatp/acceptance.json",
+      "sha256": "df88cd67f6b0660d3b45c7363ad8c8da48f4d3fe74823dbe6867b61c2b35da1b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "9cee33b1aef1d52685c5a190646a480540f7870e4ad6fa46be87995b73b93584"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/benchbase-twitter/acceptance.json",
+      "sha256": "6b980bc771649a0b9f5c534dcd799d68cf8ee5228db14e50e4b28e5c45e8f6ab"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/benchbase-voter/acceptance.json",
+      "sha256": "d3fc6463187cbe72e4fa048bd0e69e5c1656beebb2a2c48529df7ec5d87d0831"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/benchbase-ycsb/acceptance.json",
+      "sha256": "cf48b006dd166ef2a3bea047c2be86b453b8acda5d8a8de43c9c728c0ecfcb4d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/kafka.final/acceptance.json",
+      "sha256": "4861479fae03f7ffbd02599fba78f55536caa62e5a3e377a3936e70344356963"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/tomcat.dacapo-new/acceptance.json",
+      "sha256": "987c6332e9c31f27bbb302551c3fb98202a4b63cc51934f57792d71b1b3366c7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ducb-all-nobw-10m100m-20261113-225454/analysis/verilator/acceptance.json",
+      "sha256": "90906bf547c7f8056ad13f14ca683c0181f76c68ee0daa73bb3e9a65608443ad"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/benchbase-noop/acceptance.json",
+      "sha256": "22997ffafdb820553ba14c6bec5128145e6e0c984b2506c46c8779eddf12ed31"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/benchbase-sibench/acceptance.json",
+      "sha256": "cc3ffe56465a759fda1b8b47e871608d9b97f84c62a220811d70a8076cfcd997"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/benchbase-smallbank/acceptance.json",
+      "sha256": "d9644847e8aeee514d77d8b960f5d6381c05da05214f54f4d86d5c1ed9b9ce1f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/benchbase-tatp/acceptance.json",
+      "sha256": "6c315f9c5ac2da7d5a178ea90e9a84bac8f67fa992d3a57fee537b85a1b426f9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "3bcb2740f8e279f1a660167ff152cd27db1d0eb1eb45dc7b7f3eab8f420e3a00"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/benchbase-twitter/acceptance.json",
+      "sha256": "283f5a48ba3d21b85bf5044f0aeeaa7a423141fb35ccfa5dd6f2e3eb21acaeca"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/benchbase-voter/acceptance.json",
+      "sha256": "3a66af3b19e0193ecf39ff23a2f6a3d5babe67e4b578162fdd91f304854136ff"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/benchbase-ycsb/acceptance.json",
+      "sha256": "f7a896d37e2cf8181800eb17cd4da7e80a2c993d1cc96b678eda5828eb794c1b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/kafka.final/acceptance.json",
+      "sha256": "dd07c74337069f2da264916c4de06ecf0b4e903fa232f321e99fcc14bb184574"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/tomcat.dacapo-new/acceptance.json",
+      "sha256": "088793dfc3c73e6cc8122980fb0e43ca79b40f47378e41ad146eda9febb13d13"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-retest/verilator/acceptance.json",
+      "sha256": "4f74a58ad37698bc5d5b7b4cd92bdf85957eb34c391b4f952e8a3dd3fe9b72fe"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/benchbase-noop/acceptance.json",
+      "sha256": "dc93a3a6b38b2a0436b89142137d2742dca2c0fd2c8a92f8889b4856e1ab28c9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/benchbase-sibench/acceptance.json",
+      "sha256": "cb28f720c3a82eee00bbf37878937b9a6875dbf369b6cc9704c51a25010ae91c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/benchbase-smallbank/acceptance.json",
+      "sha256": "8c925f8b01fe584e875c66ef1ca2e4102c638180329ae0e6c95161e64bdd470a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/benchbase-tatp/acceptance.json",
+      "sha256": "a8b4543b9ec2cfde8fa78813744378ffd974a18c8dd3b0c5c9e0341f5ca64719"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "7eb2884e4a8550bb97f45f817397defd25f72dc547d3cbd7cac0c07a7a4ce219"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/benchbase-twitter/acceptance.json",
+      "sha256": "8329a9aea6982b88bd35e010ba0353e1b2f78d2027685987acaac1c0851c20db"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/benchbase-voter/acceptance.json",
+      "sha256": "3d68dc04eec581bb290d9739c7016de67895a7f5d12064bf5e96421116e63fd7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/benchbase-ycsb/acceptance.json",
+      "sha256": "5364004ea763c8e10b57d49cce8db54818f38886decd63b91c03b784228f9a85"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/kafka.final/acceptance.json",
+      "sha256": "e54dea38da1dfa6c87fa61bb7891a71a9447e96e35a89899252b9d5596723a93"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/tomcat.dacapo-new/acceptance.json",
+      "sha256": "2dbdb15150e1621baa43c8ddaa1f048ff5f00fc2de824c82eaa9e22abeed55c4"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-nearby/verilator/acceptance.json",
+      "sha256": "b0caa449d1fc09769145a97f1f5f9f2ff1dd57e4b0e89cf6ed42b18973d09fad"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/benchbase-noop/acceptance.json",
+      "sha256": "554836e204660f2fd1202979e8bf351494c65b0686be63ec2da2ff5c5814daee"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/benchbase-sibench/acceptance.json",
+      "sha256": "47e103a9d287dd6e1df4811ff1c56d703cd0d7de6897b4c208460fd5fdf1b9e6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/benchbase-smallbank/acceptance.json",
+      "sha256": "0f954ea470db30760dd19049e27b9b4e5850ae57cf9a20382d3796c334eb8399"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/benchbase-tatp/acceptance.json",
+      "sha256": "554015e907949c6075d594cc58b9a7075c7b72987585612ebd04fe78ae92540b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "c482ab743d7ef8bedc5612f756cbdae5aaea206d939e21ed65427f18e8a24160"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/benchbase-twitter/acceptance.json",
+      "sha256": "195becaf355a6e502b5d0b1e8ea7fc3604ce17b6913c0cbfe8d6be309c1d0507"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/benchbase-voter/acceptance.json",
+      "sha256": "9088be919dd25a9b2165cd07be18d8b776ce42cdeb4823cae6fbd8f702a1b8d6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/benchbase-ycsb/acceptance.json",
+      "sha256": "661f797ab128ac6f0c7eb141dbfd3a8b96361cdfc2d227fecd7afd7c9a4ac788"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/kafka.final/acceptance.json",
+      "sha256": "eb1a4ca61773b68294f37eb8acfef1f4c35578a2b2f07e3e2efcfd5ebb989b7c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/tomcat.dacapo-new/acceptance.json",
+      "sha256": "47e20c8100495e835937ae164319da722d296f8781a3dcab012677c722e64e4b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I4-combined/verilator/acceptance.json",
+      "sha256": "e79eaccdc2b9660131987da932e7f14e24a3f417d1c49370d6600a9b1902ea6b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/benchbase-noop/acceptance.json",
+      "sha256": "068115b9393df43ccf06b022c0973051d04d5b9d6d80b4a1896e9a54729514f1"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/benchbase-sibench/acceptance.json",
+      "sha256": "2241e4bcff6067fce464d4ae921317a8ac2ae4b00b8af27e050b271927700ed9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/benchbase-smallbank/acceptance.json",
+      "sha256": "c42a4093e3632a3d2db73be7f5f04f701b53bac8fdb243c10cda9159cad761e8"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/benchbase-tatp/acceptance.json",
+      "sha256": "e496c4f253909d09ea8100993b8835772122ab180c2e951f095c35b267e842f9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "b749a51c1cf9e5bb5fcf0ce218583dd33a1efab8238898576804f993ec36a7a1"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/benchbase-twitter/acceptance.json",
+      "sha256": "a3ccbe7a0b956abd4eecab50dfcf2c8faff69e8497240ab1f170f9081b4a7daa"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/benchbase-voter/acceptance.json",
+      "sha256": "f9ef35e42c733f7f4c44bf5c7de6b533ce55fa99c16a002e78267411fe9f4197"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/benchbase-ycsb/acceptance.json",
+      "sha256": "defcf21c7116283966d922417ca3c8cab03755c4897ff8bd4a43406f87904196"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/kafka.final/acceptance.json",
+      "sha256": "4d8724cd4ff17a25a87d40cdf021a2c03c1d471ceb6fcd94073646906fe4d4eb"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/tomcat.dacapo-new/acceptance.json",
+      "sha256": "a423fc47a65d470c0e0b3b090fab628a8c783db9c21ead606e76ac9cfc741aa9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-retest/verilator/acceptance.json",
+      "sha256": "fca348466f293e86eea95ab83a3802bd7cf3a7a00e4deb4fe3033cf7dda7a986"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/benchbase-noop/acceptance.json",
+      "sha256": "72401fa744c6072ed399128680ddb546fbcf7a87c9abbef7ef557e01a629649d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/benchbase-sibench/acceptance.json",
+      "sha256": "bb3f35dbe6e20afedda9252d36b6785870dca6c80548bb62906a0cc4d1c4526a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/benchbase-smallbank/acceptance.json",
+      "sha256": "7e9bf83eb02a6a66343d50d24321d90a2b79a96a6f85067890fa49f03fd48382"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/benchbase-tatp/acceptance.json",
+      "sha256": "2afb9f9566694011ea5667c4bc0de75c9a02927230a428a257dd2248d376adc0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "6f4d368164043acfab4e3815f6e8ba9440e7785e81f9fa457d2abb00aca862f2"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/benchbase-twitter/acceptance.json",
+      "sha256": "726c9b23062a8b7f30bbaf73b1032f8fee0bc60344a94c78d6d63e22934416fe"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/benchbase-voter/acceptance.json",
+      "sha256": "32c17d8c8929e36dcf77b43345cc4d5e07b13e8aca32bca266c91e05ef80044f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/benchbase-ycsb/acceptance.json",
+      "sha256": "d9d4aaa5c8199dcc07e49483eb5d8b529f06f490471c5e89785507aa20e75f20"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/kafka.final/acceptance.json",
+      "sha256": "f97a50acae4315df0cfa69ee0f21b2990f39d75c9639b7d3d79cbf200948ea96"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/tomcat.dacapo-new/acceptance.json",
+      "sha256": "8820998aef50b84556e6ee5588881be66c23bdf9c8c036c9de8f3ac72e0829f4"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-nearby/verilator/acceptance.json",
+      "sha256": "f5b9cef61b66c6762811391f743200a667ba3f51526a5dfb5691ca745aca0a14"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/benchbase-noop/acceptance.json",
+      "sha256": "31de8578ce212a159c5cc28dd0558986c8deb5010d285dd038a60635fc7dfb78"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/benchbase-sibench/acceptance.json",
+      "sha256": "28c941605aa5f952fda7f54f8e90603c1570f0102cb55cfd96a06d516937a705"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/benchbase-smallbank/acceptance.json",
+      "sha256": "413cfd0714716839b32201e79a973a657caa2a0adbb7fa66ef263ac78bff000e"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/benchbase-tatp/acceptance.json",
+      "sha256": "d34756c627f0dc694861003eb596cf270a604ded60575f028d9cf0e2f6de0d0b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "a7127bfaccddcd46ddf62d12afd9dc2515d12d238d4d53e4cdfb65e4ff2e18db"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/benchbase-twitter/acceptance.json",
+      "sha256": "3aaa1d43e57b0e09fd7e2b14500f11ab18471809b2c877b4adebc4be5909009f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/benchbase-voter/acceptance.json",
+      "sha256": "96a39957e66eac4040db19e26db6dc135bc984101c08c01cae73298ff1cf7b33"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/benchbase-ycsb/acceptance.json",
+      "sha256": "8ec39def42f3fe508ca9cf7b38fd158e49dd8fe09128f8c767cdcfa292d4ad0c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/kafka.final/acceptance.json",
+      "sha256": "07594edc18224a2aef00e1aa3daf3e552d69f77c30b109c5215ccd228ae01444"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/tomcat.dacapo-new/acceptance.json",
+      "sha256": "c864a1e54db0e0580bd88e025f2370888ab023ade888e93d9ec3cf4754c3f97c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-15arm-10m100m-20261116-191015/analysis/online-I5-combined/verilator/acceptance.json",
+      "sha256": "cee55e44700f7dd1ee5172e0587505b9f5f47a936639b5fcaecf4d57ae814d77"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/benchbase-noop/acceptance.json",
+      "sha256": "d169eb059a3a4da58d3fe64968c7b5c11e9804d940777a2a0ab3b8fac1abcfb6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/benchbase-sibench/acceptance.json",
+      "sha256": "5e2a84aea8dea1603a24fdec96efc2bc8bcbae33e1c7de153f4ebfcf960b3b20"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/benchbase-smallbank/acceptance.json",
+      "sha256": "e7d0a9722e69c4878417d1efc26364f3b70277bb9ea4830cbbb4d8c1e0e552b1"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/benchbase-tatp/acceptance.json",
+      "sha256": "9c29374258913e96529b93573057b805f1de78ee42c6b6d66ae08e8387847d73"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "e82650129ba854c539a3135393195351bca99ed3ed2d7d0c9f99458f2a167fce"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/benchbase-twitter/acceptance.json",
+      "sha256": "f5905a40e98f3ae0fc5d7d27381659731ac850feeea4ed278194a7859ac6733b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/benchbase-voter/acceptance.json",
+      "sha256": "3b93af8261470e95ba5ef7206bf5fd311496d44858d070269e9a75dfb92a94b4"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/benchbase-ycsb/acceptance.json",
+      "sha256": "7d10082f41dd1e42dfe7270a3f84814ad0e2b8d21c84ad6c39d0250973ef7099"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/kafka.final/acceptance.json",
+      "sha256": "1180db2f5a69117a4e24f13ade53cadbc8e0433379c2ecf7623ee6b039521286"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/tomcat.dacapo-new/acceptance.json",
+      "sha256": "ee95c62ebefa93b400e7f95b3b16c9f2c6aaffde88d2ee494090b0d9fdd77798"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-retest/verilator/acceptance.json",
+      "sha256": "6c321ba94ebda542b82b78b0456eb564b5f4a02dec42c5d3cf033c7eec60a71d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/benchbase-noop/acceptance.json",
+      "sha256": "8020b5256360474a1eec31c5c0bbae9fe0b6a30a1f8a297d9ed894c06e64f1f5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/benchbase-sibench/acceptance.json",
+      "sha256": "a737f287a6a5d3c09901ee9c5c2cb3cea72d234c7b728929cf1ca99603585a14"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/benchbase-smallbank/acceptance.json",
+      "sha256": "220659f24c7724ee53393290121c9aa2bbc04f1404d35492000e906df8255227"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/benchbase-tatp/acceptance.json",
+      "sha256": "35fca051b7fb217987508192226f8698fda8f2db5597c51b37b5a76c7df882fd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "755318d4d273c74db9ea4bdabba67c563e66858b7db88c4e7ad88e6ef45e3177"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/benchbase-twitter/acceptance.json",
+      "sha256": "631213ceeb76f194a3b85657a6eae95db54009daee96823d1115024190cdcb47"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/benchbase-voter/acceptance.json",
+      "sha256": "dbfd368212ad6c5c38626af5af6b9d64da788a560c6150ad72b566ea21d25e12"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/benchbase-ycsb/acceptance.json",
+      "sha256": "1b1fa91738ab878de322bf0c3b64ef5cfcf21d7c744550c90f619cf81034a695"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/kafka.final/acceptance.json",
+      "sha256": "f384ae2c98c13186f861d857788f9b9ae5a1107ee197854dcc5894cf4f9ea9dd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/tomcat.dacapo-new/acceptance.json",
+      "sha256": "8d63e400dc95364dec34fb640e4115e7b1d6fefd13fda94bce43a100c9d3dc21"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-nearby/verilator/acceptance.json",
+      "sha256": "6b80908405c50705c9eac8d9c17d197c8a592b31dd58869ce4f6e2d372507e68"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/benchbase-noop/acceptance.json",
+      "sha256": "c190c53c525e26ca7c2a07eb15cdfd328475dbb97ee8b83e1cf828dec262f9f1"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/benchbase-sibench/acceptance.json",
+      "sha256": "7de6df37dc7622a03a94ca782897a8632a633fdbbd54444b534c4a8080996929"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/benchbase-smallbank/acceptance.json",
+      "sha256": "202a298fa0bc8159803b73e38f2fd6be7e48ad8b8207183b7f1a8384ae079ae6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/benchbase-tatp/acceptance.json",
+      "sha256": "c6d06fe0fbc4f198a476d578cac356efa4cc52f54cb87888402b1f112f18d7e0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "d24365ea5af83d6e6a81a0652384964cc507ae6d78fef5e4b8ae8ab4990b2ecc"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/benchbase-twitter/acceptance.json",
+      "sha256": "c6e77044f920355a53d0bdef8a45d716cf07bdc79df68ef3ffe72071689f4691"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/benchbase-voter/acceptance.json",
+      "sha256": "6bfae0dc5ed790c56620eb0581e0e0943b4c5012813b69d27f76901a4e0262ff"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/benchbase-ycsb/acceptance.json",
+      "sha256": "1e9c2179e2e1d93ec6960ed82c1f4e3d6087f3196d90ff02261d70ebf63d43c5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/kafka.final/acceptance.json",
+      "sha256": "9eda300a03ee631055d7b209fc0e0329ef771b3bffce3f45d14794cec3ab5177"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/tomcat.dacapo-new/acceptance.json",
+      "sha256": "4765724d97ebc20d2f3e9b1f2786bdd3903f4ff5979053aa1e3fac824931242d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I4-combined/verilator/acceptance.json",
+      "sha256": "9b0b759cf0a3817103a1c12557ee1905f522cfce4cd790190f1f00944b0d891a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/benchbase-noop/acceptance.json",
+      "sha256": "e537ca2fdb52c028f8965eae3266539706bbd74cf83dfc40748317d610022df5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/benchbase-sibench/acceptance.json",
+      "sha256": "e65c2f28f67bb1bdaf2fd10687a9378b41af5259006e80ebe702f848e2c38e20"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/benchbase-smallbank/acceptance.json",
+      "sha256": "06dec0227c20a7ac8c414f5f73c9ced161844fc548e8e0ee9759d24279bb97d6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/benchbase-tatp/acceptance.json",
+      "sha256": "5cecd0bc0ba8849ff757cd46c4de506191cb63c8b7054fc4c8f885c538e3f3b9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "def60f6cb21f44bd83d512fdbabbf8a2e6f4c495c16f08aae22111775a7e8858"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/benchbase-twitter/acceptance.json",
+      "sha256": "ca202c8136a3b62872270cb7138215ee121489e4b4986cb61021ffa7f27c7e4c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/benchbase-voter/acceptance.json",
+      "sha256": "b9ee4c56f0aaac5c68c2c83b066dba1cb6294c3770b454dae6da53d8615fe62c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/benchbase-ycsb/acceptance.json",
+      "sha256": "2963bc6b76842d56040e64d2d57331a81ebaddb6ae9a110eeabe4cea82602f63"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/kafka.final/acceptance.json",
+      "sha256": "2642a86aa0c2b5e837d3977d6eb6923dc06461c3824fa1b12a7d0570ffb44850"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/tomcat.dacapo-new/acceptance.json",
+      "sha256": "ccbf43b646dca2a56e22cf97d744beed583c55dfcb639617ba56e2d02a2cdc92"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-retest/verilator/acceptance.json",
+      "sha256": "5476b21cf19f1d77858246809b56565b1762daf3c6c105179ba10cc0972837da"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/benchbase-noop/acceptance.json",
+      "sha256": "2d1a45d16926752f61a0ea4203e7de22d6a911ef3b686b2fd4f1b48a44768c8c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/benchbase-sibench/acceptance.json",
+      "sha256": "f07da15d91734671e8ce302a11631610d3d4d21cb6e0091d1fa592a1053eb6d0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/benchbase-smallbank/acceptance.json",
+      "sha256": "c392ca5df196040e678c740a8e2aadd76a0f24b61a77f3322bb12d9de5ed1ab9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/benchbase-tatp/acceptance.json",
+      "sha256": "d4622c04b214afa9f91a0492755c8bfbe0f8d6a3bda7e337d921d526c95e6bfd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "91c2038dbe41a2198ed3d209155353f9112143c7712df1c0d161b87573ea0501"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/benchbase-twitter/acceptance.json",
+      "sha256": "5b7b1fbdd0ba82e300eef61fd3be02bbc805f8b7237ca6c5c2983e21d9b22d77"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/benchbase-voter/acceptance.json",
+      "sha256": "cff4a3ae37bbc30fc1e2a7984e3d171270e76c7c8c0550d9babecbeb8470e651"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/benchbase-ycsb/acceptance.json",
+      "sha256": "680242bd1aa0f37e349c0f194648910023230528181cedbb2d5d36bc9296902f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/kafka.final/acceptance.json",
+      "sha256": "8c4a44b9b733d898340a7dfc85266d47e43555f8f22e0512129beafbb1dd0ca9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/tomcat.dacapo-new/acceptance.json",
+      "sha256": "dc4d8227fe5ee274bf54733f69a00b1abaf601acd4fe7e63f847298c1778ba0b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-nearby/verilator/acceptance.json",
+      "sha256": "c6e4c96a1793a0a2f66a2982561a289a9eb6c1c36678dfdd3bcacd81a31c36d6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/benchbase-noop/acceptance.json",
+      "sha256": "378e01d32a0a9e28da29a077a4e997c02200dc1e3c3b33a92e0744af183792b2"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/benchbase-sibench/acceptance.json",
+      "sha256": "0f689f9797c5cbc9a0d69b03a87cb19da02fe63ee1368a8554997d80dd62b4e3"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/benchbase-smallbank/acceptance.json",
+      "sha256": "5088b6d2c3513f6eba98bc20ca9a64b396794eb91df69536e9f22078a7967e4f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/benchbase-tatp/acceptance.json",
+      "sha256": "2013cb833e96dde78ad49cc87ddac7086dee77c5c9a77b16d1ae220febc8b2f1"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "496dda6d8d25fbf0aac92ecef93d00a32c3c8594f05d9ca910308e1a83d6a05a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/benchbase-twitter/acceptance.json",
+      "sha256": "6077e9e11db3c16d3c07c1ca600aea857f4a89e009142337e30c21410cd8ac1f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/benchbase-voter/acceptance.json",
+      "sha256": "828e12ae1a948490f9f836aeed49e299c8dbd49529154e2e871aba9f57872add"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/benchbase-ycsb/acceptance.json",
+      "sha256": "b4138eb786e154e3296a2f1b3d6782cc2d9606d1abbdc653544cb23db62e642e"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/kafka.final/acceptance.json",
+      "sha256": "539ce23188894395b4d0ad20396336ffd8eca9d964106c25b40d6560bc11bff5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/tomcat.dacapo-new/acceptance.json",
+      "sha256": "39e9e89fc337388e4deab77a856301956f463df45b78434e9fd18c56cd030003"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-i4i5-three-policy-16arm-10m100m-20261116-140952/analysis/online-I5-combined/verilator/acceptance.json",
+      "sha256": "e49a7d54be8216d5e112d4aeeac1052c93f2c6cd137cd7b72ba432cf1ef20b52"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/benchbase-noop/acceptance.json",
+      "sha256": "a3f28f6ee783e1d6f234f61f0ce4f66e481fa8295f9e2796a0d570099a0ec752"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/benchbase-sibench/acceptance.json",
+      "sha256": "1b0ef26237942368b7464890073f678a34082f8cadf6e59461ee7ec9fb56005d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/benchbase-smallbank/acceptance.json",
+      "sha256": "fac4bfeed7375aa7ad6325fa8ae56e8975da97bb786616f8a8638cb9cabeabf5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/benchbase-tatp/acceptance.json",
+      "sha256": "9fccaa60a9219c7dc6a55ac47d1167f716e1c562fd534d228b1210453d6bdd17"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "7a9151cee473c3e808b99678b26db60d39022ad9209a53a64458aec52362d2c3"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/benchbase-twitter/acceptance.json",
+      "sha256": "8f96835087797a6d12583d979139960bd7e528f2ac383b6578221a016dd6993b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/benchbase-voter/acceptance.json",
+      "sha256": "5ffe00630b9c5eba42bf33db643ba2f89b4c167ff90cec6398f27ea181d08ed6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/benchbase-ycsb/acceptance.json",
+      "sha256": "0611239818d61663acd0236384bef190a503fc5b3af2faa90aa45c166335f193"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/kafka.final/acceptance.json",
+      "sha256": "1191da678de2432aaf936ccc72acbacfd57939c4af3fa9fbf1cc514c61dfa861"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/tomcat.dacapo-new/acceptance.json",
+      "sha256": "fb7638f9c944a3040dfe99830284ad20bc531817524f1de330c5a3dbd3a74fe7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I0/verilator/acceptance.json",
+      "sha256": "5865a62e1bb31073f72f8ce511aaaf48e64ad4332d816d8d1b862d1758008d64"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/benchbase-noop/acceptance.json",
+      "sha256": "f74fb360987d0642cb4f1ac00632270de6ce3e91c608287a07d97f2f2b847391"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/benchbase-sibench/acceptance.json",
+      "sha256": "2d0d51309b934efc29450c5374915ea0bd44b6c35e34334554ca78bb06f0efbe"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/benchbase-smallbank/acceptance.json",
+      "sha256": "85a2761f789f7718681da88069343074b2751df56eff873506a9679066170d7a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/benchbase-tatp/acceptance.json",
+      "sha256": "b4cfb0d9f2f4ca5d713aad6535a4cf97887ca6a4ab0f4430a63e5bc6ed71d3e4"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "2f0ce782e278cef0393c9770085ab96a97364944b42d1514043b6f10f1171333"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/benchbase-twitter/acceptance.json",
+      "sha256": "daaf51781950f9658165f9be4cda44c1e44158594d9eb9837bb5d5e26455d497"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/benchbase-voter/acceptance.json",
+      "sha256": "3088b98ec91374f7dae3c9e613d766dec1b5d794c169296200dd3bf71fb45f06"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/benchbase-ycsb/acceptance.json",
+      "sha256": "9d4db2642c5f571d96bd6c2ee470806ce2a9f9d2b3f5cf0dbc9216ae68e77ddb"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/kafka.final/acceptance.json",
+      "sha256": "b2d4e4953d2ecf918a32dc278dc2ab7fb62a361ac2f61e8cff25e0fd2a961d7f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/tomcat.dacapo-new/acceptance.json",
+      "sha256": "70de2d413257a0899a7ac219bf6866e25f4659f2c8aa5272a2f1afbb6701843a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I1/verilator/acceptance.json",
+      "sha256": "07e981520f0e03b1844b779fd9993d208b779c3ca19f44a90322b7ad37906a43"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/benchbase-noop/acceptance.json",
+      "sha256": "e1662d7705746838888b60be5b3ffcb979a865f3e39cd8055863d5d3f9e3fff0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/benchbase-sibench/acceptance.json",
+      "sha256": "f642a3db466b2fb7ebd0156cf06f467d1cb70be278906f84eb18e2e7031cc6c9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/benchbase-smallbank/acceptance.json",
+      "sha256": "fd76b8c0274fc5a7e1197f7d5b7d649a5de88ad4ff1efff9fb2edc6b95794c44"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/benchbase-tatp/acceptance.json",
+      "sha256": "f89f7a1782019aec3de777ff05ab1fd3f19620e032c0cffc2f68f9131781deac"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "b27b1431727f9e0789ed8a8731879cad3762f817ec355f0ac66f293656825e4a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/benchbase-twitter/acceptance.json",
+      "sha256": "273516804de8541606bccda661c46f0d86ac5efca9803753dfe2788d5dff4beb"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/benchbase-voter/acceptance.json",
+      "sha256": "c9104a65e27b392355cb9c60f163b9e2a3c93c332c3fee59159c3633a441336e"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/benchbase-ycsb/acceptance.json",
+      "sha256": "66e73d4ca3974be2fcd62f7113d2829cc8fd5975ffc9100c603af5c58ea0877c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/kafka.final/acceptance.json",
+      "sha256": "602f801920b6ae843907216e3d5f0e344a17804418dbee22df3617d9db1b9803"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/tomcat.dacapo-new/acceptance.json",
+      "sha256": "5f035c17c1b6a9442e76b5bedacceaa9bb83a56750f4a7006fec41819da78337"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I2/verilator/acceptance.json",
+      "sha256": "8dbb3cc38cf898559d9151afbf8d9ac719235e9b35b6fd08cefce2fce30633fc"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/benchbase-noop/acceptance.json",
+      "sha256": "b1619577ed9d7e49fd598707e4c846e8f40c873554c0bfcaf79c3d7a1adf2cfc"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/benchbase-sibench/acceptance.json",
+      "sha256": "d077a3bc57efd8155c88a6906b1869ba640f868f894ea0ac8ae3c25018a0885d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/benchbase-smallbank/acceptance.json",
+      "sha256": "7ca69bf3514674014cec0e2bb22df24644600fc67762312c5ec350b78fc47acb"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/benchbase-tatp/acceptance.json",
+      "sha256": "1c5b89e96b4dc32a67f86cb2016e2bc47e2c34020dfb8a296f1463d1b8d3d200"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "6fb3b3cdf58f686fba8d9ff5047859da78e3cafdb59c7317c12ed28b0b62a100"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/benchbase-twitter/acceptance.json",
+      "sha256": "3beade669f01cfcb6f8e0d7c69b6f1b86877d75533e139ae4a4043f527fa658f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/benchbase-voter/acceptance.json",
+      "sha256": "6b7362e17f74fa7b16f677e8b5a800586b40dc91688307bb9924f30475111cf8"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/benchbase-ycsb/acceptance.json",
+      "sha256": "179e21164ad2501ae8859a9b5cafdb7e5bc301b569857711f6b1ed8b69b0fe40"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/kafka.final/acceptance.json",
+      "sha256": "aa71934b54a182313bfd4fbdd05bde6f51d9df2e2ce47261d81c24090c1c0d2a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/tomcat.dacapo-new/acceptance.json",
+      "sha256": "21565cb0015629a88efb23fe0919016cbb3404a19b3850dcf7dcbd5d610dbdfa"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I3/verilator/acceptance.json",
+      "sha256": "a4f6cc786d9d1845733f5b7ca98a1e301ff0893a4ba72a4a5584cdcd147f035f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/benchbase-noop/acceptance.json",
+      "sha256": "d553f876559ed92b1b1ba1db1d7ccda9a5b745b099de36858569bed5135b85b6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/benchbase-sibench/acceptance.json",
+      "sha256": "ae00e7ea1aa107dc191476ca4e83163e7ed070cda43ed1113c6685a6e22c7442"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/benchbase-smallbank/acceptance.json",
+      "sha256": "ffe5fe0e07fd4c39179a19cc75d46c4c3bfd006a60308cac5363259b7964995c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/benchbase-tatp/acceptance.json",
+      "sha256": "211565f3380df01dcbc1808d368b9e3b7f2ac2e9550b54823b6c26ed531db759"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "70123e51b37bac9b65993daa5263c9c39bfd86f800c44dbf985b76d6b95ab9b4"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/benchbase-twitter/acceptance.json",
+      "sha256": "8b154bb3397037d12ec8a98dece45e97d1adc076528b89707df63444449bd43b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/benchbase-voter/acceptance.json",
+      "sha256": "8665ff9feef87adf42cd744fee5674c32ba0d771edb25831208363fcfbdc07fa"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/benchbase-ycsb/acceptance.json",
+      "sha256": "2c0db16cafb012a7262daed84d0a963006daea5cb9b0c1706f89b45cd3625e4c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/kafka.final/acceptance.json",
+      "sha256": "230026dc36efd9ac1645bbd17a9008951744ad1acb9ea3368f5eb047b36132d0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/tomcat.dacapo-new/acceptance.json",
+      "sha256": "181ca6a5df498cd508fb7abc46a215090cc299d999b1d271375404f6c7784a74"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I4/verilator/acceptance.json",
+      "sha256": "07052ccb7c0ffb734460f83dbd298c9a76e35c124edbeae74db2c5e348468cb7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/benchbase-noop/acceptance.json",
+      "sha256": "a437c57074b128be7ff8decc46a84b601feeec4c1d126758a449a4c1fc6b441f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/benchbase-sibench/acceptance.json",
+      "sha256": "3c84512a364ec09b36f9176dd279ef66ba7cb52b9a1c910df280c1e74a0aa634"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/benchbase-smallbank/acceptance.json",
+      "sha256": "9008f920348bf8aaa3d88ae48338e1fb547248f722a932777eefb035b9a02536"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/benchbase-tatp/acceptance.json",
+      "sha256": "debae396584cd291c2ec50d33db4cdd9db52c70822be7b04c4d362204afb5bab"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "1c2dd89c337c70bffb7201739cdbf6f60313e54d5279116822118582fe8f6253"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/benchbase-twitter/acceptance.json",
+      "sha256": "9ec0be15c0255b52c438cc5f4393843c83d7da7674cd77fa6797deab67835656"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/benchbase-voter/acceptance.json",
+      "sha256": "ce44aef5a70afe5aec95e6bc3f1faff6571d0bc24f8a66b347b1b188756659c0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/benchbase-ycsb/acceptance.json",
+      "sha256": "12ede2ba4a354d15f478efbcb5f10eec35f7c6d2c655fd8bbb93875f0ca3c9ea"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/kafka.final/acceptance.json",
+      "sha256": "40bcda225def7716ec63b1d14c6c8c1f628987072f22bd54d8bcb270264eff76"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/tomcat.dacapo-new/acceptance.json",
+      "sha256": "9f9ea3a8d674d33e25ac5004fb0b9d8362a0831be1a78e6343c4ad50f9dfff40"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I5/verilator/acceptance.json",
+      "sha256": "1ea4a56e2e069d93dcd63ee30be224a2c04b51f336d59b1ab321ca9525526d79"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/benchbase-noop/acceptance.json",
+      "sha256": "64eee747889ec0fc4266c62c03e45342c37c4512f42a93174835e6a5f10d5160"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/benchbase-sibench/acceptance.json",
+      "sha256": "d2010bf74df914dff09324d1f57256fbf38f6a67e05753607f3e71c8d97836e0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/benchbase-smallbank/acceptance.json",
+      "sha256": "464c2e52d0fe914b6794bc33a0215267546bfe4b30530ffcc3107bdd6cc3a9f9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/benchbase-tatp/acceptance.json",
+      "sha256": "5017396a2dac7553d39a17b9a6ba5548e1038e4b94795946078b0cbb77969754"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "dd51e1d39f6bb8fd666863276d59ccf203352e8dfd6877919db7e53627ee2092"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/benchbase-twitter/acceptance.json",
+      "sha256": "dab43717deb66e47e929f6fa249e6b137d1e654e59147548e395364d925902d2"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/benchbase-voter/acceptance.json",
+      "sha256": "fd6b3c42b886fb048c365cbb1923ea97ff09c1a6f6ab657c422a932d759f39af"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/benchbase-ycsb/acceptance.json",
+      "sha256": "a9a1ca7f20b38037294dc0e335465df6f0ff9b6582db660f19ba8ebd95ecbf1a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/kafka.final/acceptance.json",
+      "sha256": "e6781d1ae38f39b1483f5c02397cf265c3e35559a76260d24a09b36ba68ded7d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/tomcat.dacapo-new/acceptance.json",
+      "sha256": "759f910e73c0331cd576049c299b1d3ae6be3cac0d0d7fb054c96d0e1c629853"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I6/verilator/acceptance.json",
+      "sha256": "0669304dcfc2c8b8f4c5b8d08a95987083e308e5d084e7585d72eea636374537"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/benchbase-noop/acceptance.json",
+      "sha256": "7b4a8fdbd4a5907bb5abb4353dab62b08c0b79b8d1d93f235df21bbd61d295f9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/benchbase-sibench/acceptance.json",
+      "sha256": "b985eb736d327c7bfed1e9835bc4bd26519af3c7316323297cf6903ca26b4cd4"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/benchbase-smallbank/acceptance.json",
+      "sha256": "0a0dcfc8687bd564a41525b20d4e32cf7f43f119d1f0a364a9e7711b4264ae19"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/benchbase-tatp/acceptance.json",
+      "sha256": "0658062e4075757de721074a2cb337eb72106d8d06e14ca6b80e2722aa00219f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "97a0540b6434b65ec04e27b659679448f7f0f1a888e66796ca265117a2713ef4"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/benchbase-twitter/acceptance.json",
+      "sha256": "ff3dd16d2eea1632e7b61917116b318705982dbe4df14af466c654a241308365"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/benchbase-voter/acceptance.json",
+      "sha256": "04b0864ccafbde8372b9fda133668735eb39729733f352114e8ce61e2819c2de"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/benchbase-ycsb/acceptance.json",
+      "sha256": "6fcdebdcfad4b1a23e91c47141ac82f2958abb01c196f4b0493246a289e2edf7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/kafka.final/acceptance.json",
+      "sha256": "f571d9788a335fe2e52cf09e1a29c26fd32438d6569f7af4897b321a6739e699"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/tomcat.dacapo-new/acceptance.json",
+      "sha256": "19cb7a550681649a9a9623182c54c3809168b5ce86000438fa2b5b211e9c5b06"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I7/verilator/acceptance.json",
+      "sha256": "a114f7a9a73253ac2ee1f74dba65fc75055f99b9ecab27694b2c8d046e50304b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/benchbase-noop/acceptance.json",
+      "sha256": "f3069a11d7957e26231d884aef56e9309e3989e0c374338007ffb1973b677afb"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/benchbase-sibench/acceptance.json",
+      "sha256": "8a8dee45d4446792521ff581a78f28ddf9065716cd59f90a54f2f9b6cbc6e662"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/benchbase-smallbank/acceptance.json",
+      "sha256": "f16f42aa296a1519a3246777eb705846ac274d3773bf824101386b7bbd2e6993"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/benchbase-tatp/acceptance.json",
+      "sha256": "6e4fb67f359473489516aa4d5e35ba643651aca5566e1193ad4119d009c09dfe"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "403d243e9eb9d2e2731988f719ace7e7e5c9acf2e8c5ea3135239c54298bb668"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/benchbase-twitter/acceptance.json",
+      "sha256": "46f23d7cf069e11b9081151f46dfcc9e433de5d43cb149ab43a63de2ac757626"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/benchbase-voter/acceptance.json",
+      "sha256": "3d56f2dd4111c0343962f430b7c6bdfb1e7506a59396e30cae018d30dcf60064"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/benchbase-ycsb/acceptance.json",
+      "sha256": "7a6518f42caec49670a7a9294242904fcdc0da71c1a91efc4d2a240c1c5c3947"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/kafka.final/acceptance.json",
+      "sha256": "8026f8e2667db40b241f08411c51a17db6d1ace46368cea467fe796d550741a8"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/tomcat.dacapo-new/acceptance.json",
+      "sha256": "7325e3f759692164303ea617bfec465625540634561eb57d88ef6341bac40787"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I8/verilator/acceptance.json",
+      "sha256": "fef319a4555f30dce9aa0f2822137258fea986f137c87323d774810bd1ab8d69"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/benchbase-noop/acceptance.json",
+      "sha256": "71851a8ca58fe669f4bcd65c832a7700c655edc83687da04f4df77351cf4714b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/benchbase-sibench/acceptance.json",
+      "sha256": "91422c61bc3c4bb984e3f9346f0f96e4aa3da7b3aacf9648f642beb5ee59ca7b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/benchbase-smallbank/acceptance.json",
+      "sha256": "7c6511f0682636bbb6954c1435724ab64ea637aad7877eabc00e88abd2f163bd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/benchbase-tatp/acceptance.json",
+      "sha256": "77899553065da0ca75f9ac2f608c686d9246dd32937181ddd4a217638557d3db"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "73893e0f911c4ef5f0d0d344826ccb8ca5459d2dd60c867117be8520aafba7ae"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/benchbase-twitter/acceptance.json",
+      "sha256": "4e8a1d681dbf90442a05cb905319f9b17f6b02e1e376985d21ff937bbde74871"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/benchbase-voter/acceptance.json",
+      "sha256": "62615d1ae186ba941fcdccc47c0532fdfacc878c5aeec8e178cd03505a53ab81"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/benchbase-ycsb/acceptance.json",
+      "sha256": "f49bc99452f8b51db4f28608ca47ebd1df3152e4ecbb203b8e923871da3791bc"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/kafka.final/acceptance.json",
+      "sha256": "7144373e27a94dc851fb7398ed083066e5d1345184565fa6437dd316c4882be7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/tomcat.dacapo-new/acceptance.json",
+      "sha256": "c887d4318e08a9237773be8c63eb013d4b150a068e4e04a2a4381a79a93b8555"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I9/verilator/acceptance.json",
+      "sha256": "77a5d250985c4c1f6bf8b668fb881be0d8b7f91b9b84f1a40cc641c97f519bc0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/benchbase-noop/acceptance.json",
+      "sha256": "b7aec071299c988b7d3281c73fcd00eebc8cc01573588fbeab27db54eb79f562"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/benchbase-sibench/acceptance.json",
+      "sha256": "e3458631fa34488f8ac84f262f1d31538e32c44edaa91d48f818ac4cf3b15225"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/benchbase-smallbank/acceptance.json",
+      "sha256": "2ecb03cc4941669762f25c64fa319d7d4e6ca725ef66933ca14a1753086508cd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/benchbase-tatp/acceptance.json",
+      "sha256": "4fd2e198dfc946de02789d81295e9222fb4c2922bed0605b9d6c67570c05b25f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "0c6d2405541d85110207e9b09033f2569b015cb7b39d95e30a74ddc67b987004"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/benchbase-twitter/acceptance.json",
+      "sha256": "d07a0c23d9689db5cb353a8a1291c51b19acfbf8bfb6eb759c31b4804850fb58"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/benchbase-voter/acceptance.json",
+      "sha256": "d6ad87107691712d10002c8b1a3c637edd523e13852ceb88efbd14ba8275a09d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/benchbase-ycsb/acceptance.json",
+      "sha256": "b54e6e07679b326afe384743b7e51ff86ea9d4d78bdc403ab000882002f75c48"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/kafka.final/acceptance.json",
+      "sha256": "54c2b6356d0e6e3605e3f9bccd16041d7e255bec9a48a3773c32e4fff6b45437"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/tomcat.dacapo-new/acceptance.json",
+      "sha256": "556380dbca85c29f49e708af8e5ed4a0771eb64d6b10abf53c8281f442fa1558"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I10/verilator/acceptance.json",
+      "sha256": "191a2366bfb7ff8d09c36c1bce4c132bc41c3d398e8ace0d6839b8d7ead8168f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/benchbase-noop/acceptance.json",
+      "sha256": "ed3ae2c99af2fb67029618b1d831c5160539153db668ddac27fdde7288f78f28"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/benchbase-sibench/acceptance.json",
+      "sha256": "b90848c89934ab0b1d80d16cf3b4a1586b7a7edaac6e49c5266734a1663fc5b5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/benchbase-smallbank/acceptance.json",
+      "sha256": "0d585dd0d626e483185b4bae8cbcca990005fdc7345288e8f0c6e89ffe6eefa6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/benchbase-tatp/acceptance.json",
+      "sha256": "bdee428266d279ef8d6db1b24914631637311bee4209400fc8f4a67ca9ae4aed"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "03eaefae1c40eb3f3ded802ade653b2f9049e8061ba9cd70f90d668b5248fe33"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/benchbase-twitter/acceptance.json",
+      "sha256": "d93da4cf50f804bf446d17da99017d5450c59fb7ffd1c39ae2a8a562931f3611"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/benchbase-voter/acceptance.json",
+      "sha256": "af506b4f41eb21f862c3a79a1f1fc9e3645e291f4cb0679399ac8e04bd8e5bd5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/benchbase-ycsb/acceptance.json",
+      "sha256": "a3e64ef1d3be4efbb62220732a308c599658d7ecc9adeb6285ebc371d68b1209"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/kafka.final/acceptance.json",
+      "sha256": "f12b4aed207aa64a776793f504109b945ef215e7d5977bb401a3393e715a5d36"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/tomcat.dacapo-new/acceptance.json",
+      "sha256": "64072a3193b500a830f2ae3a94e046c3aa88bed37997e0d5debd351396669dcc"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I11/verilator/acceptance.json",
+      "sha256": "93d1325331e51d5b665c40cfc5b51925143f7f8d499db4cfb7756dd277d796ec"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/benchbase-noop/acceptance.json",
+      "sha256": "626e0aac1fcb6976ae821aa25033579d65b77ef87e4a28c80221682d895891b9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/benchbase-sibench/acceptance.json",
+      "sha256": "7137fadbd6688c0c6ae1c8048a374f2dd33bdfceca8fd5d9ac5ec89c994e499a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/benchbase-smallbank/acceptance.json",
+      "sha256": "2a0ee21cf58f204aa60fd1080386f78227a7da4cfe4920ded2afadc14e26fe8a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/benchbase-tatp/acceptance.json",
+      "sha256": "9fff4748738dee794a1f0d948b0ce521667cd9f9438cd86cdd8c9d16469fa905"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "3127cd5bf39d5325a9889a616e1da875f0e7ac398518a8c6b04b092fc1fca688"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/benchbase-twitter/acceptance.json",
+      "sha256": "1b7c08bdb47d6a38bb2eda47cf1d33e2c5c891cedd22fec991e7d2eb6eeede56"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/benchbase-voter/acceptance.json",
+      "sha256": "53e462ce0a6083fde5bdd232d0140ff9e1e35f919c1879affd1cad19abc72e87"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/benchbase-ycsb/acceptance.json",
+      "sha256": "c1dfa440d42053f29e363d074643524f32a63d6cc85d50b3015d7f770a0ada76"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/kafka.final/acceptance.json",
+      "sha256": "dc578902e3c883d54b834d54ca2dbcadf21b6096356de9cab5814992cb232137"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/tomcat.dacapo-new/acceptance.json",
+      "sha256": "474e7e58d9b73b813027df43e51e8f920a34c592b1be190b08ac066f0ad5fc20"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547/analysis/online-I12/verilator/acceptance.json",
+      "sha256": "4fc4e64c4f922e192f0fa6b25a6a425a115f77b65c6644726b58a344ecaaca37"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/benchbase-noop/acceptance.json",
+      "sha256": "6bdc929921ddfdc67b90478d14fe889f8c7fa898e12c965fd0041bfca256e387"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/benchbase-sibench/acceptance.json",
+      "sha256": "8e9117f3ebe9b428dd8e49b908e5834c34488d60faefbdcf4aae86e9c250a7e0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/benchbase-smallbank/acceptance.json",
+      "sha256": "86d854992654b17a6c5bc684db002ad4ac489571abf6900b2921de8500b2427a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/benchbase-tatp/acceptance.json",
+      "sha256": "5aae5e53e3cba5753da1d04de720187d03efd4279ecaebb7327adf62aa2b0fda"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "ab120d5e793affd1052360d7655d02e6b4efbbb2a0da1687213b3127bf0313d0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/benchbase-twitter/acceptance.json",
+      "sha256": "947dcf14ff4cc51eb758fcaf103bd3ee467b72ed800e351bb0a79db760e67c44"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/benchbase-voter/acceptance.json",
+      "sha256": "5bd4b70b3ac8f488c5cb71c4791b7adbcd3bd6518171e76ef743e54caddad7e5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/benchbase-ycsb/acceptance.json",
+      "sha256": "3b7880f03697a944e16bbee19d2bcdc9f1a98538d4f0ff924118df423ff3be2a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/kafka.final/acceptance.json",
+      "sha256": "a1419b3915dec4d0717dde21ccb11547bd1d2ec4b403599cd06b747d49386ef2"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/tomcat.dacapo-new/acceptance.json",
+      "sha256": "504b8aced5cfe75b538bef16a5995de82db4ea3b52bc727d7002ce791807ae86"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I4/verilator/acceptance.json",
+      "sha256": "b0400c13da4f5c51ffe23160cb74eb4431f11fb2967c9076aed802a2d03fa72f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/benchbase-noop/acceptance.json",
+      "sha256": "13b1866fa66e57f31e07286dea5e16718b5aa60e4082e0d3025b4658bd96594c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/benchbase-sibench/acceptance.json",
+      "sha256": "695a83126470d730221ba5737222fc414c595a272a7943f34adb6065ddc36a29"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/benchbase-smallbank/acceptance.json",
+      "sha256": "54d84955de46b0335093106f85d97a60be8b2000a96bac7280805ded3e080fda"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/benchbase-tatp/acceptance.json",
+      "sha256": "e15472302591bb57c6656e963aee72922e35f9dc98fad8e6c601afd6c0179044"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "2b8705b6e1cb44d3fd738af773b3f1d9a8f243c21c51fc431812d2c1ed0d77f6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/benchbase-twitter/acceptance.json",
+      "sha256": "8b7be913de48652b5ad591f4864de2c5d8e70ff3e7c395b8213f082774b97c75"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/benchbase-voter/acceptance.json",
+      "sha256": "e292c0c0d90241c0728a78fc1ee04dd598c09344020b78d2562ff31465be7694"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/benchbase-ycsb/acceptance.json",
+      "sha256": "ce3ae101d2e8b624e768b1c94d4458292b6ced1055e5994cd182ddef08ad091d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/kafka.final/acceptance.json",
+      "sha256": "3e6357b2d8be668f4ee31467e29239dc0f7439ea94a65b72c5abfa717204303f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/tomcat.dacapo-new/acceptance.json",
+      "sha256": "b8ccd9eabdf4f64c33f49bfa7615f63ef9a8d03a9ca9f08ff4c83da27af4c947"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342/analysis/online-I5/verilator/acceptance.json",
+      "sha256": "f148d0f3f7c29cc8e3c79ca6797c5133640c2ace2a4cf06d1ad2ce85422e3f27"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/benchbase-noop/acceptance.json",
+      "sha256": "ea3b3ea2c679fa27e1455022a94198280bb1ebe73bbd9bfb3cacdab0f4716b0c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/benchbase-sibench/acceptance.json",
+      "sha256": "82ac985bb16a6a51a1c54ed4fc75ba65f1378f74640224456b1c43e0c334a298"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/benchbase-smallbank/acceptance.json",
+      "sha256": "2b5bc0052d164e79bb249d2080bae16325862e3d69569bd5e10c2c5b0048a7ac"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/benchbase-tatp/acceptance.json",
+      "sha256": "7df437e5995cbf2e7037b703d5cc5f8e6786b41eec7e96b3232f7ddc340c3f4b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "80bd4220452434c60a339f047e5689d7836551d6a7c45c2d370c6023865da850"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/benchbase-twitter/acceptance.json",
+      "sha256": "5a180f9ffce646e921841d5e1dc5aafff838d55cc810b8f02ba2f93b1d470e1f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/benchbase-voter/acceptance.json",
+      "sha256": "28b3fc4216116395173339ac75b94b810e29424f6c1fae364f838467e144fe81"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/benchbase-ycsb/acceptance.json",
+      "sha256": "e03bde0a9bc008a956510d165ff09d073d33ccd4513717beb7dd950f69ef4383"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/kafka.final/acceptance.json",
+      "sha256": "cc868af3519dae4ba66181229988ef1f0b9effc3273504a4a2db1fb113a329e6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/tomcat.dacapo-new/acceptance.json",
+      "sha256": "238c1e6996540efeecf5195b378005ff35d8ec09831e69c0ee63cfde8b52b6ab"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P0/verilator/acceptance.json",
+      "sha256": "9a98de213917e4469294ccf40a2220551409bdfeae16577eba76fe7e16f05d2c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/benchbase-noop/acceptance.json",
+      "sha256": "5579e007b3f599c0d76a833268226bddd9fa09436545dd4b5141a04d380499fd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/benchbase-sibench/acceptance.json",
+      "sha256": "2c14d4cd5e9caad7a6377c372d3d2a557c9d3f82b935ff69a52488e1fdee280a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/benchbase-smallbank/acceptance.json",
+      "sha256": "8356d693ef0cc6309a71c69aff9855f5d59b0e88ed8eaa9bb143d57cfb0d105b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/benchbase-tatp/acceptance.json",
+      "sha256": "dbc6f878919367111137f7ad65903cc33ef9f5cb8e5ba8ae9a6d1e3218f485e9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "c7b366b754a05efae1a3773e2385c7297daf0b6609fe2e7e483b3320dc66f130"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/benchbase-twitter/acceptance.json",
+      "sha256": "547a9ac191fa59ade45777c4f765fea50c205aedcda5d0b35192f48b8d6159da"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/benchbase-voter/acceptance.json",
+      "sha256": "0e46626f68ec5bcc431f2399074b130e503ffce3e59effd3c6c79132f019a09c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/benchbase-ycsb/acceptance.json",
+      "sha256": "169b736a9e39982bff9771ef7b30f0ecedea6d90eec81f0e4e6f77a42371931d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/kafka.final/acceptance.json",
+      "sha256": "17c1570d543002a06b0bd4bdc1f64cc61a51f1a5f257f9fab76efe3f694eaa7c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/tomcat.dacapo-new/acceptance.json",
+      "sha256": "0843fbdb52052921fc71f1f06e46fba3aabd4ae6defd564654756f4c3ba068d2"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P1/verilator/acceptance.json",
+      "sha256": "49eebef105ea4c8312d4ffe57a80de8b969cf49044aac2428d2b2599280deaff"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/benchbase-noop/acceptance.json",
+      "sha256": "dab3aa94e3eb08b7ac3a3ae0d82ea1263b7acadb559eb9298903cb6e73fc420c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/benchbase-sibench/acceptance.json",
+      "sha256": "c73c090576fe65c5be57f568c3cc664bf11393d706c818c694f349630508bc80"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/benchbase-smallbank/acceptance.json",
+      "sha256": "72e717f667911400fe36b52896d258e3fffd2b22ad65d46b976aaeb7ec02e463"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/benchbase-tatp/acceptance.json",
+      "sha256": "c890124451b77e98f17faf52d381f6aad3cd73257599afa66f0e619b369166e0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "b156fc5be52957449d2c6ba6877b2504b4022f8826e5a8b16c7f4fcf465a2aef"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/benchbase-twitter/acceptance.json",
+      "sha256": "964eebc573dbd9d8a8b46038393b6d389a167e8897cd13d9167912058fabce9c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/benchbase-voter/acceptance.json",
+      "sha256": "2ae85de61ccd49e30df203bf882e3c41b87e1a04a92be2347851e551d1adcd7e"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/benchbase-ycsb/acceptance.json",
+      "sha256": "6fc3adcb6a393f6d1c2984b261f2147775988742b18cb333234dabbbecec1691"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/kafka.final/acceptance.json",
+      "sha256": "42501b0be02d244c73955138d24ead46f0879f3b688c0242fede70f34cb09af4"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/tomcat.dacapo-new/acceptance.json",
+      "sha256": "0cab4bd994c09c3ce303a2667c5b90fbc7af32c365af3a2db44d02bc0f7cabbf"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P2/verilator/acceptance.json",
+      "sha256": "84bbb262695e3e273d322071dee6ff7f60a19a4f96259ff7df161462ca448227"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/benchbase-noop/acceptance.json",
+      "sha256": "8da7a01b93fd5eb6b05e07cccaa836765daec1bf53c851ead6060a9066515860"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/benchbase-sibench/acceptance.json",
+      "sha256": "1df9d89323b5408d7bda03d2b491938239565f7758670a33b057ff3f0e55462c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/benchbase-smallbank/acceptance.json",
+      "sha256": "a008dca0c23c81ba4ce39ad49cd523e38fa8fa5df7843463490110dfea7b614f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/benchbase-tatp/acceptance.json",
+      "sha256": "69d19f3db335271ae31a2c24932858c7d9a8d106b64cef73dfb17956e6816948"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "bb9ea742452368ae70db04ef39be48171583465aa9e11df954911947f9422e4a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/benchbase-twitter/acceptance.json",
+      "sha256": "ec58363f291d3aa0f81ced5309dcb445f7ad1e15bcc3b44e7675db15b8aef066"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/benchbase-voter/acceptance.json",
+      "sha256": "03d6204e8c88a92222f8e17bd95e0192426e7575eab4fb2a997fbec6fe652ed5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/benchbase-ycsb/acceptance.json",
+      "sha256": "405eebe7a3c00690636e5bb9bc113429a6d9844ff853e1888a62418cf556db1a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/kafka.final/acceptance.json",
+      "sha256": "d191247d47e57581d44f9bc6ff44becc8d41562d0c355a9558e0a513c63adace"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/tomcat.dacapo-new/acceptance.json",
+      "sha256": "9f16b7471858cb1899b899c53a21e96e87b1832d145efe34f5d91853cc3cfb11"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P3/verilator/acceptance.json",
+      "sha256": "719e1326fde709c4e717e78ed8a0681829e4686938546b48fd7cb5794f351433"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/benchbase-noop/acceptance.json",
+      "sha256": "04198dc947da3c8ec3d4abce26cfc9297db3721cd005a425d96ce92489925b98"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/benchbase-sibench/acceptance.json",
+      "sha256": "d8330e90b9482c95c3e6e7c2ccd14766fbbd2f2947a1b02ab2542f67d817b17f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/benchbase-smallbank/acceptance.json",
+      "sha256": "25afb16d8c2e0f1fe8096ae28c4d4ce686f51762e2e69f42fb0e39a377dd2e29"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/benchbase-tatp/acceptance.json",
+      "sha256": "21e74b9fd12c392b5d3a9a0d97227c3660eebe5c5226a39fd646bf8409b447c7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "264ad956d8f0ec57cfbd4b61c60ca8b1259b69658500d9d1e014a31a87caf69c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/benchbase-twitter/acceptance.json",
+      "sha256": "9fcfca3dd5646d7612a2d751e36642178b69b486adebac74e9f36dc876e2b585"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/benchbase-voter/acceptance.json",
+      "sha256": "011cf297a77a892373dd96319939c601b0acdee571af86a50c52755b62135d05"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/benchbase-ycsb/acceptance.json",
+      "sha256": "52836e1f197a248167401c72bf4ce6640d872d8caf144a39b36a7f7f598ea0ad"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/kafka.final/acceptance.json",
+      "sha256": "1766999c75318ef75756392d675769f4c5d7e8f2c740a7fc0e0160ff44a3fbbd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/tomcat.dacapo-new/acceptance.json",
+      "sha256": "7cf02d257e668e6b12c251368a6b9a060c167eccda4844e1a463c30a16dca425"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P4/verilator/acceptance.json",
+      "sha256": "d6483e2575c1345dd3331568373f272aeb7af1cbb4798913b709d085e821207b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/benchbase-noop/acceptance.json",
+      "sha256": "1c6a11a8b899013ad9cecf0a064909530c550ec949af876749ae8e20a16af4dd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/benchbase-sibench/acceptance.json",
+      "sha256": "5866efa402a21728622137e7b62f5c4c09c66b7bc5214b757a0d9442dd0d2415"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/benchbase-smallbank/acceptance.json",
+      "sha256": "981d057141105df3e4e2c2980a2e18edaed3a7f158b0d691ef7282bfa5a63ff6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/benchbase-tatp/acceptance.json",
+      "sha256": "85052d49a1fa86aa58490f58504f412f02d5460ba4b69070aabb0095909129f7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "4e317c4704a061ad506c43d67b7806b6747ffb1efb25af5ad962646dbfd85273"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/benchbase-twitter/acceptance.json",
+      "sha256": "26e7a4a56423a78a6ff92d0347f8703d74fdad6084150da93e91f96ca8e3bbbc"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/benchbase-voter/acceptance.json",
+      "sha256": "d37c8289f90b24ad011ec6d2c18bae482441040f103619baa46814e27e74e168"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/benchbase-ycsb/acceptance.json",
+      "sha256": "7e4c7ee83d526e753f482212c977bf5a4416703d1739a6727d8dc9395e459de4"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/kafka.final/acceptance.json",
+      "sha256": "75982efbc1ef138d1da8ee0e76fbb63c9d4edd2578298547dbdbb62d812fe7b2"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/tomcat.dacapo-new/acceptance.json",
+      "sha256": "40b9e865fc718ac3f4547c880c4454dc0c0a91922c8a926cf3ce3d9d7d03f9e5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P5/verilator/acceptance.json",
+      "sha256": "cddaedca3d1b5c830addf1dff2442431c56a1ac883565bd9f7ad2f725c2c26dd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/benchbase-noop/acceptance.json",
+      "sha256": "7690146366c15d860d7a2d568f78ee78a6b85240aa37ec9190b15c5a0a21f6eb"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/benchbase-sibench/acceptance.json",
+      "sha256": "4591928a37558113b4c5c0beab893ff2ffa1e15f0ecb3f3d5f8eadae1ee6f829"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/benchbase-smallbank/acceptance.json",
+      "sha256": "36e45ea76826d7bb114b402af3f14c76d5116560758a681f258ef516a2725baa"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/benchbase-tatp/acceptance.json",
+      "sha256": "2a1ae41663fd50e3b87c0a055604059eb31276b28152db2390f9c072400c7510"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "5d660a6cc5aa63231f0cd09ed824dd229ab90aed7362ef504b7fbf5e5595af21"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/benchbase-twitter/acceptance.json",
+      "sha256": "6a3817c8ceb9b3a7f50c7576443bdaa661d2740572bdf5d5ff4677193a2f992e"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/benchbase-voter/acceptance.json",
+      "sha256": "59c8e2f60fbf778ac281fc782bc90fa1ad6a62616e196551577c4e9abbd9d216"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/benchbase-ycsb/acceptance.json",
+      "sha256": "10295ad88f18754b4281d5f00e3d8968c891c5f5c76bad83dd33907f8c9c97c8"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/kafka.final/acceptance.json",
+      "sha256": "c5de4c1a218c1f61cabf990e6154f2c87ac9698442e6baa6e02101edaa746e47"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/tomcat.dacapo-new/acceptance.json",
+      "sha256": "ba7a517e4a7b67e4d969ec34b66bf302ae5e6b5f020d473d0c41a91b894fa3da"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P6/verilator/acceptance.json",
+      "sha256": "e4e844f952174b6d7a2f00828caafdc28a86f438b80e504e3588c0ea781679c2"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/benchbase-noop/acceptance.json",
+      "sha256": "924426c0638fd663ac26818e38a8014ace389b579f812678db29196ff1eae698"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/benchbase-sibench/acceptance.json",
+      "sha256": "9bc21252c56b72a1ee2ad5757b3ec5685fe09a9f163999bffe827c7f679beb0c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/benchbase-smallbank/acceptance.json",
+      "sha256": "26932fca918217297ea503c6b0ed44a1e189bd6832cd12f5d6a89111c82ed8eb"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/benchbase-tatp/acceptance.json",
+      "sha256": "d7c6c3d9949ccdadf62ffb188f8108f42c0f9bde6e2b5983c55072815d56ee6a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "4c0ab2656d1a1015c53c4dd1668532bbdbdd7931de513cfc71288a1b98d0d8c6"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/benchbase-twitter/acceptance.json",
+      "sha256": "739779439284c81210e78e3d0a72c427e5a7e38eb943d236785aff6754524d99"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/benchbase-voter/acceptance.json",
+      "sha256": "cfeb79897865c57720ef573f4f069158ad6a3f28fbbfa4e8956133400593f1a2"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/benchbase-ycsb/acceptance.json",
+      "sha256": "f39879c19295ad4798173fb82a712af0a07d53034d7093f8c20fcecfd5b64e6b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/kafka.final/acceptance.json",
+      "sha256": "230f9c10135a73c7e83f31a0ac78e8bed8107a7ac28b61e1f42445a9d17bc692"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/tomcat.dacapo-new/acceptance.json",
+      "sha256": "2f7b290ec49921417c46f659425d7fd72f6a2cfe44487669138f410ea642126c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P7/verilator/acceptance.json",
+      "sha256": "a8af709a16ffb76a577f3b00ce71b91dd037c10239c8c5be68fd6a22a118d858"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/benchbase-noop/acceptance.json",
+      "sha256": "c77e56337dd5f75d08c1fe0fdadd1b10c776f3876d43cb0dbdf5a91240626bcc"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/benchbase-sibench/acceptance.json",
+      "sha256": "16cb47d8b56e15874cedc9e44bc012774652e293aa50b80515484b57869bc1cd"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/benchbase-smallbank/acceptance.json",
+      "sha256": "0a37ef77b0ca7cee2eccb3535623094626f5ac0803125d591ab6e651cb9bc079"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/benchbase-tatp/acceptance.json",
+      "sha256": "960dde6f6c17dd9da96e5eaf4a18b139a5e80677dceb43f934b02f0fc19f0eaa"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "c1e1f9576ee7f24b8a7543fe1013a7033e24c52e4b8d00e8e110f60ee2b6e119"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/benchbase-twitter/acceptance.json",
+      "sha256": "f74f412b2f5a6ffbaf252ec1cb4dd9753a4dde9ce74be50511762fab8f5ab06e"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/benchbase-voter/acceptance.json",
+      "sha256": "0b964788312c148da6f354533f858934a17a35c20d4509cf367b38832ad9a931"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/benchbase-ycsb/acceptance.json",
+      "sha256": "7b53d8de5e04960a46bbf0bf921b1080dca86ca30ac0d5198056a62a2e46d53f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/kafka.final/acceptance.json",
+      "sha256": "732fa8a6c26cd09194d90012502f3d567548caf0154b7046c2d46a4cac8d7d9f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/tomcat.dacapo-new/acceptance.json",
+      "sha256": "d7e78cccb0d0c49a66ba0458aced7097069762ea24daa1f34192b7a9f717939c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P8/verilator/acceptance.json",
+      "sha256": "392237dc053ae32c2eba21162d5aeda0d02190ecd848c784bbc4775e33bf39f0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/benchbase-noop/acceptance.json",
+      "sha256": "f389cfc2e1d0367b8dbfc4228b23eb677d4ff6d2e2849aa9dfa022daa520c69c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/benchbase-sibench/acceptance.json",
+      "sha256": "0763dffcec8f0161dff22ed19d87eb9b79790d50b9b7e1d9a521bfb445446535"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/benchbase-smallbank/acceptance.json",
+      "sha256": "bdf2cf25ad5bd38f923a032a5c1f5b7134ad32e29d7dcf9d640ce1a4b1682d2c"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/benchbase-tatp/acceptance.json",
+      "sha256": "04a64aa378be6a5dc6db2c3c8f5f9f2594729a74da6d0ba6ac13bf532a044ece"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "aa434523bc6f87e2f5b44b7ab19898ed0677d1d078156167a97a00a16770f09a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/benchbase-twitter/acceptance.json",
+      "sha256": "6a90cc6c4edf331adfb2297ab404729bff80a88cb5c81539e26e5505edf0df3d"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/benchbase-voter/acceptance.json",
+      "sha256": "84349ef83591e99e5eecb543aa18b501d2af559cf82eef5e5258ab40596cec44"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/benchbase-ycsb/acceptance.json",
+      "sha256": "f649d56b938f4b856228539a90ab40fb20bf0e0d48f0e2b7efb7d56dc3e60f99"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/kafka.final/acceptance.json",
+      "sha256": "63dae48211aba330039eb45d11dfd8aacd761f007cfddb4ebb5bd2332deb4054"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/tomcat.dacapo-new/acceptance.json",
+      "sha256": "9e7005f9c99aa15ba2d62267e260aff60c91cd9fbdbf603df8a7aeed9dbddb1f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P9/verilator/acceptance.json",
+      "sha256": "e0f7e64b07da0e84f08d3e927aee05987184206a3404046ffc3072be273bf3c8"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/benchbase-noop/acceptance.json",
+      "sha256": "b4abe73b57e5de28e875b5600d99139d46a384999737f2bacefb2384a68a57a7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/benchbase-sibench/acceptance.json",
+      "sha256": "9629265a3998738d564d44e8688110aa2921194991629a41f541842241e3bc1b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/benchbase-smallbank/acceptance.json",
+      "sha256": "0ae56a109985ed29d71a93a3c3a223b5ea491c1058dcb211646d17decc9b3ccf"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/benchbase-tatp/acceptance.json",
+      "sha256": "3d55856ccc5f2fee98257c7c6c809d7f3fa3f33633c9243695f40fd59af00b1a"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "04de9420741109c5b603eab83cb0d6ced623f1b9c4ddc0ebec4530c345e211b5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/benchbase-twitter/acceptance.json",
+      "sha256": "564d6c3e040af9380c5bc135ca6373a5933bf599e127029da7d8f3983061d875"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/benchbase-voter/acceptance.json",
+      "sha256": "65e48273d36190c23d03ab8d4854add944a0a99e99c2f2966b63ca064f3f4d38"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/benchbase-ycsb/acceptance.json",
+      "sha256": "d29a4834120eadc6f1cae5a8dc49e634ffa96bf32aa91fafaea9868e7c2c6891"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/kafka.final/acceptance.json",
+      "sha256": "ba84ca4c7ece00351a25ad70efdfb26c3900a4b43fd389f6c0b66a2f0cf0031e"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/tomcat.dacapo-new/acceptance.json",
+      "sha256": "556abe94b9ee771438b9cfad97a08964b96cad07cc256cf39649809dcbf3d05f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P10/verilator/acceptance.json",
+      "sha256": "0b7b508f8af0c1278c7688431f1be49875bd82b70bc8e3b2e6b1e1dd392ffaa1"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/benchbase-noop/acceptance.json",
+      "sha256": "d09ee060b6a73b4aa452fce96e311ad6099993236be9644d3b04cbf9f23d4508"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/benchbase-sibench/acceptance.json",
+      "sha256": "8e3bc78b821641c442d4e8acca58817147a6a38916f8638ead6f5f3d4b6e80a3"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/benchbase-smallbank/acceptance.json",
+      "sha256": "5fc5607b0dec1ea1b72f2bac0bb2f2df66f3c0a556e6fa81117644f204170a37"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/benchbase-tatp/acceptance.json",
+      "sha256": "aa0d112a947eca1cb24c8ed44314479006d8dfb2b511878f1209e43c8b741899"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "fcd0171d8785bf8ba98653c380898408ae6afc74490f0d62d59a333995f82321"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/benchbase-twitter/acceptance.json",
+      "sha256": "24b4b418f78bfc75126972e6d8a130b75b9022237c3f0b6d770af42b7f21b046"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/benchbase-voter/acceptance.json",
+      "sha256": "da09d2b22784eecef325043bc44fa6eea946eb8d922b45ef7588e981c17e313f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/benchbase-ycsb/acceptance.json",
+      "sha256": "05c565e70b21fed9f19148296cdd0737dbf683be12b55d3833c8aa3dd0fe9ed0"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/kafka.final/acceptance.json",
+      "sha256": "214c45933b5e8762a570972c73395cc4307d071380f7c3d85aaadf5c2b8b7096"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/tomcat.dacapo-new/acceptance.json",
+      "sha256": "0616be45aa8dfaee4aa88337a6a80ed73a673309fbed85cd414eeeed6f70ffc7"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p0p11-10m100m-20261114-144202/analysis/online-P11/verilator/acceptance.json",
+      "sha256": "20664a890faca006b70d58f69beab6d58b4b72c831c84cf204714ecf22e5b326"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/benchbase-noop/acceptance.json",
+      "sha256": "767917ee8a18fc05b61ce421fa2a04e1bbcc85f555152750e750166dfd609db3"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/benchbase-sibench/acceptance.json",
+      "sha256": "e90784853879de62a821765f00c1b73eb63d7265223214738d37822c06812a34"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/benchbase-smallbank/acceptance.json",
+      "sha256": "1dc3f09c5f8d866515c4590601de3b8a9003981c2724f5b46645f0f95828ff26"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/benchbase-tatp/acceptance.json",
+      "sha256": "3f3558fe238a5c045a6c523ce692f220f1ab51a2127bb4a3158657780f35896f"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/benchbase-tpcc2.no_security_features/acceptance.json",
+      "sha256": "c9215c71d203a4301618595a33d59ccd6409a487cb8e022ec1304debf0b8128b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/benchbase-twitter/acceptance.json",
+      "sha256": "5b6308ac9bb248a1dbed5c17306a722d9bcc32b8fb7155e276e7487315831b02"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/benchbase-voter/acceptance.json",
+      "sha256": "1a5a03a8fddf77a26e8775f3238ec137b892374269a0464339902eadfee15f0b"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/benchbase-ycsb/acceptance.json",
+      "sha256": "fd0967299ca784ab243a58cf76e89d1c4f8c7e4af5bbbe2d33effe2e3bac8759"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/kafka.final/acceptance.json",
+      "sha256": "c7dbd92b29ca9558f3b0a3bc4e2804f28617d17d849c759599b99acf195c4dd2"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/tomcat.dacapo-new/acceptance.json",
+      "sha256": "7c940d48b6ea67fb56cea52808a59a8528889a598a8500bec796690fa36fe340"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-p2-fec65-l235-10m100m-20261114-214547/analysis/verilator/acceptance.json",
+      "sha256": "ccfab0adcd4cec1d89b4831a3bcf2ccb9c78129834d30e7c2830842e63551efb"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949/analysis-I5-20261117-v2/validation.json",
+      "sha256": "ec505cc87c1f4cd797523e9924d3c8a9a15e136c7f2cfddba80657a8ccb6f0e5"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351/analysis-online-20261117/validation.json",
+      "sha256": "d19341be04c145084ada6584dac901381cbb9e003484123edc436e627e7ea9b9"
+    },
+    {
+      "path": "results/prefetch_reproduction/06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253/analysis-20261118/validation.json",
+      "sha256": "a781783ae79a7fd03267c47a9367dc572b626eaf2addc3d028f964ade6ec44a0"
+    }
+  ],
+  "fixed_registry": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json",
+  "base_registry": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-pdip.json",
+  "top3_selected": [
+    {
+      "experiment": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547",
+      "variant": "online-I4",
+      "workloads": 11,
+      "core1_only_pdip": false,
+      "selection_kind": "learned best mean",
+      "selected_fixed_geomean_change_pct": 0.7092271916968373,
+      "online_geomean_change_pct": -0.13652015450232868,
+      "policy_json": "{\"bandwidth_penalty\": false, \"description\": \"long switch warmup\", \"exploration\": 0.01, \"gamma\": 0.995, \"ipc_bandwidth_penalty\": 0.05, \"label\": \"I4\", \"reward_mode\": \"ipc\", \"reward_weights\": [0.6, 0.4, 0, 0], \"step_accesses\": 50000, \"switch_warmup_accesses\": 3000}"
+    },
+    {
+      "experiment": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547",
+      "variant": "online-I5",
+      "workloads": 11,
+      "core1_only_pdip": false,
+      "selection_kind": "learned best mean",
+      "selected_fixed_geomean_change_pct": 0.6968123566960305,
+      "online_geomean_change_pct": -0.4469624341383871,
+      "policy_json": "{\"bandwidth_penalty\": false, \"description\": \"fast discount\", \"exploration\": 0.01, \"gamma\": 0.99, \"ipc_bandwidth_penalty\": 0.05, \"label\": \"I5\", \"reward_mode\": \"ipc\", \"reward_weights\": [0.6, 0.4, 0, 0], \"step_accesses\": 50000, \"switch_warmup_accesses\": 1000}"
+    },
+    {
+      "experiment": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547",
+      "variant": "online-I7",
+      "workloads": 11,
+      "core1_only_pdip": false,
+      "selection_kind": "learned best mean",
+      "selected_fixed_geomean_change_pct": 0.6552041775751638,
+      "online_geomean_change_pct": -0.13205315322868394,
+      "policy_json": "{\"bandwidth_penalty\": false, \"description\": \"c .005\", \"exploration\": 0.005, \"gamma\": 0.995, \"ipc_bandwidth_penalty\": 0.05, \"label\": \"I7\", \"reward_mode\": \"ipc\", \"reward_weights\": [0.6, 0.4, 0, 0], \"step_accesses\": 50000, \"switch_warmup_accesses\": 1000}"
+    }
+  ],
+  "top3_online": [
+    {
+      "experiment": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547",
+      "variant": "online-I7",
+      "workloads": 11,
+      "core1_only_pdip": false,
+      "selection_kind": "learned best mean",
+      "selected_fixed_geomean_change_pct": 0.6552041775751638,
+      "online_geomean_change_pct": -0.13205315322868394,
+      "policy_json": "{\"bandwidth_penalty\": false, \"description\": \"c .005\", \"exploration\": 0.005, \"gamma\": 0.995, \"ipc_bandwidth_penalty\": 0.05, \"label\": \"I7\", \"reward_mode\": \"ipc\", \"reward_weights\": [0.6, 0.4, 0, 0], \"step_accesses\": 50000, \"switch_warmup_accesses\": 1000}"
+    },
+    {
+      "experiment": "results/prefetch_reproduction/06_running/h2dv-ipc-i0i12-10m100m-20261115-134547",
+      "variant": "online-I4",
+      "workloads": 11,
+      "core1_only_pdip": false,
+      "selection_kind": "learned best mean",
+      "selected_fixed_geomean_change_pct": 0.7092271916968373,
+      "online_geomean_change_pct": -0.13652015450232868,
+      "policy_json": "{\"bandwidth_penalty\": false, \"description\": \"long switch warmup\", \"exploration\": 0.01, \"gamma\": 0.995, \"ipc_bandwidth_penalty\": 0.05, \"label\": \"I4\", \"reward_mode\": \"ipc\", \"reward_weights\": [0.6, 0.4, 0, 0], \"step_accesses\": 50000, \"switch_warmup_accesses\": 3000}"
+    },
+    {
+      "experiment": "results/prefetch_reproduction/06_running/h2dv-ipc-i4i5-16arm-10m100m-20261115-230342",
+      "variant": "online-I4",
+      "workloads": 11,
+      "core1_only_pdip": false,
+      "selection_kind": "learned best mean",
+      "selected_fixed_geomean_change_pct": 0.12374382269992878,
+      "online_geomean_change_pct": -0.2497385416421749,
+      "policy_json": "{\"bandwidth_penalty\": false, \"description\": \"long switch warmup\", \"exploration\": 0.01, \"gamma\": 0.995, \"ipc_bandwidth_penalty\": 0.05, \"label\": \"I4\", \"reward_mode\": \"ipc\", \"reward_weights\": [0.6, 0.4, 0, 0], \"step_accesses\": 50000, \"switch_warmup_accesses\": 3000}"
+    }
+  ],
+  "limitations": [
+    "All selected configurations evaluated using one current core1-only fixed archive; no new fixed replay.",
+    "Historical online profiles differ in binaries and other-core PDIP; descriptive online ranking only.",
+    "Continuous hierarchy last-round winner is not a locked policy.",
+    "Failed I7 runs, absent soft-reset I7 profiles and active functional matrix are excluded.",
+    "One SimPoint per workload, no repeated trials; small ranking differences lack uncertainty estimates.",
+    "Existing complete acceptance gates reused for nonwinning historical profiles; top four distinct profiles refreshed."
+  ],
+  "command_argv": [
+    "util/prefetch_reproduction/plots/03_diagnostics/rank_h2dv_mab_results.py",
+    "--running-root",
+    "results/prefetch_reproduction/06_running",
+    "--fixed-registry",
+    "results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json",
+    "--base-registry",
+    "results/prefetch_reproduction/01_baseline/registry/latest-pdip.json",
+    "--out",
+    "results/prefetch_reproduction/03_diagnostics/h2dv-mab-ranking-20261118"
+  ]
+}

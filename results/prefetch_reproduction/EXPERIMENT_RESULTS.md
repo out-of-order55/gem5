@@ -1,5 +1,47 @@
 # 当前实验结果整理
 
+<!-- h2dv-mab-ranking-20261118:begin -->
+## 2026-11-18：46组完整历史MAB统一固定归档选优排名
+
+离线分析，无新gem5运行；46个完整11-workload profile，共506个profile-workload点。复用原acceptance及recent独立验收，排除失败/缺失I7、smoke和当前运行的924项functional矩阵。所有选中geometry统一查询当前latest-h2dv-fixed的同binary core1-only固定归档，以latest-pdip为分母；不是把各历史fixed测量混成一个矩阵，也不是新固定重放。continuous仅最后完整轮次胜者作为诊断，不解释为锁定配置。
+
+按选中配置归档固定IPC GeoMean排名：I4(15arm)+0.709%、I5(15arm)+0.697%、I7(15arm)+0.655%；对应历史在线IPC相对当前Base PDIP分别-0.137%、-0.447%、-0.132%。三者均来自20261115 IPC suite，原143/143已完成且验收，全部核PDIP背景（core0/core2固定S256W12），binary642a294e…，与当前core1-only Base PDIP binary c976f7c4…有差异。因此在线百分比只能描述性历史对照，不能作为同配置受控收益；统一查询固定归档则只评价这些geometry在当前固定网格的表现，不能证明当前core1-only在线仍会选出它们。
+
+| Workload | I4配置 | 固定变化 | 在线变化 | I5配置 | 固定变化 | 在线变化 | I7配置 | 固定变化 | 在线变化 |
+|---|---|---:|---:|---|---:|---:|---|---:|---:|
+| noop | S256W6 | +3.513% | +1.791% | S256W6 | +3.513% | +1.369% | S512W6 | +5.312% | +3.063% |
+| sibench | S64W18 | +0.983% | +0.128% | S64W18 | +0.983% | +0.207% | S64W18 | +0.983% | +0.859% |
+| smallbank | S256W6 | +1.575% | +0.330% | S256W6 | +1.575% | -1.174% | S64W18 | -0.696% | -1.952% |
+| tatp | S512W6 | +1.486% | +0.639% | S256W12 | +1.460% | -1.020% | S256W12 | +1.460% | +0.747% |
+| tpcc2 | S256W6 | +0.899% | +0.447% | S128W18 | +0.861% | +0.190% | S256W6 | +0.899% | +0.314% |
+| twitter | S128W6 | -0.710% | -1.081% | S64W18 | -0.888% | -1.282% | S64W12 | -1.019% | -1.386% |
+| voter | S128W12 | -0.486% | -1.103% | S256W18 | -0.246% | -0.792% | S256W12 | -0.530% | -0.937% |
+| ycsb | S512W6 | +0.032% | -0.264% | S64W6 | +0.007% | -0.090% | S64W6 | +0.007% | -0.019% |
+| kafka | S512W6 | +1.502% | -0.886% | S512W6 | +1.502% | -0.886% | S512W6 | +1.502% | -0.783% |
+| tomcat | S1024W6 | -0.992% | -1.102% | S1024W6 | -0.992% | -0.859% | S1024W6 | -0.992% | -1.119% |
+| verilator | S128W6 | +0.083% | -0.360% | S128W12 | -0.024% | -0.546% | S64W12 | +0.440% | -0.145% |
+| GeoMean | — | +0.709% | -0.137% | — | +0.697% | -0.447% | — | +0.655% | -0.132% |
+
+共同参数：IPC reward，双带宽105%阈值、违规扣0.05，step50000 L2 demand accesses、15动作W6/W12/W18、legacy，无retest/nearby/hierarchy；I4 gamma0.995/c0.010/switchwarmup3000；I5 gamma0.990/c0.010/switchwarmup1000；I7 gamma0.995/c0.005/switchwarmup1000。compatibility reward_weights字段在IPC模式不参与奖励，不把它解读为FEC/L2权重。
+
+若按在线IPC单独排名，前三运行是I7(15arm)-0.132%、I4(15arm)-0.137%、I4(16arm)-0.250%，均是历史多核PDIP背景。当前core1-only已完成范围前三为legacy I5（固定查询+0.546%、在线-0.563%）、I5-stable100（+0.112%、-0.838%）、I5-stable50（-0.252%、-0.995%）。softreset与baseline不同binary，保持描述性含义。没有同一受控矩阵证明某一组正在线总体增益；I4/I5固定排名差只有0.012个百分点，无重复试验，不宣称显著最优。
+
+验证：当前固定/PDIP CSV哈希及352点归档验收核对通过，前三固定与前三在线合计四个不同profile的44点raw stats/config哈希、正确10M/100M ROI、结束标记、退出码、SQLite、metadata/DRAM闭合重新检查通过，所选固定点stats/config哈希检查通过；非获胜profile复用已有完整验收，不声称本次全部506点重新重放。所有纳入profile对应runner/gem5残留0。Python编译、完整离线运行及PNG目视检查通过。源实验完成时间、失败/重试记录保存在逐profile原acceptance；未启动/重试模拟器。
+
+产物：[46组排名](03_diagnostics/h2dv-mab-ranking-20261118/all-profile-ranking.csv)、[506点完整数据含绝对IPC和参数](03_diagnostics/h2dv-mab-ranking-20261118/all-profile-workloads.csv)、[前三33点数据](03_diagnostics/h2dv-mab-ranking-20261118/top3-selected-fixed.csv)、[校验/源证据哈希](03_diagnostics/h2dv-mab-ranking-20261118/validation.json)、[PNG](03_diagnostics/h2dv-mab-ranking-20261118/top3.png)、[PDF](03_diagnostics/h2dv-mab-ranking-20261118/top3.pdf)。
+
+离线复现（在/data1/GB/gem5执行，输出新目录）：
+
+```sh
+python3 util/prefetch_reproduction/plots/03_diagnostics/rank_h2dv_mab_results.py \
+  --running-root results/prefetch_reproduction/06_running \
+  --fixed-registry results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json \
+  --base-registry results/prefetch_reproduction/01_baseline/registry/latest-pdip.json \
+  --out "results/prefetch_reproduction/03_diagnostics/h2dv-mab-ranking-$(date +%Y%m%d-%H%M%S)"
+```
+
+<!-- h2dv-mab-ranking-20261118:end -->
+
 <!-- h2dv-softreset-results-20261118:begin -->
 ## 2026-11-18：I5软重置50/100完整数据独立验收，I7尚未生成
 
