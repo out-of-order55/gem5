@@ -14,6 +14,7 @@ Only the measurement core changes geometry. Other cores retain S256W12 unless
 --pdip-measurement-core-only removes their PDIP instances entirely.
 """
 import argparse
+import ast
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from datetime import datetime
 from copy import deepcopy
@@ -107,6 +108,91 @@ def scalar_profiles(a):
     return profiles
 
 
+INPUT_FLAGS = ('--workload', '--sid', '--kernel', '--disk',
+               '--checkpoint-dir', '--simpoint-dir')
+
+
+def functional_candidates(a, rows):
+    """Use native Java workload names and the existing functional adapter layout.
+
+    A synthetic SimPoint-0 index selects the functional start; it is not a
+    representative SimPoint or an instruction offset into the checkpoint.
+    """
+    source = a.functional_checkpoint_root.resolve()
+    if not source.is_dir():
+        raise ValueError(f'functional checkpoint directory missing: {source}')
+    tree = ast.parse((ROOT / 'gem5-configs/util/workloads.py').read_text())
+    groups = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in (
+                        'BENCHBASE_BMS', 'DACAPO_BMS', 'RENAISSANCE_BMS'):
+                    groups[target.id] = ast.literal_eval(node.value)
+    known = {prefix + name for group, prefix in (
+        ('BENCHBASE_BMS', 'benchbase-'), ('DACAPO_BMS', 'dacapo-'),
+        ('RENAISSANCE_BMS', 'renaissance-')) for name in groups[group]}
+    names = sorted(p.name for p in source.iterdir() if p.is_dir())
+    if a.workload != 'all':
+        if a.workload not in names:
+            raise ValueError(f'functional workload absent: {a.workload}')
+        names = [a.workload]
+    if not names or set(names) - known:
+        raise ValueError(f'empty or unsupported functional workload scope: {set(names) - known}')
+    template = next((row for row in rows if '--pdip-e2dv' in row['argv'] and
+        Path(row['argv'][row['argv'].index('--kernel') + 1]).parent.name == source.name), None)
+    if template is None:
+        raise ValueError(f'no H2DV reference template for checkpoint family {source.name}')
+    template = list(template['argv'])
+    for flag in ('--h2dv-fixed-sets', '--h2dv-fixed-ways'):
+        if flag in template:
+            i = template.index(flag)
+            del template[i:i + 2]
+    if '--h2dv-fixed-l1-only' in template:
+        template.remove('--h2dv-fixed-l1-only')
+    if any(flag.startswith('--h2dv-ducb') for flag in template):
+        raise ValueError('functional fixed sweep needs a fixed H2DV command template')
+    for flag in ('--kernel', '--disk'):
+        path = Path(template[template.index(flag) + 1])
+        if not path.is_file():
+            raise ValueError(f'{flag} input missing: {path}')
+    links = a.out.resolve() / '.functional-inputs'
+    candidates, inputs = {}, {}
+    for name in names:
+        checkpoint = source / name
+        files = [checkpoint / 'm5.cpt', checkpoint / 'board.pc.south_bridge.ide.disks.image.cow']
+        pmem = sorted(checkpoint.glob('board.physmem.store*.pmem'))
+        if any(not f.is_file() or not f.stat().st_size for f in files) or not pmem:
+            raise ValueError(f'incomplete functional checkpoint: {checkpoint}')
+        inputs[name] = [dict(path=str(f), size=f.stat().st_size, mtime_ns=f.stat().st_mtime_ns)
+                        for f in files + pmem]
+        argv = list(template)
+        for flag, value in (('--workload', name), ('--sid', 0),
+                ('--checkpoint-dir', links / 'checkpoints'),
+                ('--simpoint-dir', links / 'simpoints')):
+            set_option(argv, flag, value)
+        candidates[name] = dict(run=str(links / 'checkpoints' / name / 'cpt.SimPoint0'), argv=argv)
+    return candidates, inputs
+
+
+def stage_functional_inputs(a, names):
+    # Match common.prepare_paper_inputs: private metadata/COW copies and shared
+    # read-only checkpoint memory. The user-owned checkpoints are never edited.
+    links = a.out.resolve() / '.functional-inputs'
+    for name in names:
+        source = a.functional_checkpoint_root.resolve() / name
+        target = links / 'checkpoints' / name / 'cpt.SimPoint0'
+        target.mkdir(parents=True)
+        for filename in ('m5.cpt', 'board.pc.south_bridge.ide.disks.image.cow'):
+            shutil.copy2(source / filename, target / filename)
+        for pmem in source.glob('board.physmem.store*.pmem'):
+            (target / pmem.name).symlink_to(pmem.resolve())
+        simpoint = links / 'simpoints' / name
+        simpoint.mkdir(parents=True)
+        (simpoint / 'results.simpts').write_text('0 0\n')
+        (simpoint / 'results.weights').write_text('1.0\n')
+
+
 def prepare_fixed_matrix(a, root, name, argv, common):
     commands = []
     ways = a.fixed_ways or [6, 12, 18]
@@ -136,6 +222,13 @@ def prepare_fixed_matrix(a, root, name, argv, common):
         if a.pdip_measurement_core_only and '--pdip-measurement-core-only' not in cmd:
             cmd.append('--pdip-measurement-core-only')
         commands.append(dict(arm='Base-PDIP', run=str(run), argv=cmd))
+        if getattr(a, 'include_base_fdip', False):
+            run = root / 'base-fdip' / name / ('simpoint-' + sid)
+            cmd = [arg for arg in cmd if arg not in (
+                '--pdip', '--pdip-measurement-core-only', '--pdip-event-trigger-training')]
+            cmd[1] = '--outdir=' + str(run)
+            cmd.append('--fdp')
+            commands.append(dict(arm='Base-FDIP', run=str(run), argv=cmd))
     manifest = dict(created_at=now(), workload=name, runs=len(commands),
         warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
         jobs=a.jobs, timeout=a.timeout, **common, launch_argv=sys.argv,
@@ -145,6 +238,7 @@ def prepare_fixed_matrix(a, root, name, argv, common):
         arm_sets=[64, 128, 256, 512, 1024], arm_ways=ways,
         include_l1_only=a.include_l1_only,
         base_pdip_registry=str(a.base_pdip_registry.resolve()) if a.base_pdip_registry else None,
+        include_base_fdip=getattr(a, 'include_base_fdip', False),
         configuration_labels=[c['arm'] for c in commands],
         scope='Fixed configurations throughout warmup and ROI; no online learner; fresh measurements')
     (root / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
@@ -447,6 +541,10 @@ def main():
                    help='Keep PDIP only on core1; core0/core2 have FDIP only')
     p.add_argument('--base-pdip-registry', type=Path,
                    help='With --fixed-only, rerun each selected Base PDIP command using the same binary and core scope')
+    p.add_argument('--include-base-fdip', action='store_true',
+                   help='With --fixed-only and --base-pdip-registry, measure matched FDIP-only controls too')
+    p.add_argument('--functional-checkpoint-root', type=Path,
+                   help='With --fixed-only, enumerate native Java workload directories and start from functional checkpoints')
     p.add_argument('--selection-modes', nargs='+', choices=['legacy', 'retest', 'nearby', 'combined'],
                    default=['legacy'], help='Cross each online policy with these controller modes')
     p.add_argument('--retest-interval', type=int, default=4,
@@ -484,6 +582,10 @@ def main():
         p.error('--fixed-ways and --base-pdip-registry require --fixed-only')
     if a.fixed_ways is not None and len(set(a.fixed_ways)) != len(a.fixed_ways):
         p.error('--fixed-ways must not contain duplicates')
+    if a.include_base_fdip and (not a.fixed_only or not a.base_pdip_registry):
+        p.error('--include-base-fdip requires --fixed-only and --base-pdip-registry')
+    if a.functional_checkpoint_root and (not a.fixed_only or not a.pdip_measurement_core_only):
+        p.error('--functional-checkpoint-root requires --fixed-only and --pdip-measurement-core-only')
     if a.fixed_l1_only and (a.tuning_suite or a.include_l1_only or a.reuse_fixed_experiment or
                            a.comparison_weights is not None or a.selection_modes != ['legacy']):
         p.error('--fixed-l1-only cannot be combined with online policies or fixed-result reuse')
@@ -527,6 +629,12 @@ def main():
     candidates = {}
     for row in rows:
         candidates.setdefault(Path(row['run']).parts[-2], row)
+    functional_inputs = None
+    if a.functional_checkpoint_root:
+        try:
+            candidates, functional_inputs = functional_candidates(a, rows)
+        except (OSError, ValueError, KeyError) as error:
+            p.error(str(error))
     names = sorted(candidates) if a.workload == 'all' else [a.workload]
     if not names or any(name not in candidates for name in names):
         p.error('workload absent from reference commands')
@@ -545,6 +653,16 @@ def main():
         base_root = Path(registry['experiment_root'])
         a.base_pdip_commands = {r['workload']: json.loads(
             (base_root / r['path'] / 'command.json').read_text()) for r in registry['runs']}
+        if a.functional_checkpoint_root:
+            # Reuse the validated Base PDIP parameter definition, not old IPC
+            # measurements or old SimPoint paths, for every native workload.
+            template = next(iter(a.base_pdip_commands.values()))
+            a.base_pdip_commands = {}
+            for name in names:
+                cmd, reference = list(template), candidates[name]['argv']
+                for flag in INPUT_FLAGS:
+                    set_option(cmd, flag, reference[reference.index(flag) + 1])
+                a.base_pdip_commands[name] = cmd
         if not set(names) <= a.base_pdip_commands.keys():
             p.error('Base PDIP registry is missing requested workloads')
     if a.reuse_fixed_experiment is not None:
@@ -558,6 +676,15 @@ def main():
     shutil.copy2(a.binary, binary)
     common = dict(binary_sha256=digest(binary), source_commit=__import__('subprocess').check_output(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
+    if functional_inputs is not None:
+        common.update(checkpoint_kind='functional',
+            functional_checkpoint_root=str(a.functional_checkpoint_root.resolve()),
+            functional_stage_created=not a.dry_run,
+            interval_scope='10M/100M defaults start at functional restore; synthetic index 0 is not a representative SimPoint',
+            measurements_reused=False)
+        (root / 'inputs.json').write_text(json.dumps(functional_inputs, indent=2) + '\n')
+        if not a.dry_run:
+            stage_functional_inputs(a, names)
     contexts = [prepare(a, candidates[name], root / name if a.workload == 'all' else root,
                         name, binary, common) for name in names]
     if a.workload == 'all':

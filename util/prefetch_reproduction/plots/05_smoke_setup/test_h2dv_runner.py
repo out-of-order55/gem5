@@ -18,6 +18,57 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_functional_scope_and_matched_fdip_pdip_matrix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'amd64-java'; source.mkdir()
+            for name in ('benchbase-noop', 'dacapo-h2'):
+                checkpoint = source / name; checkpoint.mkdir()
+                for filename in ('m5.cpt', 'board.pc.south_bridge.ide.disks.image.cow',
+                                 'board.physmem.store0.pmem'):
+                    (checkpoint / filename).write_text('checkpoint input')
+            (root / 'amd64-java/kernel').write_text('kernel')
+            (root / 'amd64-java/disk.img').write_text('disk')
+            argv = ['gem5','--outdir=old','config.py','--workload','benchbase-noop',
+                '--sid','0','--kernel',str(source/'kernel'),'--disk',str(source/'disk.img'),
+                '--checkpoint-dir','old','--simpoint-dir','old',
+                '--pdip','--pdip-e2dv','--pdip-source-virtualization',
+                '--pdip-e2dv-shared-tail','--pdip-e2dv-mapping','bit-reverse',
+                '--pdip-buffered-trigger-training','--disable-ptw-cache',
+                '--pdip-local-entries','256','--h2dv-fixed-sets','256','--h2dv-fixed-ways','12']
+            args = SimpleNamespace(functional_checkpoint_root=source, workload='all',
+                out=root/'out', warmup_insts=10_000_000, measurement_insts=100_000_000,
+                jobs=16, timeout=72000, reference_commands=root/'reference.json',
+                fixed_only=True, fixed_ways=[4,6,8,12,16,18], include_l1_only=True,
+                pdip_measurement_core_only=True, base_pdip_registry=root/'base.json',
+                include_base_fdip=True)
+            candidates, inputs = runner.functional_candidates(args, [dict(argv=argv)])
+            self.assertEqual(list(candidates), ['benchbase-noop','dacapo-h2'])
+            self.assertFalse(args.out.exists())
+            runner.stage_functional_inputs(args, candidates)
+            staged=args.out/'.functional-inputs/checkpoints/dacapo-h2/cpt.SimPoint0'
+            self.assertFalse((staged/'m5.cpt').is_symlink())
+            self.assertFalse((staged/'board.pc.south_bridge.ide.disks.image.cow').is_symlink())
+            self.assertTrue((staged/'board.physmem.store0.pmem').is_symlink())
+            base=list(candidates['dacapo-h2']['argv'])
+            base.remove('--pdip-buffered-trigger-training')
+            base.append('--pdip-event-trigger-training')
+            args.base_pdip_commands={'dacapo-h2':base}
+            binary=args.out/'binary/gem5.fast'; binary.parent.mkdir();binary.touch()
+            ctx=runner.prepare(args,candidates['dacapo-h2'],args.out/'dacapo-h2',
+                'dacapo-h2',binary,{})
+            self.assertEqual(len(ctx['commands']),33)
+            by_arm={r['arm']:r['argv'] for r in ctx['commands']}
+            self.assertIn('--h2dv-fixed-l1-only',by_arm['L1-only'])
+            self.assertIn('--pdip-event-trigger-training',by_arm['Base-PDIP'])
+            self.assertIn('--pdip-measurement-core-only',by_arm['Base-PDIP'])
+            self.assertIn('--fdp',by_arm['Base-FDIP'])
+            self.assertNotIn('--pdip',by_arm['Base-FDIP'])
+            self.assertNotIn('--pdip-measurement-core-only',by_arm['Base-FDIP'])
+            self.assertNotIn('--pdip-event-trigger-training',by_arm['Base-FDIP'])
+            self.assertTrue(all('--disable-ptw-cache' in cmd for cmd in by_arm.values()))
+            self.assertFalse(any(flag.startswith('--h2dv-ducb') for cmd in by_arm.values() for flag in cmd))
+
     def test_hierarchical_online_calibration_without_fixed_runs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); binary = root / 'binary/gem5.fast'
