@@ -65,7 +65,7 @@ BaseCache::MetadataStats::MetadataStats(statistics::Group *parent)
       ADD_STAT(typeChecks, statistics::units::Count::get(),
                "Timed backing line ownership tag checks"),
       ADD_STAT(unclaimedLineReads, statistics::units::Count::get(),
-               "Ownership checks skipping ordinary/unclaimed data arrays"),
+               "Ownership checks finding ordinary/unclaimed lines; parallel data reads are discarded"),
       ADD_STAT(lazyClaims, statistics::units::Count::get(),
                "Backing lines claimed by metadata writes"),
       ADD_STAT(lazyClaimWritebacks, statistics::units::Count::get(),
@@ -475,14 +475,21 @@ BaseCache::servicePdipMetadata()
 
     if (selected) {
         const auto tx = selected;
+        const bool unclaimed = selectedRead && metadataLazyClaim &&
+            !metadataBlocks[selectedLine]->pdipMetadata;
+        // With parallel tag/data arrays, type is validated when both return.
+        // An ordinary line's speculative data read must still consume the
+        // data pipeline and be counted, but must never be decoded as metadata.
+        const bool readsData = selectedRead &&
+            (!unclaimed || !sequentialAccess);
         if (selectedRead) {
             ++tx->nextRead;
             ++tx->pendingReads;
             if (metadataLazyClaim)
                 metadataStats.typeChecks++;
-            if (!metadataLazyClaim || metadataBlocks[selectedLine]->pdipMetadata)
+            if (readsData)
                 metadataStats.dataReadLines++;
-            else
+            if (unclaimed)
                 metadataStats.unclaimedLineReads++;
             metadataPreferWrite = true;
         } else {
@@ -491,17 +498,21 @@ BaseCache::servicePdipMetadata()
             metadataStats.dataWriteLines++;
             metadataPreferWrite = false;
         }
-        const bool unclaimed = selectedRead && metadataLazyClaim &&
-            !metadataBlocks[selectedLine]->pdipMetadata;
-        if (!unclaimed) metadataStats.bytes += blkSize;
+        if (readsData || !selectedRead) metadataStats.bytes += blkSize;
         ++metadataInflight;
         const Cycles delay = metadataLazyClaim ?
-            (selectedRead ? lookupLatency + (unclaimed ? Cycles(0) : dataLatency) :
-                            dataLatency) + responseLatency : (sequentialAccess ?
+            (selectedRead ? (sequentialAccess ?
+                lookupLatency + (unclaimed ? Cycles(0) : dataLatency) :
+                std::max(lookupLatency, dataLatency)) : dataLatency) +
+                responseLatency : (sequentialAccess ?
             lookupLatency + dataLatency : std::max(lookupLatency, dataLatency)) +
             responseLatency;
+        tracePdipMetadata(selectedRead ? "line-read-issue" : "line-write-issue",
+                          &tx->request.key, !selectedRead, !unclaimed);
         if (metadataLazyClaim) metadataTagPortUntil = clockEdge(Cycles(1));
-        auto *event = new EventFunctionWrapper([this, tx, selectedRead] {
+        auto *event = new EventFunctionWrapper([this, tx, selectedRead, unclaimed] {
+            tracePdipMetadata(selectedRead ? "line-read-done" : "line-write-done",
+                              &tx->request.key, !selectedRead, !unclaimed);
             --metadataInflight;
             if (selectedRead) {
                 --tx->pendingReads;

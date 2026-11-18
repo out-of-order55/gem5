@@ -15,6 +15,11 @@ p.add_argument('--binary', required=True)
 p.add_argument('--lazy', action='store_true')
 p.add_argument('--ways', type=int, choices=(4,8,12,16), default=12)
 p.add_argument('--reset-tick', type=int, default=0)
+p.add_argument('--sequential-access', action='store_true')
+p.add_argument('--tag-latency', type=int, default=8)
+p.add_argument('--data-latency', type=int, default=8)
+p.add_argument('--metadata-line-trace', action='store_true',
+               help='Record line issue/completion timestamps for timing validation')
 
 a = p.parse_args()
 s = System(mem_mode='timing', mem_ranges=[AddrRange('256MiB')], cache_line_size=64)
@@ -31,8 +36,11 @@ s.cpu.icache = Cache(size='4KiB', assoc=2, tag_latency=2, data_latency=2,
     response_latency=1, mshrs=8, tgts_per_mshr=16, is_read_only=True)
 s.cpu.dcache = Cache(size='4KiB', assoc=2, tag_latency=2, data_latency=2,
     response_latency=1, mshrs=8, tgts_per_mshr=16)
-s.l2 = Cache(size='1MiB', assoc=16, tag_latency=8, data_latency=8,
+s.l2 = Cache(size='1MiB', assoc=16, tag_latency=a.tag_latency,
+    data_latency=a.data_latency, sequential_access=a.sequential_access,
     response_latency=2, mshrs=16, tgts_per_mshr=20, pdip_metadata_assoc=16)
+if a.metadata_line_trace:
+    s.l2.pdip_metadata_trace = str(Path(m5.options.outdir) / 'metadata-lines.csv')
 pdip = PriorityDirectedPrefetcher(cpu=s.cpu, source_virtualization=True,
     local_entries=8, local_assoc=8, backing_size='0B',
     source_relative_target_encoding=True, shared_base_target_encoding=True,
