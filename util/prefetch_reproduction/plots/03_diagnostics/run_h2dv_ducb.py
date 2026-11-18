@@ -413,6 +413,33 @@ def prepare(a, candidate, root, name, shared_binary, common):
         baseline = None
     if getattr(a, 'online_only', False):
         commands = [r for r in commands if r is baseline or r['arm'].startswith('online')]
+    reused_reference = getattr(a, 'reuse_reference_experiment', None)
+    reference_info = None
+    if reused_reference is not None:
+        source_manifest = json.loads((reused_reference / 'manifest.json').read_text())
+        assert source_manifest['binary_sha256'] == common['binary_sha256'], 'reference binary mismatch'
+        assert source_manifest['warmup_insts'] == a.warmup_insts
+        assert source_manifest['measurement_insts'] == a.measurement_insts
+        assert source_manifest['pdip_measurement_core_only']
+        source = reused_reference / name if source_manifest['workload'] == 'all' else reused_reference
+        old_baseline = next(r for r in json.loads((source / 'commands.json').read_text())
+                            if r['arm'] == 'S256W12')
+        def reference_args(command):
+            return [v for v in command[3:] if v != '--pdip-e2dv-lazy-claim']
+        assert reference_args(old_baseline['argv']) == reference_args(baseline['argv']), 'reference configuration mismatch'
+        reference_path = source / 'reference.json'
+        reference = json.loads(reference_path.read_text())
+        assert reference['binary_sha256'] == common['binary_sha256']
+        assert reference['source_run'] == old_baseline['run']
+        measured = read_metrics(Path(old_baseline['run']), a.warmup_insts, a.measurement_insts)
+        assert reference['raw'] == measured, 'reference counters/provenance mismatch'
+        (root / 'reference.json').write_text(json.dumps(reference, indent=2) + '\n')
+        reference_info = dict(source_reference=str(reference_path.resolve()),
+            reference_sha256=digest(reference_path), source_run=old_baseline['run'],
+            source_lazy_claim=source_manifest.get('lazy_claim', False),
+            scope='user-requested shared reward reference; no fixed/reference simulation launched')
+        commands = [r for r in commands if r['arm'].startswith('online')]
+        baseline = None
     commands.extend(base_control_commands(a, root, name, argv))
     (root / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
     manifest = dict(created_at=now(), workload=name, runs=len(commands),
@@ -444,6 +471,7 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     bandwidth_penalty=next(iter(profiles.values()))['bandwidth_penalty'])
     if getattr(a, 'tuning_suite', None): manifest['tuning_suite'] = a.tuning_suite
     if reused_info is not None: manifest['reused_fixed'] = reused_info
+    if reference_info is not None: manifest['reused_reference'] = reference_info
     (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return dict(name=name, root=root, commands=commands, baseline=baseline, online=online,
                 manifest=manifest, states={row['arm']: 'pending' for row in commands})
@@ -542,7 +570,9 @@ def main():
     p.add_argument('--online-only', action='store_true',
                    help='Measure fresh S256W12 reference and online policies; omit the other fixed geometries')
     p.add_argument('--lazy-claim', action='store_true',
-                   help='Opt-in timed ownership checks and first-write backing claims; fresh core1-only runs')
+                   help='Opt-in timed ownership checks and first-write backing claims; core1-only runs')
+    p.add_argument('--reuse-reference-experiment', type=Path,
+                   help='With --online-only, reuse saved same-binary reward references and launch online tasks only')
     p.add_argument('--hierarchical-ucb', action='store_true',
                    help='Online calibration, five-set UCB, three-way UCB, then lock; core1 PDIP only; no offline reference')
     p.add_argument('--hierarchical-continuous', action='store_true',
@@ -579,6 +609,11 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.reuse_reference_experiment is not None:
+        if (not a.online_only or not a.pdip_measurement_core_only or
+                a.reuse_fixed_experiment or a.base_pdip_registry):
+            p.error('--reuse-reference-experiment requires core1-only --online-only and excludes fixed reuse/Base PDIP runs')
+        a.reuse_reference_experiment = a.reuse_reference_experiment.resolve()
     if a.hierarchical_continuous and not a.hierarchical_ucb:
         p.error('--hierarchical-continuous requires --hierarchical-ucb')
     if a.hierarchical_soft_reset and (not a.hierarchical_ucb or a.hierarchical_continuous):
