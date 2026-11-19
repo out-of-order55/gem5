@@ -380,6 +380,11 @@ def prepare(a, candidate, root, name, shared_binary, common):
             for flag, value in (('--pdip-e2dv-sets', 1024), ('--pdip-e2dv-ways', 18),
                                 ('--pdip-backing-size', '196608B')):
                 set_option(variant['argv'], flag, value)
+        if getattr(a, 'four_tier_start', False):
+            set_option(variant['argv'], '--h2dv-ducb-initial-order', 'four-tier-max')
+            for flag, value in (('--pdip-e2dv-sets', 1024), ('--pdip-e2dv-ways', 12),
+                                ('--pdip-backing-size', '131072B')):
+                set_option(variant['argv'], flag, value)
         if getattr(a, 'include_l1_only', False):
             variant['argv'].append('--h2dv-ducb-include-l1-only')
         commands.append(variant)
@@ -480,6 +485,13 @@ def prepare(a, candidate, root, name, shared_binary, common):
         manifest['controller_start'] = 'after global warmup dump/reset; fixed S1024W18 during global warmup'
         manifest['initial_exploration_labels'] = [manifest['action_labels'][i] for i in
             (14, 13, 12, 9, 10, 11, 8, 7, 6, 3, 4, 5, 2, 1, 0)]
+    if getattr(a, 'four_tier_start', False):
+        manifest.update(initial_order='four-tier-max', global_warmup_geometry='S1024W12',
+            controller_start='after global warmup dump/reset; fixed S1024W12 during global warmup',
+            action_count=4, action_labels=['S128W12', 'S512W6', 'S1024W6', 'S1024W12'],
+            action_ids=[4, 9, 12, 13],
+            initial_exploration_labels=['S1024W12', 'S1024W6', 'S512W6', 'S128W12'],
+            action_space='Four enabled arms; preserve original 15-slot trace IDs, inactive states remain zero')
     manifest['nearby_reference'] = 'arithmetic mean of bracketing S256W12 IPC; fixed bandwidth thresholds'
     manifest.update(reward_mode=getattr(a, 'reward_mode', 'mpki'),
                     ipc_bandwidth_penalty=getattr(a, 'ipc_bandwidth_penalty', .05),
@@ -588,6 +600,8 @@ def main():
                    help='Opt-in timed ownership checks and first-write backing claims; core1-only runs')
     p.add_argument('--max-snake-start', action='store_true',
                    help='Online legacy 15-arm lazy DUCB: global S1024W18 warmup, then max-first snake initialization')
+    p.add_argument('--four-tier-start', action='store_true',
+                   help='Online lazy legacy DUCB restricted to S128W12/S512W6/S1024W6/S1024W12; maximum warmup and descending initialization')
     p.add_argument('--reuse-reference-experiment', type=Path,
                    help='With --online-only, reuse saved same-binary reward references and launch online tasks only')
     p.add_argument('--allow-reference-binary-mismatch', action='store_true',
@@ -628,6 +642,11 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.four_tier_start and (a.max_snake_start or not a.online_only or not a.lazy_claim or
+            not a.pdip_measurement_core_only or a.selection_modes != ['legacy'] or
+            a.include_l1_only or a.hierarchical_ucb or a.fixed_only or
+            a.fixed_l1_only or a.reuse_fixed_experiment or a.tuning_suite):
+        p.error('--four-tier-start requires core1-only lazy --online-only legacy DUCB and excludes --max-snake-start')
     if a.max_snake_start and (not a.online_only or not a.lazy_claim or
             not a.pdip_measurement_core_only or a.selection_modes != ['legacy'] or
             a.include_l1_only or a.hierarchical_ucb or a.fixed_only or

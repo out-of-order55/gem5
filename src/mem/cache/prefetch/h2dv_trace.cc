@@ -67,7 +67,7 @@ H2dvTrace::H2dvTrace(const std::string &path)
         "exploration_bonus REAL,ucb REAL,untried INTEGER,selected INTEGER,best_mean INTEGER,"
         "PRIMARY KEY(window,arm));"
         "CREATE VIEW decisions AS SELECT *, CASE WHEN valid=0 THEN 'invalid-retain' "
-        "WHEN EXISTS(SELECT 1 FROM arm_states a WHERE a.window=w.window AND a.untried=1) "
+        "WHEN EXISTS(SELECT 1 FROM arm_states a WHERE a.window=w.window AND a.arm=w.next_arm AND a.untried=1) "
         "THEN 'initialization' ELSE 'ucb' END AS selection_reason FROM windows w; COMMIT;");
     check(sqlite3_prepare_v2(db, ("INSERT INTO windows VALUES(" + placeholders(55) + ")").c_str(),
                             -1, &windowInsert, nullptr));
@@ -182,7 +182,7 @@ H2dvTrace::window(const std::vector<double> &values,
             double(H2dvDucb::ways(i)),
             before.count[i], before.mean[i], double(before.samples[i]),
             after.count[i], after.mean[i], double(after.samples[i]), total,
-            bonus, after.mean[i] + bonus, double(!after.samples[i]),
+            bonus, after.mean[i] + bonus, double(after.enabled(i) && !after.samples[i]),
             double(i == next), double(after.samples[i] && i == after.best())});
     }
     sql("COMMIT");

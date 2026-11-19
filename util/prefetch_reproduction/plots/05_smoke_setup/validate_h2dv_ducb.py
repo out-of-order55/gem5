@@ -90,8 +90,13 @@ def validate(run, reference_path, warmup=None, measurement=None):
     assert geometries == [(s, w) for s in [64, 128, 256, 512, 1024] for w in ways] + ([(0, 0)] if include_l1_only else [])
     arms = len(geometries)
     initial_order = cfg.get('initial_order', 'ascending')
-    assert initial_order in ('ascending', 'max-snake')
+    assert initial_order in ('ascending', 'max-snake', 'four-tier-max')
     initialization = list(range(arms))
+    active = list(range(arms))
+    if initial_order == 'four-tier-max':
+        assert ways == [6, 12, 18] and arms == 15 and not include_l1_only
+        initialization = [13, 12, 9, 4]
+        active = [4, 9, 12, 13]
     if initial_order == 'max-snake':
         assert ways == [6, 12, 18] and arms == 15 and not include_l1_only
         initialization = [14, 13, 12, 9, 10, 11, 8, 7, 6, 3, 4, 5, 2, 1, 0]
@@ -99,7 +104,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
         assert metadata.get('initial_order', 'ascending') == initial_order
     if db_states is not None:
         assert len(db_states) == len(rows) * arms
-    assert len(rows) >= arms, 'all arms must be explored in the smoke validation'
+    assert len(rows) >= len(active), 'all enabled arms must be explored in the smoke validation'
     count, sums, samples = [0.] * arms, [0.] * arms, [0] * arms
     sums_delta = dict.fromkeys(['demand_accesses', 'fec_misses', 'l2_misses',
                                'l2_l3_bytes', 'dram_bytes', 'instructions'], 0.)
@@ -192,13 +197,13 @@ def validate(run, reference_path, warmup=None, measurement=None):
             count = [gamma * n for n in count]
             sums = [gamma * s for s in sums]
             count[arm] += 1; sums[arm] += expected; samples[arm] += 1
-            if 0 in samples:
+            if any(not samples[i] for i in active):
                 expected_arm = next(i for i in initialization if not samples[i])
             else:
                 total = sum(count)
-                score = [sums[i] / count[i] + c * math.sqrt(
-                    math.log(max(1, total)) / max(1e-12, count[i])) for i in range(arms)]
-                expected_arm = max(range(arms), key=score.__getitem__)
+                score = {i: sums[i] / count[i] + c * math.sqrt(
+                    math.log(max(1, total)) / max(1e-12, count[i])) for i in active}
+                expected_arm = max(active, key=score.__getitem__)
         else:
             invalid += 1
         assert r['next_arm'] == expected_arm
@@ -221,7 +226,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
                 for j, key in ((2, 'bw23_violation'), (3, 'dram_violation')):
                     assert bool(r[key]) == bool(r['valid'] and value[j] > 1.05 * reference['metrics'][j])
             assert reasons[index - 1] == ('invalid-retain' if not r['valid'] else
-                                          'initialization' if 0 in samples else 'ucb')
+                                          'initialization' if any(not samples[i] for i in active) else 'ucb')
             states = db_states[(index - 1) * arms:index * arms]
             assert sum(s['selected'] for s in states) == 1
             learned_best = max((i for i in range(arms) if samples[i]),
@@ -238,20 +243,21 @@ def validate(run, reference_path, warmup=None, measurement=None):
                 assert state['samples'] == samples[i] and state['before_samples'] == before_samples[i]
                 assert bool(state['selected']) == (i == expected_arm)
                 assert bool(state['best_mean']) == (i == learned_best)
-                assert bool(state['untried']) == (samples[i] == 0)
+                assert bool(state['untried']) == (i in active and samples[i] == 0)
                 if samples[i]:
                     bonus = c * math.sqrt(math.log(max(1, sum(count))) / max(1e-12, count[i]))
                     assert math.isclose(state['exploration_bonus'], bonus, abs_tol=1e-12)
                     assert math.isclose(state['ucb'], expected_mean + bonus, abs_tol=1e-10)
                 else:
                     assert state['ucb'] is state['exploration_bonus'] is None
-    assert all(samples) and summary['invalid'] == invalid == 0
+    assert all(samples[i] for i in active) and summary['invalid'] == invalid == 0
+    assert all(samples[i] == 0 for i in range(arms) if i not in active)
     assert summary['windows'] == len(rows) and summary['violations'] == violations
     for i, arm in enumerate(summary['arms']):
         assert arm['samples'] == samples[i]
         assert math.isclose(arm['count'], count[i], rel_tol=1e-11)
-        assert math.isclose(arm['mean'], sums[i] / count[i], abs_tol=1e-10)
-    best = max(range(arms), key=lambda i: sums[i] / count[i])
+        assert math.isclose(arm['mean'], sums[i] / count[i] if samples[i] else 0, abs_tol=1e-10)
+    best = max(active, key=lambda i: sums[i] / count[i])
     assert summary['best_arm'] == best
     tail = summary['partial_delta']
     assert all(v >= 0 for v in tail)
@@ -281,7 +287,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
         for arm in summary['arms']:
             label = 'L1-only' if not arm['sets'] else f"S{arm['sets']}W{arm['ways']}"
             assert stats[prefix + 'armWindows::' + label] == arm['samples']
-    return dict(passed=True, windows=len(rows), arms_explored=arms,
+    return dict(passed=True, windows=len(rows), arms_explored=len(active),
                 initial_order=initial_order,
                 switched_windows=switched_windows, retained_windows=retained_windows,
                 excluded_accesses=excluded_accesses,

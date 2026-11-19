@@ -23,6 +23,7 @@ class H2dvDucb
     // Initialization traversal only; arm numbering and UCB tie order stay fixed.
     static constexpr std::array<unsigned, Arms> MaxSnakeOrder{
         14, 13, 12, 9, 10, 11, 8, 7, 6, 3, 4, 5, 2, 1, 0};
+    static constexpr std::array<unsigned, 4> FourTierOrder{13, 12, 9, 4};
     const unsigned arms;
     std::vector<double> count, mean;
     std::vector<unsigned long long> samples;
@@ -32,21 +33,29 @@ class H2dvDucb
     { return arm == Arms ? "L1-only" : "S" + std::to_string(sets(arm)) + "W" + std::to_string(ways(arm)); }
     const double gamma, exploration;
     const bool maxSnake;
+    const bool fourTiers;
 
     H2dvDucb(double discount, double c, bool includeL1Only = false,
-             bool maxSnakeStart = false)
+             bool maxSnakeStart = false, bool fourTierStart = false)
       : arms(Arms + includeL1Only), count(arms), mean(arms), samples(arms),
-        gamma(discount), exploration(c), maxSnake(maxSnakeStart)
+        gamma(discount), exploration(c), maxSnake(maxSnakeStart), fourTiers(fourTierStart)
     {
         if (!(gamma > 0 && gamma < 1) || !std::isfinite(c) || c < 0)
             throw std::invalid_argument("Invalid H2DV DUCB parameters");
         if (maxSnake && includeL1Only)
             throw std::invalid_argument("Max-snake initialization requires the 15 geometry arms");
+        if (fourTiers && (includeL1Only || maxSnake))
+            throw std::invalid_argument("Four-tier initialization excludes other action modes");
+    }
+
+    bool enabled(unsigned arm) const
+    {
+        return !fourTiers || std::find(FourTierOrder.begin(), FourTierOrder.end(), arm) != FourTierOrder.end();
     }
 
     void update(unsigned arm, double reward)
     {
-        if (arm >= arms || !std::isfinite(reward) || reward < -1 || reward > 1)
+        if (arm >= arms || !enabled(arm) || !std::isfinite(reward) || reward < -1 || reward > 1)
             throw std::invalid_argument("Invalid H2DV DUCB observation");
         // Discount exactly once per completed, valid observation. An
         // unselected arm's reward sum and count decay equally: mean is fixed.
@@ -58,15 +67,19 @@ class H2dvDucb
 
     unsigned select() const
     {
+        if (fourTiers)
+            for (auto i : FourTierOrder)
+                if (!samples[i]) return i;
         for (unsigned rank = 0; rank < arms; ++rank) {
             const unsigned i = maxSnake ? MaxSnakeOrder[rank] : rank;
-            if (!samples[i]) return i;
+            if (enabled(i) && !samples[i]) return i;
         }
         double total = 0;
         for (auto n : count) total += n;
         unsigned best = 0;
         double score = -std::numeric_limits<double>::infinity();
         for (unsigned i = 0; i < arms; ++i) {
+            if (!enabled(i)) continue;
             const double p = mean[i] + exploration * std::sqrt(
                 std::log(std::max(1.0, total)) / std::max(1e-12, count[i]));
             if (p > score) { score = p; best = i; }
@@ -80,7 +93,7 @@ class H2dvDucb
         unsigned result = 0;
         double score = -std::numeric_limits<double>::infinity();
         for (unsigned i = 0; i < arms; ++i)
-            if (samples[i] && mean[i] > score) {
+            if (enabled(i) && samples[i] && mean[i] > score) {
                 result = i; score = mean[i];
             }
         return result;

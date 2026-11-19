@@ -18,6 +18,28 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_four_tier_action_space_and_maximum_warmup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root/'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            args = SimpleNamespace(reference_commands=root/'reference.json',
+                lazy_claim=True, online_only=True, pdip_measurement_core_only=True,
+                four_tier_start=True, warmup_insts=100000, measurement_insts=2000000,
+                step_accesses=100000, switch_warmup_accesses=3000, gamma=.99, exploration=.01,
+                reward_mode='ipc', ipc_bandwidth_penalty=.05, no_bandwidth_penalty=True,
+                reward_weights=[.35, .25, .2, .2], jobs=1, timeout=300)
+            ctx = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5', '--outdir=old', 'config.py', '--disable-ptw-cache']), root, 'test', binary, {})
+            self.assertEqual(ctx['manifest']['action_count'], 4)
+            self.assertEqual(ctx['manifest']['action_ids'], [4, 9, 12, 13])
+            self.assertEqual(ctx['manifest']['initial_exploration_labels'],
+                ['S1024W12', 'S1024W6', 'S512W6', 'S128W12'])
+            online = ctx['online']['argv']
+            for flag, expected in (('--pdip-e2dv-sets', '1024'), ('--pdip-e2dv-ways', '12'),
+                    ('--pdip-backing-size', '131072B'), ('--h2dv-ducb-initial-order', 'four-tier-max')):
+                self.assertEqual(online[online.index(flag)+1], expected)
+            self.assertNotIn('--h2dv-ducb-initial-order', ctx['baseline']['argv'])
+
     def test_max_snake_changes_online_warmup_without_changing_reward_reference(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); binary = root/'binary/gem5.fast'

@@ -28,17 +28,19 @@ H2dvBandit::Stats::Stats(statistics::Group *parent, unsigned arms)
 
 H2dvBandit::H2dvBandit(const Params &p)
   : SimObject(p), pdip(p.pdip), l2(p.l2),
-    ducb(p.gamma, p.exploration, p.include_l1_only, p.initial_order == "max-snake"),
+    ducb(p.gamma, p.exploration, p.include_l1_only, p.initial_order == "max-snake",
+         p.initial_order == "four-tier-max"),
     step(p.step_accesses), switchWarmup(p.switch_warmup_accesses),
     autoStart(p.auto_start), bandwidthPenalty(p.bandwidth_penalty),
     ipcMode(p.reward_mode == "ipc"), referenceIpc(p.reference_ipc),
     ipcBandwidthPenalty(p.ipc_bandwidth_penalty),
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this, ducb.arms)
 {
-    fatal_if(p.initial_order != "ascending" && p.initial_order != "max-snake",
+    fatal_if(p.initial_order != "ascending" && p.initial_order != "max-snake" &&
+             p.initial_order != "four-tier-max",
              "Invalid H2DV initialization order");
-    fatal_if(p.initial_order == "max-snake" && p.selection_mode != "legacy",
-             "Max-snake initialization requires legacy DUCB");
+    fatal_if(p.initial_order != "ascending" && p.selection_mode != "legacy",
+             "Restricted initialization requires legacy DUCB");
     fatal_if(p.selection_mode != "legacy" && p.selection_mode != "retest" &&
              p.selection_mode != "nearby" && p.selection_mode != "combined" &&
              p.selection_mode != "hierarchical",

@@ -34,6 +34,28 @@ int main()
     try { H2dvDucb bad(.99, .01, true, true); }
     catch (const std::invalid_argument &) { snakeRejected = true; }
     assert(snakeRejected);
+    H2dvDucb four(.99, .01, false, false, true);
+    const unsigned tiers[] = {13, 12, 9, 4};
+    for (auto arm : tiers) {
+        assert(four.select() == arm);
+        four.update(arm, arm == 9 ? .2 : -.1);
+    }
+    assert(four.best() == 9);
+    for (unsigned t = 0; t < 1000; ++t) {
+        const auto arm = four.select();
+        assert(four.enabled(arm));
+        four.update(arm, arm == 12 ? .3 : -.1);
+        assert(four.enabled(four.best()));
+    }
+    assert(four.best() == 12);
+    for (unsigned i = 0; i < four.arms; ++i)
+        if (!four.enabled(i)) assert(!four.samples[i] && !four.count[i] && !four.mean[i]);
+    bool inactiveRejected = false;
+    try { four.update(14, .1); }
+    catch (const std::invalid_argument &) { inactiveRejected = true; }
+    assert(inactiveRejected);
+    four.reset();
+    assert(four.select() == 13);
     for (const auto *mode : {"retest", "nearby", "combined"}) {
         H2dvDucb d(.995, .01, true);
         H2dvPolicy policy(mode, 4, d.arms);
