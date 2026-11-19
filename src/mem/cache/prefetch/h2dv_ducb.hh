@@ -20,6 +20,9 @@ class H2dvDucb
     static constexpr std::array<unsigned, 5> Sets{64, 128, 256, 512, 1024};
     static constexpr std::array<unsigned, 3> Ways{6, 12, 18};
     static constexpr unsigned Arms = Sets.size() * Ways.size();
+    // Initialization traversal only; arm numbering and UCB tie order stay fixed.
+    static constexpr std::array<unsigned, Arms> MaxSnakeOrder{
+        14, 13, 12, 9, 10, 11, 8, 7, 6, 3, 4, 5, 2, 1, 0};
     const unsigned arms;
     std::vector<double> count, mean;
     std::vector<unsigned long long> samples;
@@ -28,13 +31,17 @@ class H2dvDucb
     static std::string label(unsigned arm)
     { return arm == Arms ? "L1-only" : "S" + std::to_string(sets(arm)) + "W" + std::to_string(ways(arm)); }
     const double gamma, exploration;
+    const bool maxSnake;
 
-    H2dvDucb(double discount, double c, bool includeL1Only = false)
+    H2dvDucb(double discount, double c, bool includeL1Only = false,
+             bool maxSnakeStart = false)
       : arms(Arms + includeL1Only), count(arms), mean(arms), samples(arms),
-        gamma(discount), exploration(c)
+        gamma(discount), exploration(c), maxSnake(maxSnakeStart)
     {
         if (!(gamma > 0 && gamma < 1) || !std::isfinite(c) || c < 0)
             throw std::invalid_argument("Invalid H2DV DUCB parameters");
+        if (maxSnake && includeL1Only)
+            throw std::invalid_argument("Max-snake initialization requires the 15 geometry arms");
     }
 
     void update(unsigned arm, double reward)
@@ -51,8 +58,10 @@ class H2dvDucb
 
     unsigned select() const
     {
-        for (unsigned i = 0; i < arms; ++i)
+        for (unsigned rank = 0; rank < arms; ++rank) {
+            const unsigned i = maxSnake ? MaxSnakeOrder[rank] : rank;
             if (!samples[i]) return i;
+        }
         double total = 0;
         for (auto n : count) total += n;
         unsigned best = 0;

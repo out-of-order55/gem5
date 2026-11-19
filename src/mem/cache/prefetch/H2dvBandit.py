@@ -28,6 +28,7 @@ class H2dvBandit(SimObject):
     switch_warmup_accesses = Param.Unsigned(1000, "Post-switch accesses excluded from reward")
     include_l1_only = Param.Bool(False, "Append L1-only action with zero L2 metadata reservation")
     selection_mode = Param.String("legacy", "legacy, retest, nearby, combined or hierarchical")
+    initial_order = Param.String("ascending", "ascending or max-snake; legacy 15-arm initialization only")
     hierarchical_continuous = Param.Bool(False, "Repeat calibration/set/way search without locking")
     hierarchical_soft_reset_epochs = Param.Unsigned(0,
         "Stable valid epochs before a fresh incumbent plus adjacent sets/ways sweep; zero disables")

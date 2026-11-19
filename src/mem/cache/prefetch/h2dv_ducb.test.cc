@@ -10,6 +10,30 @@ using gem5::prefetch::H2dvPolicy;
 
 int main()
 {
+    // Preserve arm identity; only the first visit order changes. Once all
+    // arms are observed, identical histories must choose identical UCB arms.
+    H2dvDucb snake(.99, .01, false, true), ascending(.99, .01);
+    const unsigned order[] = {14, 13, 12, 9, 10, 11, 8, 7, 6, 3, 4, 5, 2, 1, 0};
+    for (auto arm : order) {
+        assert(snake.select() == arm && snake.select() == arm);
+        const double reward = .01 * arm;
+        snake.update(arm, reward);
+        ascending.update(arm, reward);
+    }
+    for (unsigned t = 0; t < 100; ++t) {
+        assert(snake.select() == ascending.select());
+        assert(snake.best() == ascending.best());
+        const unsigned arm = snake.select();
+        const double reward = t % 2 ? -.1 : .2;
+        snake.update(arm, reward);
+        ascending.update(arm, reward);
+    }
+    snake.reset();
+    assert(snake.select() == 14);
+    bool snakeRejected = false;
+    try { H2dvDucb bad(.99, .01, true, true); }
+    catch (const std::invalid_argument &) { snakeRejected = true; }
+    assert(snakeRejected);
     for (const auto *mode : {"retest", "nearby", "combined"}) {
         H2dvDucb d(.995, .01, true);
         H2dvPolicy policy(mode, 4, d.arms);

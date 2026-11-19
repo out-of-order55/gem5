@@ -32,6 +32,10 @@ requires(isa_required=ISA.X86)
 
 hierarchical_h2dv = args.h2dv_ducb_selection_mode == 'hierarchical'
 online_h2dv = bool(args.h2dv_ducb_reference) or hierarchical_h2dv
+if args.h2dv_ducb_initial_order != 'ascending' and (
+        not online_h2dv or args.h2dv_ducb_selection_mode != 'legacy' or
+        args.h2dv_ducb_include_l1_only):
+    raise ValueError('Max-snake initialization requires online legacy DUCB with 15 geometry arms')
 if args.h2dv_ducb_hierarchical_continuous and not hierarchical_h2dv:
     raise ValueError('Continuous search requires hierarchical H2DV')
 if (args.h2dv_ducb_soft_reset_epochs < 0 or args.h2dv_ducb_soft_reset_epochs > 0xffffffff or
@@ -265,6 +269,10 @@ def attach_h2dv_bandit(board):
                               retest_interval=args.h2dv_ducb_retest_interval)
     elif args.h2dv_ducb_selection_mode != 'legacy':
         raise ValueError("This binary needs rebuilding for H2DV policy modes")
+    if 'initial_order' in H2dvBandit._params:
+        policy_options['initial_order'] = args.h2dv_ducb_initial_order
+    elif args.h2dv_ducb_initial_order != 'ascending':
+        raise ValueError("This binary needs rebuilding for H2DV max-snake initialization")
     if hierarchical_h2dv:
         if 'hierarchical_continuous' not in H2dvBandit._params:
             raise ValueError("This binary needs rebuilding for hierarchical H2DV")

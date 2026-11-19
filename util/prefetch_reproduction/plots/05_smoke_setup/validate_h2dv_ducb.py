@@ -89,6 +89,14 @@ def validate(run, reference_path, warmup=None, measurement=None):
     assert ways in ([4, 8, 12, 16], [6, 12, 18])
     assert geometries == [(s, w) for s in [64, 128, 256, 512, 1024] for w in ways] + ([(0, 0)] if include_l1_only else [])
     arms = len(geometries)
+    initial_order = cfg.get('initial_order', 'ascending')
+    assert initial_order in ('ascending', 'max-snake')
+    initialization = list(range(arms))
+    if initial_order == 'max-snake':
+        assert ways == [6, 12, 18] and arms == 15 and not include_l1_only
+        initialization = [14, 13, 12, 9, 10, 11, 8, 7, 6, 3, 4, 5, 2, 1, 0]
+    if db_states is not None:
+        assert metadata.get('initial_order', 'ascending') == initial_order
     if db_states is not None:
         assert len(db_states) == len(rows) * arms
     assert len(rows) >= arms, 'all arms must be explored in the smoke validation'
@@ -111,7 +119,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
         for key, suffix in zip(audit_keys, expected_audit):
             metrics[key] = selected_stats[cfg['pdip'] + '.' + suffix]
     invalid = violations = 0
-    expected_arm = 0
+    expected_arm = initialization[0]
     previous_end = None
     pf = board['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
     previous_geometry = (pf['e2dv_sets'], pf['e2dv_ways'])
@@ -185,7 +193,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
             sums = [gamma * s for s in sums]
             count[arm] += 1; sums[arm] += expected; samples[arm] += 1
             if 0 in samples:
-                expected_arm = samples.index(0)
+                expected_arm = next(i for i in initialization if not samples[i])
             else:
                 total = sum(count)
                 score = [sums[i] / count[i] + c * math.sqrt(
@@ -274,6 +282,7 @@ def validate(run, reference_path, warmup=None, measurement=None):
             label = 'L1-only' if not arm['sets'] else f"S{arm['sets']}W{arm['ways']}"
             assert stats[prefix + 'armWindows::' + label] == arm['samples']
     return dict(passed=True, windows=len(rows), arms_explored=arms,
+                initial_order=initial_order,
                 switched_windows=switched_windows, retained_windows=retained_windows,
                 excluded_accesses=excluded_accesses,
                 violations=violations, bandwidth_penalty=bandwidth_penalty,

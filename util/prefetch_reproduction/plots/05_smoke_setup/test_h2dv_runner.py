@@ -18,6 +18,34 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_max_snake_changes_online_warmup_without_changing_reward_reference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root/'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            argv = ['gem5', '--outdir=old', 'config.py', '--disable-ptw-cache']
+            args = SimpleNamespace(reference_commands=root/'reference.json',
+                lazy_claim=True, online_only=True, pdip_measurement_core_only=True,
+                max_snake_start=True, warmup_insts=100000, measurement_insts=2000000,
+                step_accesses=1000, switch_warmup_accesses=100, gamma=.99, exploration=.01,
+                reward_mode='ipc', ipc_bandwidth_penalty=.05, no_bandwidth_penalty=True,
+                reward_weights=[.35, .25, .2, .2], jobs=1, timeout=300)
+            ctx = runner.prepare(args, dict(run='/old/test/simpoint-0', argv=argv),
+                                 root, 'test', binary, {})
+            self.assertEqual([r['arm'] for r in ctx['commands']], ['S256W12', 'online'])
+            for command in ctx['commands']:
+                cmd = command['argv']; online = command['arm'] == 'online'
+                for flag, expected in (('--pdip-e2dv-sets', '1024' if online else '256'),
+                                       ('--pdip-e2dv-ways', '18' if online else '12'),
+                                       ('--pdip-backing-size', '196608B' if online else '32768B')):
+                    self.assertEqual(cmd[cmd.index(flag) + 1], expected)
+                self.assertEqual('--h2dv-ducb-initial-order' in cmd, online)
+                if online:
+                    self.assertEqual(cmd[cmd.index('--h2dv-ducb-initial-order') + 1], 'max-snake')
+            self.assertEqual(ctx['manifest']['reference_arm'], 'S256W12')
+            self.assertEqual(ctx['manifest']['global_warmup_geometry'], 'S1024W18')
+            self.assertEqual(ctx['manifest']['initial_exploration_labels'][0], 'S1024W18')
+            self.assertEqual(len(set(ctx['manifest']['initial_exploration_labels'])), 15)
+
     def test_lazy_online_only_keeps_fresh_reference_and_same_binary_control(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory); binary=root/'binary/gem5.fast'

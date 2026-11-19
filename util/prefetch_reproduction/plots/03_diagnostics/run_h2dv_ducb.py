@@ -375,6 +375,11 @@ def prepare(a, candidate, root, name, shared_binary, common):
         set_option(variant['argv'], '--h2dv-ducb-ipc-bandwidth-penalty', policy.get('ipc_bandwidth_penalty', .05))
         set_option(variant['argv'], '--h2dv-ducb-selection-mode', policy['selection_mode'])
         set_option(variant['argv'], '--h2dv-ducb-retest-interval', policy['retest_interval'])
+        if getattr(a, 'max_snake_start', False):
+            set_option(variant['argv'], '--h2dv-ducb-initial-order', 'max-snake')
+            for flag, value in (('--pdip-e2dv-sets', 1024), ('--pdip-e2dv-ways', 18),
+                                ('--pdip-backing-size', '196608B')):
+                set_option(variant['argv'], flag, value)
         if getattr(a, 'include_l1_only', False):
             variant['argv'].append('--h2dv-ducb-include-l1-only')
         commands.append(variant)
@@ -469,6 +474,12 @@ def prepare(a, candidate, root, name, shared_binary, common):
     manifest['online_variants'] = {arm: policy['reward_weights'] for arm, policy in profiles.items()}
     manifest['online_parameters'] = profiles
     manifest['controller_start'] = 'after global warmup dump/reset; fixed S256W12 during global warmup'
+    manifest['initial_order'] = 'max-snake' if getattr(a, 'max_snake_start', False) else 'ascending'
+    manifest['global_warmup_geometry'] = 'S1024W18' if getattr(a, 'max_snake_start', False) else 'S256W12'
+    if getattr(a, 'max_snake_start', False):
+        manifest['controller_start'] = 'after global warmup dump/reset; fixed S1024W18 during global warmup'
+        manifest['initial_exploration_labels'] = [manifest['action_labels'][i] for i in
+            (14, 13, 12, 9, 10, 11, 8, 7, 6, 3, 4, 5, 2, 1, 0)]
     manifest['nearby_reference'] = 'arithmetic mean of bracketing S256W12 IPC; fixed bandwidth thresholds'
     manifest.update(reward_mode=getattr(a, 'reward_mode', 'mpki'),
                     ipc_bandwidth_penalty=getattr(a, 'ipc_bandwidth_penalty', .05),
@@ -575,6 +586,8 @@ def main():
                    help='Measure fresh S256W12 reference and online policies; omit the other fixed geometries')
     p.add_argument('--lazy-claim', action='store_true',
                    help='Opt-in timed ownership checks and first-write backing claims; core1-only runs')
+    p.add_argument('--max-snake-start', action='store_true',
+                   help='Online legacy 15-arm lazy DUCB: global S1024W18 warmup, then max-first snake initialization')
     p.add_argument('--reuse-reference-experiment', type=Path,
                    help='With --online-only, reuse saved same-binary reward references and launch online tasks only')
     p.add_argument('--allow-reference-binary-mismatch', action='store_true',
@@ -615,6 +628,11 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.max_snake_start and (not a.online_only or not a.lazy_claim or
+            not a.pdip_measurement_core_only or a.selection_modes != ['legacy'] or
+            a.include_l1_only or a.hierarchical_ucb or a.fixed_only or
+            a.fixed_l1_only or a.reuse_fixed_experiment or a.tuning_suite):
+        p.error('--max-snake-start requires core1-only lazy --online-only legacy 15-arm DUCB')
     if a.allow_reference_binary_mismatch and a.reuse_reference_experiment is None:
         p.error('--allow-reference-binary-mismatch requires --reuse-reference-experiment')
     if a.reuse_reference_experiment is not None:
