@@ -39,6 +39,18 @@ class SchedulerTest(unittest.TestCase):
                     ('--pdip-backing-size', '131072B'), ('--h2dv-ducb-initial-order', 'four-tier-max')):
                 self.assertEqual(online[online.index(flag)+1], expected)
             self.assertNotIn('--h2dv-ducb-initial-order', ctx['baseline']['argv'])
+            args.four_tier_order = 'performance'
+            alternative = root/'alternative'
+            alternative.mkdir()
+            changed = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5', '--outdir=old', 'config.py', '--disable-ptw-cache']),
+                alternative, 'test', binary, {})
+            self.assertEqual(changed['manifest']['initial_exploration_labels'],
+                ['S1024W12', 'S512W6', 'S128W12', 'S1024W6'])
+            self.assertEqual(changed['manifest']['global_warmup_geometry'], 'S1024W12')
+            self.assertEqual(changed['manifest']['action_ids'], [4, 9, 12, 13])
+            cmd = changed['online']['argv']
+            self.assertEqual(cmd[cmd.index('--h2dv-ducb-initial-order')+1], 'four-tier-performance')
 
     def test_max_snake_changes_online_warmup_without_changing_reward_reference(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -24,6 +24,7 @@ class H2dvDucb
     static constexpr std::array<unsigned, Arms> MaxSnakeOrder{
         14, 13, 12, 9, 10, 11, 8, 7, 6, 3, 4, 5, 2, 1, 0};
     static constexpr std::array<unsigned, 4> FourTierOrder{13, 12, 9, 4};
+    static constexpr std::array<unsigned, 4> FourTierPerformanceOrder{13, 9, 4, 12};
     const unsigned arms;
     std::vector<double> count, mean;
     std::vector<unsigned long long> samples;
@@ -34,11 +35,14 @@ class H2dvDucb
     const double gamma, exploration;
     const bool maxSnake;
     const bool fourTiers;
+    const bool performanceOrder;
 
     H2dvDucb(double discount, double c, bool includeL1Only = false,
-             bool maxSnakeStart = false, bool fourTierStart = false)
+             bool maxSnakeStart = false, bool fourTierStart = false,
+             bool fourTierPerformance = false)
       : arms(Arms + includeL1Only), count(arms), mean(arms), samples(arms),
-        gamma(discount), exploration(c), maxSnake(maxSnakeStart), fourTiers(fourTierStart)
+        gamma(discount), exploration(c), maxSnake(maxSnakeStart), fourTiers(fourTierStart),
+        performanceOrder(fourTierPerformance)
     {
         if (!(gamma > 0 && gamma < 1) || !std::isfinite(c) || c < 0)
             throw std::invalid_argument("Invalid H2DV DUCB parameters");
@@ -46,6 +50,8 @@ class H2dvDucb
             throw std::invalid_argument("Max-snake initialization requires the 15 geometry arms");
         if (fourTiers && (includeL1Only || maxSnake))
             throw std::invalid_argument("Four-tier initialization excludes other action modes");
+        if (performanceOrder && !fourTiers)
+            throw std::invalid_argument("Four-tier performance order requires four enabled tiers");
     }
 
     bool enabled(unsigned arm) const
@@ -68,7 +74,7 @@ class H2dvDucb
     unsigned select() const
     {
         if (fourTiers)
-            for (auto i : FourTierOrder)
+            for (auto i : performanceOrder ? FourTierPerformanceOrder : FourTierOrder)
                 if (!samples[i]) return i;
         for (unsigned rank = 0; rank < arms; ++rank) {
             const unsigned i = maxSnake ? MaxSnakeOrder[rank] : rank;

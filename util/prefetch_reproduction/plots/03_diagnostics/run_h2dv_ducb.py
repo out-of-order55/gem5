@@ -381,7 +381,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
                                 ('--pdip-backing-size', '196608B')):
                 set_option(variant['argv'], flag, value)
         if getattr(a, 'four_tier_start', False):
-            set_option(variant['argv'], '--h2dv-ducb-initial-order', 'four-tier-max')
+            initial_order = ('four-tier-performance' if getattr(a, 'four_tier_order', 'descending') == 'performance'
+                             else 'four-tier-max')
+            set_option(variant['argv'], '--h2dv-ducb-initial-order', initial_order)
             for flag, value in (('--pdip-e2dv-sets', 1024), ('--pdip-e2dv-ways', 12),
                                 ('--pdip-backing-size', '131072B')):
                 set_option(variant['argv'], flag, value)
@@ -492,6 +494,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
             action_ids=[4, 9, 12, 13],
             initial_exploration_labels=['S1024W12', 'S1024W6', 'S512W6', 'S128W12'],
             action_space='Four enabled arms; preserve original 15-slot trace IDs, inactive states remain zero')
+        if getattr(a, 'four_tier_order', 'descending') == 'performance':
+            manifest.update(initial_order='four-tier-performance',
+                initial_exploration_labels=['S1024W12', 'S512W6', 'S128W12', 'S1024W6'])
     manifest['nearby_reference'] = 'arithmetic mean of bracketing S256W12 IPC; fixed bandwidth thresholds'
     manifest.update(reward_mode=getattr(a, 'reward_mode', 'mpki'),
                     ipc_bandwidth_penalty=getattr(a, 'ipc_bandwidth_penalty', .05),
@@ -602,6 +607,8 @@ def main():
                    help='Online legacy 15-arm lazy DUCB: global S1024W18 warmup, then max-first snake initialization')
     p.add_argument('--four-tier-start', action='store_true',
                    help='Online lazy legacy DUCB restricted to S128W12/S512W6/S1024W6/S1024W12; maximum warmup and descending initialization')
+    p.add_argument('--four-tier-order', choices=['descending', 'performance'], default='descending',
+                   help='With --four-tier-start: descending=128/64/32/16KiB; performance=128/32/16/64KiB (offline-ranked, not performance-validated)')
     p.add_argument('--reuse-reference-experiment', type=Path,
                    help='With --online-only, reuse saved same-binary reward references and launch online tasks only')
     p.add_argument('--allow-reference-binary-mismatch', action='store_true',
@@ -642,6 +649,8 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.four_tier_order != 'descending' and not a.four_tier_start:
+        p.error('--four-tier-order performance requires --four-tier-start')
     if a.four_tier_start and (a.max_snake_start or not a.online_only or not a.lazy_claim or
             not a.pdip_measurement_core_only or a.selection_modes != ['legacy'] or
             a.include_l1_only or a.hierarchical_ucb or a.fixed_only or

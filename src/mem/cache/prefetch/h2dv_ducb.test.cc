@@ -56,6 +56,22 @@ int main()
     assert(inactiveRejected);
     four.reset();
     assert(four.select() == 13);
+    H2dvDucb performance(.99, .01, false, false, true, true);
+    const unsigned performanceTiers[] = {13, 9, 4, 12};
+    for (auto arm : performanceTiers) {
+        assert(performance.select() == arm);
+        performance.update(arm, arm == 9 ? .2 : -.1);
+        four.update(arm, arm == 9 ? .2 : -.1);
+    }
+    for (unsigned t = 0; t < 100; ++t) {
+        assert(performance.select() == four.select());
+        assert(performance.best() == four.best());
+        const auto arm = performance.select();
+        performance.update(arm, .01 * (t % 7));
+        four.update(arm, .01 * (t % 7));
+    }
+    performance.reset();
+    assert(performance.select() == 13);
     for (const auto *mode : {"retest", "nearby", "combined"}) {
         H2dvDucb d(.995, .01, true);
         H2dvPolicy policy(mode, 4, d.arms);

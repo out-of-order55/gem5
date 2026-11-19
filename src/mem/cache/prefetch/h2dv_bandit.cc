@@ -29,7 +29,8 @@ H2dvBandit::Stats::Stats(statistics::Group *parent, unsigned arms)
 H2dvBandit::H2dvBandit(const Params &p)
   : SimObject(p), pdip(p.pdip), l2(p.l2),
     ducb(p.gamma, p.exploration, p.include_l1_only, p.initial_order == "max-snake",
-         p.initial_order == "four-tier-max"),
+         p.initial_order == "four-tier-max" || p.initial_order == "four-tier-performance",
+         p.initial_order == "four-tier-performance"),
     step(p.step_accesses), switchWarmup(p.switch_warmup_accesses),
     autoStart(p.auto_start), bandwidthPenalty(p.bandwidth_penalty),
     ipcMode(p.reward_mode == "ipc"), referenceIpc(p.reference_ipc),
@@ -37,7 +38,7 @@ H2dvBandit::H2dvBandit(const Params &p)
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this, ducb.arms)
 {
     fatal_if(p.initial_order != "ascending" && p.initial_order != "max-snake" &&
-             p.initial_order != "four-tier-max",
+             p.initial_order != "four-tier-max" && p.initial_order != "four-tier-performance",
              "Invalid H2DV initialization order");
     fatal_if(p.initial_order != "ascending" && p.selection_mode != "legacy",
              "Restricted initialization requires legacy DUCB");

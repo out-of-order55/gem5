@@ -90,12 +90,12 @@ def validate(run, reference_path, warmup=None, measurement=None):
     assert geometries == [(s, w) for s in [64, 128, 256, 512, 1024] for w in ways] + ([(0, 0)] if include_l1_only else [])
     arms = len(geometries)
     initial_order = cfg.get('initial_order', 'ascending')
-    assert initial_order in ('ascending', 'max-snake', 'four-tier-max')
+    assert initial_order in ('ascending', 'max-snake', 'four-tier-max', 'four-tier-performance')
     initialization = list(range(arms))
     active = list(range(arms))
-    if initial_order == 'four-tier-max':
+    if initial_order in ('four-tier-max', 'four-tier-performance'):
         assert ways == [6, 12, 18] and arms == 15 and not include_l1_only
-        initialization = [13, 12, 9, 4]
+        initialization = [13, 9, 4, 12] if initial_order == 'four-tier-performance' else [13, 12, 9, 4]
         active = [4, 9, 12, 13]
     if initial_order == 'max-snake':
         assert ways == [6, 12, 18] and arms == 15 and not include_l1_only
