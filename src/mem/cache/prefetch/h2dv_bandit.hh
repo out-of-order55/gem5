@@ -9,6 +9,7 @@
 #include "base/statistics.hh"
 #include "mem/cache/cache_probe_arg.hh"
 #include "mem/cache/prefetch/h2dv_ducb.hh"
+#include "mem/cache/prefetch/h2dv_atd.hh"
 #include "mem/cache/prefetch/h2dv_policy.hh"
 #include "mem/cache/prefetch/h2dv_hierarchical.hh"
 #include "mem/cache/prefetch/h2dv_trace.hh"
@@ -40,6 +41,8 @@ class H2dvBandit : public SimObject
     PriorityDirectedPrefetcher *pdip;
     BaseCache *l2;
     H2dvDucb ducb;
+    std::unique_ptr<H2dvAtd> atd;
+    unsigned atdBest = H2dvAtd::Initial;
     std::unique_ptr<H2dvPolicy> policy;
     std::unique_ptr<H2dvHierarchical> hierarchy;
     // One left reference and one pending candidate; no PDIP payload copies.
@@ -90,7 +93,8 @@ class H2dvBandit : public SimObject
     struct Stats : statistics::Group {
         statistics::Scalar windows, invalidWindows, bandwidthViolations,
             switches, partialAccesses;
-        statistics::Vector armWindows;
+        statistics::Vector armWindows, atdDataHits, atdMetaHits, atdScores;
+        statistics::Scalar atdDataQueries, atdMetaQueries, atdWarmData, atdWarmMeta;
         Stats(statistics::Group *parent, unsigned arms);
     } stats;
     static double read(const statistics::Info *info);

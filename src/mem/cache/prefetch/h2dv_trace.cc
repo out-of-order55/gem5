@@ -81,11 +81,22 @@ H2dvTrace::H2dvTrace(const std::string &path)
 
 H2dvTrace::~H2dvTrace()
 {
+    sqlite3_finalize(atdInsert);
     sqlite3_finalize(hierarchyInsert);
     sqlite3_finalize(policyInsert);
     sqlite3_finalize(windowInsert);
     sqlite3_finalize(armInsert);
     if (db) sqlite3_close(db);
+}
+
+void
+H2dvTrace::enableAtd()
+{
+    sql("CREATE TABLE atd_scores(window INTEGER REFERENCES windows(window),arm INTEGER,"
+        "data_hits INTEGER,meta_hits INTEGER,score INTEGER,data_queries INTEGER,meta_queries INTEGER,"
+        "PRIMARY KEY(window,arm)); UPDATE metadata SET value='6' WHERE key='schema_version';");
+    check(sqlite3_prepare_v2(db, "INSERT INTO atd_scores VALUES(?,?,?,?,?,?,?)", -1, &atdInsert, nullptr));
+    sql("DROP VIEW decisions; CREATE VIEW decisions AS SELECT w.*, 'atd' AS selection_reason FROM windows w;");
 }
 
 void
@@ -162,7 +173,7 @@ void
 H2dvTrace::window(const std::vector<double> &values,
                   const H2dvDucb &before, const H2dvDucb &after,
                   unsigned next, bool valid, const std::vector<double> &policy,
-                  const std::vector<double> &hierarchy)
+                  const std::vector<double> &hierarchy, const H2dvAtd *atd)
 {
     if (values.size() != 55 || bool(values[17]) != valid || values[22] != next)
         throw std::runtime_error("Invalid H2DV SQLite window");
@@ -172,6 +183,13 @@ H2dvTrace::window(const std::vector<double> &values,
     else if (!policy.empty()) throw std::runtime_error("Unexpected H2DV policy row");
     if (hierarchyInsert) insert(hierarchyInsert, hierarchy);
     else if (!hierarchy.empty()) throw std::runtime_error("Unexpected H2DV hierarchy row");
+    if (atdInsert) {
+        if (!atd) throw std::runtime_error("Missing ATD window counters");
+        for (unsigned a = 0; a < H2dvDucb::Arms; ++a)
+            insert(atdInsert, {values[0], double(a), double(atd->dataHits[a]),
+                double(atd->metaHits[a]), double(atd->score(a)),
+                double(atd->dataQueries), double(atd->metaQueries)});
+    }
     double total = 0;
     for (auto n : after.count) total += n;
     for (unsigned i = 0; i < after.arms; ++i) {
@@ -182,8 +200,8 @@ H2dvTrace::window(const std::vector<double> &values,
             double(H2dvDucb::ways(i)),
             before.count[i], before.mean[i], double(before.samples[i]),
             after.count[i], after.mean[i], double(after.samples[i]), total,
-            bonus, after.mean[i] + bonus, double(after.enabled(i) && !after.samples[i]),
-            double(i == next), double(after.samples[i] && i == after.best())});
+            bonus, after.mean[i] + bonus, double(!atd && after.enabled(i) && !after.samples[i]),
+            double(i == next), double(atd ? i == next : after.samples[i] && i == after.best())});
     }
     sql("COMMIT");
 }
@@ -201,6 +219,7 @@ H2dvTrace::finish(const std::string &summary)
     sqlite3_finalize(armInsert); armInsert = nullptr;
     sqlite3_finalize(policyInsert); policyInsert = nullptr;
     sqlite3_finalize(hierarchyInsert); hierarchyInsert = nullptr;
+    sqlite3_finalize(atdInsert); atdInsert = nullptr;
     check(sqlite3_close(db)); db = nullptr;
 }
 } // namespace gem5::prefetch

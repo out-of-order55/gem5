@@ -31,7 +31,14 @@ MEASUREMENT_CORE = 1
 requires(isa_required=ISA.X86)
 
 hierarchical_h2dv = args.h2dv_ducb_selection_mode == 'hierarchical'
-online_h2dv = bool(args.h2dv_ducb_reference) or hierarchical_h2dv
+online_h2dv = bool(args.h2dv_ducb_reference) or hierarchical_h2dv or bool(args.h2dv_atd_weight)
+if args.h2dv_atd_weight and (
+        args.h2dv_ducb_reference or hierarchical_h2dv or
+        args.h2dv_ducb_reward_mode != 'mpki' or
+        not args.pdip_measurement_core_only or not args.pdip_e2dv_lazy_claim or
+        (args.pdip_e2dv_sets, args.pdip_e2dv_ways) != (1024, 6) or
+        not 1 <= args.h2dv_atd_seed <= 0xffffffff):
+    raise ValueError('ATD requires core1-only lazy S1024W6 warmup, no reward reference and a positive uint32 seed')
 if args.h2dv_ducb_initial_order != 'ascending' and (
         not online_h2dv or args.h2dv_ducb_selection_mode != 'legacy' or
         args.h2dv_ducb_include_l1_only):
@@ -260,7 +267,7 @@ def attach_h2dv_bandit(board):
     if args.stats_window_insts:
         raise ValueError("H2DV DUCB uses snapshots; external window resets are unsupported")
     reference = (dict(metrics=[0, 0, 0, 0], mpki_scale=[1, 1], raw=dict(ipc=0))
-                 if hierarchical_h2dv else json.loads(Path(args.h2dv_ducb_reference).read_text()))
+                 if hierarchical_h2dv or args.h2dv_atd_weight else json.loads(Path(args.h2dv_ducb_reference).read_text()))
     if args.h2dv_ducb_reward_mode == "ipc" and args.h2dv_ducb_no_bandwidth_penalty:
         raise ValueError("IPC mode uses --h2dv-ducb-ipc-bandwidth-penalty 0 to disable deduction")
     policy_options = {}
@@ -283,6 +290,10 @@ def attach_h2dv_bandit(board):
             if 'hierarchical_soft_reset_epochs' not in H2dvBandit._params:
                 raise ValueError('This binary needs rebuilding for H2DV soft reset')
             policy_options['hierarchical_soft_reset_epochs'] = args.h2dv_ducb_soft_reset_epochs
+    if 'atd_weight' in H2dvBandit._params:
+        policy_options.update(atd_weight=args.h2dv_atd_weight, atd_seed=args.h2dv_atd_seed)
+    elif args.h2dv_atd_weight:
+        raise ValueError('This binary needs rebuilding for shared H2DV ATD')
     h2dv_bandit = H2dvBandit(
         pdip=board.cache_hierarchy.l1icaches[MEASUREMENT_CORE].prefetcher.prefetchers[1],
         l2=board.cache_hierarchy.l2caches[MEASUREMENT_CORE],

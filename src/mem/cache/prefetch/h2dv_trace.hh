@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "mem/cache/prefetch/h2dv_ducb.hh"
+#include "mem/cache/prefetch/h2dv_atd.hh"
 
 struct sqlite3;
 struct sqlite3_stmt;
@@ -26,7 +27,9 @@ class H2dvTrace
                 const H2dvDucb &before, const H2dvDucb &after,
                 unsigned next, bool valid,
                 const std::vector<double> &policy = {},
-                const std::vector<double> &hierarchy = {});
+                const std::vector<double> &hierarchy = {},
+                const H2dvAtd *atd = nullptr);
+    void enableAtd();
     void enablePolicy();
     void enableHierarchy();
     void finish(const std::string &summary);
@@ -34,7 +37,7 @@ class H2dvTrace
   private:
     sqlite3 *db = nullptr;
     sqlite3_stmt *windowInsert = nullptr, *armInsert = nullptr, *policyInsert = nullptr;
-    sqlite3_stmt *hierarchyInsert = nullptr;
+    sqlite3_stmt *hierarchyInsert = nullptr, *atdInsert = nullptr;
     void sql(const std::string &query);
     void check(int result);
     void insert(sqlite3_stmt *stmt, const std::vector<double> &values);

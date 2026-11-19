@@ -8,6 +8,9 @@ class H2dvBandit(SimObject):
     cxx_class = "gem5::prefetch::H2dvBandit"
     cxx_exports = [PyBindMethod("start"), PyBindMethod("finish")]
 
+    atd_weight = Param.Unsigned(0, "Zero disables ATD; metadata hit weight 1, 4 or 8")
+    atd_seed = Param.Unsigned(1, "Fixed nested ATD sampling seed")
+
     pdip = Param.PriorityDirectedPrefetcher("Controlled measurement-core PDIP")
     l2 = Param.BaseCache("Measurement-core L2")
     cpu_path = Param.String("Measurement CPU stats path")

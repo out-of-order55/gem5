@@ -18,6 +18,34 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_shared_atd_suite_uses_one_scheduler_and_no_reference_runs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root/'binary/gem5.fast'
+            binary.parent.mkdir(); binary.touch()
+            args = SimpleNamespace(reference_commands=root/'reference.json',
+                lazy_claim=True, online_only=True, pdip_measurement_core_only=True,
+                atd_weights=[1,4,8], atd_seed=1, warmup_insts=10000000,
+                measurement_insts=100000000, step_accesses=100000,
+                switch_warmup_accesses=3000, jobs=32, timeout=12000)
+            ctx = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5','--outdir=old','config.py','--disable-ptw-cache']),
+                root, 'test', binary, {})
+            self.assertIsNone(ctx['baseline'])
+            self.assertEqual(ctx['manifest']['controller'], 'shared-atd')
+            self.assertEqual(ctx['manifest']['jobs'],32)
+            self.assertEqual(ctx['manifest']['action_count'],15)
+            self.assertEqual(len(ctx['commands']),3)
+            for row,weight in zip(ctx['commands'],[1,4,8]):
+                cmd=row['argv']
+                for flag,value in [('--h2dv-atd-weight',weight),
+                        ('--pdip-e2dv-sets',1024),('--pdip-e2dv-ways',6),
+                        ('--pdip-backing-size','65536B'),('--h2dv-ducb-step',100000),
+                        ('--h2dv-ducb-switch-warmup',3000)]:
+                    self.assertEqual(cmd[cmd.index(flag)+1],str(value))
+                self.assertNotIn('--h2dv-ducb-reference',cmd)
+                self.assertIn('--disable-ptw-cache',cmd)
+                self.assertIn('--pdip-e2dv-lazy-claim',cmd)
+
     def test_four_tier_action_space_and_maximum_warmup(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); binary = root/'binary/gem5.fast'

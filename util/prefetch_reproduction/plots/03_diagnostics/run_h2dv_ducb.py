@@ -276,6 +276,43 @@ def prepare(a, candidate, root, name, shared_binary, common):
         set_option(argv, flag, value)
     if getattr(a, 'fixed_only', False):
         return prepare_fixed_matrix(a, root, name, argv, common)
+    if getattr(a, 'atd_weights', None):
+        commands = []
+        for weight in a.atd_weights:
+            arm = f'online-atd-hit{weight}'
+            run = root / arm / name / Path(candidate['run']).name
+            cmd = list(argv); cmd[1] = '--outdir=' + str(run)
+            cmd += ['--h2dv-atd-weight', str(weight), '--h2dv-atd-seed', str(a.atd_seed),
+                    '--h2dv-ducb-only-db']
+            for flag, value in (('--pdip-e2dv-sets', 1024), ('--pdip-e2dv-ways', 6),
+                    ('--pdip-backing-size', '65536B'),
+                    ('--h2dv-ducb-step', a.step_accesses),
+                    ('--h2dv-ducb-switch-warmup', a.switch_warmup_accesses)):
+                set_option(cmd, flag, value)
+            commands.append(dict(arm=arm, run=str(run), argv=cmd, atd_weight=weight))
+        manifest = dict(created_at=now(), workload=name, runs=len(commands),
+            warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
+            jobs=a.jobs, timeout=a.timeout, **common, launch_argv=sys.argv,
+            reference_commands=str(a.reference_commands.resolve()),
+            controller='shared-atd', reward_mode='atd-hit-count', atd_weights=a.atd_weights, atd_seed=a.atd_seed,
+            sample_sets=64, tag_bits=10, atd_array_bytes=8240,
+            counter_bytes=120, score_only_counter_bytes=60,
+            counter_model='split data/meta hit counters for audit; candidate scores derived; two query counters add 8B',
+            atd_model='functional LRU; hash aliases; no payload/NRU/timing oracle',
+            score='ordinary predicted hits + weight * metadata predicted query hits',
+            metadata_stream='accepted backing queries and writes; writes warm tags but score no points',
+            data_stream='ordinary L2 Hit/Miss probes; prefetch/eviction updates stack without demand points',
+            action_count=15, arm_sets=[64,128,256,512,1024], arm_ways=[6,12,18],
+            global_warmup_geometry='S1024W6', initial_arm=12, pdip_measurement_core_only=True,
+            other_cores='FDIP only; no PDIP', changed_core=1, reward_reference=None,
+            step_accesses=a.step_accesses, switch_warmup_accesses=a.switch_warmup_accesses,
+            trace_format='sqlite', trace_file='h2dv.sqlite',
+            arithmetic_model='zero simulated-cycle; existing lazy reconfiguration costs retained',
+            bandwidth_score='none: actual traffic recorded, no counterfactual bandwidth estimate')
+        (root/'commands.json').write_text(json.dumps(commands, indent=2)+'\n')
+        (root/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
+        return dict(name=name, root=root, commands=commands, baseline=None, online=commands[0],
+                    manifest=manifest, states={r['arm']: 'pending' for r in commands})
     if getattr(a, 'hierarchical_ucb', False):
         run = root / 'online-hierarchical' / name / Path(candidate['run']).name
         argv[1] = '--outdir=' + str(run)
@@ -553,6 +590,11 @@ def execute(contexts, a, status):
                 passed = False
                 try:
                     passed = future.result()['complete']
+                    if passed and ctx.get('manifest', {}).get('controller') == 'shared-atd':
+                        sys.path.insert(0, str(ROOT/'util/prefetch_reproduction/plots/05_smoke_setup'))
+                        from validate_h2dv_atd import validate as validate_atd
+                        checked = validate_atd(Path(row['run']), a.warmup_insts, a.measurement_insts)
+                        (Path(row['run'])/'atd-validation.json').write_text(json.dumps(checked,indent=2)+'\n')
                     if passed and row is ctx['baseline']: save_reference(ctx, a)
                 except Exception as error:
                     passed = False
@@ -581,6 +623,11 @@ def main():
     p.add_argument('--binary', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--jobs', type=int, default=16)
+    p.add_argument('--atd-weights', type=int, nargs='+', choices=[1,4,8],
+                   help='Shared ATD suite: one policy per metadata hit weight; no reference simulations')
+    p.add_argument('--atd-seed', type=int, default=1)
+    p.add_argument('--disable-ptw-cache', action='store_true', default=True,
+                   help='PTW-off is required; reference commands must already disable PTW cache')
     p.add_argument('--timeout', type=int, default=12000)
     p.add_argument('--warmup-insts', type=int, default=10_000_000)
     p.add_argument('--measurement-insts', type=int, default=100_000_000)
@@ -649,6 +696,16 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.atd_weights:
+        if (len(set(a.atd_weights)) != len(a.atd_weights) or not 1 <= a.atd_seed <= 0xffffffff or
+                not a.lazy_claim or not a.pdip_measurement_core_only or not a.online_only or
+                a.fixed_only or a.fixed_l1_only or a.include_l1_only or a.hierarchical_ucb or
+                a.four_tier_start or a.max_snake_start or a.tuning_suite or a.comparison_weights or
+                a.reuse_reference_experiment or a.reuse_fixed_experiment or a.base_pdip_registry or
+                a.selection_modes != ['legacy'] or a.reward_mode != 'mpki' or
+                a.fixed_ways or a.functional_checkpoint_root or a.include_base_fdip):
+            p.error('ATD requires core1-only lazy --online-only, unique weights, nonzero uint32 seed; excludes reference/fixed/DUCB modes')
+
     if a.four_tier_order != 'descending' and not a.four_tier_start:
         p.error('--four-tier-order performance requires --four-tier-start')
     if a.four_tier_start and (a.max_snake_start or not a.online_only or not a.lazy_claim or

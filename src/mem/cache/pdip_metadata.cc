@@ -367,6 +367,7 @@ BaseCache::pdipMetadataAccess(const PdipMetadataKey &key,
 {
     if (metadataBlocks.empty() || metadataRequests.size() >= 64)
         return false;
+    if (h2dvAtdMetadataAccess) h2dvAtdMetadataAccess(key.source, bool(write));
     metadataRequests.push_back({key, write, std::move(callback)});
     if (!metadataEvent.scheduled())
         schedule(metadataEvent, clockEdge(Cycles(1)));

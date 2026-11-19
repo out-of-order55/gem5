@@ -19,9 +19,20 @@ H2dvBandit::Stats::Stats(statistics::Group *parent, unsigned arms)
     ADD_STAT(bandwidthViolations, statistics::units::Count::get(), "Windows exceeding reference bandwidth by 5%"),
     ADD_STAT(switches, statistics::units::Count::get(), "Geometry change requests"),
     ADD_STAT(partialAccesses, statistics::units::Count::get(), "Untrained final tail accesses"),
-    ADD_STAT(armWindows, statistics::units::Count::get(), "Valid windows per arm")
+    ADD_STAT(armWindows, statistics::units::Count::get(), "Valid windows per arm"),
+    ADD_STAT(atdDataHits, statistics::units::Count::get(), "Closed-window candidate ordinary demand hits"),
+    ADD_STAT(atdMetaHits, statistics::units::Count::get(), "Closed-window candidate metadata query hits"),
+    ADD_STAT(atdScores, statistics::units::Count::get(), "Closed-window data hits plus weighted metadata hits"),
+    ADD_STAT(atdDataQueries, statistics::units::Count::get(), "Scored sampled ordinary demands in closed windows"),
+    ADD_STAT(atdMetaQueries, statistics::units::Count::get(), "Scored sampled backing queries in closed windows"),
+    ADD_STAT(atdWarmData, statistics::units::Count::get(), "Sampled unscored ordinary demands before ROI"),
+    ADD_STAT(atdWarmMeta, statistics::units::Count::get(), "Sampled unscored backing queries before ROI")
 {
     armWindows.init(arms).flags(statistics::total);
+    for (auto *v : {&atdDataHits, &atdMetaHits, &atdScores}) {
+        v->init(arms).flags(statistics::total);
+        for (unsigned i = 0; i < arms; ++i) v->subname(i, H2dvDucb::label(i));
+    }
     for (unsigned i = 0; i < arms; ++i)
         armWindows.subname(i, H2dvDucb::label(i));
 }
@@ -37,6 +48,11 @@ H2dvBandit::H2dvBandit(const Params &p)
     ipcBandwidthPenalty(p.ipc_bandwidth_penalty),
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this, ducb.arms)
 {
+    if (p.atd_weight) {
+        fatal_if(p.selection_mode != "legacy" || p.initial_order != "ascending" || p.include_l1_only,
+                 "ATD uses the 15 geometry arms without DUCB policy modes");
+        atd = std::make_unique<H2dvAtd>(p.atd_weight, p.atd_seed);
+    }
     fatal_if(p.initial_order != "ascending" && p.initial_order != "max-snake" &&
              p.initial_order != "four-tier-max" && p.initial_order != "four-tier-performance",
              "Invalid H2DV initialization order");
@@ -149,6 +165,13 @@ void
 H2dvBandit::regProbeListeners()
 {
     if (!listeners.empty()) return;
+    if (atd) {
+        fatal_if(l2->pdipCacheSize() != 1024 * 1024,
+                 "Shared ATD requires 1MiB, 1024-set, 16-way, 64B L2");
+        l2->h2dvAtdMetadataAccess = [this](Addr source, bool write) {
+            atd->metaAccess(source >> 6, write, running && phase == Phase::Measuring);
+        };
+    }
     using Listener = ProbeListenerArgFunc<CacheAccessProbeArg>;
     for (const auto *point : {"Hit", "Miss"})
         listeners.push_back(l2->getProbeManager()->connect<Listener>(point,
@@ -168,6 +191,16 @@ H2dvBandit::start()
     if (!initialized) resolveMetrics();
     trace = std::make_unique<H2dvTrace>(simout.resolve("h2dv.sqlite"));
     const auto &p = static_cast<const Params &>(params());
+    if (atd) {
+        trace->enableAtd();
+        trace->metadata("atd_weight", std::to_string(atd->weight));
+        trace->metadata("atd_seed", std::to_string(p.atd_seed));
+        trace->metadata("atd_model", "Shared LRU tags10; functional allocate-on-reference; 64 nested sets; no targets, NRU or timing oracle; no candidate bandwidth reward");
+        std::string bases;
+        for (auto b : atd->bases) bases += (bases.empty() ? "" : ",") + std::to_string(b);
+        trace->metadata("atd_sample_bases", bases);
+        stats.atdWarmData = atd->warmData; stats.atdWarmMeta = atd->warmMeta;
+    }
     if (policy) trace->enablePolicy();
     if (hierarchy) {
         trace->enableHierarchy();
@@ -223,7 +256,7 @@ H2dvBandit::start()
     trace->metadata("reserved_bytes_stat", l2->name() + ".pdipMetadata.reservedBytes");
     trace->metadata("reserved_bytes_stat_scope", "dump-refreshed gauge; window field uses live state");
     running = true;
-    apply(hierarchy ? H2dvHierarchical::Anchor :
+    apply(atd ? H2dvAtd::Initial : hierarchy ? H2dvHierarchical::Anchor :
         policy ? (policy->nearby ? H2dvPolicy::Anchor : policy->choose(ducb).arm) : ducb.select());
 }
 
@@ -291,6 +324,7 @@ H2dvBandit::apply(unsigned arm)
     probeAccesses = 0;
     switched = false;
     phase = Phase::Measuring;
+    if (atd) atd->resetCounts();
     const unsigned sets = H2dvDucb::sets(arm);
     const unsigned ways = H2dvDucb::ways(arm);
     const bool off = arm == H2dvDucb::Arms;
@@ -328,6 +362,16 @@ H2dvBandit::reconfigured()
 void
 H2dvBandit::onAccess(const CacheAccessProbeArg &arg)
 {
+    if (atd) {
+        const auto *pkt = arg.pkt;
+        if (!pkt->req->isUncacheable() && !pkt->req->isCacheMaintenance() &&
+            (pkt->isRead() || pkt->isWrite() || pkt->cmd == MemCmd::CleanEvict)) {
+            const bool demand = !pkt->req->isPrefetch() && !pkt->isEviction() &&
+                (pkt->isRead() || pkt->isWrite());
+            atd->dataAccess(pkt->getAddr() >> 6, pkt->isSecure(), demand,
+                pkt->cmd != MemCmd::CleanEvict, running && phase == Phase::Measuring);
+        }
+    }
     if (!running || phase == Phase::Switching || windowEvent.scheduled())
         return;
     const auto cmd = arg.pkt->cmd;
@@ -383,7 +427,7 @@ H2dvBandit::closeWindow()
     double reward = 0;
     bool violation = false;
     const auto before = ducb;
-    const bool ready = !hierarchy || hierarchy->ready();
+    const bool ready = !atd && (!hierarchy || hierarchy->ready());
     const unsigned oldStage = hierarchy ? hierarchy->stage : 0;
     const uint64_t oldEpochs = hierarchy ? hierarchy->epochs : 0;
     // Record the exact denominator used for this observation, before any
@@ -401,7 +445,7 @@ H2dvBandit::closeWindow()
             violation = value[2] > reference[2] * 1.05 ||
                         value[3] > reference[3] * 1.05;
         }
-        if (!policy && !hierarchy) ducb.update(current, reward);
+        if (!atd && !policy && !hierarchy) ducb.update(current, reward);
         ++windows;
         stats.windows++;
         stats.armWindows[current]++;
@@ -411,7 +455,17 @@ H2dvBandit::closeWindow()
     }
     unsigned next = current;
     std::vector<double> hierarchyRow;
-    if (hierarchy) {
+    if (atd) {
+        if (valid) next = atd->select(current);
+        atdBest = next;
+        stats.atdDataQueries += atd->dataQueries;
+        stats.atdMetaQueries += atd->metaQueries;
+        for (unsigned a = 0; a < H2dvDucb::Arms; ++a) {
+            stats.atdDataHits[a] += atd->dataHits[a];
+            stats.atdMetaHits[a] += atd->metaHits[a];
+            stats.atdScores[a] += atd->score(a);
+        }
+    } else if (hierarchy) {
         if (valid) {
             if (!ready)
                 for (unsigned j = 0; j < delta.size(); ++j) calibrationTotals[j] += delta[j];
@@ -474,7 +528,7 @@ H2dvBandit::closeWindow()
     row.insert(row.end(), {double(pdip->metadataControlRead(0)),
         double(pdip->metadataControlRead(16)), double(l2->pdipMetadataSize())});
     for (unsigned j = 8; j < delta.size(); ++j) row.push_back(delta[j]);
-    trace->window(row, before, ducb, next, valid, policyRow, hierarchyRow);
+    trace->window(row, before, ducb, next, valid, policyRow, hierarchyRow, atd.get());
     for (unsigned j = 0; j < excluded.size(); ++j)
         excluded[j] += sampleBegin[j] - begin[j];
     // Reset only after recording the last way observation with its old
@@ -500,7 +554,7 @@ H2dvBandit::finish()
     auto *out = &summary;
     *out << std::setprecision(17) << "{\"windows\":" << windows
         << ",\"invalid\":" << invalid << ",\"violations\":" << violations
-        << ",\"switches\":" << switches << ",\"best_arm\":" << (hierarchy ? hierarchy->best(ducb) : ducb.best())
+        << ",\"switches\":" << switches << ",\"best_arm\":" << (atd ? atdBest : hierarchy ? hierarchy->best(ducb) : ducb.best())
         << ",\"pending_candidate_window\":" << pendingCandidate.window
         << ",\"partial_phase\":\""
         << (phase == Phase::Switching ? "switching" :
