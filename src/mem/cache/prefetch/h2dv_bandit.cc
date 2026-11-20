@@ -23,12 +23,16 @@ H2dvBandit::Stats::Stats(statistics::Group *parent, unsigned arms)
     ADD_STAT(atdDataHits, statistics::units::Count::get(), "Closed-window candidate ordinary demand hits"),
     ADD_STAT(atdMetaHits, statistics::units::Count::get(), "Closed-window candidate metadata query hits"),
     ADD_STAT(atdScores, statistics::units::Count::get(), "Closed-window data hits plus weighted metadata hits"),
-    ADD_STAT(atdDataQueries, statistics::units::Count::get(), "Scored sampled ordinary demands in closed windows"),
-    ADD_STAT(atdMetaQueries, statistics::units::Count::get(), "Scored sampled backing queries in closed windows"),
+    ADD_STAT(atdDataQueries, statistics::units::Count::get(), "Scored sampled L1 demand misses plus prefetched-line demand hits in closed windows"),
+    ADD_STAT(atdMetaQueries, statistics::units::Count::get(), "Scored sampled prediction queries in closed windows"),
     ADD_STAT(atdWarmData, statistics::units::Count::get(), "Sampled unscored ordinary demands before ROI"),
-    ADD_STAT(atdWarmMeta, statistics::units::Count::get(), "Sampled unscored backing queries before ROI")
+    ADD_STAT(atdWarmMeta, statistics::units::Count::get(), "Sampled unscored prediction queries before ROI"),
+    ADD_STAT(atdEvents, statistics::units::Count::get(), "Closed scored-interval ATD semantic events")
 {
     armWindows.init(arms).flags(statistics::total);
+    atdEvents.init(5);
+    const char *eventNames[] = {"l1Miss", "l1PrefetchHit", "acceptedTraining", "trainingAllocation", "predictionMissNoAllocate"};
+    for (unsigned i = 0; i < 5; ++i) atdEvents.subname(i, eventNames[i]);
     for (auto *v : {&atdDataHits, &atdMetaHits, &atdScores}) {
         v->init(arms).flags(statistics::total);
         for (unsigned i = 0; i < arms; ++i) v->subname(i, H2dvDucb::label(i));
@@ -168,8 +172,17 @@ H2dvBandit::regProbeListeners()
     if (atd) {
         fatal_if(l2->pdipCacheSize() != 1024 * 1024,
                  "Shared ATD requires 1MiB, 1024-set, 16-way, 64B L2");
-        l2->h2dvAtdMetadataAccess = [this](Addr source, bool write) {
-            atd->metaAccess(source >> 6, write, running && phase == Phase::Measuring);
+        const auto &p = static_cast<const Params &>(params());
+        fatal_if(p.atd_l1s.size() != 2 || p.atd_l1s[0] == p.atd_l1s[1],
+                 "ATD requires the measurement-core L1I and L1D");
+        for (auto *cache : p.atd_l1s) {
+            fatal_if(cache == l2 || cache->h2dvAtdDemandAccess, "Invalid/duplicate ATD L1 observer");
+            cache->h2dvAtdDemandAccess = [this](Addr address, bool secure, bool prefetchedHit) {
+                atd->dataAccess(address >> 6, secure, prefetchedHit, running && phase == Phase::Measuring);
+            };
+        }
+        pdip->h2dvAtdAccess = [this](Addr source, bool training) {
+            atd->metaAccess(source >> 6, training, running && phase == Phase::Measuring);
         };
     }
     using Listener = ProbeListenerArgFunc<CacheAccessProbeArg>;
@@ -193,9 +206,11 @@ H2dvBandit::start()
     const auto &p = static_cast<const Params &>(params());
     if (atd) {
         trace->enableAtd();
+        trace->metadata("atd_stream_version", "2");
+        trace->metadata("atd_l1_paths", p.atd_l1s[0]->name() + "," + p.atd_l1s[1]->name());
         trace->metadata("atd_weight", std::to_string(atd->weight));
         trace->metadata("atd_seed", std::to_string(p.atd_seed));
-        trace->metadata("atd_model", "Shared LRU tags10; functional allocate-on-reference; 64 nested sets; no targets, NRU or timing oracle; no candidate bandwidth reward");
+        trace->metadata("atd_model", "Shared LRU tags10; training-only allocation; prediction hit touch; 64 nested sets; no payload/NRU/timing oracle; no candidate bandwidth reward");
         std::string bases;
         for (auto b : atd->bases) bases += (bases.empty() ? "" : ",") + std::to_string(b);
         trace->metadata("atd_sample_bases", bases);
@@ -362,16 +377,6 @@ H2dvBandit::reconfigured()
 void
 H2dvBandit::onAccess(const CacheAccessProbeArg &arg)
 {
-    if (atd) {
-        const auto *pkt = arg.pkt;
-        if (!pkt->req->isUncacheable() && !pkt->req->isCacheMaintenance() &&
-            (pkt->isRead() || pkt->isWrite() || pkt->cmd == MemCmd::CleanEvict)) {
-            const bool demand = !pkt->req->isPrefetch() && !pkt->isEviction() &&
-                (pkt->isRead() || pkt->isWrite());
-            atd->dataAccess(pkt->getAddr() >> 6, pkt->isSecure(), demand,
-                pkt->cmd != MemCmd::CleanEvict, running && phase == Phase::Measuring);
-        }
-    }
     if (!running || phase == Phase::Switching || windowEvent.scheduled())
         return;
     const auto cmd = arg.pkt->cmd;
@@ -460,6 +465,7 @@ H2dvBandit::closeWindow()
         atdBest = next;
         stats.atdDataQueries += atd->dataQueries;
         stats.atdMetaQueries += atd->metaQueries;
+        for (unsigned i = 0; i < atd->events.size(); ++i) stats.atdEvents[i] += atd->events[i];
         for (unsigned a = 0; a < H2dvDucb::Arms; ++a) {
             stats.atdDataHits[a] += atd->dataHits[a];
             stats.atdMetaHits[a] += atd->metaHits[a];

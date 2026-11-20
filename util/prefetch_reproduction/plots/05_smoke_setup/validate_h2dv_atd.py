@@ -20,21 +20,27 @@ def validate(run, warmup, measurement):
     cfg = board['h2dv_bandit']; weight = cfg['atd_weight']
     assert weight in (1, 4, 8) and cfg['atd_seed'] > 0
     pf = board['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
-    assert (pf['e2dv_sets'], pf['e2dv_ways']) == (1024, 6) and pf['e2dv_lazy_claim']
+    v2 = bool(cfg.get('atd_l1s'))
+    assert (pf['e2dv_sets'], pf['e2dv_ways']) == ((512, 6) if v2 else (1024, 6)) and pf['e2dv_lazy_claim']
     l2 = board['cache_hierarchy']['l2caches'][1]
     assert l2['size'] == 1048576 and l2['assoc'] == 16
     with connect(run) as conn:
         assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
         assert not conn.execute('PRAGMA foreign_key_check').fetchall()
         meta = dict(conn.execute('select key,value from metadata'))
-        assert meta['schema_version'] == '6' and int(meta['atd_weight']) == weight
+        assert meta['schema_version'] == ('7' if v2 else '6') and int(meta['atd_weight']) == weight
         bases = [int(x) for x in meta['atd_sample_bases'].split(',')]
         assert len(set(bases)) == 4 and all(i*16 <= b < (i+1)*16 for i,b in enumerate(bases))
+        event_rows = [dict(r) for r in conn.execute('select * from atd_events order by window')] if v2 else []
+        if v2:
+            expected = [board['cache_hierarchy'][k][1]['path'] for k in ('l1icaches','l1dcaches')]
+            assert meta['atd_l1_paths'].split(',') == expected
+            assert [x['path'] if isinstance(x,dict) else x for x in cfg['atd_l1s']] == expected
         states = [dict(r) for r in conn.execute('select * from atd_scores order by window,arm')]
         assert conn.execute('select sum(samples) from arm_states').fetchone()[0] == 0
     ws = read_windows(run); summary = read_summary(run)
     assert ws and len(states) == len(ws)*15
-    current = 12; totals = [[0]*15 for _ in range(3)]
+    current = 9 if v2 else 12; totals = [[0]*15 for _ in range(3)]
     dq = mq = switches = 0
     for w in ws:
         arm = int(w['arm']); assert arm == current
@@ -45,6 +51,13 @@ def validate(run, warmup, measurement):
         assert [r['arm'] for r in rows] == list(range(15))
         data_q, meta_q = rows[0]['data_queries'], rows[0]['meta_queries']
         dq += data_q; mq += meta_q
+        if v2:
+            ev = event_rows[w['window']-1]
+            assert ev['window'] == w['window']
+            assert ev['l1_misses'] + ev['l1_prefetch_hits'] == data_q
+            assert 0 <= ev['training_allocations'] <= ev['training']
+            assert 0 <= ev['prediction_no_allocate'] <= meta_q
+            assert rows[14]['meta_hits'] + ev['prediction_no_allocate'] == meta_q
         for r in rows:
             assert (r['data_queries'],r['meta_queries']) == (data_q,meta_q)
             assert 0 <= r['data_hits'] <= data_q and 0 <= r['meta_hits'] <= meta_q
@@ -78,9 +91,18 @@ def validate(run, warmup, measurement):
             assert stats[prefix+key+'::'+label] == totals[j][arm]
     assert stats[prefix+'atdDataQueries'] == dq and stats[prefix+'atdMetaQueries'] == mq
     assert dq and mq
+    if v2:
+        assert len(event_rows) == len(ws)
+        event_fields = ['l1_misses','l1_prefetch_hits','training','training_allocations','prediction_no_allocate']
+        event_stats = ['l1Miss','l1PrefetchHit','acceptedTraining','trainingAllocation','predictionMissNoAllocate']
+        event_totals = {k:sum(e[k] for e in event_rows) for k in event_fields}
+        for key,stat in zip(event_fields,event_stats):
+            assert stats[prefix+'atdEvents::'+stat] == event_totals[key]
+        assert event_totals['training'] <= stats[pf['path']+'.trainingEvents']
     assert stats[prefix+'atdWarmData'] > 0 and stats[prefix+'atdWarmMeta'] > 0
     assert stats[prefix+'windows'] == len(ws)
-    return dict(passed=True, weight=weight, windows=len(ws), best_arm=current,
+    return dict(passed=True, stream_version=2 if v2 else 1,
+        semantic_event_totals=event_totals if v2 else {}, weight=weight, windows=len(ws), best_arm=current,
         closed_scored_data_queries=dq, closed_scored_meta_queries=mq,
         switched_windows=switches, warm_data=stats[prefix+'atdWarmData'],
         warm_meta=stats[prefix+'atdWarmMeta'], ipc=metrics['ipc'],

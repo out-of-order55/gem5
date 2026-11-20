@@ -1513,6 +1513,7 @@ void
 PriorityDirectedPrefetcher::recordTrainingTarget(
     const Entry &entry, Addr trigger, Addr target, Addr physical, bool inserted)
 {
+    if (h2dvAtdAccess) h2dvAtdAccess(trigger, true);
     recordGlobalTargetState(entry);
     if (inserted) {
         debugActiveLifecycleEvent("target_insert", trigger, target, physical,

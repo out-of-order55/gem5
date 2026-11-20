@@ -25,7 +25,7 @@ int main()
             const auto tag = H2dvAtd::hash(line);
             for (unsigned i = 1; i < depth; ++i) s.push_back((tag + i) & 1023);
             s.push_back(tag); d.resetCounts();
-            d.dataAccess(line, false, true, true, true);
+            d.dataAccess(line, false, false, true);
             for (unsigned a = 0; a < 15; ++a) {
                 unsigned avail = d.physical(g) % (1024 / H2dvDucb::sets(a)) == 0 ?
                     16 - H2dvDucb::ways(a) / 6 : 16;
@@ -33,7 +33,7 @@ int main()
                 assert(d.score(a) == d.dataHits[a]);
             }
         }
-        // Independent unbounded per-S oracle. Choose sources whose hashes are
+        // Independent history oracle for trained sources. Choose hashes that are
         // unique within each S64 bucket; shared top-18 retention must give
         // exactly the same capacity hits in the absence of short-tag aliases.
         std::array<std::vector<uint64_t>, 1024> oracle[5];
@@ -48,7 +48,7 @@ int main()
         H2dvAtd model(weight);
         for (unsigned t = 0; t < 12000; ++t) {
             auto line = sources[rng() % sources.size()];
-            const bool write = (t % 7) == 0, scoring = t >= 200;
+            const bool training = (t % 3) == 0, scoring = t >= 200;
             auto before = model.metaHits;
             std::array<unsigned, 5> ranks{};
             for (unsigned si = 0; si < 5; ++si) {
@@ -58,14 +58,40 @@ int main()
                 const auto actual = model.rank(H2dvDucb::Sets[si], line % H2dvDucb::Sets[si], H2dvAtd::hash(line));
                 for (unsigned capacity : {6, 12, 18})
                     assert(bool(actual && actual <= capacity) == bool(ranks[si] && ranks[si] <= capacity));
+
+            }
+            if (training || ranks[4]) for (unsigned si = 0; si < 5; ++si) {
+                auto &s = oracle[si][line % H2dvDucb::Sets[si]];
+                auto it = std::find(s.begin(), s.end(), line);
                 if (it != s.end()) s.erase(it);
                 s.insert(s.begin(), line);
+                if (si == 4 && s.size() > 18) s.pop_back();
             }
-            model.metaAccess(line, write, scoring);
+            model.metaAccess(line, training, scoring);
             for (unsigned a = 0; a < 15; ++a)
-                assert(model.metaHits[a] - before[a] == unsigned(scoring && !write && ranks[a / 3] && ranks[a / 3] <= H2dvDucb::ways(a)));
+                assert(model.metaHits[a] - before[a] == unsigned(scoring && !training && ranks[a / 3] && ranks[a / 3] <= H2dvDucb::ways(a)));
             if (t == 6000) model.rebase();
         }
+        // Repeated untrained predictions must never create a tag or points.
+        H2dvAtd gating(weight);
+        const auto line = gating.logical(0);
+        for (unsigned n = 0; n < 50; ++n) gating.metaAccess(line, false, true);
+        assert(gating.meta[0].empty() && gating.metaHits[14] == 0);
+        assert(gating.events[4] == 50 && gating.events[2] == 0);
+        gating.metaAccess(line, true, true);
+        assert(gating.meta[0].size() == 1 && gating.metaHits[14] == 0);
+        assert(gating.events[2] == 1 && gating.events[3] == 1);
+        gating.metaAccess(line, false, true);
+        assert(gating.metaHits[14] == 1 && gating.score(14) == weight);
+        // Training repeat changes recency but cannot score prediction points.
+        gating.metaAccess(line, true, true);
+        assert(gating.metaHits[14] == 1 && gating.meta[0].size() == 1);
+        gating.resetCounts();
+        assert(gating.metaQueries == 0 && gating.events[2] == 0 && gating.meta[0].size() == 1);
+        gating.dataAccess(gating.physical(0), false, false, true);
+        gating.dataAccess(gating.physical(0), false, true, true);
+        assert(gating.dataQueries == 2 && gating.events[0] == 1 && gating.events[1] == 1);
+        assert(gating.dataHits[14] == 1);
         // Equal-tag records across maximal groups collapse in the folded view.
         model.meta[0] = {{3, 5}, {7, 3}};
         model.meta[1] = {{3, 9}, {8, 7}};

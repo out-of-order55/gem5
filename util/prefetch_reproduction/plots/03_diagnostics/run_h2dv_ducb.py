@@ -284,8 +284,8 @@ def prepare(a, candidate, root, name, shared_binary, common):
             cmd = list(argv); cmd[1] = '--outdir=' + str(run)
             cmd += ['--h2dv-atd-weight', str(weight), '--h2dv-atd-seed', str(a.atd_seed),
                     '--h2dv-ducb-only-db']
-            for flag, value in (('--pdip-e2dv-sets', 1024), ('--pdip-e2dv-ways', 6),
-                    ('--pdip-backing-size', '65536B'),
+            for flag, value in (('--pdip-e2dv-sets', 512), ('--pdip-e2dv-ways', 6),
+                    ('--pdip-backing-size', '32768B'),
                     ('--h2dv-ducb-step', a.step_accesses),
                     ('--h2dv-ducb-switch-warmup', a.switch_warmup_accesses)):
                 set_option(cmd, flag, value)
@@ -298,12 +298,12 @@ def prepare(a, candidate, root, name, shared_binary, common):
             sample_sets=64, tag_bits=10, atd_array_bytes=8240,
             counter_bytes=120, score_only_counter_bytes=60,
             counter_model='split data/meta hit counters for audit; candidate scores derived; two query counters add 8B',
-            atd_model='functional LRU; hash aliases; no payload/NRU/timing oracle',
+            atd_model='training-only shared LRU; hash aliases; no payload/NRU/timing oracle',
             score='ordinary predicted hits + weight * metadata predicted query hits',
-            metadata_stream='accepted backing queries and writes; writes warm tags but score no points',
-            data_stream='ordinary L2 Hit/Miss probes; prefetch/eviction updates stack without demand points',
+            atd_stream_version=2, metadata_stream='accepted training allocates; prediction hits score and touch; prediction misses do not allocate',
+            data_stream='core1 L1I/L1D demand misses plus demand hits on prefetched lines; no supply-level restriction',
             action_count=15, arm_sets=[64,128,256,512,1024], arm_ways=[6,12,18],
-            global_warmup_geometry='S1024W6', initial_arm=12, pdip_measurement_core_only=True,
+            global_warmup_geometry='S512W6', initial_arm=9, pdip_measurement_core_only=True,
             other_cores='FDIP only; no PDIP', changed_core=1, reward_reference=None,
             step_accesses=a.step_accesses, switch_warmup_accesses=a.switch_warmup_accesses,
             trace_format='sqlite', trace_file='h2dv.sqlite',

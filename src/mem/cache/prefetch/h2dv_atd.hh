@@ -22,7 +22,7 @@ class H2dvAtd
 {
   public:
     static constexpr unsigned Samples = 64, PhysicalSets = 1024;
-    static constexpr unsigned Initial = 12; // S1024W6
+    static constexpr unsigned Initial = 9; // S512W6
     struct Entry { uint16_t tag; uint32_t time; };
     using Counts = std::array<uint32_t, H2dvDucb::Arms>;
     // Host diagnostics split the score into two counters for closure. A
@@ -30,6 +30,9 @@ class H2dvAtd
     // would instead need 120B for 15 candidates, excluding query counters.
     Counts dataHits{}, metaHits{};
     uint32_t dataQueries = 0, metaQueries = 0;
+    // Current scored interval: L1 misses, useful hits, accepted training,
+    // training allocations, prediction misses without local tag allocation.
+    std::array<uint32_t, 5> events{};
     uint64_t warmData = 0, warmMeta = 0;
     const unsigned weight;
     std::array<unsigned, 4> bases{};
@@ -69,7 +72,7 @@ class H2dvAtd
     }
     unsigned logical(unsigned group) const { return bases[group / 16] + 64 * (group % 16); }
     unsigned physical(unsigned group) const { return reverse(logical(group)); }
-    void resetCounts() { dataHits.fill(0); metaHits.fill(0); dataQueries = metaQueries = 0; }
+    void resetCounts() { dataHits.fill(0); metaHits.fill(0); dataQueries = metaQueries = 0; events.fill(0); }
     uint32_t score(unsigned arm) const
     {
         const uint64_t n = uint64_t(dataHits.at(arm)) + uint64_t(weight) * metaHits.at(arm);
@@ -90,9 +93,9 @@ class H2dvAtd
         if (n == UINT32_MAX) throw std::overflow_error("ATD window count overflow");
         ++n;
     }
-    // Data reference stack includes allocating ordinary traffic; only CPU
-    // demand reads/writes receive points. CleanEvict probes do not allocate.
-    void dataAccess(uint64_t line, bool secure, bool demand, bool allocate, bool scoring)
+    // Exactly one L1 demand miss or demand hit on a prefetched line.
+    // No L2 callback, prefetch packet, fill or eviction feeds this stack.
+    void dataAccess(uint64_t line, bool secure, bool prefetchedHit, bool scoring)
     {
         const unsigned p = line & 1023;
         const int g = index(reverse(p));
@@ -101,9 +104,10 @@ class H2dvAtd
         const uint16_t tag = hash(line) | (secure ? 1024 : 0);
         auto it = std::find(s.begin(), s.end(), tag);
         const unsigned depth = it == s.end() ? 0 : it - s.begin() + 1;
-        if (demand && !scoring) ++warmData;
-        if (demand && scoring) {
+        if (!scoring) ++warmData;
+        if (scoring) {
             increment(dataQueries);
+            increment(events[prefetchedHit ? 1 : 0]);
             if (depth) for (unsigned a = 0; a < H2dvDucb::Arms; ++a) {
                 const unsigned sets = H2dvDucb::sets(a), k = H2dvDucb::ways(a) / 6;
                 const unsigned available = p % (PhysicalSets / sets) == 0 ? 16 - k : 16;
@@ -111,7 +115,6 @@ class H2dvAtd
             }
         }
         if (it != s.end()) s.erase(it);
-        else if (!allocate) return;
         s.insert(s.begin(), tag);
         if (s.size() > 16) s.pop_back();
     }
@@ -138,13 +141,13 @@ class H2dvAtd
         }
         return count + 1;
     }
-    void metaAccess(uint64_t line, bool write, bool scoring)
+    void metaAccess(uint64_t line, bool training, bool scoring)
     {
         const int g = index(line & 1023);
         if (g < 0) return;
         const auto tag = hash(line);
-        if (!write && !scoring) ++warmMeta;
-        if (!write && scoring) {
+        if (!training && !scoring) ++warmMeta;
+        if (!training && scoring) {
             increment(metaQueries);
             for (unsigned si = 0; si < H2dvDucb::Sets.size(); ++si) {
                 const unsigned sets = H2dvDucb::Sets[si];
@@ -153,9 +156,17 @@ class H2dvAtd
                     if (depth <= H2dvDucb::Ways[wi]) increment(metaHits[si * 3 + wi]);
             }
         }
-        if (clock == UINT32_MAX) rebase();
         auto &s = meta[g];
         const auto it = std::find_if(s.begin(), s.end(), [tag](const auto &e) { return e.tag == tag; });
+        if (training && scoring) increment(events[2]);
+        if (it == s.end()) {
+            if (!training) {
+                if (scoring) increment(events[4]);
+                return; // Prediction miss never allocates a shared tag.
+            }
+            if (scoring) increment(events[3]);
+        }
+        if (clock == UINT32_MAX) rebase();
         if (it != s.end()) s.erase(it);
         s.insert(s.begin(), {tag, ++clock});
         if (s.size() > 18) s.pop_back();

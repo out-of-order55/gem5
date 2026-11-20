@@ -595,6 +595,14 @@ BaseCache::recvTimingReq(PacketPtr pkt)
     // Here we reset the timing of the packet.
     pkt->headerDelay = pkt->payloadDelay = 0;
 
+    if (h2dvAtdDemandAccess && !pkt->req->isUncacheable() &&
+        !pkt->req->isCacheMaintenance() && !pkt->req->isPrefetch() &&
+        !pkt->isEviction() && (pkt->isRead() || pkt->isWrite())) {
+        const bool prefetched_hit = satisfied && blk && blk->wasPrefetched();
+        if (!satisfied || prefetched_hit)
+            h2dvAtdDemandAccess(pkt->getAddr(), pkt->isSecure(), prefetched_hit);
+    }
+
     if (satisfied) {
         if (capacityTrace)
             capacityTrace->lookup(pkt, true, false);

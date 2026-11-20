@@ -1193,8 +1193,8 @@ class BaseCache : public ClockedObject
     void init() override;
     void resetStats() override;
     void preDumpStats() override;
-    // Observation-only callback, once per accepted backing transaction.
-    std::function<void(Addr, bool)> h2dvAtdMetadataAccess;
+    // Observation-only L1 demand event, before prefetched state is consumed.
+    std::function<void(Addr, bool, bool)> h2dvAtdDemandAccess;
     bool pdipMetadataAccess(const PdipMetadataKey &key,
         PdipMetadataResult write, PdipMetadataCallback callback);
     bool resizePdipMetadata(unsigned bytes);

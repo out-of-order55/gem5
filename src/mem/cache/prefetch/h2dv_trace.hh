@@ -37,7 +37,7 @@ class H2dvTrace
   private:
     sqlite3 *db = nullptr;
     sqlite3_stmt *windowInsert = nullptr, *armInsert = nullptr, *policyInsert = nullptr;
-    sqlite3_stmt *hierarchyInsert = nullptr, *atdInsert = nullptr;
+    sqlite3_stmt *hierarchyInsert = nullptr, *atdInsert = nullptr, *atdEventInsert = nullptr;
     void sql(const std::string &query);
     void check(int result);
     void insert(sqlite3_stmt *stmt, const std::vector<double> &values);

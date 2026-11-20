@@ -38,8 +38,8 @@ class SchedulerTest(unittest.TestCase):
             for row,weight in zip(ctx['commands'],[1,4,8]):
                 cmd=row['argv']
                 for flag,value in [('--h2dv-atd-weight',weight),
-                        ('--pdip-e2dv-sets',1024),('--pdip-e2dv-ways',6),
-                        ('--pdip-backing-size','65536B'),('--h2dv-ducb-step',100000),
+                        ('--pdip-e2dv-sets',512),('--pdip-e2dv-ways',6),
+                        ('--pdip-backing-size','32768B'),('--h2dv-ducb-step',100000),
                         ('--h2dv-ducb-switch-warmup',3000)]:
                     self.assertEqual(cmd[cmd.index(flag)+1],str(value))
                 self.assertNotIn('--h2dv-ducb-reference',cmd)

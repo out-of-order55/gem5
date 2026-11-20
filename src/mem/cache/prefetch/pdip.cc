@@ -979,6 +979,7 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         metadataOperationKey = state->metadataKey;
         metadataOperationKey.source = blockAddress(trigger);
     }
+    if (h2dvAtdAccess) h2dvAtdAccess(trigger, false);
     issueOverflowExtraTargets(sourceVirtualization ? metadataOperationKey :
                               metadataKey(trigger, tid),
                               trigger, tid, ftn, state);

@@ -81,6 +81,7 @@ H2dvTrace::H2dvTrace(const std::string &path)
 
 H2dvTrace::~H2dvTrace()
 {
+    sqlite3_finalize(atdEventInsert);
     sqlite3_finalize(atdInsert);
     sqlite3_finalize(hierarchyInsert);
     sqlite3_finalize(policyInsert);
@@ -94,8 +95,11 @@ H2dvTrace::enableAtd()
 {
     sql("CREATE TABLE atd_scores(window INTEGER REFERENCES windows(window),arm INTEGER,"
         "data_hits INTEGER,meta_hits INTEGER,score INTEGER,data_queries INTEGER,meta_queries INTEGER,"
-        "PRIMARY KEY(window,arm)); UPDATE metadata SET value='6' WHERE key='schema_version';");
+        "PRIMARY KEY(window,arm)); CREATE TABLE atd_events(window INTEGER PRIMARY KEY REFERENCES windows(window),"
+        "l1_misses INTEGER,l1_prefetch_hits INTEGER,training INTEGER,training_allocations INTEGER,prediction_no_allocate INTEGER);"
+        "UPDATE metadata SET value='7' WHERE key='schema_version';");
     check(sqlite3_prepare_v2(db, "INSERT INTO atd_scores VALUES(?,?,?,?,?,?,?)", -1, &atdInsert, nullptr));
+    check(sqlite3_prepare_v2(db, "INSERT INTO atd_events VALUES(?,?,?,?,?,?)", -1, &atdEventInsert, nullptr));
     sql("DROP VIEW decisions; CREATE VIEW decisions AS SELECT w.*, 'atd' AS selection_reason FROM windows w;");
 }
 
@@ -185,6 +189,9 @@ H2dvTrace::window(const std::vector<double> &values,
     else if (!hierarchy.empty()) throw std::runtime_error("Unexpected H2DV hierarchy row");
     if (atdInsert) {
         if (!atd) throw std::runtime_error("Missing ATD window counters");
+        std::vector<double> eventRow{values[0]};
+        for (auto n : atd->events) eventRow.push_back(n);
+        insert(atdEventInsert, eventRow);
         for (unsigned a = 0; a < H2dvDucb::Arms; ++a)
             insert(atdInsert, {values[0], double(a), double(atd->dataHits[a]),
                 double(atd->metaHits[a]), double(atd->score(a)),
@@ -220,6 +227,7 @@ H2dvTrace::finish(const std::string &summary)
     sqlite3_finalize(policyInsert); policyInsert = nullptr;
     sqlite3_finalize(hierarchyInsert); hierarchyInsert = nullptr;
     sqlite3_finalize(atdInsert); atdInsert = nullptr;
+    sqlite3_finalize(atdEventInsert); atdEventInsert = nullptr;
     check(sqlite3_close(db)); db = nullptr;
 }
 } // namespace gem5::prefetch

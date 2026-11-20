@@ -82,6 +82,8 @@ class PriorityDirectedPrefetcher : public Base
     // no lookup/storage behavior to the modeled prefetch table.
     void setMetadataReconfigurationCallback(std::function<void()> callback)
     { metadataReconfigurationCallback = std::move(callback); }
+    // ATD receives semantic events: true=accepted training, false=prediction.
+    std::function<void(Addr, bool)> h2dvAtdAccess;
     Tick nextPrefetchReadyTime() const override;
     void notify(const CacheAccessProbeArg &, const PrefetchInfo &) override {}
 

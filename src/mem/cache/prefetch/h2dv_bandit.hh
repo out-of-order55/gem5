@@ -93,7 +93,7 @@ class H2dvBandit : public SimObject
     struct Stats : statistics::Group {
         statistics::Scalar windows, invalidWindows, bandwidthViolations,
             switches, partialAccesses;
-        statistics::Vector armWindows, atdDataHits, atdMetaHits, atdScores;
+        statistics::Vector armWindows, atdDataHits, atdMetaHits, atdScores, atdEvents;
         statistics::Scalar atdDataQueries, atdMetaQueries, atdWarmData, atdWarmMeta;
         Stats(statistics::Group *parent, unsigned arms);
     } stats;
