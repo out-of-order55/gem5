@@ -43,8 +43,9 @@ def main():
     for row in ctx['commands']:
         result=validate(row['run'],args.warmup_insts,args.measurement_insts)
         assert result['windows']>=4 and result['switched_windows']>=1
-        if result['stream_version'] == 2:
-            for field in ('l1_misses','l1_prefetch_hits','training','training_allocations','prediction_no_allocate'):
+        if result['stream_version'] >= 2:
+            hit_field = 'l1_prefetch_hits_ignored' if result['stream_version'] == 3 else 'l1_prefetch_hits'
+            for field in ('l1_misses',hit_field,'training','training_allocations','prediction_no_allocate'):
                 assert result['semantic_event_totals'][field] > 0, field
         results.append(result)
         with connect(row['run']) as c:
@@ -54,7 +55,7 @@ def main():
     result=dict(passed=True,binary_sha256=digest(binary),completed=3,total=3,
         failures=0,retries=0,residual_processes=[],
         completed_at=datetime.now().astimezone().isoformat(),
-        scope='100K warmup / 3M measurement; L1 demand and training/prediction stream validation; S512W6 start',policies=results)
+        scope='100K warmup / 3M measurement; survival masks, L1-miss-only and training/prediction validation; S512W6 start',policies=results)
     (root/'validation.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2))
 

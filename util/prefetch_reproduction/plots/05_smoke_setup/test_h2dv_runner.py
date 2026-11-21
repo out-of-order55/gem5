@@ -34,6 +34,10 @@ class SchedulerTest(unittest.TestCase):
             self.assertEqual(ctx['manifest']['controller'], 'shared-atd')
             self.assertEqual(ctx['manifest']['jobs'],32)
             self.assertEqual(ctx['manifest']['action_count'],15)
+            self.assertEqual(ctx['manifest']['atd_stream_version'],3)
+            self.assertEqual(ctx['manifest']['metadata_sample_groups'],[4,8,16,32,64])
+            self.assertEqual(ctx['manifest']['metadata_slots'],2232)
+            self.assertIn('misses only',ctx['manifest']['data_stream'])
             self.assertEqual(len(ctx['commands']),3)
             for row,weight in zip(ctx['commands'],[1,4,8]):
                 cmd=row['argv']

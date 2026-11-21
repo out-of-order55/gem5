@@ -28,7 +28,10 @@ def validate(run, warmup, measurement):
         assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
         assert not conn.execute('PRAGMA foreign_key_check').fetchall()
         meta = dict(conn.execute('select key,value from metadata'))
-        assert meta['schema_version'] == ('7' if v2 else '6') and int(meta['atd_weight']) == weight
+        version = int(meta.get('atd_stream_version', 1))
+        v3 = version == 3
+        assert meta['schema_version'] == ('8' if v3 else '7' if v2 else '6') and int(meta['atd_weight']) == weight
+        ignored_field = 'l1_prefetch_hits_ignored' if v3 else 'l1_prefetch_hits'
         bases = [int(x) for x in meta['atd_sample_bases'].split(',')]
         assert len(set(bases)) == 4 and all(i*16 <= b < (i+1)*16 for i,b in enumerate(bases))
         event_rows = [dict(r) for r in conn.execute('select * from atd_events order by window')] if v2 else []
@@ -54,7 +57,7 @@ def validate(run, warmup, measurement):
         if v2:
             ev = event_rows[w['window']-1]
             assert ev['window'] == w['window']
-            assert ev['l1_misses'] + ev['l1_prefetch_hits'] == data_q
+            assert ev['l1_misses'] + (0 if v3 else ev[ignored_field]) == data_q
             assert 0 <= ev['training_allocations'] <= ev['training']
             assert 0 <= ev['prediction_no_allocate'] <= meta_q
             assert rows[14]['meta_hits'] + ev['prediction_no_allocate'] == meta_q
@@ -93,15 +96,15 @@ def validate(run, warmup, measurement):
     assert dq and mq
     if v2:
         assert len(event_rows) == len(ws)
-        event_fields = ['l1_misses','l1_prefetch_hits','training','training_allocations','prediction_no_allocate']
-        event_stats = ['l1Miss','l1PrefetchHit','acceptedTraining','trainingAllocation','predictionMissNoAllocate']
+        event_fields = ['l1_misses',ignored_field,'training','training_allocations','prediction_no_allocate']
+        event_stats = ['l1Miss','l1PrefetchHitIgnored' if v3 else 'l1PrefetchHit','acceptedTraining','trainingAllocation','predictionMissNoAllocate']
         event_totals = {k:sum(e[k] for e in event_rows) for k in event_fields}
         for key,stat in zip(event_fields,event_stats):
             assert stats[prefix+'atdEvents::'+stat] == event_totals[key]
         assert event_totals['training'] <= stats[pf['path']+'.trainingEvents']
     assert stats[prefix+'atdWarmData'] > 0 and stats[prefix+'atdWarmMeta'] > 0
     assert stats[prefix+'windows'] == len(ws)
-    return dict(passed=True, stream_version=2 if v2 else 1,
+    return dict(passed=True, stream_version=version,
         semantic_event_totals=event_totals if v2 else {}, weight=weight, windows=len(ws), best_arm=current,
         closed_scored_data_queries=dq, closed_scored_meta_queries=mq,
         switched_windows=switches, warm_data=stats[prefix+'atdWarmData'],
@@ -109,6 +112,8 @@ def validate(run, warmup, measurement):
         checks=['geometry and core1 PTW-off scope','SQLite integrity/foreign keys',
                 'all 15 scores equal data + weight*metadata', 'per-window selection and tie replay',
                 'no DUCB updates', 'monotone capacity hit counts', 'warmup observed before ROI',
+                *(['L1 prefetch hits excluded from query denominator',
+                   'per-S survival masks validated at each scored boundary'] if v3 else []),
                 'stats vector sums match closed-window SQLite', 'ROI scored/excluded/tail closure'])
 
 

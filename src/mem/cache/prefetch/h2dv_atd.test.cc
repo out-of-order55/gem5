@@ -11,14 +11,19 @@ int main()
 {
     for (unsigned weight : {1, 4, 8}) {
         H2dvAtd d(weight);
+        assert(H2dvAtd::Initial == 9);
         std::set<unsigned> physical;
+        unsigned groups = 0;
+        for (unsigned si = 0; si < 5; ++si) {
+            assert(d.meta[si].size() == H2dvDucb::Sets[si] / 16);
+            groups += d.meta[si].size();
+        }
+        assert(groups == 124);
         for (unsigned g = 0; g < 64; ++g) {
             assert(d.index(d.logical(g)) == int(g));
             physical.insert(d.physical(g));
         }
         assert(physical.size() == 64);
-        // Exhaustively exercise all data depths, all S/W masks, hit vs miss,
-        // and 10-bit hash identity. Data scoring must use the pre-touch rank.
         for (unsigned g = 0; g < 64; ++g) for (unsigned depth = 1; depth <= 16; ++depth) {
             auto &s = d.data[g]; s.clear();
             const uint64_t line = d.physical(g);
@@ -30,81 +35,83 @@ int main()
                 unsigned avail = d.physical(g) % (1024 / H2dvDucb::sets(a)) == 0 ?
                     16 - H2dvDucb::ways(a) / 6 : 16;
                 assert(d.dataHits[a] == unsigned(depth <= avail));
-                assert(d.score(a) == d.dataHits[a]);
             }
+            // A prefetched-line L1 hit must not touch data tags, recency,
+            // candidate scores or scored/warm query denominators.
+            auto before = s; auto hits = d.dataHits;
+            auto queries = d.dataQueries; auto warm = d.warmData;
+            d.dataAccess(line + 1024, false, true, true);
+            d.dataAccess(line, false, true, false);
+            assert(s == before && d.dataHits == hits);
+            assert(d.dataQueries == queries && d.warmData == warm);
+            assert(d.events[0] == 1 && d.events[1] == 1);
         }
-        // Independent history oracle for trained sources. Choose hashes that are
-        // unique within each S64 bucket; shared top-18 retention must give
-        // exactly the same capacity hits in the absence of short-tag aliases.
-        std::array<std::vector<uint64_t>, 1024> oracle[5];
-        std::vector<uint64_t> sources;
-        std::array<std::set<unsigned>, 64> tags;
-        for (unsigned g = 0; g < 64; ++g) for (unsigned t = 0; t < 40; ++t) {
-            uint64_t line = d.logical(g) + uint64_t(t) * 1024;
-            while (tags[line % 64].count(H2dvAtd::hash(line))) line += 1024 * 41;
-            tags[line % 64].insert(H2dvAtd::hash(line)); sources.push_back(line);
-        }
-        std::mt19937 rng(157);
-        H2dvAtd model(weight);
-        for (unsigned t = 0; t < 12000; ++t) {
-            auto line = sources[rng() % sources.size()];
-            const bool training = (t % 3) == 0, scoring = t >= 200;
-            auto before = model.metaHits;
-            std::array<unsigned, 5> ranks{};
-            for (unsigned si = 0; si < 5; ++si) {
-                auto &s = oracle[si][line % H2dvDucb::Sets[si]];
-                auto it = std::find(s.begin(), s.end(), line);
-                ranks[si] = it == s.end() ? 0 : it - s.begin() + 1;
-                const auto actual = model.rank(H2dvDucb::Sets[si], line % H2dvDucb::Sets[si], H2dvAtd::hash(line));
-                for (unsigned capacity : {6, 12, 18})
-                    assert(bool(actual && actual <= capacity) == bool(ranks[si] && ranks[si] <= capacity));
 
-            }
-            if (training || ranks[4]) for (unsigned si = 0; si < 5; ++si) {
-                auto &s = oracle[si][line % H2dvDucb::Sets[si]];
-                auto it = std::find(s.begin(), s.end(), line);
-                if (it != s.end()) s.erase(it);
-                s.insert(s.begin(), line);
-                if (si == 4 && s.size() > 18) s.pop_back();
+        // Regression: a maximum-capacity hit never revives a smaller table.
+        H2dvAtd::Group g;
+        g.access(0, true);
+        for (unsigned tag = 1; tag <= 6; ++tag) g.access(tag, true);
+        assert(g.membership(0) == 6); // absent6, present12/18
+        g.access(0, false); g.access(0, false);
+        assert(g.entries.front().tag == 0 && g.membership(0) == 6);
+        for (unsigned tag = 7; tag <= 18; ++tag) g.access(tag, true);
+        assert(g.membership(0) == 4); // absent6/12, present18
+        g.access(0, false); g.access(0, false);
+        assert(g.entries.front().live == 4);
+        g.access(19, true); g.validate();
+        assert(g.membership(0) == 4 && g.entries.size() == 18);
+        g.access(0, true); g.validate();
+        assert(g.membership(0) == 7); // only training restores membership
+        g.access(0, true); g.validate();
+        assert(g.entries.size() == 18);
+
+        // 15 independently updated bounded LRU tables. No shared history in
+        // the oracle: prediction misses do not insert or touch, even when
+        // another candidate hits. Hash collisions and all S mappings included.
+        std::array<std::vector<std::vector<uint16_t>>, 15> oracle;
+        for (unsigned a = 0; a < 15; ++a) oracle[a].resize(H2dvDucb::sets(a));
+        H2dvAtd model(weight);
+        std::mt19937 rng(300 + weight);
+        for (unsigned t = 0; t < 100000; ++t) {
+            uint64_t line = model.logical(rng() % 64) + uint64_t(rng() % 160) * 1024;
+            const bool training = rng() % 4 == 0, scoring = t >= 200;
+            const auto tag = H2dvAtd::hash(line);
+            auto before = model.metaHits;
+            std::array<bool,15> expected{};
+            for (unsigned a = 0; a < 15; ++a) {
+                auto &q = oracle[a][line % H2dvDucb::sets(a)];
+                auto it = std::find(q.begin(), q.end(), tag);
+                expected[a] = it != q.end();
+                if (training || expected[a]) {
+                    if (it != q.end()) q.erase(it);
+                    q.insert(q.begin(), tag);
+                    if (q.size() > H2dvDucb::ways(a)) q.pop_back();
+                }
             }
             model.metaAccess(line, training, scoring);
-            for (unsigned a = 0; a < 15; ++a)
-                assert(model.metaHits[a] - before[a] == unsigned(scoring && !training && ranks[a / 3] && ranks[a / 3] <= H2dvDucb::ways(a)));
-            if (t == 6000) model.rebase();
+            for (unsigned a = 0; a < 15; ++a) {
+                assert(model.metaHits[a] - before[a] == unsigned(scoring && !training && expected[a]));
+                std::vector<uint16_t> actual;
+                for (const auto &e : model.group(a / 3, line).entries)
+                    if (e.live & (1u << (a % 3))) actual.push_back(e.tag);
+                assert(actual == oracle[a][line % H2dvDucb::sets(a)]);
+            }
+            if (t % 1000 == 0) model.validateMasks();
         }
-        // Repeated untrained predictions must never create a tag or points.
-        H2dvAtd gating(weight);
-        const auto line = gating.logical(0);
-        for (unsigned n = 0; n < 50; ++n) gating.metaAccess(line, false, true);
-        assert(gating.meta[0].empty() && gating.metaHits[14] == 0);
-        assert(gating.events[4] == 50 && gating.events[2] == 0);
-        gating.metaAccess(line, true, true);
-        assert(gating.meta[0].size() == 1 && gating.metaHits[14] == 0);
-        assert(gating.events[2] == 1 && gating.events[3] == 1);
-        gating.metaAccess(line, false, true);
-        assert(gating.metaHits[14] == 1 && gating.score(14) == weight);
-        // Training repeat changes recency but cannot score prediction points.
-        gating.metaAccess(line, true, true);
-        assert(gating.metaHits[14] == 1 && gating.meta[0].size() == 1);
-        gating.resetCounts();
-        assert(gating.metaQueries == 0 && gating.events[2] == 0 && gating.meta[0].size() == 1);
-        gating.dataAccess(gating.physical(0), false, false, true);
-        gating.dataAccess(gating.physical(0), false, true, true);
-        assert(gating.dataQueries == 2 && gating.events[0] == 1 && gating.events[1] == 1);
-        assert(gating.dataHits[14] == 1);
-        // Equal-tag records across maximal groups collapse in the folded view.
-        model.meta[0] = {{3, 5}, {7, 3}};
-        model.meta[1] = {{3, 9}, {8, 7}};
-        for (unsigned g = 2; g < 64; ++g) model.meta[g].clear();
-        assert(model.rank(64, model.bases[0], 3) == 1);
-        assert(model.rank(64, model.bases[0], 8) == 2);
-        auto prior = model.rank(64, model.bases[0], 7);
-        model.rebase(); assert(model.rank(64, model.bases[0], 7) == prior);
-        model.resetCounts(); model.dataQueries = model.metaQueries = 1;
-        assert(model.select(12) == 12);
-        model.metaHits[4] = 2; model.dataHits[12] = 1;
-        assert(model.score(4) == weight * 2 && model.select(12) == 4);
-        model.metaQueries = 0; assert(model.select(12) == 12);
+        model.validateMasks();
+        H2dvAtd gate(weight);
+        const auto line = gate.logical(0);
+        for (unsigned n = 0; n < 50; ++n) gate.metaAccess(line, false, true);
+        assert(gate.group(4,line).entries.empty() && gate.events[4] == 50);
+        gate.metaAccess(line,true,true);
+        assert(gate.metaHits[14] == 0 && gate.events[3] == 1);
+        gate.metaAccess(line,false,true);
+        assert(gate.metaHits[14] == 1 && gate.score(14) == weight);
+        gate.resetCounts();
+        assert(gate.group(4,line).membership(H2dvAtd::hash(line)) == 7);
+        assert(gate.metaQueries == 0 && gate.events[3] == 0);
+        gate.dataQueries = gate.metaQueries = 1;
+        assert(gate.select(9) == 9);
     }
-    std::cout << "ATD: all scoring depths, masks, shared fold oracle, aliases, rebase, weights and ties passed\n";
+    std::cout << "PASS: 300000 events vs15 independent short-tag LRUs; survival-mask regression, all data depths, no L1-hit touches, weights, reset and ties\n";
 }

@@ -14,30 +14,83 @@
 namespace gem5::prefetch
 {
 
-/** Functional sampled LRU model, independent of the real metadata NRU.
- * Only tags/recency are stored; no targets, timing or counterfactual requests.
- * The shared short-tag merge is an approximation when tags alias across sets.
+/** Sampled tag-only capacity model, independent of real metadata NRU.
+ * Each S has its own sampled groups. Within a group, one shared MRU order and
+ * three survival bits reproduce independent 6/12/18-way short-tag LRU tables.
+ * No targets, timestamps, cross-S folding or counterfactual requests.
  */
 class H2dvAtd
 {
   public:
     static constexpr unsigned Samples = 64, PhysicalSets = 1024;
     static constexpr unsigned Initial = 9; // S512W6
-    struct Entry { uint16_t tag; uint32_t time; };
+    struct Entry { uint16_t tag; uint8_t live; };
+    struct Group {
+        std::vector<Entry> entries;
+        Group() { entries.reserve(18); }
+        uint8_t membership(uint16_t tag) const
+        {
+            const auto it = std::find_if(entries.begin(), entries.end(),
+                [tag](const auto &e) { return e.tag == tag; });
+            return it == entries.end() ? 0 : it->live;
+        }
+        void access(uint16_t tag, bool training)
+        {
+            auto it = std::find_if(entries.begin(), entries.end(),
+                [tag](const auto &e) { return e.tag == tag; });
+            if (!training && it == entries.end()) return;
+            // Exclude an existing target before independent capacity checks.
+            Entry touched{tag, 7};
+            if (it != entries.end()) {
+                if (!training) touched.live = it->live;
+                entries.erase(it);
+            }
+            if (training) for (unsigned wi = 0; wi < 3; ++wi) {
+                const uint8_t bit = 1u << wi;
+                const unsigned count = std::count_if(entries.begin(), entries.end(),
+                    [bit](const auto &e) { return e.live & bit; });
+                if (count == H2dvDucb::Ways[wi]) {
+                    // Last surviving entry is this candidate's own LRU.
+                    auto victim = std::find_if(entries.rbegin(), entries.rend(),
+                        [bit](const auto &e) { return e.live & bit; });
+                    victim->live &= ~bit;
+                }
+            }
+            entries.erase(std::remove_if(entries.begin(), entries.end(),
+                [](const auto &e) { return !e.live; }), entries.end());
+            entries.insert(entries.begin(), touched);
+        }
+        void validate() const
+        {
+            if (entries.size() > 18) throw std::logic_error("ATD group exceeds18 slots");
+            for (unsigned i = 0; i < entries.size(); ++i) {
+                const auto &e = entries[i];
+                if (e.live != 4 && e.live != 6 && e.live != 7)
+                    throw std::logic_error("ATD non-nested survival mask");
+                for (unsigned j = 0; j < i; ++j)
+                    if (entries[j].tag == e.tag) throw std::logic_error("ATD duplicate tag");
+            }
+            for (unsigned wi = 0; wi < 3; ++wi)
+                if (std::count_if(entries.begin(), entries.end(), [wi](const auto &e) {
+                    return e.live & (1u << wi); }) > H2dvDucb::Ways[wi])
+                    throw std::logic_error("ATD candidate capacity exceeded");
+        }
+    };
     using Counts = std::array<uint32_t, H2dvDucb::Arms>;
     // Host diagnostics split the score into two counters for closure. A
     // score-only hardware bank needs one uint32 per candidate; split counters
     // would instead need 120B for 15 candidates, excluding query counters.
     Counts dataHits{}, metaHits{};
     uint32_t dataQueries = 0, metaQueries = 0;
-    // Current scored interval: L1 misses, useful hits, accepted training,
-    // training allocations, prediction misses without local tag allocation.
+    // Scored interval diagnostics: L1 misses, ignored L1 prefetch hits,
+    // accepted training, S1024 training allocations, S1024 prediction misses.
+    // Ignored hits never touch tags, LRU, query counts or candidate scores.
     std::array<uint32_t, 5> events{};
     uint64_t warmData = 0, warmMeta = 0;
     const unsigned weight;
     std::array<unsigned, 4> bases{};
     std::array<std::vector<uint16_t>, Samples> data;
-    std::array<std::vector<Entry>, Samples> meta;
+    std::array<std::vector<Group>, 5> meta;
 
     explicit H2dvAtd(unsigned w, uint32_t seed = 1) : weight(w)
     {
@@ -48,7 +101,8 @@ class H2dvAtd
             bases[i] = i * 16 + seed % 16;
         }
         for (auto &s : data) s.reserve(16);
-        for (auto &s : meta) s.reserve(18);
+        for (unsigned si = 0; si < meta.size(); ++si)
+            meta[si].resize(4 * (H2dvDucb::Sets[si] / 64));
     }
 
     static uint16_t hash(uint64_t line)
@@ -93,13 +147,17 @@ class H2dvAtd
         if (n == UINT32_MAX) throw std::overflow_error("ATD window count overflow");
         ++n;
     }
-    // Exactly one L1 demand miss or demand hit on a prefetched line.
-    // No L2 callback, prefetch packet, fill or eviction feeds this stack.
+    // L1 demand misses only. L1 prefetch hits are ignored before any touch;
+    // the ignored-event counter is a diagnostic, never a reward input.
     void dataAccess(uint64_t line, bool secure, bool prefetchedHit, bool scoring)
     {
         const unsigned p = line & 1023;
         const int g = index(reverse(p));
         if (g < 0) return;
+        if (prefetchedHit) {
+            if (scoring) increment(events[1]);
+            return;
+        }
         auto &s = data[g];
         const uint16_t tag = hash(line) | (secure ? 1024 : 0);
         auto it = std::find(s.begin(), s.end(), tag);
@@ -107,7 +165,7 @@ class H2dvAtd
         if (!scoring) ++warmData;
         if (scoring) {
             increment(dataQueries);
-            increment(events[prefetchedHit ? 1 : 0]);
+            increment(events[0]);
             if (depth) for (unsigned a = 0; a < H2dvDucb::Arms; ++a) {
                 const unsigned sets = H2dvDucb::sets(a), k = H2dvDucb::ways(a) / 6;
                 const unsigned available = p % (PhysicalSets / sets) == 0 ? 16 - k : 16;
@@ -119,68 +177,41 @@ class H2dvAtd
         if (s.size() > 16) s.pop_back();
     }
 
-    // Rank after folding maximal sets. Equal 10-bit tags collapse to their
-    // newest occurrence in this view. Never store a source-key directory.
-    unsigned rank(unsigned sets, unsigned set, uint16_t tag) const
+    Group &group(unsigned si, uint64_t line)
     {
-        uint32_t target = 0;
-        for (unsigned g = 0; g < Samples; ++g)
-            if (logical(g) % sets == set)
-                for (const auto &e : meta[g]) if (e.tag == tag) target = std::max(target, e.time);
-        if (!target) return 0;
-        std::array<uint16_t, 18> newer{};
-        unsigned count = 0;
-        for (unsigned g = 0; g < Samples; ++g) {
-            if (logical(g) % sets != set) continue;
-            for (const auto &e : meta[g]) {
-                if (e.time <= target || std::find(newer.begin(), newer.begin() + count, e.tag) != newer.begin() + count)
-                    continue;
-                newer[count++] = e.tag;
-                if (count == 18) return 19;
-            }
-        }
-        return count + 1;
+        const unsigned sets = H2dvDucb::Sets.at(si);
+        const int g = index(line & 1023);
+        if (g < 0) throw std::invalid_argument("Unsampled ATD metadata group");
+        return meta[si].at((g / 16) * (sets / 64) + ((line % sets) >> 6));
     }
     void metaAccess(uint64_t line, bool training, bool scoring)
     {
-        const int g = index(line & 1023);
-        if (g < 0) return;
+        if (index(line & 1023) < 0) return;
         const auto tag = hash(line);
+        const bool maximalHit = group(4, line).membership(tag) != 0;
         if (!training && !scoring) ++warmMeta;
-        if (!training && scoring) {
-            increment(metaQueries);
-            for (unsigned si = 0; si < H2dvDucb::Sets.size(); ++si) {
-                const unsigned sets = H2dvDucb::Sets[si];
-                const unsigned depth = rank(sets, line % sets, tag);
-                if (depth) for (unsigned wi = 0; wi < 3; ++wi)
-                    if (depth <= H2dvDucb::Ways[wi]) increment(metaHits[si * 3 + wi]);
+        if (scoring) {
+            if (training) {
+                increment(events[2]);
+                if (!maximalHit) increment(events[3]);
+            } else {
+                increment(metaQueries);
+                if (!maximalHit) increment(events[4]);
             }
         }
-        auto &s = meta[g];
-        const auto it = std::find_if(s.begin(), s.end(), [tag](const auto &e) { return e.tag == tag; });
-        if (training && scoring) increment(events[2]);
-        if (it == s.end()) {
-            if (!training) {
-                if (scoring) increment(events[4]);
-                return; // Prediction miss never allocates a shared tag.
-            }
-            if (scoring) increment(events[3]);
+        for (unsigned si = 0; si < H2dvDucb::Sets.size(); ++si) {
+            auto &g = group(si, line);
+            const auto live = g.membership(tag);
+            if (!training && scoring)
+                for (unsigned wi = 0; wi < 3; ++wi)
+                    if (live & (1u << wi)) increment(metaHits[si * 3 + wi]);
+            g.access(tag, training);
         }
-        if (clock == UINT32_MAX) rebase();
-        if (it != s.end()) s.erase(it);
-        s.insert(s.begin(), {tag, ++clock});
-        if (s.size() > 18) s.pop_back();
     }
-    void rebase()
+    void validateMasks() const
     {
-        std::vector<Entry *> entries;
-        for (auto &s : meta) for (auto &e : s) entries.push_back(&e);
-        std::sort(entries.begin(), entries.end(), [](const auto *a, const auto *b) { return a->time < b->time; });
-        clock = 0;
-        for (auto *e : entries) e->time = ++clock;
+        for (const auto &bank : meta) for (const auto &g : bank) g.validate();
     }
-  private:
-    uint32_t clock = 0;
 };
 }
 #endif
