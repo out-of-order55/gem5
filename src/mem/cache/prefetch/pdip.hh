@@ -83,7 +83,11 @@ class PriorityDirectedPrefetcher : public Base
     void setMetadataReconfigurationCallback(std::function<void()> callback)
     { metadataReconfigurationCallback = std::move(callback); }
     // ATD receives semantic events: true=accepted training, false=prediction.
-    std::function<void(Addr, bool)> h2dvAtdAccess;
+    std::function<H2dvAtdFeedbackPtr(Addr, bool)> h2dvAtdAccess;
+    std::function<void(const H2dvAtdFeedbackPtr &, bool, ThreadID, Tick)>
+        h2dvAtdResolve;
+    std::function<void(const H2dvAtdFeedbackPtr &)> h2dvAtdSent, h2dvAtdUseful;
+    std::function<void(ThreadID)> h2dvAtdFec;
     Tick nextPrefetchReadyTime() const override;
     void notify(const CacheAccessProbeArg &, const PrefetchInfo &) override {}
 
@@ -543,14 +547,16 @@ class PriorityDirectedPrefetcher : public Base
                                    const FTQState *sourceState);
     void issueEntryTargets(Entry &entry, Addr trigger, ThreadID tid,
                            o3::FTSeqNum ftn,
-                           const FTQState *sourceState = nullptr);
+                           const FTQState *sourceState = nullptr,
+                           const H2dvAtdFeedbackPtr &atd = {});
     bool enqueue(Addr address, Addr trigger, Addr originTarget, ThreadID tid,
                  o3::FTSeqNum ftn, uint8_t targetOffset,
                  uint64_t windowToken,
                  const EntryMeasurementPtr &entryMeasurement,
                  const FTQState *sourceState = nullptr,
                  PdipOverflowExtraTable::Token extraToken = {},
-                 unsigned pgoWay = UINT32_MAX);
+                 unsigned pgoWay = UINT32_MAX,
+                 const H2dvAtdFeedbackPtr &atd = {});
     EntryMeasurementPtr createEntryMeasurement();
     void closePdipWindow(uint64_t windowToken);
     void closePdipLineWindows(Addr line);
@@ -759,7 +765,7 @@ class PriorityDirectedPrefetcher : public Base
     void writebackMetadata(Entry &entry, unsigned local_set);
     void restoreMetadata(const PdipMetadataKey &key,
         std::function<void()> callback = {},
-        std::function<void(const Entry &)> lookup = {},
+        std::function<void(const Entry *)> lookup = {},
         bool allocate_on_miss = false);
     struct MetadataUpdate {
         PdipMetadataKey key;
@@ -770,7 +776,7 @@ class PriorityDirectedPrefetcher : public Base
     void deliverMetadataUpdate(MetadataUpdate update, bool miss);
     void completeDirectMetadataRead(const PdipMetadataKey &key,
         PdipMetadataResult result, std::vector<MetadataUpdate> callbacks,
-        std::vector<std::function<void(const Entry &)>> lookups);
+        std::vector<std::function<void(const Entry *)>> lookups);
     void invalidateMetadataMiss(const PdipMetadataKey &key);
     void rememberMetadataMiss(const PdipMetadataKey &key, uint64_t epoch);
     void sourceMetadataFill(const RequestPtr &req, Addr physical);
@@ -781,7 +787,7 @@ class PriorityDirectedPrefetcher : public Base
         Tick started = 0;
         uint64_t missEpoch = 0;
         std::vector<MetadataUpdate> callbacks;
-        std::vector<std::function<void(const Entry &)>> lookups;
+        std::vector<std::function<void(const Entry *)>> lookups;
     };
     struct MetadataWriteback {
         PdipMetadataRecord record;

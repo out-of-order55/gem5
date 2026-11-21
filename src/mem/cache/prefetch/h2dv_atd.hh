@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "mem/cache/prefetch/h2dv_atd_feedback.hh"
 #include "mem/cache/prefetch/h2dv_ducb.hh"
 
 namespace gem5::prefetch
@@ -81,7 +82,23 @@ class H2dvAtd
     // Host diagnostics split the score into two counters for closure. A
     // score-only hardware bank needs one uint32 per candidate; split counters
     // would instead need 120B for 15 candidates, excluding query counters.
-    Counts dataHits{}, metaHits{};
+    Counts dataHits{}, metaHits{}, rawMetaHits{}, fecHits{};
+    enum FeedbackEvent {
+        ShadowHit, Tracked, SlotFull, RealHit, RealMiss, Sent, Useful,
+        Armed, Busy, Expired, Fec, Boundary, Stale, FeedbackEvents
+    };
+    static constexpr std::array<const char *, FeedbackEvents> FeedbackNames{
+        "shadow_hit", "tracked", "slot_full", "real_hit", "real_miss",
+        "sent", "useful", "armed", "busy", "expired", "fec", "boundary",
+        "stale"
+    };
+    std::array<uint32_t, FeedbackEvents> feedbackEvents{};
+    const unsigned fecCycles, fecWeight;
+    uint64_t feedbackEpoch = 0;
+    std::vector<std::weak_ptr<H2dvAtdFeedback>> feedbackSlots;
+    uint16_t candidateMask = 0, pendingMask = 0;
+    unsigned pendingThread = 0;
+    uint64_t pendingStart = 0, pendingDeadline = 0;
     uint32_t dataQueries = 0, metaQueries = 0;
     // Scored interval diagnostics: L1 misses, L1 prefetch hits,
     // accepted training, S1024 training allocations, S1024 prediction misses.
@@ -94,8 +111,11 @@ class H2dvAtd
     std::array<std::vector<Group>, 5> meta;
 
     explicit H2dvAtd(unsigned w, uint32_t seed = 1,
-                     std::vector<unsigned> allowed = {})
-      : weight(w), candidates(std::move(allowed))
+                     std::vector<unsigned> allowed = {}, unsigned fec_cycles = 0,
+                     unsigned fec_weight = 1, unsigned slots = 32)
+      : fecCycles(fec_cycles), fecWeight(fec_weight),
+        feedbackSlots(fec_cycles ? slots : 0), weight(w),
+        candidates(std::move(allowed))
     {
         if ((w != 1 && w != 2 && w != 4 && w != 8) || !seed)
             throw std::invalid_argument("ATD needs weight 1/2/4/8 and nonzero seed");
@@ -106,6 +126,7 @@ class H2dvAtd
             std::adjacent_find(candidates.begin(), candidates.end()) != candidates.end() ||
             !std::binary_search(candidates.begin(), candidates.end(), Initial))
             throw std::invalid_argument("ATD candidates must be unique valid arms including S512W6");
+        for (unsigned arm : candidates) candidateMask |= uint16_t(1) << arm;
         for (unsigned i = 0; i < bases.size(); ++i) {
             seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
             bases[i] = i * 16 + seed % 16;
@@ -136,10 +157,106 @@ class H2dvAtd
     }
     unsigned logical(unsigned group) const { return bases[group / 16] + 64 * (group % 16); }
     unsigned physical(unsigned group) const { return reverse(logical(group)); }
-    void resetCounts() { dataHits.fill(0); metaHits.fill(0); dataQueries = metaQueries = 0; events.fill(0); }
+    bool causal() const { return fecCycles != 0; }
+    void resetCounts()
+    {
+        dataHits.fill(0);
+        metaHits.fill(0);
+        rawMetaHits.fill(0);
+        fecHits.fill(0);
+        dataQueries = metaQueries = 0;
+        events.fill(0);
+        feedbackEvents.fill(0);
+        pendingMask = 0;
+        ++feedbackEpoch;
+        for (auto &slot : feedbackSlots) slot.reset();
+    }
+    void award(Counts &counts, uint16_t mask)
+    {
+        for (unsigned arm : candidates)
+            if (mask & (uint16_t(1) << arm)) increment(counts[arm]);
+    }
+    H2dvAtdFeedbackPtr track(uint16_t mask)
+    {
+        mask &= candidateMask;
+        if (!mask) return {};
+        increment(feedbackEvents[ShadowHit]);
+        for (auto &slot : feedbackSlots) {
+            if (auto active = slot.lock(); active && !active->credited)
+                continue;
+            auto token = std::make_shared<H2dvAtdFeedback>(
+                H2dvAtdFeedback{mask, feedbackEpoch});
+            slot = token;
+            increment(feedbackEvents[Tracked]);
+            return token;
+        }
+        increment(feedbackEvents[SlotFull]);
+        return {};
+    }
+    void expire(uint64_t now)
+    {
+        if (pendingMask && now > pendingDeadline) {
+            increment(feedbackEvents[Expired]);
+            pendingMask = 0;
+        }
+    }
+    void closeFeedback(uint64_t now)
+    {
+        expire(now);
+        if (pendingMask) {
+            increment(feedbackEvents[Boundary]);
+            pendingMask = 0;
+        }
+    }
+    bool currentFeedback(const H2dvAtdFeedbackPtr &token)
+    {
+        if (token->epoch == feedbackEpoch) return true;
+        increment(feedbackEvents[Stale]);
+        return false;
+    }
+    void resolve(const H2dvAtdFeedbackPtr &token, bool hit, unsigned thread,
+                 uint64_t now, uint64_t period)
+    {
+        if (!currentFeedback(token) || token->resolved) return;
+        token->resolved = true;
+        increment(feedbackEvents[hit ? RealHit : RealMiss]);
+        if (hit) return;
+        expire(now);
+        if (pendingMask) {
+            increment(feedbackEvents[Busy]);
+            return;
+        }
+        pendingMask = token->mask;
+        pendingThread = thread;
+        pendingStart = now;
+        pendingDeadline = now + uint64_t(fecCycles) * period;
+        increment(feedbackEvents[Armed]);
+    }
+    void sent(const H2dvAtdFeedbackPtr &token)
+    {
+        if (currentFeedback(token)) increment(feedbackEvents[Sent]);
+    }
+    void useful(const H2dvAtdFeedbackPtr &token)
+    {
+        if (!currentFeedback(token) || token->credited) return;
+        token->credited = true;
+        award(metaHits, token->mask);
+        increment(feedbackEvents[Useful]);
+    }
+    void fecStall(unsigned thread, uint64_t now)
+    {
+        expire(now);
+        if (!pendingMask || thread != pendingThread || now <= pendingStart)
+            return;
+        award(fecHits, pendingMask);
+        pendingMask = 0;
+        increment(feedbackEvents[Fec]);
+    }
     uint32_t score(unsigned arm) const
     {
-        const uint64_t n = uint64_t(dataHits.at(arm)) + uint64_t(weight) * metaHits.at(arm);
+        const uint64_t n = uint64_t(dataHits.at(arm)) +
+            uint64_t(weight) * metaHits.at(arm) +
+            uint64_t(fecWeight) * fecHits.at(arm);
         if (n > UINT32_MAX) throw std::overflow_error("ATD window score overflow");
         return n;
     }
@@ -192,9 +309,10 @@ class H2dvAtd
         if (g < 0) throw std::invalid_argument("Unsampled ATD metadata group");
         return meta[si].at((g / 16) * (sets / 64) + ((line % sets) >> 6));
     }
-    void metaAccess(uint64_t line, bool training, bool scoring)
+    uint16_t metaAccess(uint64_t line, bool training, bool scoring)
     {
-        if (index(line & 1023) < 0) return;
+        if (index(line & 1023) < 0) return 0;
+        uint16_t mask = 0;
         const auto tag = hash(line);
         const bool maximalHit = group(4, line).membership(tag) != 0;
         if (!training && !scoring) ++warmMeta;
@@ -212,9 +330,14 @@ class H2dvAtd
             const auto live = g.membership(tag);
             if (!training && scoring)
                 for (unsigned wi = 0; wi < 3; ++wi)
-                    if (live & (1u << wi)) increment(metaHits[si * 3 + wi]);
+                    if (live & (1u << wi)) {
+                        const unsigned arm = si * 3 + wi;
+                        mask |= uint16_t(1) << arm;
+                        increment(causal() ? rawMetaHits[arm] : metaHits[arm]);
+                    }
             g.access(tag, training);
         }
+        return mask;
     }
     void validateMasks() const
     {

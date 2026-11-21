@@ -46,6 +46,7 @@
 #ifndef __MEM_CACHE_PREFETCH_BASE_HH__
 #define __MEM_CACHE_PREFETCH_BASE_HH__
 
+#include <functional>
 #include <cstdint>
 #include <unordered_set>
 
@@ -60,6 +61,7 @@
 #include "sim/byteswap.hh"
 #include "sim/clocked_object.hh"
 #include "sim/probe/probe.hh"
+#include "mem/cache/prefetch/h2dv_atd_feedback.hh"
 
 namespace gem5
 {
@@ -78,6 +80,15 @@ struct TimelyPrefetchSource : Extension<Request, TimelyPrefetchSource>
     RequestPtr request;
     std::unique_ptr<ExtensionBase> clone() const override
     { return std::make_unique<TimelyPrefetchSource>(*this); }
+};
+
+struct H2dvAtdPrefetch : Extension<Request, H2dvAtdPrefetch>
+{
+    H2dvAtdFeedbackPtr token;
+    bool sent = false;
+    std::function<void(const H2dvAtdFeedbackPtr &)> onSend;
+    std::unique_ptr<ExtensionBase> clone() const override
+    { return std::make_unique<H2dvAtdPrefetch>(*this); }
 };
 
 class PdipWindowTracker

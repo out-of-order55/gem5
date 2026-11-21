@@ -24,6 +24,9 @@ def main():
     p.add_argument('--binary',type=Path,required=True)
     p.add_argument('--out',type=Path,required=True)
     p.add_argument('--atd-candidates',nargs='+')
+    p.add_argument('--atd-fec-cycles', type=int, default=0)
+    p.add_argument('--atd-fec-weight', type=int, default=1)
+    p.add_argument('--atd-feedback-slots', type=int, default=32)
     a=p.parse_args()
     root=a.out.resolve();root.mkdir(parents=True,exist_ok=False)
     (root/'binary').mkdir();binary=root/'binary/gem5.fast'
@@ -33,6 +36,8 @@ def main():
     args=SimpleNamespace(reference_commands=a.reference_commands,
         lazy_claim=True,online_only=True,pdip_measurement_core_only=True,
         atd_weights=[1,2,4],atd_seed=1,atd_candidates=a.atd_candidates,warmup_insts=100000,
+        atd_fec_cycles=a.atd_fec_cycles, atd_fec_weight=a.atd_fec_weight,
+        atd_feedback_slots=a.atd_feedback_slots,
         measurement_insts=3000000,step_accesses=100000,
         switch_warmup_accesses=3000,jobs=3,timeout=900)
     common=dict(binary_sha256=digest(binary),source_commit=subprocess.check_output(
@@ -49,6 +54,9 @@ def main():
             hit_field = 'l1_prefetch_hits_ignored' if result['stream_version'] == 3 else 'l1_prefetch_hits'
             for field in ('l1_misses',hit_field,'training','training_allocations','prediction_no_allocate'):
                 assert result['semantic_event_totals'][field] > 0, field
+        if a.atd_fec_cycles:
+            for field in ('real_hit','real_miss','sent','useful','armed','fec','expired'):
+                assert result['feedback_event_totals'][field] > 0, field
         results.append(result)
         with connect(row['run']) as c:
             initial.append(c.execute('select arm,data_hits,meta_hits from atd_scores where window=1 order by arm').fetchall())

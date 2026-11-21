@@ -356,7 +356,7 @@ void
 PriorityDirectedPrefetcher::completeDirectMetadataRead(
     const PdipMetadataKey &key, PdipMetadataResult result,
     std::vector<MetadataUpdate> callbacks,
-    std::vector<std::function<void(const Entry &)>> lookups)
+    std::vector<std::function<void(const Entry *)>> lookups)
 {
     // The L2 response is consumed directly. Only callbacks sharing this
     // completed read may touch the temporary row; later operations must read
@@ -372,9 +372,10 @@ PriorityDirectedPrefetcher::completeDirectMetadataRead(
         virtualStats.directResponses++;
         if (result) {
             virtualStats.directHits++;
-            lookup(decoded);
+            lookup(&decoded);
         } else {
             virtualStats.directMisses++;
+            lookup(nullptr);
         }
     }
     if (callbacks.empty())
@@ -406,13 +407,13 @@ PriorityDirectedPrefetcher::completeDirectMetadataRead(
 void
 PriorityDirectedPrefetcher::restoreMetadata(const PdipMetadataKey &key,
     std::function<void()> callback,
-    std::function<void(const Entry &)> lookup, bool allocate_on_miss)
+    std::function<void(const Entry *)> lookup, bool allocate_on_miss)
 {
     if (!pdipCanonical48(key.source))
         return;
     if (localMetadataOnly()) {
         auto *entry = findMetadata(key);
-        if (lookup && entry) lookup(*entry);
+        if (lookup) lookup(entry);
         if (callback) {
             if (allocate_on_miss && !entry) entry = allocateMetadata(key);
             if (entry) {
@@ -434,7 +435,7 @@ PriorityDirectedPrefetcher::restoreMetadata(const PdipMetadataKey &key,
         if (lookup) {
             virtualStats.directResponses++;
             virtualStats.directHits++;
-            lookup(*entry);
+            lookup(entry);
         }
         if (callback)
             deliverMetadataUpdate({key, std::move(callback), allocate_on_miss}, false);
@@ -461,7 +462,7 @@ PriorityDirectedPrefetcher::restoreMetadata(const PdipMetadataKey &key,
         if (lookup) {
             virtualStats.directResponses++;
             virtualStats.directHits++;
-            lookup(decoded);
+            lookup(&decoded);
         }
         if (callback)
             deliverMetadataUpdate({key, std::move(callback), allocate_on_miss}, false);
@@ -474,6 +475,7 @@ PriorityDirectedPrefetcher::restoreMetadata(const PdipMetadataKey &key,
         if (lookup) {
             virtualStats.directResponses++;
             virtualStats.directMisses++;
+            lookup(nullptr);
         }
         if (callback)
             deliverMetadataUpdate({key, std::move(callback), allocate_on_miss}, true);
@@ -650,9 +652,10 @@ PriorityDirectedPrefetcher::serviceMetadata()
                     virtualStats.directResponses++;
                     if (result || decoded.valid) {
                         virtualStats.directHits++;
-                        lookup(decoded);
+                        lookup(&decoded);
                     } else {
                         virtualStats.directMisses++;
+                        lookup(nullptr);
                     }
                 }
                 for (auto &update : callbacks)

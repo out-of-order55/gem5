@@ -280,12 +280,19 @@ def prepare(a, candidate, root, name, shared_binary, common):
         commands = []
         labels = [f'S{s}W{w}' for s in (64,128,256,512,1024) for w in (6,12,18)]
         allowed = sorted(labels.index(c) for c in (getattr(a, 'atd_candidates', None) or labels))
+        fec_cycles = getattr(a, 'atd_fec_cycles', 0)
+        fec_weight = getattr(a, 'atd_fec_weight', 1)
+        feedback_slots = getattr(a, 'atd_feedback_slots', 32)
         for weight in a.atd_weights:
             arm = f'online-atd-hit{weight}'
             run = root / arm / name / Path(candidate['run']).name
             cmd = list(argv); cmd[1] = '--outdir=' + str(run)
             cmd += ['--h2dv-atd-weight', str(weight), '--h2dv-atd-seed', str(a.atd_seed),
                     '--h2dv-ducb-only-db']
+            if fec_cycles:
+                cmd += ['--h2dv-atd-fec-cycles', str(fec_cycles),
+                        '--h2dv-atd-fec-weight', str(fec_weight),
+                        '--h2dv-atd-feedback-slots', str(feedback_slots)]
             if getattr(a, 'atd_candidates', None):
                 cmd += ['--h2dv-atd-arms', *map(str, allowed)]
             for flag, value in (('--pdip-e2dv-sets', 512), ('--pdip-e2dv-ways', 6),
@@ -298,15 +305,23 @@ def prepare(a, candidate, root, name, shared_binary, common):
             warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
             jobs=a.jobs, timeout=a.timeout, **common, launch_argv=sys.argv,
             reference_commands=str(a.reference_commands.resolve()),
-            controller='shared-atd', reward_mode='atd-hit-count', atd_weights=a.atd_weights, atd_seed=a.atd_seed,
+            controller='shared-atd',
+            reward_mode='atd-feedback' if fec_cycles else 'atd-hit-count',
+            atd_weights=a.atd_weights, atd_seed=a.atd_seed,
             sample_sets=64, tag_bits=10, atd_array_bytes=5954,
             metadata_sample_groups=[4,8,16,32,64], metadata_slots=2232,
             metadata_slot_bits=14, metadata_atd_bytes=3906, data_atd_bytes=2048,
             counter_bytes=120, score_only_counter_bytes=60,
             counter_model='split data/meta hit counters for audit; candidate scores derived; two query counters add 8B',
             atd_model='per-S shared tags with independent 6/12/18 survival masks; short-tag LRU; no payload/NRU/timing oracle',
-            score='ordinary predicted hits + weight * metadata predicted query hits',
-            atd_stream_version=4, metadata_stream='accepted training allocates; prediction hits score and touch; prediction misses do not allocate',
+            score=('ordinary hits + weight * useful issued lookup credits + FEC weight * FEC window credits'
+                   if fec_cycles else 'ordinary predicted hits + weight * metadata predicted query hits'),
+            atd_stream_version=5 if fec_cycles else 4,
+            metadata_stream='accepted training allocates; shadow prediction hits touch; shadow misses do not insert',
+            **(dict(atd_fec_cycles=fec_cycles, atd_fec_weight=fec_weight,
+                    atd_feedback_slots=feedback_slots,
+                    feedback_model='bounded lookup tokens; one tracked confirmed miss; same scored window only')
+               if fec_cycles else {}),
             data_stream='core1 L1I/L1D demand misses plus demand hits on prefetched lines; both score and update LRU',
             action_count=len(allowed), allowed_arm_ids=allowed,
             allowed_configurations=[labels[i] for i in allowed], evaluated_action_count=15,
@@ -634,6 +649,12 @@ def main():
     p.add_argument('--atd-weights', type=int, nargs='+', choices=[1,2,4,8],
                    help='Shared ATD suite: one policy per metadata hit weight; no reference simulations')
     p.add_argument('--atd-seed', type=int, default=1)
+    p.add_argument('--atd-fec-cycles', type=int, default=0,
+                   help='Enable deferred ATD scoring; confirmed-miss FEC window in core cycles')
+    p.add_argument('--atd-fec-weight', type=int, default=1,
+                   help='Points per qualifying FEC; 0 selects useful-feedback scoring alone')
+    p.add_argument('--atd-feedback-slots', type=int, default=32,
+                   help='Maximum tracked lookups per scored window at a time')
     p.add_argument('--atd-candidates', nargs='+',
                    choices=[f'S{s}W{w}' for s in (64,128,256,512,1024) for w in (6,12,18)],
                    help='Restrict selectable ATD geometries; must include S512W6; shadow audit remains15')
@@ -707,6 +728,10 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if (not 0 <= a.atd_fec_cycles <= 65535 or not 0 <= a.atd_fec_weight <= 255 or
+            not 1 <= a.atd_feedback_slots <= 256 or
+            (a.atd_fec_cycles and not a.atd_weights)):
+        p.error('Invalid deferred ATD settings; nonzero --atd-fec-cycles requires --atd-weights')
     if a.atd_candidates is not None and (not a.atd_weights or
             len(set(a.atd_candidates)) != len(a.atd_candidates) or 'S512W6' not in a.atd_candidates):
         p.error('--atd-candidates requires --atd-weights, unique configurations and S512W6')

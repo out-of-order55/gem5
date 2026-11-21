@@ -366,6 +366,10 @@ parser.add_argument("--pdip-e2dv-ways", type=int, default=16,
 parser.add_argument("--h2dv-atd-weight", type=int, choices=[1, 2, 4, 8], default=0,
                     help="Shared 64-set ATD; ordinary hit +1, metadata hit +weight.")
 parser.add_argument("--h2dv-atd-seed", type=int, default=1)
+parser.add_argument("--h2dv-atd-fec-cycles", type=int, default=0,
+                    help="Use deferred ATD scoring with this confirmed-miss FEC window; 0 uses raw hits.")
+parser.add_argument("--h2dv-atd-fec-weight", type=int, default=1)
+parser.add_argument("--h2dv-atd-feedback-slots", type=int, default=32)
 parser.add_argument("--h2dv-atd-arms", type=int, nargs='+', choices=range(15),
                     help="Restrict ATD selectable arm IDs; must include arm9 S512W6.")
 parser.add_argument("--h2dv-ducb-reference", type=str, default=None,

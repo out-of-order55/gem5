@@ -21,19 +21,25 @@ H2dvBandit::Stats::Stats(statistics::Group *parent, unsigned arms)
     ADD_STAT(partialAccesses, statistics::units::Count::get(), "Untrained final tail accesses"),
     ADD_STAT(armWindows, statistics::units::Count::get(), "Valid windows per arm"),
     ADD_STAT(atdDataHits, statistics::units::Count::get(), "Closed-window candidate ordinary demand hits"),
-    ADD_STAT(atdMetaHits, statistics::units::Count::get(), "Closed-window candidate metadata query hits"),
+    ADD_STAT(atdMetaHits, statistics::units::Count::get(), "Closed-window candidate raw hits or useful feedback, according to ATD mode"),
     ADD_STAT(atdScores, statistics::units::Count::get(), "Closed-window data hits plus weighted metadata hits"),
     ADD_STAT(atdDataQueries, statistics::units::Count::get(), "Scored sampled L1 demand misses plus prefetched-line demand hits in closed windows"),
     ADD_STAT(atdMetaQueries, statistics::units::Count::get(), "Scored sampled prediction queries in closed windows"),
     ADD_STAT(atdWarmData, statistics::units::Count::get(), "Sampled unscored ordinary demands before ROI"),
     ADD_STAT(atdWarmMeta, statistics::units::Count::get(), "Sampled unscored prediction queries before ROI"),
-    ADD_STAT(atdEvents, statistics::units::Count::get(), "Closed scored-interval ATD semantic events")
+    ADD_STAT(atdEvents, statistics::units::Count::get(), "Closed scored-interval ATD semantic events"),
+    ADD_STAT(atdRawMetaHits, statistics::units::Count::get(), "Closed-window raw shadow hits before feedback"),
+    ADD_STAT(atdFecHits, statistics::units::Count::get(), "Closed-window candidate FEC credits"),
+    ADD_STAT(atdFeedbackEvents, statistics::units::Count::get(), "Closed scored-interval ATD feedback events")
 {
     armWindows.init(arms).flags(statistics::total);
     atdEvents.init(5);
     const char *eventNames[] = {"l1Miss", "l1PrefetchHit", "acceptedTraining", "trainingAllocation", "predictionMissNoAllocate"};
     for (unsigned i = 0; i < 5; ++i) atdEvents.subname(i, eventNames[i]);
-    for (auto *v : {&atdDataHits, &atdMetaHits, &atdScores}) {
+    atdFeedbackEvents.init(H2dvAtd::FeedbackEvents);
+    for (unsigned i = 0; i < H2dvAtd::FeedbackEvents; ++i)
+        atdFeedbackEvents.subname(i, H2dvAtd::FeedbackNames[i]);
+    for (auto *v : {&atdDataHits, &atdMetaHits, &atdScores, &atdRawMetaHits, &atdFecHits}) {
         v->init(arms).flags(statistics::total);
         for (unsigned i = 0; i < arms; ++i) v->subname(i, H2dvDucb::label(i));
     }
@@ -55,7 +61,11 @@ H2dvBandit::H2dvBandit(const Params &p)
     if (p.atd_weight) {
         fatal_if(p.selection_mode != "legacy" || p.initial_order != "ascending" || p.include_l1_only,
                  "ATD uses the 15 geometry arms without DUCB policy modes");
-        atd = std::make_unique<H2dvAtd>(p.atd_weight, p.atd_seed, p.atd_arms);
+        fatal_if(p.atd_fec_cycles && (!p.atd_feedback_slots ||
+                 p.atd_feedback_slots > 256 || p.atd_fec_cycles > 65535 ||
+                 p.atd_fec_weight > 255), "Invalid ATD feedback configuration");
+        atd = std::make_unique<H2dvAtd>(p.atd_weight, p.atd_seed, p.atd_arms,
+            p.atd_fec_cycles, p.atd_fec_weight, p.atd_feedback_slots);
     }
     fatal_if(p.initial_order != "ascending" && p.initial_order != "max-snake" &&
              p.initial_order != "four-tier-max" && p.initial_order != "four-tier-performance",
@@ -181,9 +191,26 @@ H2dvBandit::regProbeListeners()
                 atd->dataAccess(address >> 6, secure, prefetchedHit, running && phase == Phase::Measuring);
             };
         }
-        pdip->h2dvAtdAccess = [this](Addr source, bool training) {
-            atd->metaAccess(source >> 6, training, running && phase == Phase::Measuring);
+        const auto scoring = [this] { return running && phase == Phase::Measuring; };
+        pdip->h2dvAtdAccess = [this, scoring](Addr source, bool training) {
+            const auto mask = atd->metaAccess(source >> 6, training, scoring());
+            return atd->causal() && mask ? atd->track(mask) : H2dvAtdFeedbackPtr{};
         };
+        if (atd->causal()) {
+            pdip->h2dvAtdResolve = [this, scoring](const auto &token, bool hit,
+                                                   ThreadID tid, Tick period) {
+                if (scoring()) atd->resolve(token, hit, tid, curTick(), period);
+            };
+            pdip->h2dvAtdSent = [this, scoring](const auto &token) {
+                if (scoring()) atd->sent(token);
+            };
+            pdip->h2dvAtdUseful = [this, scoring](const auto &token) {
+                if (scoring()) atd->useful(token);
+            };
+            pdip->h2dvAtdFec = [this, scoring](ThreadID tid) {
+                if (scoring()) atd->fecStall(tid, curTick());
+            };
+        }
     }
     using Listener = ProbeListenerArgFunc<CacheAccessProbeArg>;
     for (const auto *point : {"Hit", "Miss"})
@@ -205,8 +232,13 @@ H2dvBandit::start()
     trace = std::make_unique<H2dvTrace>(simout.resolve("h2dv.sqlite"));
     const auto &p = static_cast<const Params &>(params());
     if (atd) {
-        trace->enableAtd();
-        trace->metadata("atd_stream_version", "4");
+        trace->enableAtd(atd->causal());
+        trace->metadata("atd_stream_version", atd->causal() ? "5" : "4");
+        if (atd->causal()) {
+            trace->metadata("atd_fec_cycles", std::to_string(atd->fecCycles));
+            trace->metadata("atd_fec_weight", std::to_string(atd->fecWeight));
+            trace->metadata("atd_feedback_slots", std::to_string(atd->feedbackSlots.size()));
+        }
         trace->metadata("atd_mask_geometry", "S64:4,S128:8,S256:16,S512:32,S1024:64 groups;18 slots; live bits6/12/18");
         trace->metadata("atd_l1_paths", p.atd_l1s[0]->name() + "," + p.atd_l1s[1]->name());
         trace->metadata("atd_weight", std::to_string(atd->weight));
@@ -467,6 +499,15 @@ H2dvBandit::closeWindow()
     std::vector<double> hierarchyRow;
     if (atd) {
         atd->validateMasks();
+        if (atd->causal()) {
+            atd->closeFeedback(curTick());
+            for (unsigned i = 0; i < atd->feedbackEvents.size(); ++i)
+                stats.atdFeedbackEvents[i] += atd->feedbackEvents[i];
+            for (unsigned a = 0; a < H2dvDucb::Arms; ++a) {
+                stats.atdRawMetaHits[a] += atd->rawMetaHits[a];
+                stats.atdFecHits[a] += atd->fecHits[a];
+            }
+        }
         if (valid) next = atd->select(current);
         atdBest = next;
         stats.atdDataQueries += atd->dataQueries;

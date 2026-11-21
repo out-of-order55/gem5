@@ -2166,6 +2166,8 @@ BaseCache::sendMSHRQueuePacket(MSHR* mshr)
         pkt->setSatisfied();
     }
 
+    auto atd_prefetch = tgt_pkt->cmd == MemCmd::HardPFReq ?
+        tgt_pkt->req->getExtension<prefetch::H2dvAtdPrefetch>() : nullptr;
     if (!memSidePort.sendTimingReq(pkt)) {
         // we are awaiting a retry, but we
         // delete the packet and will be creating a new packet
@@ -2188,6 +2190,10 @@ BaseCache::sendMSHRQueuePacket(MSHR* mshr)
         // point
         bool pending_modified_resp = !pkt->hasSharers() &&
             pkt->cacheResponding();
+        if (atd_prefetch && !atd_prefetch->sent) {
+            atd_prefetch->sent = true;
+            atd_prefetch->onSend(atd_prefetch->token);
+        }
         if (capacityTrace) capacityTrace->sent(mshr);
         markInService(mshr, pending_modified_resp);
 

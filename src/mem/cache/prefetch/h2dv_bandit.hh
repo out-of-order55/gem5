@@ -95,7 +95,7 @@ class H2dvBandit : public SimObject
             switches, partialAccesses;
         statistics::Vector armWindows, atdDataHits, atdMetaHits, atdScores;
         statistics::Scalar atdDataQueries, atdMetaQueries, atdWarmData, atdWarmMeta;
-        statistics::Vector atdEvents;
+        statistics::Vector atdEvents, atdRawMetaHits, atdFecHits, atdFeedbackEvents;
         Stats(statistics::Group *parent, unsigned arms);
     } stats;
     static double read(const statistics::Info *info);

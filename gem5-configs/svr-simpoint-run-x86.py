@@ -32,6 +32,11 @@ requires(isa_required=ISA.X86)
 
 hierarchical_h2dv = args.h2dv_ducb_selection_mode == 'hierarchical'
 online_h2dv = bool(args.h2dv_ducb_reference) or hierarchical_h2dv or bool(args.h2dv_atd_weight)
+if (not 0 <= args.h2dv_atd_fec_cycles <= 65535 or
+        not 0 <= args.h2dv_atd_fec_weight <= 255 or
+        not 1 <= args.h2dv_atd_feedback_slots <= 256 or
+        (args.h2dv_atd_fec_cycles and not args.h2dv_atd_weight)):
+    raise ValueError('Invalid deferred ATD settings')
 if args.h2dv_atd_arms is not None and (not args.h2dv_atd_weight or
         len(set(args.h2dv_atd_arms)) != len(args.h2dv_atd_arms) or 9 not in args.h2dv_atd_arms):
     raise ValueError('Restricted ATD arms require ATD, unique IDs and S512W6 arm9')
@@ -296,6 +301,12 @@ def attach_h2dv_bandit(board):
     if 'atd_weight' in H2dvBandit._params:
         policy_options.update(atd_weight=args.h2dv_atd_weight, atd_seed=args.h2dv_atd_seed)
         if args.h2dv_atd_weight:
+            if args.h2dv_atd_fec_cycles:
+                if 'atd_fec_cycles' not in H2dvBandit._params:
+                    raise ValueError('Rebuild binary for deferred ATD scoring')
+                policy_options.update(atd_fec_cycles=args.h2dv_atd_fec_cycles,
+                    atd_fec_weight=args.h2dv_atd_fec_weight,
+                    atd_feedback_slots=args.h2dv_atd_feedback_slots)
             if args.h2dv_atd_arms is not None:
                 if 'atd_arms' not in H2dvBandit._params:
                     raise ValueError('Rebuild binary for restricted ATD candidates')

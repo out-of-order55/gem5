@@ -81,6 +81,8 @@ H2dvTrace::H2dvTrace(const std::string &path)
 
 H2dvTrace::~H2dvTrace()
 {
+    sqlite3_finalize(atdFeedbackInsert);
+    sqlite3_finalize(atdCreditInsert);
     sqlite3_finalize(atdEventInsert);
     sqlite3_finalize(atdInsert);
     sqlite3_finalize(hierarchyInsert);
@@ -91,7 +93,7 @@ H2dvTrace::~H2dvTrace()
 }
 
 void
-H2dvTrace::enableAtd()
+H2dvTrace::enableAtd(bool causal)
 {
     sql("CREATE TABLE atd_scores(window INTEGER REFERENCES windows(window),arm INTEGER,"
         "data_hits INTEGER,meta_hits INTEGER,score INTEGER,data_queries INTEGER,meta_queries INTEGER,"
@@ -100,6 +102,24 @@ H2dvTrace::enableAtd()
         "UPDATE metadata SET value='9' WHERE key='schema_version';");
     check(sqlite3_prepare_v2(db, "INSERT INTO atd_scores VALUES(?,?,?,?,?,?,?)", -1, &atdInsert, nullptr));
     check(sqlite3_prepare_v2(db, "INSERT INTO atd_events VALUES(?,?,?,?,?,?)", -1, &atdEventInsert, nullptr));
+    if (causal) {
+        std::string columns, parameters = "?";
+        for (const auto *name : H2dvAtd::FeedbackNames) {
+            columns += std::string(",") + name + " INTEGER";
+            parameters += ",?";
+        }
+        const std::string schema =
+            "CREATE TABLE atd_feedback(window INTEGER PRIMARY KEY REFERENCES windows(window)" +
+            columns + "); CREATE TABLE atd_credits(window INTEGER,arm INTEGER,"
+            "raw_hits INTEGER,fec_hits INTEGER,PRIMARY KEY(window,arm),"
+            "FOREIGN KEY(window,arm) REFERENCES atd_scores(window,arm));"
+            "UPDATE metadata SET value='10' WHERE key='schema_version';";
+        sql(schema.c_str());
+        const auto query = "INSERT INTO atd_feedback VALUES(" + parameters + ")";
+        check(sqlite3_prepare_v2(db, query.c_str(), -1, &atdFeedbackInsert, nullptr));
+        check(sqlite3_prepare_v2(db, "INSERT INTO atd_credits VALUES(?,?,?,?)",
+              -1, &atdCreditInsert, nullptr));
+    }
     sql("DROP VIEW decisions; CREATE VIEW decisions AS SELECT w.*, 'atd' AS selection_reason FROM windows w;");
 }
 
@@ -196,6 +216,14 @@ H2dvTrace::window(const std::vector<double> &values,
             insert(atdInsert, {values[0], double(a), double(atd->dataHits[a]),
                 double(atd->metaHits[a]), double(atd->score(a)),
                 double(atd->dataQueries), double(atd->metaQueries)});
+        if (atdFeedbackInsert) {
+            std::vector<double> feedbackRow{values[0]};
+            for (auto n : atd->feedbackEvents) feedbackRow.push_back(n);
+            insert(atdFeedbackInsert, feedbackRow);
+            for (unsigned a = 0; a < H2dvDucb::Arms; ++a)
+                insert(atdCreditInsert, {values[0], double(a),
+                    double(atd->rawMetaHits[a]), double(atd->fecHits[a])});
+        }
     }
     double total = 0;
     for (auto n : after.count) total += n;
@@ -227,6 +255,8 @@ H2dvTrace::finish(const std::string &summary)
     sqlite3_finalize(policyInsert); policyInsert = nullptr;
     sqlite3_finalize(hierarchyInsert); hierarchyInsert = nullptr;
     sqlite3_finalize(atdInsert); atdInsert = nullptr;
+    sqlite3_finalize(atdFeedbackInsert); atdFeedbackInsert = nullptr;
+    sqlite3_finalize(atdCreditInsert); atdCreditInsert = nullptr;
     sqlite3_finalize(atdEventInsert); atdEventInsert = nullptr;
     check(sqlite3_close(db)); db = nullptr;
 }

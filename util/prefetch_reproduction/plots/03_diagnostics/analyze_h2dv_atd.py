@@ -98,6 +98,7 @@ def main():
             excluded_cycle_pct=100*excy/m['cpu_cycles'],
             ipc_without_closed_exclusions=(m['instructions']-exn)/(m['cpu_cycles']-excy),
             stats_sha256=m['stats_sha256'],db_sha256=digest(run/'h2dv.sqlite'),run=str(run))
+        row.update({f'feedback_{k}': v for k,v in checked.get('feedback_event_totals', {}).items()})
         points.append(row)
         for arm in range(15):
             occupancy.append(dict(workload=name,weight=weight,configuration=label(arm),windows=counts[arm],
@@ -110,7 +111,7 @@ def main():
                 gain=ss[14]['meta_hits']-ss[other]['meta_hits'];loss=ss[other]['data_hits']-ss[14]['data_hits']
                 margins.append(dict(workload=name,weight=weight,window=w['window'],current=label(w['arm']),
                     next=label(w['next_arm']),comparison='S1024W18-minus-'+label(other),
-                    extra_meta_hits=gain,lost_data_hits=loss,net_score=weight*gain-loss,
+                    extra_meta_hits=gain,lost_data_hits=loss,net_score=ss[14]['score']-ss[other]['score'],
                     max18_score=ss[14]['score'],other_score=ss[other]['score']))
     assert not residual(root)
     aggregates=[]

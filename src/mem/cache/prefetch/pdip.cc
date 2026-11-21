@@ -893,7 +893,8 @@ PriorityDirectedPrefetcher::enqueue(
     Addr address, Addr trigger, Addr origin_target, ThreadID tid,
     o3::FTSeqNum ftn, uint8_t target_offset, uint64_t window_token,
     const EntryMeasurementPtr &entry_measurement, const FTQState *source_state,
-    PdipOverflowExtraTable::Token extra_token, unsigned pgo_way)
+    PdipOverflowExtraTable::Token extra_token, unsigned pgo_way,
+    const H2dvAtdFeedbackPtr &atd)
 {
     if (std::any_of(translationq.begin(), translationq.end(),
             [address, tid](const auto &request) {
@@ -918,6 +919,12 @@ PriorityDirectedPrefetcher::enqueue(
         origin->set = pdipEncodedSet(trigger, 2048);
         origin->way = pgo_way;
         translationq.back().req->setExtension(origin);
+    }
+    if (atd) {
+        auto feedback = std::make_shared<H2dvAtdPrefetch>();
+        feedback->token = atd;
+        feedback->onSend = h2dvAtdSent;
+        translationq.back().req->setExtension(feedback);
     }
     metricsV2Candidate(RequestMetricsV2::Candidate::Translation);
     metricsV2Begin(translationq.back().req, true);
@@ -979,14 +986,21 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
         metadataOperationKey = state->metadataKey;
         metadataOperationKey.source = blockAddress(trigger);
     }
-    if (h2dvAtdAccess) h2dvAtdAccess(trigger, false);
+    const auto atd = h2dvAtdAccess ? h2dvAtdAccess(trigger, false) : nullptr;
+    const auto resolve_atd = [this, atd, tid](bool hit) {
+        if (atd) h2dvAtdResolve(atd, hit, tid, cpu->clockPeriod());
+    };
     issueOverflowExtraTargets(sourceVirtualization ? metadataOperationKey :
                               metadataKey(trigger, tid),
                               trigger, tid, ftn, state);
     if (sourceVirtualization) {
         if (!findMetadata(metadataOperationKey)) {
-            if (metadataReplay || localMetadataOnly())
+            if (metadataReplay)
                 return;
+            if (localMetadataOnly()) {
+                resolve_atd(false);
+                return;
+            }
             virtualStats.fallbacks++;
             const auto key = metadataOperationKey;
             const auto squashed = state->metadataSquashed;
@@ -1009,7 +1023,9 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
             context->insertTick = state->insertTick;
             context->eventTrigger = state->eventTrigger;
             restoreMetadata(key, {},
-                [this, key, trigger, tid, ftn, squashed, context](const Entry &response) {
+                [this, key, trigger, tid, ftn, squashed, context, atd, resolve_atd]
+                (const Entry *response) {
+                if (!response && !atd) return;
                 if (squashPrefetches && squashed && *squashed) {
                     virtualStats.directSquashed++;
                     return;
@@ -1018,12 +1034,14 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
                     virtualStats.directContextChanged++;
                     return;
                 }
+                resolve_atd(response != nullptr);
+                if (!response) return;
                 virtualStats.directIssued++;
                 if (!findFTQByNum(ftn, tid))
                     virtualStats.directWithoutFtq++;
-                Entry decoded = response;
+                Entry decoded = *response;
                 stats.tableLookups++;
-                issueEntryTargets(decoded, trigger, tid, ftn, context.get());
+                issueEntryTargets(decoded, trigger, tid, ftn, context.get(), atd);
             });
             return;
         }
@@ -1031,11 +1049,12 @@ PriorityDirectedPrefetcher::issueTargets(Addr trigger, ThreadID tid,
     stats.tableLookups++;
     recordLookupReuse(trigger);
     Entry *entry = find(trigger);
+    resolve_atd(entry != nullptr);
     if (!entry) {
         stats.predictorMisses++;
         return;
     }
-    issueEntryTargets(*entry, trigger, tid, ftn);
+    issueEntryTargets(*entry, trigger, tid, ftn, nullptr, atd);
 }
 
 void
@@ -1075,7 +1094,8 @@ PriorityDirectedPrefetcher::issueOverflowExtraTargets(
 
 void
 PriorityDirectedPrefetcher::issueEntryTargets(Entry &row, Addr trigger,
-    ThreadID tid, o3::FTSeqNum ftn, const FTQState *source_state)
+    ThreadID tid, o3::FTSeqNum ftn, const FTQState *source_state,
+    const H2dvAtdFeedbackPtr &atd)
 {
     Entry *entry = &row;
     const auto entry_measurement = recordEntryLookup(*entry, trigger);
@@ -1123,7 +1143,7 @@ PriorityDirectedPrefetcher::issueEntryTargets(Entry &row, Addr trigger,
         stats.candidates++;
         if (enqueue(address, trigger, address, tid, ftn, 0,
                     window_pending ? window_token : 0, entry_measurement,
-                    source_state, {}, entry->pgoWay))
+                    source_state, {}, entry->pgoWay, atd))
             window_pending = false;
         for (unsigned bit = 0; bit < targetMaskBits; ++bit) {
             if (target->mask & (Addr(1) << bit)) {
@@ -1133,7 +1153,7 @@ PriorityDirectedPrefetcher::issueEntryTargets(Entry &row, Addr trigger,
                             trigger, address, tid, ftn,
                             static_cast<uint8_t>(bit + 1),
                             window_pending ? window_token : 0,
-                            entry_measurement, source_state, {}, entry->pgoWay))
+                            entry_measurement, source_state, {}, entry->pgoWay, atd))
                     window_pending = false;
             }
         }
@@ -1866,6 +1886,18 @@ PriorityDirectedPrefetcher::notifyDemandAccess(
     // Do this independently of statistics epochs: warmup-originated prefetches
     // can be effectively consumed during ROI.
     const auto source = arg.pkt->req->getExtension<TimelyPrefetchSource>();
+    if (h2dvAtdUseful && source && source->request) {
+        const auto feedback = source->request->getExtension<H2dvAtdPrefetch>();
+        if (feedback && feedback->sent) {
+            for (const auto &event : outcomes) {
+                if (event.outcome == RequestLifecycle::Outcome::Timely &&
+                    event.info.request == source->request) {
+                    h2dvAtdUseful(feedback->token);
+                    break;
+                }
+            }
+        }
+    }
     for (const auto &event : outcomes) {
         if (event.outcome != RequestLifecycle::Outcome::Timely ||
             !event.info.extraToken || !source ||
@@ -2212,6 +2244,7 @@ PriorityDirectedPrefetcher::notifyDecodeIcacheStall(const RequestPtr &req)
         if (!miss->hasStallControl) {
             const ThreadID tid = req->hasContextId() ?
                 cpu->contextToThread(req->contextId()) : InvalidThreadID;
+            if (h2dvAtdFec && tid != InvalidThreadID) h2dvAtdFec(tid);
             miss->stallControl = controlContext(tid);
             miss->firstDecodeStallTick = curTick();
             miss->stallCommitInst = tid < o3::MaxThreads ?

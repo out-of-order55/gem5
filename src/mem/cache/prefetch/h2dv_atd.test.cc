@@ -137,5 +137,47 @@ int main()
             assert(rejected);
         }
     }
+    H2dvAtd deferred(4, 1, {9, 13}, 100, 1, 1);
+    const auto line = deferred.logical(0);
+    deferred.metaAccess(line, true, true);
+    for (unsigned i = 1; i <= 6; ++i)
+        deferred.metaAccess(line + i * 1024, true, true);
+    const auto mask = deferred.metaAccess(line, false, true);
+    assert(mask & (1u << 13));
+    assert(!(mask & (1u << 9)));
+    assert(deferred.group(4, line).entries.front().tag == H2dvAtd::hash(line));
+    assert(deferred.score(13) == 0);
+    auto token = deferred.track(mask);
+    assert(token && token->mask == (1u << 13));
+    assert(!deferred.track(mask));
+    deferred.resolve(token, true, 0, 0, 2);
+    deferred.sent(token);
+    deferred.useful(token);
+    deferred.useful(token);
+    assert(deferred.score(13) == 4 && deferred.score(9) == 0);
+
+    auto miss = deferred.track(mask);
+    assert(miss);
+    deferred.resolve(miss, false, 0, 10, 2);
+    miss.reset();
+    auto overlap = deferred.track(mask);
+    deferred.resolve(overlap, false, 0, 13, 2);
+    overlap.reset();
+    assert(deferred.feedbackEvents[H2dvAtd::Busy] == 1);
+    deferred.fecStall(1, 200); // wrong thread
+    deferred.fecStall(0, 10);  // same cycle as miss
+    assert(deferred.score(13) == 4);
+    deferred.fecStall(0, 210); // inclusive deadline
+    deferred.fecStall(0, 210);
+    assert(deferred.score(13) == 5 && deferred.score(9) == 0);
+    auto late = deferred.track(mask);
+    deferred.resolve(late, false, 0, 300, 2);
+    deferred.fecStall(0, 501);
+    assert(deferred.feedbackEvents[H2dvAtd::Expired] == 1);
+    deferred.resetCounts();
+    deferred.useful(token);
+    assert(deferred.score(13) == 0);
+    assert(deferred.feedbackEvents[H2dvAtd::Stale] == 1);
+
     std::cout << "PASS: 300000 events vs15 independent short-tag LRUs; survival-mask regression, all data depths, restored L1-hit scoring/touches, weights, reset and ties\n";
 }
