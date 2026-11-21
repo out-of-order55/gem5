@@ -278,12 +278,16 @@ def prepare(a, candidate, root, name, shared_binary, common):
         return prepare_fixed_matrix(a, root, name, argv, common)
     if getattr(a, 'atd_weights', None):
         commands = []
+        labels = [f'S{s}W{w}' for s in (64,128,256,512,1024) for w in (6,12,18)]
+        allowed = sorted(labels.index(c) for c in (getattr(a, 'atd_candidates', None) or labels))
         for weight in a.atd_weights:
             arm = f'online-atd-hit{weight}'
             run = root / arm / name / Path(candidate['run']).name
             cmd = list(argv); cmd[1] = '--outdir=' + str(run)
             cmd += ['--h2dv-atd-weight', str(weight), '--h2dv-atd-seed', str(a.atd_seed),
                     '--h2dv-ducb-only-db']
+            if getattr(a, 'atd_candidates', None):
+                cmd += ['--h2dv-atd-arms', *map(str, allowed)]
             for flag, value in (('--pdip-e2dv-sets', 512), ('--pdip-e2dv-ways', 6),
                     ('--pdip-backing-size', '32768B'),
                     ('--h2dv-ducb-step', a.step_accesses),
@@ -304,7 +308,9 @@ def prepare(a, candidate, root, name, shared_binary, common):
             score='ordinary predicted hits + weight * metadata predicted query hits',
             atd_stream_version=4, metadata_stream='accepted training allocates; prediction hits score and touch; prediction misses do not allocate',
             data_stream='core1 L1I/L1D demand misses plus demand hits on prefetched lines; both score and update LRU',
-            action_count=15, arm_sets=[64,128,256,512,1024], arm_ways=[6,12,18],
+            action_count=len(allowed), allowed_arm_ids=allowed,
+            allowed_configurations=[labels[i] for i in allowed], evaluated_action_count=15,
+            arm_sets=[64,128,256,512,1024], arm_ways=[6,12,18],
             global_warmup_geometry='S512W6', initial_arm=9, pdip_measurement_core_only=True,
             other_cores='FDIP only; no PDIP', changed_core=1, reward_reference=None,
             step_accesses=a.step_accesses, switch_warmup_accesses=a.switch_warmup_accesses,
@@ -628,6 +634,9 @@ def main():
     p.add_argument('--atd-weights', type=int, nargs='+', choices=[1,2,4,8],
                    help='Shared ATD suite: one policy per metadata hit weight; no reference simulations')
     p.add_argument('--atd-seed', type=int, default=1)
+    p.add_argument('--atd-candidates', nargs='+',
+                   choices=[f'S{s}W{w}' for s in (64,128,256,512,1024) for w in (6,12,18)],
+                   help='Restrict selectable ATD geometries; must include S512W6; shadow audit remains15')
     p.add_argument('--disable-ptw-cache', action='store_true', default=True,
                    help='PTW-off is required; reference commands must already disable PTW cache')
     p.add_argument('--timeout', type=int, default=12000)
@@ -698,6 +707,9 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if a.atd_candidates is not None and (not a.atd_weights or
+            len(set(a.atd_candidates)) != len(a.atd_candidates) or 'S512W6' not in a.atd_candidates):
+        p.error('--atd-candidates requires --atd-weights, unique configurations and S512W6')
     if a.atd_weights:
         if (len(set(a.atd_weights)) != len(a.atd_weights) or not 1 <= a.atd_seed <= 0xffffffff or
                 not a.lazy_claim or not a.pdip_measurement_core_only or not a.online_only or

@@ -55,7 +55,7 @@ H2dvBandit::H2dvBandit(const Params &p)
     if (p.atd_weight) {
         fatal_if(p.selection_mode != "legacy" || p.initial_order != "ascending" || p.include_l1_only,
                  "ATD uses the 15 geometry arms without DUCB policy modes");
-        atd = std::make_unique<H2dvAtd>(p.atd_weight, p.atd_seed);
+        atd = std::make_unique<H2dvAtd>(p.atd_weight, p.atd_seed, p.atd_arms);
     }
     fatal_if(p.initial_order != "ascending" && p.initial_order != "max-snake" &&
              p.initial_order != "four-tier-max" && p.initial_order != "four-tier-performance",
@@ -211,6 +211,10 @@ H2dvBandit::start()
         trace->metadata("atd_l1_paths", p.atd_l1s[0]->name() + "," + p.atd_l1s[1]->name());
         trace->metadata("atd_weight", std::to_string(atd->weight));
         trace->metadata("atd_seed", std::to_string(p.atd_seed));
+        std::string candidates;
+        for (auto a : atd->candidates)
+            candidates += (candidates.empty() ? "" : ",") + std::to_string(a);
+        trace->metadata("atd_allowed_arms", candidates);
         trace->metadata("atd_model", "Per-S shared tags10 with live masks6/12/18;124 nested sampled groups; L1 demand misses plus prefetched-line demand hits; no payload/NRU/timing oracle; no candidate bandwidth reward");
         std::string bases;
         for (auto b : atd->bases) bases += (bases.empty() ? "" : ",") + std::to_string(b);

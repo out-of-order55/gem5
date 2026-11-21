@@ -366,6 +366,8 @@ parser.add_argument("--pdip-e2dv-ways", type=int, default=16,
 parser.add_argument("--h2dv-atd-weight", type=int, choices=[1, 2, 4, 8], default=0,
                     help="Shared 64-set ATD; ordinary hit +1, metadata hit +weight.")
 parser.add_argument("--h2dv-atd-seed", type=int, default=1)
+parser.add_argument("--h2dv-atd-arms", type=int, nargs='+', choices=range(15),
+                    help="Restrict ATD selectable arm IDs; must include arm9 S512W6.")
 parser.add_argument("--h2dv-ducb-reference", type=str, default=None,
                     help="JSON reference for online H2DV DUCB (off by default).")
 parser.add_argument("--h2dv-ducb-include-l1-only", action="store_true",

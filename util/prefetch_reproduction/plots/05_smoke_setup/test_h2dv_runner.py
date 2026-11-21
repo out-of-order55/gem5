@@ -18,6 +18,25 @@ import run_h2dv_ducb as runner
 
 
 class SchedulerTest(unittest.TestCase):
+    def test_restricted_atd_candidates_reach_simulator_and_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root/'gem5.fast'; binary.touch()
+            args = SimpleNamespace(reference_commands=root/'reference.json',
+                lazy_claim=True, online_only=True, pdip_measurement_core_only=True,
+                atd_weights=[1,2,4], atd_seed=1,
+                atd_candidates=['S64W18','S128W6','S128W18','S512W6','S1024W6','S1024W12'],
+                warmup_insts=10000000, measurement_insts=100000000,
+                step_accesses=100000, switch_warmup_accesses=3000, jobs=32, timeout=12000)
+            ctx = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5','--outdir=old','config.py','--disable-ptw-cache']),
+                root, 'test', binary, {})
+            self.assertEqual(ctx['manifest']['action_count'],6)
+            self.assertEqual(ctx['manifest']['allowed_configurations'],args.atd_candidates)
+            self.assertEqual(ctx['manifest']['evaluated_action_count'],15)
+            for row in ctx['commands']:
+                cmd = row['argv']; i = cmd.index('--h2dv-atd-arms')
+                self.assertEqual(cmd[i+1:i+7],['2','3','5','9','12','13'])
+
     def test_shared_atd_suite_uses_one_scheduler_and_no_reference_runs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); binary = root/'binary/gem5.fast'

@@ -10,6 +10,7 @@ class H2dvBandit(SimObject):
 
     atd_weight = Param.Unsigned(0, "Zero disables ATD; metadata hit weight 1, 2, 4 or 8")
     atd_seed = Param.Unsigned(1, "Fixed nested ATD sampling seed")
+    atd_arms = VectorParam.Unsigned([], "Selectable ATD arm IDs; empty means all15, must include S512W6")
     atd_l1s = VectorParam.BaseCache([], "Core1 L1 instruction/data caches for demand ATD")
 
     pdip = Param.PriorityDirectedPrefetcher("Controlled measurement-core PDIP")

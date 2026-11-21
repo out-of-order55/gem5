@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "mem/cache/prefetch/h2dv_ducb.hh"
@@ -87,14 +88,24 @@ class H2dvAtd
     std::array<uint32_t, 5> events{};
     uint64_t warmData = 0, warmMeta = 0;
     const unsigned weight;
+    std::vector<unsigned> candidates;
     std::array<unsigned, 4> bases{};
     std::array<std::vector<uint16_t>, Samples> data;
     std::array<std::vector<Group>, 5> meta;
 
-    explicit H2dvAtd(unsigned w, uint32_t seed = 1) : weight(w)
+    explicit H2dvAtd(unsigned w, uint32_t seed = 1,
+                     std::vector<unsigned> allowed = {})
+      : weight(w), candidates(std::move(allowed))
     {
         if ((w != 1 && w != 2 && w != 4 && w != 8) || !seed)
             throw std::invalid_argument("ATD needs weight 1/2/4/8 and nonzero seed");
+        if (candidates.empty())
+            for (unsigned a = 0; a < H2dvDucb::Arms; ++a) candidates.push_back(a);
+        std::sort(candidates.begin(), candidates.end());
+        if (candidates.back() >= H2dvDucb::Arms ||
+            std::adjacent_find(candidates.begin(), candidates.end()) != candidates.end() ||
+            !std::binary_search(candidates.begin(), candidates.end(), Initial))
+            throw std::invalid_argument("ATD candidates must be unique valid arms including S512W6");
         for (unsigned i = 0; i < bases.size(); ++i) {
             seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
             bases[i] = i * 16 + seed % 16;
@@ -134,10 +145,12 @@ class H2dvAtd
     }
     unsigned select(unsigned current) const
     {
+        if (!std::binary_search(candidates.begin(), candidates.end(), current))
+            throw std::invalid_argument("ATD incumbent is outside allowed candidates");
         // No metadata query evidence: do not switch on data-only preference.
         if (!dataQueries || !metaQueries) return current;
         unsigned best = current;
-        for (unsigned a = 0; a < H2dvDucb::Arms; ++a)
+        for (unsigned a : candidates)
             if (score(a) > score(best)) best = a;
         return best;
     }

@@ -28,6 +28,12 @@ def validate(run, warmup, measurement):
         assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
         assert not conn.execute('PRAGMA foreign_key_check').fetchall()
         meta = dict(conn.execute('select key,value from metadata'))
+        allowed = sorted(cfg.get('atd_arms') or range(15))
+        assert len(set(allowed)) == len(allowed) and 9 in allowed and all(0 <= a < 15 for a in allowed)
+        if 'atd_allowed_arms' in meta:
+            assert [int(x) for x in meta['atd_allowed_arms'].split(',')] == allowed
+        else:
+            assert allowed == list(range(15))
         version = int(meta.get('atd_stream_version', 1))
         v3 = version == 3
         assert meta['schema_version'] == ('9' if version == 4 else '8' if v3 else '7' if v2 else '6') and int(meta['atd_weight']) == weight
@@ -47,6 +53,7 @@ def validate(run, warmup, measurement):
     dq = mq = switches = 0
     for w in ws:
         arm = int(w['arm']); assert arm == current
+        assert arm in allowed
         assert (w['sets'],w['ways']) == ([64,128,256,512,1024][arm//3],[6,12,18][arm%3])
         assert w['valid'] and not w['busy']
         assert w['reward'] == w['bandwidth_deduction'] == 0
@@ -74,6 +81,7 @@ def validate(run, warmup, measurement):
         nxt = current
         if data_q and meta_q:
             for r in rows:
+                if r['arm'] not in allowed: continue
                 if r['score'] > rows[nxt]['score']: nxt = r['arm']
         assert w['next_arm'] == nxt
         if w['switched']:
@@ -84,6 +92,7 @@ def validate(run, warmup, measurement):
         assert math.isclose(w['ipc'],w['instructions']/w['cpu_cycles'],rel_tol=1e-12)
         current = nxt
     assert summary['best_arm'] == current
+    assert current in allowed
     assert summary['windows'] == len(ws) and summary['invalid'] == 0
     for field,idx,metric in [('instructions',6,'instructions'),('cpu_cycles',7,'cpu_cycles')]:
         assert sum(w[field] for w in ws)+summary['excluded_delta'][idx]+summary['partial_delta'][idx] == metrics[metric]
@@ -106,6 +115,7 @@ def validate(run, warmup, measurement):
     assert stats[prefix+'windows'] == len(ws)
     return dict(passed=True, stream_version=version,
         semantic_event_totals=event_totals if v2 else {}, weight=weight, windows=len(ws), best_arm=current,
+        allowed_arms=allowed,
         closed_scored_data_queries=dq, closed_scored_meta_queries=mq,
         switched_windows=switches, warm_data=stats[prefix+'atdWarmData'],
         warm_meta=stats[prefix+'atdWarmMeta'], ipc=metrics['ipc'],

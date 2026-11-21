@@ -32,6 +32,9 @@ requires(isa_required=ISA.X86)
 
 hierarchical_h2dv = args.h2dv_ducb_selection_mode == 'hierarchical'
 online_h2dv = bool(args.h2dv_ducb_reference) or hierarchical_h2dv or bool(args.h2dv_atd_weight)
+if args.h2dv_atd_arms is not None and (not args.h2dv_atd_weight or
+        len(set(args.h2dv_atd_arms)) != len(args.h2dv_atd_arms) or 9 not in args.h2dv_atd_arms):
+    raise ValueError('Restricted ATD arms require ATD, unique IDs and S512W6 arm9')
 if args.h2dv_atd_weight and (
         args.h2dv_ducb_reference or hierarchical_h2dv or
         args.h2dv_ducb_reward_mode != 'mpki' or
@@ -293,6 +296,10 @@ def attach_h2dv_bandit(board):
     if 'atd_weight' in H2dvBandit._params:
         policy_options.update(atd_weight=args.h2dv_atd_weight, atd_seed=args.h2dv_atd_seed)
         if args.h2dv_atd_weight:
+            if args.h2dv_atd_arms is not None:
+                if 'atd_arms' not in H2dvBandit._params:
+                    raise ValueError('Rebuild binary for restricted ATD candidates')
+                policy_options['atd_arms'] = args.h2dv_atd_arms
             if 'atd_l1s' not in H2dvBandit._params:
                 raise ValueError('Rebuild binary for training/prediction ATD streams')
             policy_options['atd_l1s'] = [board.cache_hierarchy.l1icaches[MEASUREMENT_CORE],

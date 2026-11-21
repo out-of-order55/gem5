@@ -118,6 +118,24 @@ int main()
         assert(gate.metaQueries == 0 && gate.events[3] == 0);
         gate.dataQueries = gate.metaQueries = 1;
         assert(gate.select(9) == 9);
+        // Excluded arms cannot win even with higher scores. Tie behavior and
+        // the no-evidence guard remain identical within the allowed set.
+        H2dvAtd restricted(weight, 1, {13, 2, 9, 5, 12, 3});
+        assert((restricted.candidates == std::vector<unsigned>{2,3,5,9,12,13}));
+        restricted.dataHits[14] = 10000;
+        assert(restricted.select(9) == 9);
+        restricted.dataQueries = restricted.metaQueries = 1;
+        assert(restricted.select(9) == 9);
+        restricted.metaHits[12] = 2;
+        assert(restricted.select(9) == 12);
+        restricted.metaHits[9] = 2;
+        assert(restricted.select(9) == 9);
+        for (auto invalid : {std::vector<unsigned>{2,3}, {9,9}, {9,15}}) {
+            bool rejected = false;
+            try { H2dvAtd bad(weight, 1, invalid); }
+            catch (const std::invalid_argument &) { rejected = true; }
+            assert(rejected);
+        }
     }
     std::cout << "PASS: 300000 events vs15 independent short-tag LRUs; survival-mask regression, all data depths, restored L1-hit scoring/touches, weights, reset and ties\n";
 }
