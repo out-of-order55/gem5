@@ -9,7 +9,7 @@ using gem5::prefetch::H2dvDucb;
 
 int main()
 {
-    for (unsigned weight : {1, 4, 8}) {
+    for (unsigned weight : {1, 2, 4}) {
         H2dvAtd d(weight);
         assert(H2dvAtd::Initial == 9);
         std::set<unsigned> physical;

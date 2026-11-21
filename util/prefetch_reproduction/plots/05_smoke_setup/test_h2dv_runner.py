@@ -24,7 +24,7 @@ class SchedulerTest(unittest.TestCase):
             binary.parent.mkdir(); binary.touch()
             args = SimpleNamespace(reference_commands=root/'reference.json',
                 lazy_claim=True, online_only=True, pdip_measurement_core_only=True,
-                atd_weights=[1,4,8], atd_seed=1, warmup_insts=10000000,
+                atd_weights=[1,2,4], atd_seed=1, warmup_insts=10000000,
                 measurement_insts=100000000, step_accesses=100000,
                 switch_warmup_accesses=3000, jobs=32, timeout=12000)
             ctx = runner.prepare(args, dict(run='/old/test/simpoint-0',
@@ -39,7 +39,7 @@ class SchedulerTest(unittest.TestCase):
             self.assertEqual(ctx['manifest']['metadata_slots'],2232)
             self.assertIn('both score and update LRU',ctx['manifest']['data_stream'])
             self.assertEqual(len(ctx['commands']),3)
-            for row,weight in zip(ctx['commands'],[1,4,8]):
+            for row,weight in zip(ctx['commands'],[1,2,4]):
                 cmd=row['argv']
                 for flag,value in [('--h2dv-atd-weight',weight),
                         ('--pdip-e2dv-sets',512),('--pdip-e2dv-ways',6),

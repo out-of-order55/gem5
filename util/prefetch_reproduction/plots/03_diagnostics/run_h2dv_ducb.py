@@ -625,7 +625,7 @@ def main():
     p.add_argument('--binary', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--jobs', type=int, default=16)
-    p.add_argument('--atd-weights', type=int, nargs='+', choices=[1,4,8],
+    p.add_argument('--atd-weights', type=int, nargs='+', choices=[1,2,4,8],
                    help='Shared ATD suite: one policy per metadata hit weight; no reference simulations')
     p.add_argument('--atd-seed', type=int, default=1)
     p.add_argument('--disable-ptw-cache', action='store_true', default=True,

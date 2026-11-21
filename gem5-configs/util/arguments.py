@@ -363,7 +363,7 @@ parser.add_argument("--pdip-e2dv-sets", type=int, default=256,
                     help="E2DV logical PDIP set count (must divide physical L2 sets).")
 parser.add_argument("--pdip-e2dv-ways", type=int, default=16,
                     help="E2DV logical PDIP entries per set (1..24).")
-parser.add_argument("--h2dv-atd-weight", type=int, choices=[1, 4, 8], default=0,
+parser.add_argument("--h2dv-atd-weight", type=int, choices=[1, 2, 4, 8], default=0,
                     help="Shared 64-set ATD; ordinary hit +1, metadata hit +weight.")
 parser.add_argument("--h2dv-atd-seed", type=int, default=1)
 parser.add_argument("--h2dv-ducb-reference", type=str, default=None,

@@ -18,7 +18,7 @@ def validate(run, warmup, measurement):
     metrics = read_metrics(run, warmup, measurement)
     board = json.loads((run/'config.json').read_text())['board']
     cfg = board['h2dv_bandit']; weight = cfg['atd_weight']
-    assert weight in (1, 4, 8) and cfg['atd_seed'] > 0
+    assert weight in (1, 2, 4, 8) and cfg['atd_seed'] > 0
     pf = board['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
     v2 = bool(cfg.get('atd_l1s'))
     assert (pf['e2dv_sets'], pf['e2dv_ways']) == ((512, 6) if v2 else (1024, 6)) and pf['e2dv_lazy_claim']

@@ -31,7 +31,7 @@ def main():
                    if Path(r['run']).parts[-2]=='benchbase-noop')
     args=SimpleNamespace(reference_commands=a.reference_commands,
         lazy_claim=True,online_only=True,pdip_measurement_core_only=True,
-        atd_weights=[1,4,8],atd_seed=1,warmup_insts=100000,
+        atd_weights=[1,2,4],atd_seed=1,warmup_insts=100000,
         measurement_insts=3000000,step_accesses=100000,
         switch_warmup_accesses=3000,jobs=3,timeout=900)
     common=dict(binary_sha256=digest(binary),source_commit=subprocess.check_output(

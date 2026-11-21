@@ -93,8 +93,8 @@ class H2dvAtd
 
     explicit H2dvAtd(unsigned w, uint32_t seed = 1) : weight(w)
     {
-        if ((w != 1 && w != 4 && w != 8) || !seed)
-            throw std::invalid_argument("ATD needs weight 1/4/8 and nonzero seed");
+        if ((w != 1 && w != 2 && w != 4 && w != 8) || !seed)
+            throw std::invalid_argument("ATD needs weight 1/2/4/8 and nonzero seed");
         for (unsigned i = 0; i < bases.size(); ++i) {
             seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
             bases[i] = i * 16 + seed % 16;
