@@ -96,8 +96,8 @@ H2dvTrace::enableAtd()
     sql("CREATE TABLE atd_scores(window INTEGER REFERENCES windows(window),arm INTEGER,"
         "data_hits INTEGER,meta_hits INTEGER,score INTEGER,data_queries INTEGER,meta_queries INTEGER,"
         "PRIMARY KEY(window,arm)); CREATE TABLE atd_events(window INTEGER PRIMARY KEY REFERENCES windows(window),"
-        "l1_misses INTEGER,l1_prefetch_hits_ignored INTEGER,training INTEGER,training_allocations INTEGER,prediction_no_allocate INTEGER);"
-        "UPDATE metadata SET value='8' WHERE key='schema_version';");
+        "l1_misses INTEGER,l1_prefetch_hits INTEGER,training INTEGER,training_allocations INTEGER,prediction_no_allocate INTEGER);"
+        "UPDATE metadata SET value='9' WHERE key='schema_version';");
     check(sqlite3_prepare_v2(db, "INSERT INTO atd_scores VALUES(?,?,?,?,?,?,?)", -1, &atdInsert, nullptr));
     check(sqlite3_prepare_v2(db, "INSERT INTO atd_events VALUES(?,?,?,?,?,?)", -1, &atdEventInsert, nullptr));
     sql("DROP VIEW decisions; CREATE VIEW decisions AS SELECT w.*, 'atd' AS selection_reason FROM windows w;");

@@ -23,7 +23,7 @@ H2dvBandit::Stats::Stats(statistics::Group *parent, unsigned arms)
     ADD_STAT(atdDataHits, statistics::units::Count::get(), "Closed-window candidate ordinary demand hits"),
     ADD_STAT(atdMetaHits, statistics::units::Count::get(), "Closed-window candidate metadata query hits"),
     ADD_STAT(atdScores, statistics::units::Count::get(), "Closed-window data hits plus weighted metadata hits"),
-    ADD_STAT(atdDataQueries, statistics::units::Count::get(), "Scored sampled L1 demand misses only in closed windows"),
+    ADD_STAT(atdDataQueries, statistics::units::Count::get(), "Scored sampled L1 demand misses plus prefetched-line demand hits in closed windows"),
     ADD_STAT(atdMetaQueries, statistics::units::Count::get(), "Scored sampled prediction queries in closed windows"),
     ADD_STAT(atdWarmData, statistics::units::Count::get(), "Sampled unscored ordinary demands before ROI"),
     ADD_STAT(atdWarmMeta, statistics::units::Count::get(), "Sampled unscored prediction queries before ROI"),
@@ -31,7 +31,7 @@ H2dvBandit::Stats::Stats(statistics::Group *parent, unsigned arms)
 {
     armWindows.init(arms).flags(statistics::total);
     atdEvents.init(5);
-    const char *eventNames[] = {"l1Miss", "l1PrefetchHitIgnored", "acceptedTraining", "trainingAllocation", "predictionMissNoAllocate"};
+    const char *eventNames[] = {"l1Miss", "l1PrefetchHit", "acceptedTraining", "trainingAllocation", "predictionMissNoAllocate"};
     for (unsigned i = 0; i < 5; ++i) atdEvents.subname(i, eventNames[i]);
     for (auto *v : {&atdDataHits, &atdMetaHits, &atdScores}) {
         v->init(arms).flags(statistics::total);
@@ -206,12 +206,12 @@ H2dvBandit::start()
     const auto &p = static_cast<const Params &>(params());
     if (atd) {
         trace->enableAtd();
-        trace->metadata("atd_stream_version", "3");
+        trace->metadata("atd_stream_version", "4");
         trace->metadata("atd_mask_geometry", "S64:4,S128:8,S256:16,S512:32,S1024:64 groups;18 slots; live bits6/12/18");
         trace->metadata("atd_l1_paths", p.atd_l1s[0]->name() + "," + p.atd_l1s[1]->name());
         trace->metadata("atd_weight", std::to_string(atd->weight));
         trace->metadata("atd_seed", std::to_string(p.atd_seed));
-        trace->metadata("atd_model", "Per-S shared tags10 with live masks6/12/18;124 nested sampled groups; L1 demand misses only; no payload/NRU/timing oracle; no candidate bandwidth reward");
+        trace->metadata("atd_model", "Per-S shared tags10 with live masks6/12/18;124 nested sampled groups; L1 demand misses plus prefetched-line demand hits; no payload/NRU/timing oracle; no candidate bandwidth reward");
         std::string bases;
         for (auto b : atd->bases) bases += (bases.empty() ? "" : ",") + std::to_string(b);
         trace->metadata("atd_sample_bases", bases);

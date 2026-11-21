@@ -30,7 +30,7 @@ def validate(run, warmup, measurement):
         meta = dict(conn.execute('select key,value from metadata'))
         version = int(meta.get('atd_stream_version', 1))
         v3 = version == 3
-        assert meta['schema_version'] == ('8' if v3 else '7' if v2 else '6') and int(meta['atd_weight']) == weight
+        assert meta['schema_version'] == ('9' if version == 4 else '8' if v3 else '7' if v2 else '6') and int(meta['atd_weight']) == weight
         ignored_field = 'l1_prefetch_hits_ignored' if v3 else 'l1_prefetch_hits'
         bases = [int(x) for x in meta['atd_sample_bases'].split(',')]
         assert len(set(bases)) == 4 and all(i*16 <= b < (i+1)*16 for i,b in enumerate(bases))
@@ -112,8 +112,8 @@ def validate(run, warmup, measurement):
         checks=['geometry and core1 PTW-off scope','SQLite integrity/foreign keys',
                 'all 15 scores equal data + weight*metadata', 'per-window selection and tie replay',
                 'no DUCB updates', 'monotone capacity hit counts', 'warmup observed before ROI',
-                *(['L1 prefetch hits excluded from query denominator',
-                   'per-S survival masks validated at each scored boundary'] if v3 else []),
+                *(['L1 prefetch hits excluded from query denominator'] if v3 else []),
+                *(['per-S survival masks validated at each scored boundary'] if version >= 3 else []),
                 'stats vector sums match closed-window SQLite', 'ROI scored/excluded/tail closure'])
 
 

@@ -82,9 +82,8 @@ class H2dvAtd
     // would instead need 120B for 15 candidates, excluding query counters.
     Counts dataHits{}, metaHits{};
     uint32_t dataQueries = 0, metaQueries = 0;
-    // Scored interval diagnostics: L1 misses, ignored L1 prefetch hits,
+    // Scored interval diagnostics: L1 misses, L1 prefetch hits,
     // accepted training, S1024 training allocations, S1024 prediction misses.
-    // Ignored hits never touch tags, LRU, query counts or candidate scores.
     std::array<uint32_t, 5> events{};
     uint64_t warmData = 0, warmMeta = 0;
     const unsigned weight;
@@ -147,17 +146,13 @@ class H2dvAtd
         if (n == UINT32_MAX) throw std::overflow_error("ATD window count overflow");
         ++n;
     }
-    // L1 demand misses only. L1 prefetch hits are ignored before any touch;
-    // the ignored-event counter is a diagnostic, never a reward input.
+    // Restore the original L1 demand-miss plus prefetched-line demand-hit
+    // reference stream. Both events score pre-touch hits and update LRU.
     void dataAccess(uint64_t line, bool secure, bool prefetchedHit, bool scoring)
     {
         const unsigned p = line & 1023;
         const int g = index(reverse(p));
         if (g < 0) return;
-        if (prefetchedHit) {
-            if (scoring) increment(events[1]);
-            return;
-        }
         auto &s = data[g];
         const uint16_t tag = hash(line) | (secure ? 1024 : 0);
         auto it = std::find(s.begin(), s.end(), tag);
@@ -165,7 +160,7 @@ class H2dvAtd
         if (!scoring) ++warmData;
         if (scoring) {
             increment(dataQueries);
-            increment(events[0]);
+            increment(events[prefetchedHit ? 1 : 0]);
             if (depth) for (unsigned a = 0; a < H2dvDucb::Arms; ++a) {
                 const unsigned sets = H2dvDucb::sets(a), k = H2dvDucb::ways(a) / 6;
                 const unsigned available = p % (PhysicalSets / sets) == 0 ? 16 - k : 16;

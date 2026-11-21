@@ -55,7 +55,7 @@ def main():
     result=dict(passed=True,binary_sha256=digest(binary),completed=3,total=3,
         failures=0,retries=0,residual_processes=[],
         completed_at=datetime.now().astimezone().isoformat(),
-        scope='100K warmup / 3M measurement; survival masks, L1-miss-only and training/prediction validation; S512W6 start',policies=results)
+        scope='100K warmup / 3M measurement; survival masks, restored L1 miss/prefetch-hit and training/prediction validation; S512W6 start',policies=results)
     (root/'validation.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2))
 

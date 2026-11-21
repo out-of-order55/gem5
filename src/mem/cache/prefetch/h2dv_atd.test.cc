@@ -36,15 +36,21 @@ int main()
                     16 - H2dvDucb::ways(a) / 6 : 16;
                 assert(d.dataHits[a] == unsigned(depth <= avail));
             }
-            // A prefetched-line L1 hit must not touch data tags, recency,
-            // candidate scores or scored/warm query denominators.
-            auto before = s; auto hits = d.dataHits;
-            auto queries = d.dataQueries; auto warm = d.warmData;
+            // Original data behavior: prefetched-line demand hits have the
+            // same score/recency effects as a demand miss reference.
+            auto reference = d;
+            const auto queries = d.dataQueries;
             d.dataAccess(line + 1024, false, true, true);
+            reference.dataAccess(line + 1024, false, false, true);
+            assert(d.data == reference.data && d.dataHits == reference.dataHits);
+            assert(d.dataQueries == queries + 1 && d.events[1] == 1);
+            const auto hits = d.dataHits;
+            const auto warm = d.warmData;
             d.dataAccess(line, false, true, false);
-            assert(s == before && d.dataHits == hits);
-            assert(d.dataQueries == queries && d.warmData == warm);
-            assert(d.events[0] == 1 && d.events[1] == 1);
+            reference.dataAccess(line, false, false, false);
+            assert(d.data == reference.data && d.dataHits == hits);
+            assert(d.warmData == warm + 1);
+
         }
 
         // Regression: a maximum-capacity hit never revives a smaller table.
@@ -113,5 +119,5 @@ int main()
         gate.dataQueries = gate.metaQueries = 1;
         assert(gate.select(9) == 9);
     }
-    std::cout << "PASS: 300000 events vs15 independent short-tag LRUs; survival-mask regression, all data depths, no L1-hit touches, weights, reset and ties\n";
+    std::cout << "PASS: 300000 events vs15 independent short-tag LRUs; survival-mask regression, all data depths, restored L1-hit scoring/touches, weights, reset and ties\n";
 }
