@@ -1,256 +1,254 @@
-# H2DV 当前交接
+# H2DV ATD 六档实验：当前交接
 
-更新时间：2026-11-18，Asia/Shanghai。仓库 `/data1/GB/gem5`，分支 `pdip`。
-交接更新前 HEAD：`1b76345d585f558e1f3f4c1da794da649d354a44`。
-本文替换旧交接，只保留当前工作所需内容。禁止根据旧交接重新启动过期矩阵。
+更新：2026-11-21，Asia/Shanghai。本文替换旧交接，只保留当前任务所需内容。
+唯一完整正文为本文件；lazy 工作树同名文件只作入口。其他主题的交接和历史实验原始数据均未清理。
 
-## 1. 当前最重要的任务：28 个 functional workload 的完整固定矩阵
+## 1. 接手先做什么
 
-**用户已经启动正式实验。接手先看状态，不要重复启动、改配置或移动结果目录。**
-
-当前目录：
+**用户已启动六档正式实验。先监控现有运行，不要重复启动、修改运行输入或移动结果。**
 
 ```text
-results/prefetch_reproduction/06_running/h2dv-functional28-fixed31-fdip-pdip-core1-10m100m-20261118-131203
+/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-atd-six-candidates-S512W6-hit124-100k-core1-10m100m-20261121-160018
 ```
 
-2026-11-18 只读检查快照：
+本次只读快照：status 更新时间 `2026-11-21T16:00:18.666701+08:00`，完成 0/33、失败 0；检查时有 1 个 runner、32 个 gem5。
+这是运行中快照，后续必须刷新，不能当作最终状态。`submitted` 包括排队任务。
 
-- manifest 创建时间：`2026-11-18T13:12:52.773175+08:00`。
-- status 更新时间：`2026-11-18T13:12:52.980065+08:00`，完成 **0/924**，失败 **0**。
-- 根目录检测到 1 个 runner 和 32 个 gem5 进程；进度/PID会变化，接手刷新。
-- `submitted` 924 项包括线程池排队，不是 924 个进程同时运行。
-- 28 workload，每个 31 个固定配置、Base FDIP、Base PDIP，共 33 项，总计 924 项。
-- 正式实验没有已验收的性能结果，不发布部分矩阵 GeoMean，不把短恢复测试当作正式结果。
+下一步是完成后的验收与分析，特别关注 smallbank 是否再次失败、Kafka 是否仍退化、六档能否改善配置选择。
+目前没有六档正式性能结论。代理仅执行过构建、单元测试、三项短测和正式命令 dry-run。
 
-### 1.1 已冻结的实验范围
+## 2. 工作树、提交和冻结二进制
 
-| 项目 | 当前设置 |
+| 项目 | 当前值 |
 |---|---|
-| checkpoint 根目录 | `/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java` |
-| checkpoint 类型 | functional，恢复后开始10M预热/100M测量；不是之前代表性SimPoint区间 |
-| 测量核 | core1 |
-| H2DV几何 | sets 64/128/256/512/1024；ways 4/6/8/12/16/18，共30点 |
-| 第31个固定配置 | L1-only，本地表保留、L2 backing为0 |
-| 本地表 | 256 entries、8 ways |
-| 映射 | bit-reverse，shared-tail开启 |
-| 其他核 | core0/core2仅FDIP，不启用PDIP |
-| Base FDIP | 同batch、同binary新测，所有核均无PDIP |
-| Base PDIP | 同batch、同binary新测，仅core1为FDIP+Base PDIP；不是PDIP-only |
-| PTW cache / DB | 全部关闭，不创建DUCB控制器及其数据库 |
-| 预热 / 测量 | 10,000,000 / 100,000,000 core1指令 |
-| 并行 / 单项超时 | 全局32个gem5 / 72000秒 |
-| 二进制 | 从`01_baseline/latest-h2dv-fixed/binary/gem5.fast`复制并冻结 |
-| SHA256 | `c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52` |
-| source_commit | `1b76345d585f558e1f3f4c1da794da649d354a44` |
+| 实现工作树 | `/data1/GB/gem5-h2dv-lazy` |
+| 实现分支 | `h2dv-lazy-20261118` |
+| 六档实现提交 | `9a2359c6ea3b34d87367195cd2371761bdcda932` |
+| 分析器适配提交 | `82fc5f3292`：权重从 manifest 读取；失败矩阵只报逐点值，不算部分聚合 |
+| 主工作树 | `/data1/GB/gem5`，分支 `pdip`；正文更新前 HEAD `98e1cde103` |
+| 验证二进制 SHA256 | `e631e94004f5bb4348804796e47a3f9e068641d8e6dc1760e42b084288b4f1e1` |
 
-CPU、L2 TLB、BTB及预取定义继承已选归档命令：L2 TLB1536 entries/8-cycle、BTB8192、其他参数以生成argv和实际config.json为准。
-本次没有在线MAB，不需要I5/I7、reward、epoch等参数。
-Base PDIP继承注册定义：512 sets、8 ways、tag10、25% training、NRU、event-trigger、signed delta34；H2DV继承buffered training、shared-base编码、bit-reverse/shared-tail，不混用两套训练定义。
+冻结二进制：
 
-### 1.2 全部28个workload
-
-名称为原生目录名，不使用历史论文别名；本范围没有Verilator。
-
-| 类型 | 数量 | workload |
-|---|---:|---|
-| BenchBase | 18 | benchbase-auctionmark、benchbase-chbenchmark、benchbase-epinions、benchbase-hyadapt、benchbase-noop、benchbase-otmetrics、benchbase-resourcestresser、benchbase-seats、benchbase-sibench、benchbase-smallbank、benchbase-tatp、benchbase-templated、benchbase-tpcc、benchbase-tpch、benchbase-twitter、benchbase-voter、benchbase-wikipedia、benchbase-ycsb |
-| DaCapo | 8 | dacapo-cassandra、dacapo-h2、dacapo-h2o、dacapo-kafka、dacapo-luindex、dacapo-lusearch、dacapo-spring、dacapo-tomcat |
-| Renaissance | 2 | renaissance-chirper、renaissance-http |
-
-### 1.3 启动记录：已在运行，不要再次执行
-
-精确已执行argv在根目录`manifest.json`的`launch_argv`中；924条完整gem5 argv在`commands.json`中。
-用户最终选择32并行，下面保留可复制命令仅用于记录或未来明确授权的新实验：
-
-```bash
-cd /data1/GB/gem5 &&
-python3 util/prefetch_reproduction/plots/03_diagnostics/run_h2dv_ducb.py \
-  --reference-commands results/prefetch_reproduction/01_baseline/latest-h2dv-fixed/commands.json \
-  --binary results/prefetch_reproduction/01_baseline/latest-h2dv-fixed/binary/gem5.fast \
-  --functional-checkpoint-root /data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java \
-  --workload all \
-  --fixed-only \
-  --fixed-ways 4 6 8 12 16 18 \
-  --include-l1-only \
-  --base-pdip-registry results/prefetch_reproduction/01_baseline/registry/latest-pdip.json \
-  --include-base-fdip \
-  --pdip-measurement-core-only \
-  --warmup-insts 10000000 \
-  --measurement-insts 100000000 \
-  --jobs 32 \
-  --timeout 72000 \
-  --out "results/prefetch_reproduction/06_running/h2dv-functional28-fixed31-fdip-pdip-core1-10m100m-$(date +%Y%m%d-%H%M%S)"
+```text
+/data1/GB/gem5-h2dv-lazy/results/prefetch_reproduction/05_smoke_setup/h2dv-atd-six-candidates-hit124-validated-20261121-155700/binary/gem5.fast
 ```
 
-### 1.4 如何只读监视
+正式根目录还有 runner 复制的 `binary/gem5.fast`。manifest 已记录相同 SHA256 和实现提交。
+主工作树有大量不相关修改，禁止 reset/clean、批量 add 或覆盖；实现应继续放在 lazy 工作树。更新交接正文应仅提交本文件。
+
+## 3. 用户确认的六档和运行范围
+
+| 原15档 arm ID | 配置 | 保留依据：历史固定15档中的表现 |
+|---:|---|---|
+| 2 | S64W18 | verilator |
+| 3 | S128W6 | tomcat |
+| 5 | S128W18 | voter |
+| 9 | S512W6 | noop、sibench、smallbank、tatp、Kafka；预热与启动配置 |
+| 12 | S1024W6 | tpcc2、ycsb |
+| 13 | S1024W12 | twitter |
+
+依据是历史固定结果，不是六档在线收益证明。不要把31点固定网格中的W4/W8/W16自动加回。
+`--atd-candidates` 只限制控制器可选择的动作；**15档影子模型、评分统计、SQLite的15行/窗口审计仍保留**。没有缩减ATD存储，也没有缩减统计向量。
+
+- 权重：metadata命中分别加1、2、4；普通侧命中均加1。
+- 11 workload：benchbase-noop、benchbase-sibench、benchbase-smallbank、benchbase-tatp、benchbase-tpcc2.no_security_features、benchbase-twitter、benchbase-voter、benchbase-ycsb、kafka.final、tomcat.dacapo-new、verilator。
+- 原有代表性SimPoint输入，每workload一个；不是functional28矩阵。
+- 共33任务，一个全局池，并行32；每项超时12000秒。
+- core1预热10M、测量100M指令；仅core1启用PDIP，core0/core2仅FDIP。
+- S512W6全局预热并启动；100K L2 demand-access窗口，切换后3K access预热。
+- lazy claim、bit-reverse/shared-tail；本地表256entries/8ways；PTW cache关闭。
+- CPU、BTB8192、L2 TLB1536entries/8cycle及输入继承已保存reference命令；实际config/argv为准。
+- 在线IPC排除全局10M预热，包含ROI内切换和切换预热成本；去除这些区间的IPC必须另行命名。
+- 无离线reward参考、无DUCB探索，禁止把`--reward-mode ipc`等旧策略参数加入本命令。
+
+## 4. 已执行命令与监控
+
+下面是当前已经运行的目录，**仅作复现记录，不要再次执行**。全量argv也在manifest/commands.json。
 
 ```bash
-cd /data1/GB/gem5 &&
-python3 - <<'PY_MONITOR'
+python3 /data1/GB/gem5-h2dv-lazy/util/prefetch_reproduction/plots/03_diagnostics/run_h2dv_ducb.py \
+  --reference-commands /data1/GB/gem5/results/prefetch_reproduction/06_running/e2dv-bitreverse-20261113-131144/commands.json \
+  --binary /data1/GB/gem5-h2dv-lazy/results/prefetch_reproduction/05_smoke_setup/h2dv-atd-six-candidates-hit124-validated-20261121-155700/binary/gem5.fast \
+  --workload all --pdip-measurement-core-only --online-only --lazy-claim \
+  --disable-ptw-cache --atd-weights 1 2 4 \
+  --atd-candidates S64W18 S128W6 S128W18 S512W6 S1024W6 S1024W12 \
+  --atd-seed 1 --step-accesses 100000 --switch-warmup-accesses 3000 \
+  --warmup-insts 10000000 --measurement-insts 100000000 \
+  --jobs 32 --timeout 12000 \
+  --out /data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-atd-six-candidates-S512W6-hit124-100k-core1-10m100m-20261121-160018
+```
+
+只读监控：
+
+```bash
+python3 - <<'PY_STATUS'
 from pathlib import Path
 from collections import Counter
-import json
-import sys
-sys.path.insert(0, 'util/prefetch_reproduction/plots/03_diagnostics')
+import json, sys
+sys.path.insert(0, '/data1/GB/gem5-h2dv-lazy/util/prefetch_reproduction/plots/03_diagnostics')
 from analyze_h2dv_ducb import residual
-root = Path('results/prefetch_reproduction/06_running/h2dv-functional28-fixed31-fdip-pdip-core1-10m100m-20261118-131203')
-s = json.loads((root / 'status.json').read_text())
-print({k: s[k] for k in ('updated_at', 'completed', 'total', 'failed')})
-print('states:', dict(Counter(s['arms'].values())))
+root = Path('/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-atd-six-candidates-S512W6-hit124-100k-core1-10m100m-20261121-160018')
+s = json.loads((root/'status.json').read_text())
+print({k:s[k] for k in ('updated_at','completed','total','failed')})
+print(Counter(s['arms'].values()))
 print('runner/gem5 PIDs:', residual(root))
-print('failed:', [k for k, v in s['arms'].items() if v in ('failed', 'skipped')])
-PY_MONITOR
+print('failed:', [k for k,v in s['arms'].items() if v in ('failed','skipped')])
+PY_STATUS
 ```
 
-先看总/每workload status，仅为解释失败或无进展再读对应日志。
-run布局示例：
+先看状态，仅在失败或缺少进展时读单项log。完整run路径从commands.json读取，避免猜SimPoint ID。
+
+## 5. ATD语义：不要退回误解的版本
+
+### 普通侧
+
+保持用户要求的修改前行为：core1 L1I/L1D **demand miss，以及demand命中预取行** 都进入普通ATD，计分并更新LRU。
+不限制该预取原本来自L2、L3还是DRAM。预取请求/填充本身不是demand采样点。
+用户曾要求忽略L1预取命中，后来明确纠正为“正常的ATD依旧保持之前的行为”；当前是恢复后的版本。
+不要重新改成miss-only。普通ATD在触碰前查询深度，以候选占用物理way后剩余的数据路数判断命中。
+
+### Metadata侧
+
+- S64/128/256/512/1024各有独立采样bank，分别4/8/16/32/64组，共124组。
+- 每组最多18个10bit hash tag；每tag携带6/12/18路三个存活位。
+- 同一S共享有序MRU槽位，但候选成员由自己的存活位判断；“物理前6项/12项”不是候选内容。
+- 预测命中：只给对应存活位为1的候选加权计分，tag连同原存活位移到MRU；不复活小容量已淘汰的成员。
+- 预测缺失：不插入、不更新、不加分。影子表可以独立于实际活动表判断命中，不要求实际PDIP命中才计分。
+- 训练：仅实际PDIP接受训练时调用；已有tag先排除，再逐候选清除自己的LRU存活位；删除全零项，MRU插入/更新并激活111。训练本身不加分。
+- 不同S互不共享历史；无需最近访问时间戳，也没有target payload。
+- 这是短tag LRU容量模型；真实metadata使用NRU。未模拟target正确性、预取时机和完整反事实执行。
+
+计分：`score = data_hits + weight × meta_hits`，每个完整窗口重置计数，保留影子内容。
+全局预热和切换排除期继续更新影子状态，但不计入窗口分数；窗口缺任一侧采样证据则保留当前配置。
+选择只比较允许六档；平分保留incumbent，其他高分平分按原arm ID升序。没有主动逐档探索。
+带宽仅记录实际流量，**当前ATD没有带宽扣分，也没有带宽加分**，不能把早期讨论当成已实现功能。
+算分无新增模拟周期；现有resize/drain/lazy claim成本仍由模拟器承担。
+
+### 已知建模限制与存储
+
+- seed1的base逻辑组仍为1/17/37/63，对应普通侧物理采样全在上半区512..1023；本次未改变采样。
+- 10bit tag可能别名；命中不代表返回target正确或实际有用。评分不是IPC oracle。
+- Packed估算：metadata2232槽，每槽14bit（含valid/tag10/存活位3），共3906B；普通侧2048B，总数组5954B。
+- 全15档score-only计数60B；host审计拆分data/meta计数120B，查询/语义诊断另计；C++容器实际占用不等于packed估算。
+- 六档限制未改变上述数组/计数存储；新增候选列表用于限制决策，并记录到config和SQLite metadata。
+
+## 6. 已完成验证与关键代码
+
+验证根目录（lazy工作树内）：
 
 ```text
-<root>/<workload>/fixed-S256W12/<workload>/simpoint-0/
-<root>/<workload>/fixed-L1-only/<workload>/simpoint-0/
-<root>/<workload>/base-fdip/<workload>/simpoint-0/
-<root>/<workload>/base-pdip/<workload>/simpoint-0/
+results/prefetch_reproduction/05_smoke_setup/h2dv-atd-six-candidates-hit124-validated-20261121-155700
 ```
 
-`simpoint-0`仅为复用现有配置脚本的目录格式。`.functional-inputs/simpoints`的`0 0`/权重1是适配索引，不是SimPoint聚类结果；不能称为28个代表性SimPoint或全部程序执行。
-`.functional-inputs/checkpoints/<workload>/cpt.SimPoint0`复制m5.cpt与磁盘COW，pmem链接原快照；遵循现有common.prepare_paper_inputs模式，不修改用户原checkpoint。
-`inputs.json`保存路径、大小和mtime_ns，没有外部输入内容的完整哈希冻结。不要宣称所有输入内容均已哈希验证。
+- `scons build/X86/gem5.fast -j16`成功；构建日志`/tmp/h2dv-six-candidates-build-20261121.log`。
+- standalone测试：30万混合事件对照15个独立短tag LRU；包含存活位回归和普通流行为。
+- 六档选择测试：排除的arm即使最高分也不能赢；无证据保持、平分保持、非法候选拒绝均通过。
+- runner测试23项通过；Python编译及git diff --check通过。
+- benchbase-noop，100K预热/3M测量，权重1/2/4三项全部通过；每项6窗口、2次切换，最终arm5；不把短测IPC当正式性能。
+- 完成于`2026-11-21T15:59:16.180720+08:00`，失败0、重试0、无残留。
+- config、SQLite完整性/外键、六档逐窗口选择回放、所有15档评分闭合、ROI scored/excluded/tail闭合通过。
+- 三项普通流统计均包含非零L1miss及L1prefetch-hit；训练/分配/预测缺失计数均非零。
+- `validation.json`保存SHA256、验证提交和检查范围；`source-changes.patch`保存构建时相对父提交的改动。
+- dry-run在同级`h2dv-atd-six-candidates-hit124-dryrun-20261121-155700`：确认33任务、全局32、六档参数、PTWoff、S512W6。
+- 新validator已对上一轮15档noop回放通过，保留历史兼容。
 
-## 2. 新runner支持与已验证边界
+关键文件相对lazy工作树：
 
-提交`1b76345d58`，只修改以下两个文件，没有改gem5统计或C++，不需要重编译binary：
+| 文件 | 职责 |
+|---|---|
+| `src/mem/cache/prefetch/h2dv_atd.hh` | 独立S bank、存活位、普通侧计分、候选限制与选择 |
+| `src/mem/cache/prefetch/h2dv_atd.test.cc` | 独立LRU oracle与候选限制测试 |
+| `src/mem/cache/prefetch/h2dv_bandit.cc`、`H2dvBandit.py` | 接入候选参数，逐窗口选配，输出atd_allowed_arms |
+| `src/mem/cache/base.cc` | L1 demand miss/prefetched-line demand-hit入口 |
+| `src/mem/cache/prefetch/pdip.cc`、`pdip_stats.cc` | 预测与实际接受训练的metadata入口 |
+| `gem5-configs/util/arguments.py`、`svr-simpoint-run-x86.py` | `--h2dv-atd-arms`参数，旧binary显式拒绝不支持的限制 |
+| `util/prefetch_reproduction/plots/03_diagnostics/run_h2dv_ducb.py` | `--atd-candidates`标签转原arm ID，一个全局线程池 |
+| `util/prefetch_reproduction/plots/05_smoke_setup/validate_h2dv_atd.py` | 15档审计、六档选择回放、事件和ROI闭合 |
+| `util/prefetch_reproduction/plots/03_diagnostics/analyze_h2dv_atd.py` | 逐点IPC、历史固定查询、占用、分数边际及图 |
 
-- `util/prefetch_reproduction/plots/03_diagnostics/run_h2dv_ducb.py`：新增`--functional-checkpoint-root`，枚举全部原生Java workload；新增`--include-base-fdip`，从新测Base PDIP命令派生FDIP-only。复用原固定矩阵与全局线程池。
-- `util/prefetch_reproduction/plots/05_smoke_setup/test_h2dv_runner.py`：新增functional输入适配及33臂配置检查。
+SQLite schema9、atd_stream_version4；主要表windows/atd_scores/atd_events/summary/metadata。
+六档仍输出15条atd_scores/窗口；atd_allowed_arms和实际config是可选范围证据，不能用分数行数推断动作数。
+summary.best_arm是期末选择，不是全程最优；窗口最后next_arm可能尚未运行一个完整窗口。
 
-验证：Python编译、18项runner测试通过；完整dry-run确认28 workload、每项33臂、924唯一任务、PTW/DB均关闭。
+## 7. 上一轮15档结果：已结束但整矩阵未通过
 
-- dry-run：`05_smoke_setup/h2dv-functional28-plan-20261118`，不stage checkpoint，不启动正式gem5。
-- 短恢复：`05_smoke_setup/h2dv-functional-restore-20261118`，benchbase-noop、10K预热/10K测量、并行2；五种sets的W4、L1-only、Base PDIP、Base FDIP共8/8完成，完成时间2026-11-18 13:08:23 +08:00，失败0，无残留。
-- 实际config证明固定/Base PDIP核间prefetcher个数为1/2/1、FDIP为1/1/1，固定容量正确、PTW/DB关闭、没有控制器、两段统计各10K。
-- 短恢复只验证代表workload的恢复与配置，不证明其余27个workload全部能完成100M，也不是924项性能验收。
+```text
+/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-atd-masks-v4-S512W6-hit124-100k-core1-10m100m-20261121-131217
+```
 
-测试命令：
+最终status时间`2026-11-21T15:35:06.064518+08:00`；30/33通过，smallbank的1/2/4全失败，重试0，无残留。
+30个完成点全部经过独立评分/决策回放、SQLite与ROI闭合校验。没有整体或剔除Kafka的GeoMean。
+分析在`analysis-final-20261121/`：per-workload.csv、occupancy.csv、score-margins.csv、identical-decisions.csv、configuration-differences.json、validation.json、online-vs-base.png/pdf。
+旧binary为`0008ce0075671507a54198dea9312165c5d7e4d366a72dbba3a3fae9d81d2f9a`，提交f168e75a4d。
+
+在线IPC相对归档Base的变化（全局预热已去除，ROI切换仍计入；跨binary描述性）：
+
+| Workload | hit1 | hit2 | hit4 | 期末配置，按1/2/4排列 |
+|---|---:|---:|---:|---|
+| noop | -1.137% | -0.988% | -0.988% | S256W18 / 同 / 同 |
+| sibench | +0.067% | +0.067% | +0.067% | S64W18 / 同 / 同 |
+| smallbank | 失败 | 失败 | 失败 | 不报告未完成IPC |
+| tatp | -1.306% | -1.306% | -1.306% | S256W18 / 同 / 同 |
+| tpcc2 | +0.272% | +0.315% | +0.315% | S512W18 / S512W12 / S512W12 |
+| twitter | -0.695% | -0.695% | -0.695% | S64W12 / 同 / 同 |
+| voter | -0.311% | -0.311% | -0.311% | S128W18 / 同 / 同 |
+| ycsb | -0.137% | -0.137% | -0.137% | S64W6 / 同 / 同 |
+| Kafka | -7.921% | -7.921% | -7.931% | S128W18 / 同 / 同 |
+| tomcat | -0.287% | -0.462% | -0.765% | S128W18 / S128W18 / S64W18 |
+| verilator | +0.061% | +0.046% | +0.046% | S128W18 / 同 / 同 |
+
+观察而非因果证明：改变权重未普遍改善。sibench/tatp/twitter/voter/ycsb三档选择序列相同。
+Kafka多数窗口停在S128W18，而历史固定该配置相对Base为-9.348%，S512W6为+1.502%；动机是缩减无竞争力候选，不是已经证明六档解决评分偏差。
+voter最终S128W18没有执行一个完整窗口，主要配置S64W12占79/99窗口；不能把期末配置固定收益解释成在线全程收益。
+
+smallbank失败证据：三档gem5退出码均0，但complete=false、没有end of SimPoint interval；104完整窗口后客户机kernel panic。
+`board.workload.dmesg`：CPU0/PID1/systemd，`bpf_prog_calc_tag+0x76/0x172`，页错误地址`ffffc9000024b000`。
+三个权重同位置失败；更早ATD v2也曾出现同函数/地址错误。尚未证明由ATD、lazy claim、checkpoint或其他机制引起，禁止直接归因。
+失败不是超时，也不能靠退出码0或非空stats验收。保留失败证据；不要删除这次有效完成点和原始结果。
+
+## 8. 分母与固定参考
+
+主树默认注册：
+
+```text
+/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-pdip.json
+/data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json
+```
+
+归档目录`01_baseline/h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150`，固定31配置×11=341点及11个Base均已验收。
+归档binary为`c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52`。
+Base PDIP为core1 FDIP+Base PDIP，其余核FDIP；PTWoff、10M/100M。固定网格W4/6/8/12/16/18加L1-only。
+当前在线binary不同，历史固定是eager、当前在线是lazy，预取组织亦有不同。分析器验证CPU、内存与输入argv并记录完整config差异，但**并非同binary受控比较**。
+“选中配置对应固定IPC”是历史CSV查询，不能称本轮新测固定重放，也不能用两者IPC差直接估算纯切换损失。
+Sibench S256W12异常仍保留在归档，不自行删除。默认注册不因本次运行而改变。
+
+## 9. 完成后的验收和分析命令
+
+待用户要求分析或现有任务结束后：确认33/33、failed0、各项exit-status、唯一完成标记、正确10M/100M统计块、config/PTW/core范围、SQLite、计数闭合、无残留。报告最终时间、失败/重试数。
+若有失败，只输出逐workload已完成点，不算部分GeoMean，也不按10个工作负载重定义整矩阵通过。
+
+使用lazy工作树的新版分析器，禁止误用主树旧版：
 
 ```bash
-python3 -m py_compile util/prefetch_reproduction/plots/03_diagnostics/run_h2dv_ducb.py &&
-python3 util/prefetch_reproduction/plots/05_smoke_setup/test_h2dv_runner.py
+python3 /data1/GB/gem5-h2dv-lazy/util/prefetch_reproduction/plots/03_diagnostics/analyze_h2dv_atd.py \
+  --experiment /data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-atd-six-candidates-S512W6-hit124-100k-core1-10m100m-20261121-160018 \
+  --base-registry /data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-pdip.json \
+  --fixed-registry /data1/GB/gem5/results/prefetch_reproduction/01_baseline/registry/latest-h2dv-fixed.json \
+  --out "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-atd-six-candidates-S512W6-hit124-100k-core1-10m100m-20261121-160018/analysis-$(date +%Y%m%d-%H%M%S)"
 ```
 
-## 3. 正式完成后的待办：分析器仍需适配
+仅在已经结束且有失败时加`--allow-incomplete`；此选项不计算聚合，生成validation.passed=false并列出每个已通过点。
+不要对仍在运行的目录调用该分析器，它要求无残留进程。分析器自动生成CSV与PNG/PDF，无需重复绘图脚本。
 
-**不要直接调用旧`report_h2dv_fixed_core1.py`接受本次数据。** 它写死11 workload/352项，还从历史归档FDIP取分母。当前runner已经支持新矩阵，但没有完成924项专用验收/分析器。
+分析六档与上一轮15档时：逐workload对齐同权重，分别报告在线IPC、变化、最终选择、主要驻留配置、窗口/切换数、历史固定查询；选中的固定配置和历史最优/次优区别说明。
+SQLite全部窗口可用于输出逐窗口arm/next_arm；尾部partial单独处理，不能把next_arm当作已完成窗口。
+若要证明IPC因果或同binary固定收益，需要另行设计并由用户启动匹配固定重放，不能从ATD分数推导。
 
-后续授权分析时，在现有分析工具上适配：
+## 10. 接手约束
 
-1. 从manifest解析28 workload、33 arms及924项；先确认924/924、失败0、退出码、每项唯一`end of SimPoint interval`、正确10M/100M stats及无残留进程。
-2. 每项核对实际config、共同binary、相同输入路径/readfile内容、CPU/非预取参数、PTW/DB关闭；Base FDIP必须所有核无PDIP，Base PDIP与固定点仅core1有PDIP。
-3. 使用同batch新测Base FDIP/Base PDIP，逐workload计算31配置的IPC归一化与GeoMean；不读取旧11点baseline作新28点分母。
-4. Base FDIP没有PDIP FEC计数器实例，旧`read_metrics()`假定core1存在第二个prefetcher，不能直接用于FDIP。需要从实际配置读取IPC/L2/流量；FEC若无合法计数器应标不可得，不能伪造0或偷换统计来源。
-5. 检查metadata reads/hits/misses、bytes及DRAM burst计数闭合；单独检查L1-only backing为0，不把静态gauge当事件求和。
-6. 输出每配置/每workload绝对IPC、相对两项baseline speedup、FEC/L2 MPKI（有合法来源时）、core1 L2–L3 payload带宽、系统DRAM读写burst带宽；逐workload选优和统一单几何选优分开。
-7. 生成CSV、PNG/PDF热图与GeoMean；更新唯一`EXPERIMENT_RESULTS.md`。只有全矩阵验收通过后才考虑归档/注册，用户尚未要求将此functional矩阵设为默认baseline。
-
-若有失败，不手工改status冒充完成。runner没有resume选项，不在原目录整批重跑；先诊断，再给用户新的限定重试命令。正式实验须用户启动。
-
-## 4. 现行默认固定参考：旧11个SimPoint版本继续有效
-
-当前functional结果未验收，不替换以下参考：
-
-- 固定配置：`01_baseline/latest-h2dv-fixed/`，注册`01_baseline/registry/latest-h2dv-fixed.json`。
-- 固定版本：`h2dv-fixed31-pdip-core1only-ptwoff-10m100m-20261117-052150`。
-- Base PDIP：`01_baseline/latest-pdip/`，注册`01_baseline/registry/latest-pdip.json`；版本`pdip-base-event-delta34-core1only-ptwoff-10m100m-20261117-052150`。
-- 原11 workload中341固定点和11 Base PDIP已352/352验收，同binary为`c976f7c4…`；core1-only、PTW/DB off、10M/100M。
-- Sibench S256W12大幅下降原因未明，保留原点和异常标注，不能为了曲线漂亮删点。
-- 历史纯FDIP在`01_baseline/latest-fdip-pdip/baseline-fdip.csv`，与该11点固定参考不是同binary，比较只能描述性；新functional实验会补齐同batch FDIP。
-- 配置名SxWy表示H2DV backing几何，不是本地表；容量仅指L2 backing预留，本地表另计。
-
-11点固定IPC逐workload最优（31配置中选）：
-
-| Workload | 最优固定配置 | 相对Base PDIP |
-|---|---|---:|
-| Noop | S1024W4 | +5.638% |
-| Sibench | S512W6 | +1.304% |
-| Smallbank | S512W6 | +2.212% |
-| TATP | S512W6 | +1.486% |
-| TPCC2 | S1024W6 | +3.398% |
-| Twitter | S1024W12 | -0.247% |
-| Voter | S128W18 | -0.180% |
-| YCSB | S128W4 | +0.218% |
-| Kafka | S512W8 | +1.905% |
-| Tomcat | S128W6 | -0.170% |
-| Verilator | S512W8 | +0.522% |
-| GeoMean | 逐workload选优 | +1.448% |
-
-原15动作W6/W12/W18逐workload最优GeoMean +1.379%；31配置中统一单几何最高为S1024W6，+0.809%；S256W8为+0.612%。这些均指归档固定运行，不能当作在线MAB收益。
-
-容量与性能图：`03_diagnostics/h2dv-workload-capacity-20261117-v2/`，含`best-capacity-and-speedup.png/pdf`、`per-workload-capacity-sensitivity.png/pdf`、341点和最优11点CSV、validation.json；脚本`plots/03_diagnostics/plot_h2dv_workload_capacity.py`，提交`6672a7bc83`。最优容量5.375–128KiB，只表示实测最优；不能证明最低容量需求或微小差距的统计显著性。
-
-## 5. 近期在线MAB结果与解释边界
-
-### 5.1 连续分层I5/I7：22/22验收
-
-目录：`06_running/h2dv-continuous-I5I7-15arm-core1-10m100m-20261116-225351`。
-分析：`analysis-online-20261117/`，含per-workload.csv、geomean.csv、round-winners.csv、configuration-occupancy.csv、validation.json、图。
-I5于2026-11-17 01:43:13、I7于04:33:17完成，失败0、重试0；2026-11-18重新校验22点stats/config哈希及独立轨迹重放，无残留。
-
-- 动作为5 sets和W6/W12/W18，共15个；不因默认固定网格31点而自动扩在线动作空间。
-- I5 gamma0.990/exploration0.010；I7 gamma0.995/exploration0.005；step50000、切换warmup1000 L2 demand accesses。
-- 每轮校准3、sets15、ways9窗口，然后立即重新校准/搜索；没有稳定利用阶段，ways与下轮搜索会清空学习状态。
-- 在线参考为当轮S256W12校准计数池化得到的IPC及两路带宽，不是离线Base PDIP；超105%任一路带宽触发一次0.05扣分。
-- 相对归档Base PDIP在线IPC GeoMean：I5 **-2.256%**、I7 **-2.275%**；I5总3037窗口/106轮/1623次切换，I7为3078窗口/107轮/1584次切换。
-- 在线binary `0be94e5c…`与归档Base PDIP不同，仅描述性对照，没有同binary固定对照。
-- 连续分层没有最终锁定配置；只能报最后完整轮胜者/驻留占比，不能报“最终固定性能”。
-
-### 5.2 稳定50/100后软重置：仅I5两组存在
-
-目录：`06_running/h2dv-softreset-I5I7-50-100-core1-10m100m-20261117-135253`。
-分析：`analysis-20261118/`，含per-workload.csv、matched-100-vs-50.csv、local-refinement-windows.csv、stage-metrics.csv、validation.json、comparison及configuration-traces图。
-脚本`plots/03_diagnostics/analyze_h2dv_softreset.py`，提交`2b99ccf9b9`。
-
-I5-stable50 runner11/11，16:39完成；I5-stable100 runner状态9/11，但11/11原始点独立通过结束标记、ROI计数闭合、SQLite与状态机重放，最后产物更新2026-11-17 19:25。Smallbank/Verilator缺exit-status，不改写原记录；20个已有退出码均0，无相关残留。I7-stable50/100目录不存在，不能称44点已完成，也不能凭猜测解释未进入I7的原因。
-
-| 指标 | I5-stable50 | I5-stable100 |
-|---|---:|---:|
-| 在线IPC相对归档Base PDIP GeoMean（跨binary描述性） | -0.995% | -0.838% |
-| 期末incumbent查询归档固定结果的GeoMean | -0.252% | +0.112% |
-| 累计切换 | 323 | 231 |
-
-两组同binary `d7c2ce7b…`，100相对50在线IPC GeoMean **+0.158%**。期末配置查询不是同binary重新固定测量，不等于全程配置，也不能用在线减期末固定结果估算纯切换开销。
-
-| Workload | 50期末incumbent | 100期末incumbent |
-|---|---|---|
-| Noop | S128W12 | S128W12 |
-| Sibench | S64W12 | S128W12 |
-| Smallbank | S128W6 | S128W12 |
-| TATP | S64W12 | S256W6 |
-| TPCC2 | S512W18 | S512W18 |
-| Twitter | S64W6 | S64W12 |
-| Voter | S128W12 | S128W12 |
-| YCSB | S128W6 | S64W12 |
-| Kafka | S256W12 | S512W12 |
-| Tomcat | S256W12 | S256W12 |
-| Verilator | S256W18 | S128W12 |
-
-Twitter-50/Kafka-100在ROI结束时处于局部复测，incumbent不一定是最后实际活动arm；Kafka-100活动arm是S1024W12。
-
-当前机制：初始3/15/9分层后保持胜者50/100个有效epoch；稳定阶段保留并更新DUCB历史；局部复测当前配置、相邻sets、相邻ways，最多5个候选，每个一个新epoch，用这次fresh reward选优，平分保留incumbent。不是每次全局重训；局部fresh reward数组是已披露的最多5槽实现。
-
-观察：稳定阶段降低切换，但单窗口局部比较仍受阶段波动影响。Noop初始S64W12后长时间停留；Smallbank-50首次复测S128W6约0.5640、S512W6约0.5227，容易选错。Tomcat校准IPC0.472646，ways9窗口中7个reward饱和+1，局部5点中4点饱和；Kafka也有饱和。不能据聚合数据证明单一因果、不能用稳定阶段不同指令区间IPC直接推导性能收益。
-
-### 5.3 原始15动作legacy I5/I7
-
-历史目录`06_running/h2dv-legacy-I5I7-15arm-core1-10m100m-20261117-123949`。已讨论I5在线相对Base PDIP GeoMean约-0.563%、期末配置归档固定查询约+0.546%。与分层/软重置区分，不把同名I5当成同一运行。
-历史I7有启动失败记录；需按具体目录和exit/log核实，不自动重跑。
-
-## 6. 后续接手约束
-
-- 阅读根`AGENTS.md`和gem5-experiment-results技能；数学表达先读math-unicode技能。
-- 工作树有大量不相关修改和未跟踪结果。修改前检查branch/HEAD/status，不reset/clean、不批量add，不覆盖原实验。
-- 正式实验由用户启动；代理可做只读监控、构建、单元测试、短smoke、离线分析。
-- 运行中冻结的binary和源配置脚本不得修改来“修复”已运行数据；统计错误需按AGENTS停止旧进程组、标无效、修复/重编译、重做smoke、新目录正式重跑。
-- 成绩必须区分在线整段IPC、期末选择、归档固定查询、固定重放、每workload离线选优。所有GeoMean注明范围和分母；原始事件计数求和，不对它们取GeoMean。
-- 当前924项的同batch新FDIP/PDIP有望消除此前跨binary归一化问题，但仍需完整验收，不预先宣布已解决。
-- 默认baseline注册不变；除非用户要求，完成functional实验不自动覆盖latest指针。
-- 只维护这一份最新H2DV交接；其他主题交接、历史实验数据和复现记录保留。
+正式实验由用户启动；代理可以只读监控、构建、单元测试、短测和离线分析。不得擅自扩大候选、改变采样seed/流、加入带宽扣分或修复无关smallbank问题。
+现有进程仍使用lazy工作树的配置脚本，不要改其语义影响排队任务。若发现本轮统计错误，须停止旧任务、标无效、修复重建、短测并使用新目录，不能混合修复前后的产物。
+用户提供的新AGENTS规则优先于lazy工作树陈旧条款：给命令不需要额外EXPERIMENT.md、preflight或强制wrapper；不主动维护EXPERIMENT_RESULTS.md。
+任何实现变化先检查branch/HEAD/status，保留无关工作，验证后只提交相关路径。
+交接正文更新采用替换，不追加历史轮次；原始结果、验证记录和其他主题资料遵守各自保留规则。
