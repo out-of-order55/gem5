@@ -35,9 +35,12 @@ def validate(run, warmup, measurement):
         else:
             assert allowed == list(range(15))
         version = int(meta.get('atd_stream_version', 1))
-        causal = version == 5
+        causal = version in (5, 6)
         v3 = version == 3
         assert causal == bool(cfg.get('atd_fec_cycles', 0))
+        if version >= 6:
+            assert int(meta['atd_fec_probability']) == cfg['atd_fec_probability']
+            assert 0 <= cfg['atd_fec_probability'] <= 100
         if causal:
             for k in ('atd_fec_cycles', 'atd_fec_weight', 'atd_feedback_slots'):
                 assert int(meta[k]) == cfg[k]
@@ -46,7 +49,7 @@ def validate(run, warmup, measurement):
             assert 1 <= cfg['atd_feedback_slots'] <= 256
             feedback = [dict(r) for r in conn.execute('select * from atd_feedback order by window')]
             credits = [dict(r) for r in conn.execute('select * from atd_credits order by window,arm')]
-        assert meta['schema_version'] == ('10' if causal else '9' if version == 4 else '8' if v3 else '7' if v2 else '6') and int(meta['atd_weight']) == weight
+        assert meta['schema_version'] == ('11' if version >= 6 else '10' if causal else '9' if version == 4 else '8' if v3 else '7' if v2 else '6') and int(meta['atd_weight']) == weight
         ignored_field = 'l1_prefetch_hits_ignored' if v3 else 'l1_prefetch_hits'
         bases = [int(x) for x in meta['atd_sample_bases'].split(',')]
         assert len(set(bases)) == 4 and all(i*16 <= b < (i+1)*16 for i,b in enumerate(bases))
@@ -83,7 +86,13 @@ def validate(run, warmup, measurement):
             assert fr['real_hit'] + fr['real_miss'] <= fr['tracked']
             assert fr['useful'] <= min(fr['real_hit'], fr['sent'])
             assert fr['real_miss'] == fr['armed'] + fr['busy']
-            assert fr['armed'] == fr['fec'] + fr['expired'] + fr['boundary']
+            if version >= 6:
+                assert fr['fec_observed'] == fr['fec'] + fr['fec_rejected']
+                assert fr['armed'] == fr['fec_observed'] + fr['expired'] + fr['boundary']
+                if cfg['atd_fec_probability'] == 0: assert fr['fec'] == 0
+                if cfg['atd_fec_probability'] == 100: assert fr['fec_rejected'] == 0
+            else:
+                assert fr['armed'] == fr['fec'] + fr['expired'] + fr['boundary']
             raw = [r['raw_hits'] for r in extra]
             fec = [r['fec_hits'] for r in extra]
         else:

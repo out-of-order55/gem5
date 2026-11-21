@@ -63,9 +63,9 @@ H2dvBandit::H2dvBandit(const Params &p)
                  "ATD uses the 15 geometry arms without DUCB policy modes");
         fatal_if(p.atd_fec_cycles && (!p.atd_feedback_slots ||
                  p.atd_feedback_slots > 256 || p.atd_fec_cycles > 65535 ||
-                 p.atd_fec_weight > 255), "Invalid ATD feedback configuration");
+                 p.atd_fec_weight > 255 || p.atd_fec_probability > 100), "Invalid ATD feedback configuration");
         atd = std::make_unique<H2dvAtd>(p.atd_weight, p.atd_seed, p.atd_arms,
-            p.atd_fec_cycles, p.atd_fec_weight, p.atd_feedback_slots);
+            p.atd_fec_cycles, p.atd_fec_weight, p.atd_feedback_slots, p.atd_fec_probability);
     }
     fatal_if(p.initial_order != "ascending" && p.initial_order != "max-snake" &&
              p.initial_order != "four-tier-max" && p.initial_order != "four-tier-performance",
@@ -233,8 +233,9 @@ H2dvBandit::start()
     const auto &p = static_cast<const Params &>(params());
     if (atd) {
         trace->enableAtd(atd->causal());
-        trace->metadata("atd_stream_version", atd->causal() ? "5" : "4");
+        trace->metadata("atd_stream_version", atd->causal() ? "6" : "4");
         if (atd->causal()) {
+            trace->metadata("atd_fec_probability", std::to_string(atd->fecProbability));
             trace->metadata("atd_fec_cycles", std::to_string(atd->fecCycles));
             trace->metadata("atd_fec_weight", std::to_string(atd->fecWeight));
             trace->metadata("atd_feedback_slots", std::to_string(atd->feedbackSlots.size()));

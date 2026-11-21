@@ -179,5 +179,43 @@ int main()
     assert(deferred.score(13) == 0);
     assert(deferred.feedbackEvents[H2dvAtd::Stale] == 1);
 
+    // Exactly one sample is shared by all candidates, and rejection closes
+    // the pending window. Independent from training and stable across resets.
+    for (unsigned probability : {0, 25, 100}) {
+        H2dvAtd sampled(4, 1, {9, 13}, 100, 1, 1, probability);
+        H2dvAtd replay = sampled;
+        constexpr uint16_t both = (1u << 9) | (1u << 13);
+        for (unsigned i = 0; i < 40000; ++i) {
+            for (auto *model : {&sampled, &replay}) {
+                auto feedback = model->track(both);
+                assert(feedback);
+                model->resolve(feedback, false, 0, i * 1024, 1);
+                model->fecStall(1, i * 1024 + 1);
+                assert(model->pendingMask == both); // wrong thread never samples
+                model->fecStall(0, i * 1024 + 1);
+                assert(model->pendingMask == 0); // also when sample rejected
+                model->fecStall(0, i * 1024 + 2); // no redraw or double credit
+            }
+            assert(sampled.fecHits == replay.fecHits);
+            assert(sampled.fecHits[9] == sampled.fecHits[13]);
+        }
+        const auto accepted = sampled.feedbackEvents[H2dvAtd::Fec];
+        const auto rejected = sampled.feedbackEvents[H2dvAtd::FecRejected];
+        assert(sampled.feedbackEvents[H2dvAtd::FecObserved] == 40000);
+        assert(accepted + rejected == 40000);
+        if (probability == 0) assert(accepted == 0);
+        if (probability == 100) assert(rejected == 0);
+        if (probability == 25) assert(9400 < accepted && accepted < 10600);
+        auto useful = sampled.track(both);
+        sampled.resolve(useful, true, 0, 50000000, 1);
+        sampled.sent(useful);
+        sampled.useful(useful);
+        assert(sampled.metaHits[9] == 1 && sampled.metaHits[13] == 1);
+        const auto random = sampled.fecRandom;
+        sampled.resetCounts();
+        assert(sampled.fecRandom == random);
+        assert(sampled.feedbackEvents[H2dvAtd::FecObserved] == 0);
+    }
+
     std::cout << "PASS: 300000 events vs15 independent short-tag LRUs; survival-mask regression, all data depths, restored L1-hit scoring/touches, weights, reset and ties\n";
 }

@@ -368,6 +368,8 @@ parser.add_argument("--h2dv-atd-weight", type=int, choices=[1, 2, 4, 8], default
 parser.add_argument("--h2dv-atd-seed", type=int, default=1)
 parser.add_argument("--h2dv-atd-fec-cycles", type=int, default=0,
                     help="Use deferred ATD scoring with this confirmed-miss FEC window; 0 uses raw hits.")
+parser.add_argument("--h2dv-atd-fec-probability", type=int, default=100,
+                    help="Percent of eligible FEC window events credited; one draw per mask, default100.")
 parser.add_argument("--h2dv-atd-fec-weight", type=int, default=1)
 parser.add_argument("--h2dv-atd-feedback-slots", type=int, default=32)
 parser.add_argument("--h2dv-atd-arms", type=int, nargs='+', choices=range(15),

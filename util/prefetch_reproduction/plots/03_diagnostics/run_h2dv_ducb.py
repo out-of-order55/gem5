@@ -281,6 +281,7 @@ def prepare(a, candidate, root, name, shared_binary, common):
         labels = [f'S{s}W{w}' for s in (64,128,256,512,1024) for w in (6,12,18)]
         allowed = sorted(labels.index(c) for c in (getattr(a, 'atd_candidates', None) or labels))
         fec_cycles = getattr(a, 'atd_fec_cycles', 0)
+        fec_probability = getattr(a, 'atd_fec_probability', 100)
         fec_weight = getattr(a, 'atd_fec_weight', 1)
         feedback_slots = getattr(a, 'atd_feedback_slots', 32)
         for weight in a.atd_weights:
@@ -292,7 +293,8 @@ def prepare(a, candidate, root, name, shared_binary, common):
             if fec_cycles:
                 cmd += ['--h2dv-atd-fec-cycles', str(fec_cycles),
                         '--h2dv-atd-fec-weight', str(fec_weight),
-                        '--h2dv-atd-feedback-slots', str(feedback_slots)]
+                        '--h2dv-atd-feedback-slots', str(feedback_slots),
+                        '--h2dv-atd-fec-probability', str(fec_probability)]
             if getattr(a, 'atd_candidates', None):
                 cmd += ['--h2dv-atd-arms', *map(str, allowed)]
             for flag, value in (('--pdip-e2dv-sets', 512), ('--pdip-e2dv-ways', 6),
@@ -316,9 +318,10 @@ def prepare(a, candidate, root, name, shared_binary, common):
             atd_model='per-S shared tags with independent 6/12/18 survival masks; short-tag LRU; no payload/NRU/timing oracle',
             score=('ordinary hits + weight * useful issued lookup credits + FEC weight * FEC window credits'
                    if fec_cycles else 'ordinary predicted hits + weight * metadata predicted query hits'),
-            atd_stream_version=5 if fec_cycles else 4,
+            atd_stream_version=6 if fec_cycles else 4,
             metadata_stream='accepted training allocates; shadow prediction hits touch; shadow misses do not insert',
             **(dict(atd_fec_cycles=fec_cycles, atd_fec_weight=fec_weight,
+                    atd_fec_probability=fec_probability,
                     atd_feedback_slots=feedback_slots,
                     feedback_model='bounded lookup tokens; one tracked confirmed miss; same scored window only')
                if fec_cycles else {}),
@@ -651,6 +654,8 @@ def main():
     p.add_argument('--atd-seed', type=int, default=1)
     p.add_argument('--atd-fec-cycles', type=int, default=0,
                    help='Enable deferred ATD scoring; confirmed-miss FEC window in core cycles')
+    p.add_argument('--atd-fec-probability', type=int, default=100,
+                   help='Percent of eligible FEC window events credited; shared draw across candidates')
     p.add_argument('--atd-fec-weight', type=int, default=1,
                    help='Points per qualifying FEC; 0 selects useful-feedback scoring alone')
     p.add_argument('--atd-feedback-slots', type=int, default=32,
@@ -728,7 +733,7 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
-    if (not 0 <= a.atd_fec_cycles <= 65535 or not 0 <= a.atd_fec_weight <= 255 or
+    if (not 0 <= a.atd_fec_probability <= 100 or not 0 <= a.atd_fec_cycles <= 65535 or not 0 <= a.atd_fec_weight <= 255 or
             not 1 <= a.atd_feedback_slots <= 256 or
             (a.atd_fec_cycles and not a.atd_weights)):
         p.error('Invalid deferred ATD settings; nonzero --atd-fec-cycles requires --atd-weights')

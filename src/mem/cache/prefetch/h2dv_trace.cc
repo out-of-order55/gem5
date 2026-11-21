@@ -113,7 +113,7 @@ H2dvTrace::enableAtd(bool causal)
             columns + "); CREATE TABLE atd_credits(window INTEGER,arm INTEGER,"
             "raw_hits INTEGER,fec_hits INTEGER,PRIMARY KEY(window,arm),"
             "FOREIGN KEY(window,arm) REFERENCES atd_scores(window,arm));"
-            "UPDATE metadata SET value='10' WHERE key='schema_version';";
+            "UPDATE metadata SET value='11' WHERE key='schema_version';";
         sql(schema.c_str());
         const auto query = "INSERT INTO atd_feedback VALUES(" + parameters + ")";
         check(sqlite3_prepare_v2(db, query.c_str(), -1, &atdFeedbackInsert, nullptr));

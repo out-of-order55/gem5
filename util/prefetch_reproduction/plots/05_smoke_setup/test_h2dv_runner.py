@@ -37,6 +37,24 @@ class SchedulerTest(unittest.TestCase):
                 cmd = row['argv']; i = cmd.index('--h2dv-atd-arms')
                 self.assertEqual(cmd[i+1:i+7],['2','3','5','9','12','13'])
 
+    def test_fec_sampling_reaches_every_weight_and_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); binary = root/'gem5.fast'; binary.touch()
+            args = SimpleNamespace(reference_commands=root/'reference.json',
+                lazy_claim=True, online_only=True, pdip_measurement_core_only=True,
+                atd_weights=[1,2,4], atd_seed=1, atd_fec_cycles=100,
+                atd_fec_weight=1, atd_feedback_slots=32, atd_fec_probability=25,
+                warmup_insts=10000000, measurement_insts=100000000,
+                step_accesses=100000, switch_warmup_accesses=3000, jobs=32, timeout=12000)
+            ctx = runner.prepare(args, dict(run='/old/test/simpoint-0',
+                argv=['gem5','--outdir=old','config.py','--disable-ptw-cache']),
+                root, 'test', binary, {})
+            self.assertEqual(ctx['manifest']['atd_fec_probability'],25)
+            self.assertEqual(ctx['manifest']['atd_stream_version'],6)
+            for row in ctx['commands']:
+                argv = row['argv']
+                self.assertEqual(argv[argv.index('--h2dv-atd-fec-probability')+1], '25')
+
     def test_shared_atd_suite_uses_one_scheduler_and_no_reference_runs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); binary = root/'binary/gem5.fast'

@@ -85,15 +85,18 @@ class H2dvAtd
     Counts dataHits{}, metaHits{}, rawMetaHits{}, fecHits{};
     enum FeedbackEvent {
         ShadowHit, Tracked, SlotFull, RealHit, RealMiss, Sent, Useful,
-        Armed, Busy, Expired, Fec, Boundary, Stale, FeedbackEvents
+        Armed, Busy, Expired, Fec, Boundary, Stale, FecObserved, FecRejected, FeedbackEvents
     };
     static constexpr std::array<const char *, FeedbackEvents> FeedbackNames{
         "shadow_hit", "tracked", "slot_full", "real_hit", "real_miss",
         "sent", "useful", "armed", "busy", "expired", "fec", "boundary",
-        "stale"
+        "stale", "fec_observed", "fec_rejected"
     };
     std::array<uint32_t, FeedbackEvents> feedbackEvents{};
-    const unsigned fecCycles, fecWeight;
+    const unsigned fecCycles, fecWeight, fecProbability;
+    // Independent xorshift32 stream: never consume PDIP training randomness.
+    // Keep state across scored windows and draw once per qualified FEC.
+    uint32_t fecRandom;
     uint64_t feedbackEpoch = 0;
     std::vector<std::weak_ptr<H2dvAtdFeedback>> feedbackSlots;
     uint16_t candidateMask = 0, pendingMask = 0;
@@ -112,11 +115,16 @@ class H2dvAtd
 
     explicit H2dvAtd(unsigned w, uint32_t seed = 1,
                      std::vector<unsigned> allowed = {}, unsigned fec_cycles = 0,
-                     unsigned fec_weight = 1, unsigned slots = 32)
+                     unsigned fec_weight = 1, unsigned slots = 32,
+                     unsigned fec_probability = 100)
       : fecCycles(fec_cycles), fecWeight(fec_weight),
+        fecProbability(fec_probability), fecRandom(seed ^ 0x9e3779b9u),
         feedbackSlots(fec_cycles ? slots : 0), weight(w),
         candidates(std::move(allowed))
     {
+        if (fecProbability > 100)
+            throw std::invalid_argument("ATD FEC probability must be 0..100 percent");
+        if (!fecRandom) fecRandom = 1;
         if ((w != 1 && w != 2 && w != 4 && w != 8) || !seed)
             throw std::invalid_argument("ATD needs weight 1/2/4/8 and nonzero seed");
         if (candidates.empty())
@@ -243,14 +251,34 @@ class H2dvAtd
         award(metaHits, token->mask);
         increment(feedbackEvents[Useful]);
     }
+    bool sampleFec()
+    {
+        if (fecProbability == 100) return true;
+        if (fecProbability == 0) return false;
+        // xorshift32 has a nonzero state space. Reject its final 95
+        // values so residues1..100 are equally represented.
+        constexpr uint32_t limit = UINT32_MAX - UINT32_MAX % 100;
+        do {
+            fecRandom ^= fecRandom << 13;
+            fecRandom ^= fecRandom >> 17;
+            fecRandom ^= fecRandom << 5;
+        } while (fecRandom > limit);
+        return fecRandom % 100 < fecProbability;
+    }
     void fecStall(unsigned thread, uint64_t now)
     {
         expire(now);
         if (!pendingMask || thread != pendingThread || now <= pendingStart)
             return;
-        award(fecHits, pendingMask);
+        increment(feedbackEvents[FecObserved]);
+        if (sampleFec()) {
+            award(fecHits, pendingMask);
+            increment(feedbackEvents[Fec]);
+        } else {
+            increment(feedbackEvents[FecRejected]);
+        }
+        // A rejected sample also consumes the whole observation window.
         pendingMask = 0;
-        increment(feedbackEvents[Fec]);
     }
     uint32_t score(unsigned arm) const
     {

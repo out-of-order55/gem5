@@ -12,6 +12,7 @@ class H2dvBandit(SimObject):
     atd_seed = Param.Unsigned(1, "Fixed nested ATD sampling seed")
     atd_arms = VectorParam.Unsigned([], "Selectable ATD arm IDs; empty means all15, must include S512W6")
     atd_fec_cycles = Param.Unsigned(0, "Confirmed-miss FEC window; zero selects raw ATD scoring")
+    atd_fec_probability = Param.Unsigned(100, "Percent of qualified FEC events credited; one draw per mask")
     atd_fec_weight = Param.Unsigned(1, "Score per FEC window redemption")
     atd_feedback_slots = Param.Unsigned(32, "Maximum live ATD lookup tokens per scored window")
     atd_l1s = VectorParam.BaseCache([], "Core1 L1 instruction/data caches for demand ATD")

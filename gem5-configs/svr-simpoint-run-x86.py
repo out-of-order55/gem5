@@ -32,7 +32,8 @@ requires(isa_required=ISA.X86)
 
 hierarchical_h2dv = args.h2dv_ducb_selection_mode == 'hierarchical'
 online_h2dv = bool(args.h2dv_ducb_reference) or hierarchical_h2dv or bool(args.h2dv_atd_weight)
-if (not 0 <= args.h2dv_atd_fec_cycles <= 65535 or
+if (not 0 <= args.h2dv_atd_fec_probability <= 100 or
+        not 0 <= args.h2dv_atd_fec_cycles <= 65535 or
         not 0 <= args.h2dv_atd_fec_weight <= 255 or
         not 1 <= args.h2dv_atd_feedback_slots <= 256 or
         (args.h2dv_atd_fec_cycles and not args.h2dv_atd_weight)):
@@ -304,6 +305,10 @@ def attach_h2dv_bandit(board):
             if args.h2dv_atd_fec_cycles:
                 if 'atd_fec_cycles' not in H2dvBandit._params:
                     raise ValueError('Rebuild binary for deferred ATD scoring')
+                if 'atd_fec_probability' in H2dvBandit._params:
+                    policy_options['atd_fec_probability'] = args.h2dv_atd_fec_probability
+                elif args.h2dv_atd_fec_probability != 100:
+                    raise ValueError('Rebuild binary for probabilistic ATD FEC scoring')
                 policy_options.update(atd_fec_cycles=args.h2dv_atd_fec_cycles,
                     atd_fec_weight=args.h2dv_atd_fec_weight,
                     atd_feedback_slots=args.h2dv_atd_feedback_slots)

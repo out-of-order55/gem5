@@ -25,6 +25,7 @@ def main():
     p.add_argument('--out',type=Path,required=True)
     p.add_argument('--atd-candidates',nargs='+')
     p.add_argument('--atd-fec-cycles', type=int, default=0)
+    p.add_argument('--atd-fec-probability', type=int, default=100)
     p.add_argument('--atd-fec-weight', type=int, default=1)
     p.add_argument('--atd-feedback-slots', type=int, default=32)
     a=p.parse_args()
@@ -36,6 +37,7 @@ def main():
     args=SimpleNamespace(reference_commands=a.reference_commands,
         lazy_claim=True,online_only=True,pdip_measurement_core_only=True,
         atd_weights=[1,2,4],atd_seed=1,atd_candidates=a.atd_candidates,warmup_insts=100000,
+        atd_fec_probability=a.atd_fec_probability,
         atd_fec_cycles=a.atd_fec_cycles, atd_fec_weight=a.atd_fec_weight,
         atd_feedback_slots=a.atd_feedback_slots,
         measurement_insts=3000000,step_accesses=100000,
@@ -55,8 +57,13 @@ def main():
             for field in ('l1_misses',hit_field,'training','training_allocations','prediction_no_allocate'):
                 assert result['semantic_event_totals'][field] > 0, field
         if a.atd_fec_cycles:
-            for field in ('real_hit','real_miss','sent','useful','armed','fec','expired'):
+            for field in ('real_hit','real_miss','sent','useful','armed','expired'):
                 assert result['feedback_event_totals'][field] > 0, field
+            events = result['feedback_event_totals']
+            if a.atd_fec_probability:
+                assert events['fec'] > 0
+            if 0 < a.atd_fec_probability < 100:
+                assert events['fec_rejected'] > 0
         results.append(result)
         with connect(row['run']) as c:
             initial.append(c.execute('select arm,data_hits,meta_hits from atd_scores where window=1 order by arm').fetchall())
