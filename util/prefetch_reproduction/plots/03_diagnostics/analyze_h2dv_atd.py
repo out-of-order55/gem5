@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Validate a complete shared-ATD matrix and report per-workload evidence."""
+"""Validate shared-ATD points; incomplete matrices never produce aggregates."""
 import argparse
 from collections import Counter
 import csv
 from datetime import datetime
 import json
 import math
+import itertools
 from pathlib import Path
 import sys
 
@@ -32,10 +33,15 @@ def main():
     p.add_argument('--base-registry',type=Path,required=True)
     p.add_argument('--fixed-registry',type=Path,required=True)
     p.add_argument('--out',type=Path,required=True)
+    p.add_argument('--allow-incomplete',action='store_true',
+                   help='Report accepted points and failures without partial aggregates')
     a=p.parse_args();root=a.experiment.resolve()
     manifest=json.loads((root/'manifest.json').read_text());status=json.loads((root/'status.json').read_text())
     commands=json.loads((root/'commands.json').read_text())
-    assert status['completed']==status['total']==len(commands)==33 and status['failed']==0
+    assert status['total']==len(commands)
+    complete=status['completed']==status['total'] and status['failed']==0
+    assert complete or a.allow_incomplete
+    weights=manifest['atd_weights']
     assert not residual(root)
     assert digest(root/'binary/gem5.fast')==manifest['binary_sha256']
     base_reg=json.loads(a.base_registry.read_text());fixed_reg=json.loads(a.fixed_registry.read_text())
@@ -46,10 +52,19 @@ def main():
         assert digest(run/'stats.txt')==r['stats_sha256'] and digest(run/'config.json')==r['config_sha256']
         configs[r['workload']],base[r['workload']]=read_run(run,10000000,100000000,False)
     fixed={(r['workload'],r['configuration']):r for r in csv.DictReader(Path(fixed_reg['csv']).open())}
-    names=manifest['workloads'];points=[];occupancy=[];margins=[];traces={};seen_fixed=set()
+    names=manifest['workloads'];points=[];occupancy=[];margins=[];traces={};seen_fixed=set();failures=[]
     for command in commands:
         run=Path(command['run']);name=command['workload'];weight=command['atd_weight']
-        e=json.loads((run/'exit-status.json').read_text());assert e['complete'] and e['returncode']==0 and e['argv']==command['argv']
+        e=json.loads((run/'exit-status.json').read_text());assert e['argv']==command['argv']
+        if not e['complete'] or e['returncode']!=0:
+            assert a.allow_incomplete
+            log=(run/'gem5.log').read_text(errors='replace')
+            dm=run/'board.workload.dmesg'
+            failures.append(dict(workload=name,weight=weight,returncode=e['returncode'],
+                completion_markers=log.count('end of SimPoint interval'),
+                kernel_panic='Kernel panic in simulated system' in log,
+                dmesg=str(dm) if dm.exists() else None,run=str(run)))
+            continue
         checked=validate(run,10000000,100000000);checks.append(dict(workload=name,**checked))
         m=read_metrics(run,10000000,100000000);cfg=json.loads((run/'config.json').read_text())
         cpu_diffs=differences(configs[name]['board']['processor'],cfg['board']['processor'])
@@ -99,15 +114,18 @@ def main():
                     max18_score=ss[14]['score'],other_score=ss[other]['score']))
     assert not residual(root)
     aggregates=[]
-    for weight in (1,4,8):
+    assert len(points)==status['completed'] and len(failures)==status['failed']
+    for weight in weights if complete else []:
         for scope in ('all11','without-Kafka'):
             rs=[r for r in points if r['weight']==weight and (scope=='all11' or r['workload']!='kafka.final')]
             aggregates.append(dict(weight=weight,scope=scope,workloads=len(rs),online_geomean_pct=100*(gm(rs,'speedup_vs_base')-1),
                 selected_historical_fixed_geomean_pct=100*(gm(rs,'selected_fixed_speedup')-1)))
     same=[]
     for name in names:
-        same.append(dict(workload=name,hit4_hit8_same_decisions=traces[name,4]==traces[name,8],
-            hit1_hit4_same_decisions=traces[name,1]==traces[name,4]))
+        for left,right in itertools.combinations(weights,2):
+            if (name,left) in traces and (name,right) in traces:
+                same.append(dict(workload=name,left_weight=left,right_weight=right,
+                    same_decisions=traces[name,left]==traces[name,right]))
     with connect(Path(commands[0]['run'])) as c:
         bases=[int(x) for x in c.execute("select value from metadata where key='atd_sample_bases'").fetchone()[0].split(',')]
     reverse=lambda x:int(f'{x:010b}'[::-1],2)
@@ -117,20 +135,23 @@ def main():
         note='A fixed random sample is not guaranteed representative of access frequency; validate multiple seeds before causal claims.')
     margin_totals=[]
     for name in names:
-        for weight in (1,4,8):
+        for weight in weights:
             for other in (12,13):
                 rs=[r for r in margins if r['workload']==name and r['weight']==weight and r['comparison']=='S1024W18-minus-'+label(other)]
+                if not rs: continue
                 margin_totals.append(dict(workload=name,weight=weight,comparison='S1024W18-minus-'+label(other),
                     extra_meta_hits=sum(r['extra_meta_hits'] for r in rs),lost_data_hits=sum(r['lost_data_hits'] for r in rs),
                     net_score=sum(r['net_score'] for r in rs)))
     out=a.out.resolve();out.mkdir(parents=True,exist_ok=False)
     (out/'sample-coverage.json').write_text(json.dumps(coverage,indent=2)+'\n')
     csv_write(out/'score-margin-totals.csv',margin_totals)
-    csv_write(out/'per-workload.csv',points);csv_write(out/'aggregate.csv',aggregates)
+    csv_write(out/'per-workload.csv',points)
+    if aggregates: csv_write(out/'aggregate.csv',aggregates)
     csv_write(out/'occupancy.csv',occupancy);csv_write(out/'score-margins.csv',margins);csv_write(out/'identical-decisions.csv',same)
     (out/'configuration-differences.json').write_text(json.dumps(config_diffs,indent=2)+'\n')
-    gate=dict(passed=True,completed=33,total=33,failures=0,retries=0,
-        completed_at=status['updated_at'],checked_at=datetime.now().astimezone().isoformat(),residual_processes=[],
+    gate=dict(passed=complete,accepted_points=len(points),completed=len(points),total=len(commands),
+        failures=failures,retries=0,aggregate_computed=bool(aggregates),
+        last_status_at=status['updated_at'],checked_at=datetime.now().astimezone().isoformat(),residual_processes=[],
         binary_sha256=manifest['binary_sha256'],base_binary_sha256=base_reg['binary_sha256'],
         checks=checks,limitations=['Online/Base comparison is cross-binary; CPU, memory and input argv verified.',
             'Selected fixed results are historical eager measurements, not lazy fixed replays.',
@@ -141,14 +162,16 @@ def main():
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     import numpy as np
-    labels=[n.replace('benchbase-','').replace('.no_security_features','').replace('.final','').replace('.dacapo-new','') for n in names]+['GeoMean']
+    labels=[n.replace('benchbase-','').replace('.no_security_features','').replace('.final','').replace('.dacapo-new','') for n in names]+(['GeoMean'] if complete else [])
     fig,ax=plt.subplots(figsize=(14,5),constrained_layout=True)
-    for i,weight in enumerate((1,4,8)):
-        rs=[next(r for r in points if r['weight']==weight and r['workload']==n) for n in names]
-        vals=[r['change_pct'] for r in rs]+[next(r['online_geomean_pct'] for r in aggregates if r['weight']==weight and r['scope']=='all11')]
+    for i,weight in enumerate(weights):
+        lookup={r['workload']:r['change_pct'] for r in points if r['weight']==weight}
+        vals=[lookup.get(n,float('nan')) for n in names]
+        if complete: vals.append(next(r['online_geomean_pct'] for r in aggregates if r['weight']==weight and r['scope']=='all11'))
         ax.bar(np.arange(len(labels))+(i-1)*.25,vals,width=.25,label=f'metadata hit +{weight}')
     ax.axhline(0,color='black',lw=.7);ax.set_xticks(range(len(labels)),labels,rotation=30,ha='right')
     ax.set_ylabel('Online IPC change vs archived Base PDIP (%)');ax.legend()
+    if not complete: ax.set_title('Incomplete matrix: failed points omitted; no aggregate')
     for ext in ('png','pdf'):fig.savefig(out/f'online-vs-base.{ext}',dpi=180)
     plt.close(fig)
     print(json.dumps(dict(analysis=str(out),aggregates=aggregates,same_decisions=same),indent=2))
