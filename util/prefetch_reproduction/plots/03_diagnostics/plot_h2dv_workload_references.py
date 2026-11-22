@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Plot accepted fixed workload rows against their matched FDIP/PDIP controls."""
+import argparse
+import csv
+from pathlib import Path
+import json
+import math
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_pdf import PdfPages
+import numpy as np
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--analysis', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    a = parser.parse_args()
+    summaries = list(csv.DictReader((a.analysis / 'workload-summary.csv').open()))
+    points = list(csv.DictReader((a.analysis / 'per-configuration.csv').open()))
+    validation = json.loads((a.analysis / 'validation.json').read_text())
+    accepted = {r['workload'] for r in validation['workload_checks'] if r['passed']}
+    rows = [r for r in summaries if r['status'] == 'validated_complete']
+    assert {r['workload'] for r in rows} == accepted
+    by = {(r['workload'], r['configuration']): r for r in points}
+    labels = ['L1-only'] + [f'S{s}W{w}' for s in (64, 128, 256, 512, 1024)
+                           for w in (4, 6, 8, 12, 16, 18)]
+    for row in rows:
+        name = row['workload']
+        for arm in labels:
+            p = by[name, arm]
+            for ref in ('fdip', 'pdip'):
+                ratio = float(p['ipc']) / float(by[name, 'Base-' + ref.upper()]['ipc'])
+                assert math.isclose(ratio, float(p['speedup_vs_' + ref]), rel_tol=1e-12)
+        best = max(labels, key=lambda arm: float(by[name, arm]['ipc']))
+        assert best == row['best_configuration']
+    a.out.mkdir(parents=True, exist_ok=False)
+    styles = [('fdip', '#4477AA', 'vs Base FDIP'), ('pdip', '#EE7733', 'vs Base PDIP')]
+    x = np.arange(len(rows))
+    fig, ax = plt.subplots(figsize=(11, 11), layout='constrained')
+    for index, (ref, color, label) in enumerate(styles):
+        gains = [float(r['best_vs_' + ref + '_pct']) for r in rows]
+        bars = ax.barh(x + (index - .5) * .34, gains, height=.31, color=color, label=label)
+        ax.bar_label(bars, labels=[f'{v:+.2f}%' for v in gains], padding=4, fontsize=8)
+    ax.set_yticks(x, [r['workload'].removeprefix('benchbase-').removeprefix('dacapo-').removeprefix('renaissance-') +
+                       '  |  ' + r['best_configuration'] for r in rows])
+    ax.invert_yaxis()
+    ax.axvline(0, color='#333333', linewidth=.9)
+    ax.set_xlim(-2.5, 25)
+    ax.set_xlabel('IPC change (%)')
+    ax.grid(axis='x', alpha=.2)
+    ax.set_axisbelow(True)
+    ax.legend(loc='lower right', frameon=False)
+    ax.set_title('Best fixed H2DV configuration for each workload\n'
+                 'Matched FDIP / PDIP | functional 10M warmup + 100M ROI | complete rows only | no GeoMean')
+    for ext in ('png', 'pdf'):
+        fig.savefig(a.out / ('best-per-workload-vs-fdip-pdip.' + ext), dpi=180)
+    plt.close(fig)
+    plotted = []
+    with PdfPages(a.out / 'all-workloads-fixed31-vs-fdip-pdip.pdf') as book:
+        for row in rows:
+            name = row['workload']
+            fig, ax = plt.subplots(figsize=(14, 5), layout='constrained')
+            x = np.arange(len(labels))
+            values = []
+            for index, (ref, color, label) in enumerate(styles):
+                gains = [(float(by[name, arm]['speedup_vs_' + ref]) - 1) * 100 for arm in labels]
+                values += gains
+                ax.bar(x + (index - .5) * .38, gains, width=.36, color=color, label=label)
+                for arm, gain in zip(labels, gains):
+                    plotted.append(dict(workload=name, configuration=arm, reference=ref, ipc_change_pct=gain))
+            best_index = labels.index(row['best_configuration'])
+            ax.axvspan(best_index - .48, best_index + .48, color='#ffdc73', alpha=.45, zorder=0)
+            ax.axhline(0, color='#333333', linewidth=.9)
+            ax.set_xticks(x, labels, rotation=65, ha='right', fontsize=8)
+            ax.set_ylabel('IPC change (%)')
+            ax.grid(axis='y', alpha=.2)
+            ax.set_axisbelow(True)
+            ax.set_xlim(-.7, len(labels) - .3)
+            spread = max(values) - min(values)
+            ax.set_ylim(min(0, min(values)) - max(1, spread * .07), max(0, max(values)) + max(2, spread * .16))
+            for edge in (.5, 6.5, 12.5, 18.5, 24.5):
+                ax.axvline(edge, color='#bbbbbb', linewidth=.6)
+            ax.legend(frameon=False)
+            ax.set_title(f"{name} | 31 fixed configurations | best: {row['best_configuration']}\n"
+                         f"Best vs FDIP: {float(row['best_vs_fdip_pct']):+.3f}% | "
+                         f"vs PDIP: {float(row['best_vs_pdip_pct']):+.3f}% | functional 10M/100M | single run per arm")
+            for ext in ('png', 'pdf'):
+                fig.savefig(a.out / (name + '-fixed31.' + ext), dpi=180)
+            book.savefig(fig)
+            plt.close(fig)
+    with (a.out / 'plotted-values.csv').open('w', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(plotted[0]))
+        writer.writeheader()
+        writer.writerows(plotted)
+    (a.out / 'plot-provenance.json').write_text(json.dumps(dict(
+        source_analysis=str(a.analysis.resolve()), source_validated_workloads=len(rows),
+        unplotted_workloads=[r['workload'] for r in summaries if r['status'] != 'validated_complete'],
+        points_checked=len(rows) * 31, plotted_values=len(plotted), aggregate_published=False,
+        scope='Previously accepted snapshot; no new simulator runs or performance acceptance'), indent=2) + '\n')
+    print(f'Plotted {len(rows)} accepted workloads, {len(rows) * 31} fixed points, two matched references')
+
+
+if __name__ == '__main__':
+    main()
