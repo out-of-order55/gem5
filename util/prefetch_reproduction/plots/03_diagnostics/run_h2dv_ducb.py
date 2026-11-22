@@ -10,6 +10,7 @@ An optional comparison reward adds one online run against the same fixed sweep.
 --fixed-only supports a fresh fixed sweep and optional matched Base PDIP runs.
 --hierarchical-ucb calibrates online and performs masked set/way searches,
 without loading offline measurements or launching a fixed sweep.
+--atd-step-accesses sweeps ATD window sizes in the same global job pool.
 Only the measurement core changes geometry. Other cores retain S256W12 unless
 --pdip-measurement-core-only removes their PDIP instances entirely.
 """
@@ -302,7 +303,10 @@ def prepare(a, candidate, root, name, shared_binary, common):
                     ('--h2dv-ducb-step', a.step_accesses),
                     ('--h2dv-ducb-switch-warmup', a.switch_warmup_accesses)):
                 set_option(cmd, flag, value)
-            commands.append(dict(arm=arm, run=str(run), argv=cmd, atd_weight=weight))
+            row = dict(arm=arm, run=str(run), argv=cmd, atd_weight=weight)
+            if getattr(a, 'atd_step_accesses', None):
+                row['step_accesses'] = a.step_accesses
+            commands.append(row)
         manifest = dict(created_at=now(), workload=name, runs=len(commands),
             warmup_insts=a.warmup_insts, measurement_insts=a.measurement_insts,
             jobs=a.jobs, timeout=a.timeout, **common, launch_argv=sys.argv,
@@ -581,6 +585,15 @@ def save_status(root, states):
     temp.replace(root / 'status.json')
 
 
+def save_matrix(root, contexts, names, **manifest_overrides):
+    manifest = dict(contexts[0]['manifest'], workload='all', workloads=names,
+                    runs=sum(len(ctx['commands']) for ctx in contexts))
+    manifest.update(manifest_overrides)
+    (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    commands = [dict(row, workload=ctx['name']) for ctx in contexts for row in ctx['commands']]
+    (root / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
+
+
 def save_reference(ctx, a):
     baseline = ctx['baseline']
     measured = read_metrics(Path(baseline['run']), a.warmup_insts, a.measurement_insts)
@@ -636,7 +649,8 @@ def execute(contexts, a, status):
                         for arm in ctx['states']:
                             if ctx['states'][arm] == 'pending': ctx['states'][arm] = 'skipped'
                 status()
-                print(now(), ctx['name'], row['arm'], ctx['states'][row['arm']], flush=True)
+                print(now(), ctx.get('status_prefix', ctx['name']), row['arm'],
+                      ctx['states'][row['arm']], flush=True)
     if any(v != 'complete' for c in contexts for v in c['states'].values()):
         raise SystemExit('incomplete H2DV validation; no aggregate accepted')
     print(now(), 'all runs complete; analysis/acceptance still required', flush=True)
@@ -669,6 +683,8 @@ def main():
     p.add_argument('--warmup-insts', type=int, default=10_000_000)
     p.add_argument('--measurement-insts', type=int, default=100_000_000)
     p.add_argument('--step-accesses', type=int, default=5000)
+    p.add_argument('--atd-step-accesses', type=int, nargs='+', metavar='ACCESSES',
+                   help='Sweep distinct ATD window sizes in one global pool; replaces --step-accesses')
     p.add_argument('--switch-warmup-accesses', type=int, default=1000)
     p.add_argument('--gamma', type=float, default=.99)
     p.add_argument('--exploration', type=float, default=.05)
@@ -829,7 +845,12 @@ def main():
         p.error('IPC bandwidth penalty must be finite and nonnegative')
     if not 1 <= a.jobs <= 48 or a.timeout < 1:
         p.error('jobs must be 1..48; timeout must be positive')
-    if not 0 <= a.switch_warmup_accesses < a.step_accesses:
+    if a.atd_step_accesses is not None and (
+            not a.atd_weights or len(set(a.atd_step_accesses)) != len(a.atd_step_accesses) or
+            any(arg.split('=', 1)[0] == '--step-accesses' for arg in sys.argv[1:])):
+        p.error('--atd-step-accesses requires ATD, unique sizes, and no --step-accesses')
+    steps = a.atd_step_accesses or [a.step_accesses]
+    if not all(0 <= a.switch_warmup_accesses < step <= 0xffffffff for step in steps):
         p.error('window must exceed its nonnegative switch warmup')
     if not math.isfinite(a.gamma) or not 0 < a.gamma < 1:
         p.error('gamma must be finite and between zero and one')
@@ -900,22 +921,45 @@ def main():
         (root / 'inputs.json').write_text(json.dumps(functional_inputs, indent=2) + '\n')
         if not a.dry_run:
             stage_functional_inputs(a, names)
-    contexts = [prepare(a, candidates[name], root / name if a.workload == 'all' else root,
-                        name, binary, common) for name in names]
-    if a.workload == 'all':
-        manifest = dict(contexts[0]['manifest'], workload='all', workloads=names,
-                        runs=sum(len(c['commands']) for c in contexts))
-        (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
-        (root / 'commands.json').write_text(json.dumps(
-            [dict(row, workload=c['name']) for c in contexts for row in c['commands']], indent=2) + '\n')
+    groups = {}
+    if a.atd_step_accesses:
+        contexts = []
+        for step in steps:
+            group_root = root / f'step{step}'
+            group_binary = group_root / 'binary/gem5.fast'
+            group_binary.parent.mkdir(parents=True)
+            group_binary.symlink_to(binary)
+            group_args = argparse.Namespace(**vars(a))
+            group_args.step_accesses = step
+            groups[step] = (group_root, group_args, [])
+        # Interleave sizes for each workload before handing the queue to execute.
+        for name in names:
+            for group_root, group_args, group_contexts in groups.values():
+                ctx = prepare(group_args, candidates[name], group_root / name, name, binary, common)
+                ctx['status_prefix'] = f'{group_root.name}/{name}'
+                group_contexts.append(ctx)
+                contexts.append(ctx)
+        for group_root, _, group_contexts in groups.values():
+            save_matrix(group_root, group_contexts, names)
+        save_matrix(root, contexts, names, step_accesses=None, atd_step_accesses=steps,
+                    window_groups={str(step): group[0].name for step, group in groups.items()})
+    else:
+        contexts = [prepare(a, candidates[name], root / name if a.workload == 'all' else root,
+                            name, binary, common) for name in names]
+        if a.workload == 'all':
+            save_matrix(root, contexts, names)
+
     def status():
         for ctx in contexts:
             save_status(ctx['root'], ctx['states'])
-        if a.workload == 'all':
-            save_status(root, {c['name'] + '/' + arm: state for c in contexts
-                               for arm, state in c['states'].items()})
+        for group_root, _, group_contexts in groups.values():
+            save_status(group_root, {ctx['name'] + '/' + arm: state for ctx in group_contexts
+                                     for arm, state in ctx['states'].items()})
+        if groups or a.workload == 'all':
+            save_status(root, {ctx.get('status_prefix', ctx['name']) + '/' + arm: state
+                               for ctx in contexts for arm, state in ctx['states'].items()})
     status()
-    print(now(), f"prepared {len(contexts)} workload(s), "
+    print(now(), f"prepared {len(names)} workload(s), "
           f"{sum(len(c['commands']) for c in contexts)} runs; global concurrency {a.jobs}", flush=True)
     if a.dry_run: return
     execute(contexts, a, status)
