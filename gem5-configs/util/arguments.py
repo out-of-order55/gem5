@@ -366,6 +366,8 @@ parser.add_argument("--pdip-e2dv-ways", type=int, default=16,
 parser.add_argument("--h2dv-atd-weight", type=int, choices=[1, 2, 4, 8], default=0,
                     help="Shared 64-set ATD; ordinary hit +1, metadata hit +weight.")
 parser.add_argument("--h2dv-atd-seed", type=int, default=1)
+parser.add_argument("--h2dv-atd-switch-margin", type=int, default=0,
+                    help="Switch only if best score minus incumbent score exceeds this nonnegative margin")
 parser.add_argument("--h2dv-atd-fec-cycles", type=int, default=0,
                     help="Use deferred ATD scoring with this confirmed-miss FEC window; 0 uses raw hits.")
 parser.add_argument("--h2dv-atd-fec-probability", type=int, default=100,

@@ -32,6 +32,9 @@ requires(isa_required=ISA.X86)
 
 hierarchical_h2dv = args.h2dv_ducb_selection_mode == 'hierarchical'
 online_h2dv = bool(args.h2dv_ducb_reference) or hierarchical_h2dv or bool(args.h2dv_atd_weight)
+if (not 0 <= args.h2dv_atd_switch_margin <= 0xffffffff or
+        (args.h2dv_atd_switch_margin and not args.h2dv_atd_weight)):
+    raise ValueError('ATD switch margin must be uint32 and requires ATD')
 if (not 0 <= args.h2dv_atd_fec_probability <= 100 or
         not 0 <= args.h2dv_atd_fec_cycles <= 65535 or
         not 0 <= args.h2dv_atd_fec_weight <= 255 or
@@ -302,6 +305,10 @@ def attach_h2dv_bandit(board):
     if 'atd_weight' in H2dvBandit._params:
         policy_options.update(atd_weight=args.h2dv_atd_weight, atd_seed=args.h2dv_atd_seed)
         if args.h2dv_atd_weight:
+            if 'atd_switch_margin' in H2dvBandit._params:
+                policy_options['atd_switch_margin'] = args.h2dv_atd_switch_margin
+            elif args.h2dv_atd_switch_margin:
+                raise ValueError('Rebuild binary for ATD switch margin')
             if args.h2dv_atd_fec_cycles:
                 if 'atd_fec_cycles' not in H2dvBandit._params:
                     raise ValueError('Rebuild binary for deferred ATD scoring')

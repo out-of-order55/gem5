@@ -18,6 +18,8 @@ def validate(run, warmup, measurement):
     metrics = read_metrics(run, warmup, measurement)
     board = json.loads((run/'config.json').read_text())['board']
     cfg = board['h2dv_bandit']; weight = cfg['atd_weight']
+    margin = cfg.get('atd_switch_margin', 0)
+    assert 0 <= margin <= 0xffffffff
     assert weight in (1, 2, 4, 8) and cfg['atd_seed'] > 0
     pf = board['cache_hierarchy']['l1icaches'][1]['prefetcher']['prefetchers'][1]
     v2 = bool(cfg.get('atd_l1s'))
@@ -28,6 +30,10 @@ def validate(run, warmup, measurement):
         assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
         assert not conn.execute('PRAGMA foreign_key_check').fetchall()
         meta = dict(conn.execute('select key,value from metadata'))
+        if 'atd_switch_margin' in cfg:
+            assert int(meta['atd_switch_margin']) == margin
+        else:
+            assert 'atd_switch_margin' not in meta
         allowed = sorted(cfg.get('atd_arms') or range(15))
         assert len(set(allowed)) == len(allowed) and 9 in allowed and all(0 <= a < 15 for a in allowed)
         if 'atd_allowed_arms' in meta:
@@ -136,6 +142,8 @@ def validate(run, warmup, measurement):
             for r in rows:
                 if r['arm'] not in allowed: continue
                 if r['score'] > rows[nxt]['score']: nxt = r['arm']
+        if rows[nxt]['score'] - rows[current]['score'] <= margin:
+            nxt = current
         assert w['next_arm'] == nxt
         if w['switched']:
             switches += 1
@@ -175,6 +183,7 @@ def validate(run, warmup, measurement):
     assert stats[prefix+'atdWarmData'] > 0 and stats[prefix+'atdWarmMeta'] > 0
     assert stats[prefix+'windows'] == len(ws)
     return dict(passed=True, stream_version=version,
+        **(dict(switch_margin=margin) if 'atd_switch_margin' in cfg else {}),
         semantic_event_totals=event_totals if v2 else {}, weight=weight, windows=len(ws), best_arm=current,
         allowed_arms=allowed,
         **(dict(feedback_event_totals=feedback_totals) if causal else {}),

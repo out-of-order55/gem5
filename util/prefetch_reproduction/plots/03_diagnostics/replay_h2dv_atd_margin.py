@@ -59,6 +59,7 @@ def main():
         fixed = {(r['workload'], r['configuration']): r for r in csv.DictReader(stream)}
     names = manifest['workloads']
     allowed = sorted(manifest['allowed_arm_ids'])
+    original_margin = manifest.get('atd_switch_margin', 0)
     checked_fixed = set()
     results, decisions = [], []
     pct = lambda value, ref: 100 * (value / ref - 1)
@@ -88,7 +89,7 @@ def main():
             assert original == window['arm']
             before = replayed
             replay_dwells[before] += 1
-            original_next = choose(scores, original, allowed, evidence, 0)
+            original_next = choose(scores, original, allowed, evidence, original_margin)
             assert original_next == window['next_arm']
             replay_next = choose(scores, replayed, allowed, evidence, a.margin)
             switched = replay_next != replayed

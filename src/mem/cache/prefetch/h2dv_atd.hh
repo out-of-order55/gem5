@@ -107,7 +107,7 @@ class H2dvAtd
     // accepted training, S1024 training allocations, S1024 prediction misses.
     std::array<uint32_t, 5> events{};
     uint64_t warmData = 0, warmMeta = 0;
-    const unsigned weight;
+    const unsigned weight, switchMargin;
     std::vector<unsigned> candidates;
     std::array<unsigned, 4> bases{};
     std::array<std::vector<uint16_t>, Samples> data;
@@ -116,10 +116,10 @@ class H2dvAtd
     explicit H2dvAtd(unsigned w, uint32_t seed = 1,
                      std::vector<unsigned> allowed = {}, unsigned fec_cycles = 0,
                      unsigned fec_weight = 1, unsigned slots = 32,
-                     unsigned fec_probability = 100)
+                     unsigned fec_probability = 100, unsigned switch_margin = 0)
       : fecCycles(fec_cycles), fecWeight(fec_weight),
         fecProbability(fec_probability), fecRandom(seed ^ 0x9e3779b9u),
-        feedbackSlots(fec_cycles ? slots : 0), weight(w),
+        feedbackSlots(fec_cycles ? slots : 0), weight(w), switchMargin(switch_margin),
         candidates(std::move(allowed))
     {
         if (fecProbability > 100)
@@ -297,7 +297,9 @@ class H2dvAtd
         unsigned best = current;
         for (unsigned a : candidates)
             if (score(a) > score(best)) best = a;
-        return best;
+        // best is never worse than current, so subtraction cannot underflow.
+        // A tie or a gain exactly equal to the margin keeps the incumbent.
+        return score(best) - score(current) > switchMargin ? best : current;
     }
     static void increment(uint32_t &n)
     {

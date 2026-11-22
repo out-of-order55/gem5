@@ -285,11 +285,13 @@ def prepare(a, candidate, root, name, shared_binary, common):
         fec_probability = getattr(a, 'atd_fec_probability', 100)
         fec_weight = getattr(a, 'atd_fec_weight', 1)
         feedback_slots = getattr(a, 'atd_feedback_slots', 32)
+        switch_margin = getattr(a, 'atd_switch_margin', 0)
         for weight in a.atd_weights:
             arm = f'online-atd-hit{weight}'
             run = root / arm / name / Path(candidate['run']).name
             cmd = list(argv); cmd[1] = '--outdir=' + str(run)
             cmd += ['--h2dv-atd-weight', str(weight), '--h2dv-atd-seed', str(a.atd_seed),
+                    '--h2dv-atd-switch-margin', str(switch_margin),
                     '--h2dv-ducb-only-db']
             if fec_cycles:
                 cmd += ['--h2dv-atd-fec-cycles', str(fec_cycles),
@@ -314,6 +316,8 @@ def prepare(a, candidate, root, name, shared_binary, common):
             controller='shared-atd',
             reward_mode='atd-feedback' if fec_cycles else 'atd-hit-count',
             atd_weights=a.atd_weights, atd_seed=a.atd_seed,
+            atd_switch_margin=switch_margin,
+            switch_rule='best_score - incumbent_score > atd_switch_margin; ties keep incumbent',
             sample_sets=64, tag_bits=10, atd_array_bytes=5954,
             metadata_sample_groups=[4,8,16,32,64], metadata_slots=2232,
             metadata_slot_bits=14, metadata_atd_bytes=3906, data_atd_bytes=2048,
@@ -666,6 +670,8 @@ def main():
     p.add_argument('--atd-weights', type=int, nargs='+', choices=[1,2,4,8],
                    help='Shared ATD suite: one policy per metadata hit weight; no reference simulations')
     p.add_argument('--atd-seed', type=int, default=1)
+    p.add_argument('--atd-switch-margin', type=int, default=0,
+                   help='Switch only when best score minus incumbent score strictly exceeds this margin')
     p.add_argument('--atd-fec-cycles', type=int, default=0,
                    help='Enable deferred ATD scoring; confirmed-miss FEC window in core cycles')
     p.add_argument('--atd-fec-probability', type=int, default=100,
@@ -749,6 +755,9 @@ def main():
                    help='Disable the 105% hard penalty, retaining all four weighted terms')
     p.add_argument('--dry-run', action='store_true', help='Save commands without launching gem5')
     a = p.parse_args()
+    if (not 0 <= a.atd_switch_margin <= 0xffffffff or
+            (a.atd_switch_margin and not a.atd_weights)):
+        p.error('--atd-switch-margin must be uint32 and requires --atd-weights')
     if (not 0 <= a.atd_fec_probability <= 100 or not 0 <= a.atd_fec_cycles <= 65535 or not 0 <= a.atd_fec_weight <= 255 or
             not 1 <= a.atd_feedback_slots <= 256 or
             (a.atd_fec_cycles and not a.atd_weights)):

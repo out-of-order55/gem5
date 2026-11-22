@@ -10,6 +10,7 @@ class H2dvBandit(SimObject):
 
     atd_weight = Param.Unsigned(0, "Zero disables ATD; metadata hit weight 1, 2, 4 or 8")
     atd_seed = Param.Unsigned(1, "Fixed nested ATD sampling seed")
+    atd_switch_margin = Param.Unsigned(0, "Switch only when best score minus incumbent score strictly exceeds this margin")
     atd_arms = VectorParam.Unsigned([], "Selectable ATD arm IDs; empty means all15, must include S512W6")
     atd_fec_cycles = Param.Unsigned(0, "Confirmed-miss FEC window; zero selects raw ATD scoring")
     atd_fec_probability = Param.Unsigned(100, "Percent of qualified FEC events credited; one draw per mask")

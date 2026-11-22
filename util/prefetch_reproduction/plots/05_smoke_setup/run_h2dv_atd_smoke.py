@@ -24,6 +24,7 @@ def main():
     p.add_argument('--binary',type=Path,required=True)
     p.add_argument('--out',type=Path,required=True)
     p.add_argument('--atd-candidates',nargs='+')
+    p.add_argument('--atd-switch-margin',type=int,default=0)
     p.add_argument('--atd-fec-cycles', type=int, default=0)
     p.add_argument('--atd-fec-probability', type=int, default=100)
     p.add_argument('--atd-fec-weight', type=int, default=1)
@@ -37,6 +38,7 @@ def main():
     args=SimpleNamespace(reference_commands=a.reference_commands,
         lazy_claim=True,online_only=True,pdip_measurement_core_only=True,
         atd_weights=[1,2,4],atd_seed=1,atd_candidates=a.atd_candidates,warmup_insts=100000,
+        atd_switch_margin=a.atd_switch_margin,
         atd_fec_probability=a.atd_fec_probability,
         atd_fec_cycles=a.atd_fec_cycles, atd_fec_weight=a.atd_fec_weight,
         atd_feedback_slots=a.atd_feedback_slots,

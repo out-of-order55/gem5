@@ -130,6 +130,30 @@ int main()
         assert(restricted.select(9) == 12);
         restricted.metaHits[9] = 2;
         assert(restricted.select(9) == 9);
+        // Absolute hysteresis uses the incumbent's current-window score.
+        H2dvAtd margin(weight, 1, {2, 9, 12, 13}, 100, 1, 32, 25, 10);
+        margin.dataHits[9] = 100;
+        margin.dataHits[12] = 111;
+        assert(margin.select(9) == 9); // no query evidence
+        margin.dataQueries = margin.metaQueries = 1;
+        margin.dataHits[12] = 110;
+        assert(margin.select(9) == 9); // exactly10 stays
+        margin.dataHits[12] = 111;
+        assert(margin.select(9) == 12); // gain11 switches
+        margin.dataHits[13] = 111;
+        assert(margin.select(9) == 12); // equal challengers: ascending arm
+        assert(margin.select(13) == 13); // incumbent wins ties
+        margin.dataHits[14] = 1000;
+        assert(margin.select(9) == 12); // excluded candidate cannot win
+        margin.dataHits[9] = UINT32_MAX - 10;
+        margin.dataHits[12] = UINT32_MAX;
+        assert(margin.select(9) == 9); // no overflow at score ceiling
+        --margin.dataHits[9];
+        assert(margin.select(9) == 12);
+        H2dvAtd disabled(weight, 1, {9, 12}, 0, 1, 32, 100, UINT32_MAX);
+        disabled.dataQueries = disabled.metaQueries = 1;
+        disabled.dataHits[12] = UINT32_MAX;
+        assert(disabled.select(9) == 9);
         for (auto invalid : {std::vector<unsigned>{2,3}, {9,9}, {9,15}}) {
             bool rejected = false;
             try { H2dvAtd bad(weight, 1, invalid); }
@@ -217,5 +241,5 @@ int main()
         assert(sampled.feedbackEvents[H2dvAtd::FecObserved] == 0);
     }
 
-    std::cout << "PASS: 300000 events vs15 independent short-tag LRUs; survival-mask regression, all data depths, restored L1-hit scoring/touches, weights, reset and ties\n";
+    std::cout << "PASS: 300000 events vs15 independent short-tag LRUs; survival-mask regression, all data depths, restored L1-hit scoring/touches, weights, reset, ties and strict switch-margin boundaries\n";
 }

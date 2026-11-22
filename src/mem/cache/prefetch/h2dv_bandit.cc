@@ -58,6 +58,7 @@ H2dvBandit::H2dvBandit(const Params &p)
     ipcBandwidthPenalty(p.ipc_bandwidth_penalty),
     windowEvent([this] { closeWindow(); }, name() + ".window"), stats(this, ducb.arms)
 {
+    fatal_if(p.atd_switch_margin && !p.atd_weight, "ATD switch margin requires ATD");
     if (p.atd_weight) {
         fatal_if(p.selection_mode != "legacy" || p.initial_order != "ascending" || p.include_l1_only,
                  "ATD uses the 15 geometry arms without DUCB policy modes");
@@ -65,7 +66,8 @@ H2dvBandit::H2dvBandit(const Params &p)
                  p.atd_feedback_slots > 256 || p.atd_fec_cycles > 65535 ||
                  p.atd_fec_weight > 255 || p.atd_fec_probability > 100), "Invalid ATD feedback configuration");
         atd = std::make_unique<H2dvAtd>(p.atd_weight, p.atd_seed, p.atd_arms,
-            p.atd_fec_cycles, p.atd_fec_weight, p.atd_feedback_slots, p.atd_fec_probability);
+            p.atd_fec_cycles, p.atd_fec_weight, p.atd_feedback_slots, p.atd_fec_probability,
+            p.atd_switch_margin);
     }
     fatal_if(p.initial_order != "ascending" && p.initial_order != "max-snake" &&
              p.initial_order != "four-tier-max" && p.initial_order != "four-tier-performance",
@@ -243,6 +245,7 @@ H2dvBandit::start()
         trace->metadata("atd_mask_geometry", "S64:4,S128:8,S256:16,S512:32,S1024:64 groups;18 slots; live bits6/12/18");
         trace->metadata("atd_l1_paths", p.atd_l1s[0]->name() + "," + p.atd_l1s[1]->name());
         trace->metadata("atd_weight", std::to_string(atd->weight));
+        trace->metadata("atd_switch_margin", std::to_string(atd->switchMargin));
         trace->metadata("atd_seed", std::to_string(p.atd_seed));
         std::string candidates;
         for (auto a : atd->candidates)
