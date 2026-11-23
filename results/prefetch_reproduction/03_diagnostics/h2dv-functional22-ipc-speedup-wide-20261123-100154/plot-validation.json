@@ -1,0 +1,69 @@
+{
+  "passed": true,
+  "checked_at": "2026-11-23T10:01:56.422821+08:00",
+  "baseline": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive",
+  "workloads": [
+    "benchbase-auctionmark",
+    "benchbase-epinions",
+    "benchbase-noop",
+    "benchbase-resourcestresser",
+    "benchbase-seats",
+    "benchbase-sibench",
+    "benchbase-smallbank",
+    "benchbase-tatp",
+    "benchbase-tpcc",
+    "benchbase-twitter",
+    "benchbase-voter",
+    "benchbase-wikipedia",
+    "benchbase-ycsb",
+    "dacapo-cassandra",
+    "dacapo-h2o",
+    "dacapo-kafka",
+    "dacapo-luindex",
+    "dacapo-lusearch",
+    "dacapo-spring",
+    "dacapo-tomcat",
+    "renaissance-chirper",
+    "renaissance-http"
+  ],
+  "count": 22,
+  "excluded_workloads": [
+    "benchbase-otmetrics",
+    "benchbase-templated",
+    "dacapo-h2"
+  ],
+  "orientation": "vertical",
+  "fixed_points_checked": 682,
+  "geomeans": {
+    "pdip_vs_fdip": {
+      "speedup": 1.0344806163359566,
+      "gain_pct": 3.448061633595656
+    },
+    "best_vs_fdip": {
+      "speedup": 1.10048871173156,
+      "gain_pct": 10.048871173156005
+    },
+    "best_vs_pdip": {
+      "speedup": 1.0638079576874033,
+      "gain_pct": 6.380795768740333
+    }
+  },
+  "command_argv": [
+    "util/prefetch_reproduction/plots/03_diagnostics/plot_h2dv_functional_speedup.py",
+    "--baseline",
+    "results/prefetch_reproduction/01_baseline/latest-h2dv-functional",
+    "--exclude-workloads",
+    "benchbase-otmetrics",
+    "benchbase-templated",
+    "dacapo-h2",
+    "--orientation",
+    "vertical",
+    "--out",
+    "results/prefetch_reproduction/03_diagnostics/h2dv-functional22-ipc-speedup-wide-20261123-100154"
+  ],
+  "scope": "User-requested filtered view; original 25-workload archive preserved.",
+  "caveats": [
+    "Offline per-workload best among 31 fixed configurations; single measurement per arm.",
+    "Lusearch execution-phase mismatch and Java scheduling/elapsed-time caveats retained."
+  ]
+}

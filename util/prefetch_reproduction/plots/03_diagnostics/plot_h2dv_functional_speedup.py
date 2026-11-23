@@ -30,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', type=Path, required=True)
     parser.add_argument('--exclude-workloads', nargs='*', default=[])
+    parser.add_argument('--orientation', choices=('horizontal', 'vertical'), default='horizontal')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     baseline = args.baseline.resolve()
@@ -84,31 +85,55 @@ def main():
         ('best-fixed-ipc-speedup', [('best_vs_fdip', '#4477AA', 'Best fixed / Base FDIP'),
                                     ('best_vs_pdip', '#EE7733', 'Best fixed / Base PDIP')]),
         ('base-pdip-vs-fdip-ipc-speedup', [('pdip_vs_fdip', '#228833', 'Base PDIP / Base FDIP')])):
-        fig, ax = plt.subplots(figsize=(12, max(7, len(data) * .44 + 1.5)), layout='constrained')
+        vertical = args.orientation == 'vertical'
+        size = (max(15, len(data) * .8), 7.5) if vertical else (12, max(7, len(data) * .44 + 1.5))
+        fig, ax = plt.subplots(figsize=size, layout='constrained')
         y = np.arange(len(data))
         values = []
         for index, (key, color, legend) in enumerate(series):
             ratios = [r[key] for r in data]
             values.extend(ratios)
             positions = y + (index - (len(series) - 1) / 2) * .35
-            bars = ax.barh(positions, np.array(ratios) - 1, left=1, height=.31,
-                           color=color, label=legend)
+            if vertical:
+                bars = ax.bar(positions, np.array(ratios) - 1, bottom=1, width=.31,
+                              color=color, label=legend)
+            else:
+                bars = ax.barh(positions, np.array(ratios) - 1, left=1, height=.31,
+                               color=color, label=legend)
             for bar, ratio in zip(bars, ratios):
-                ax.annotate(f'{ratio:.4f}x ({100 * (ratio - 1):+.2f}%)',
-                            (ratio, bar.get_y() + bar.get_height() / 2),
-                            xytext=(4 if ratio >= 1 else -4, 0), textcoords='offset points',
-                            ha='left' if ratio >= 1 else 'right', va='center', fontsize=8)
-        ax.set_yticks(y, labels if len(series) == 2 else [label(r['workload']) for r in rows] + ['GeoMean'])
-        ax.axhspan(len(data) - 1.5, len(data) - .5, color='#e7edf3', zorder=0)
-        ax.axvline(1, color='#333333', linewidth=.9)
-        ax.axhline(len(data) - 1.5, color='#888888', linewidth=.7)
-        ax.set_xlim(min(.98, min(values)) - .065, max(1.02, max(values)) + .105)
-        ax.invert_yaxis()
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f'{v:.2f}x'))
-        ax.set_xlabel('IPC speedup (reference = 1.0x)')
-        ax.grid(axis='x', alpha=.18)
+                if vertical:
+                    ax.annotate(f'{100 * (ratio - 1):+.2f}%',
+                                (bar.get_x() + bar.get_width() / 2, ratio),
+                                xytext=(0, 4 if ratio >= 1 else -4), textcoords='offset points',
+                                ha='center', va='bottom' if ratio >= 1 else 'top', rotation=90, fontsize=8)
+                else:
+                    ax.annotate(f'{ratio:.4f}x ({100 * (ratio - 1):+.2f}%)',
+                                (ratio, bar.get_y() + bar.get_height() / 2),
+                                xytext=(4 if ratio >= 1 else -4, 0), textcoords='offset points',
+                                ha='left' if ratio >= 1 else 'right', va='center', fontsize=8)
+        ticks = labels if len(series) == 2 else [label(r['workload']) for r in rows] + ['GeoMean']
+        limits = (min(.98, min(values)) - .065, max(1.02, max(values)) + .105)
+        if vertical:
+            ax.set_xticks(y, [t.replace(' | ', '\n') for t in ticks], rotation=45, ha='right', fontsize=9)
+            ax.axvspan(len(data) - 1.5, len(data) - .5, color='#e7edf3', zorder=0)
+            ax.axhline(1, color='#333333', linewidth=.9)
+            ax.axvline(len(data) - 1.5, color='#888888', linewidth=.7)
+            ax.set_ylim(*limits)
+            ax.set_xlim(-.65, len(data) - .35)
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f'{v:.2f}x'))
+            ax.set_ylabel('IPC speedup (reference = 1.0x)')
+        else:
+            ax.set_yticks(y, ticks)
+            ax.axhspan(len(data) - 1.5, len(data) - .5, color='#e7edf3', zorder=0)
+            ax.axvline(1, color='#333333', linewidth=.9)
+            ax.axhline(len(data) - 1.5, color='#888888', linewidth=.7)
+            ax.set_xlim(*limits)
+            ax.invert_yaxis()
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f'{v:.2f}x'))
+            ax.set_xlabel('IPC speedup (reference = 1.0x)')
+        ax.grid(axis='y' if vertical else 'x', alpha=.18)
         ax.set_axisbelow(True)
-        ax.legend(loc='lower right', frameon=False)
+        ax.legend(loc='upper left' if vertical else 'lower right', frameon=False)
         ax.set_title(('Best fixed H2DV IPC speedup' if len(series) == 2 else 'Base PDIP IPC speedup vs Base FDIP') +
                      f' | {len(rows)} functional workloads\nCore1 | 10M warmup / 100M ROI | matched controls')
         fig.supxlabel('Excluded: Otmetrics, Templated, H2. Offline fixed selection; Lusearch phase mismatch retained.', fontsize=9)
@@ -117,7 +142,7 @@ def main():
         plt.close(fig)
     report = dict(passed=True, checked_at=datetime.now().astimezone().isoformat(),
         baseline=str(baseline), workloads=[r['workload'] for r in rows], count=len(rows),
-        excluded_workloads=sorted(excluded), fixed_points_checked=len(rows) * 31,
+        excluded_workloads=sorted(excluded), orientation=args.orientation, fixed_points_checked=len(rows) * 31,
         geomeans={key: dict(speedup=geo[key], gain_pct=(geo[key] - 1) * 100) for key in keys},
         command_argv=sys.argv, scope='User-requested filtered view; original 25-workload archive preserved.',
         caveats=['Offline per-workload best among 31 fixed configurations; single measurement per arm.',
