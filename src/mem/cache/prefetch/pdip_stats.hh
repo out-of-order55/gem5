@@ -159,6 +159,9 @@ struct PdipStats : public statistics::Group {
     statistics::Scalar filteredLowCost;
     statistics::Scalar decodeStallEvents;
     statistics::Scalar fecDecodeStallCycles;
+    statistics::Scalar decodeEmptyMatchedCycles;
+    statistics::Scalar decodeEmptyUnmatchedCycles;
+    statistics::Scalar fecDecodeEmptyCycles;
     statistics::Scalar filteredNoBackendStall;
     statistics::Vector fecEventsByControlRegion;
     statistics::Vector decodeStallCyclesByControlRegion;

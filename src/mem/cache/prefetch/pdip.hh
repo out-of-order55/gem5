@@ -331,6 +331,8 @@ class PriorityDirectedPrefetcher : public Base
         // request blocking the O3 fetch stage.
         bool backendStalled = false;
         unsigned decodeStallCycles = 0;
+        // Observation only: subset of whole-core decode no-output cycles.
+        uint64_t decodeEmptyStallCycles = 0;
         Tick firstDecodeStallTick = MaxTick;
         Tick lastDecodeStallTick = 0;
         uint64_t stallCommitInst = 0;

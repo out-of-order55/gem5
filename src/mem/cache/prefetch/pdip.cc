@@ -1480,6 +1480,7 @@ PriorityDirectedPrefetcher::finalizeFEC(FTQState &state, Addr retired_pc,
                 miss.refillTick, curTick(), miss.decodeStallCycles,
                 miss.decodeStallCycles > highCostCycles, miss.backendStalled);
         stats.fecDecodeStallCycles += miss.decodeStallCycles;
+        stats.fecDecodeEmptyCycles += miss.decodeEmptyStallCycles;
         const auto cause = static_cast<size_t>(state.cause);
         const auto line_history_class = prepareFecObservation(miss);
         const ControlContext &event_control = miss.hasStallControl ?
@@ -2157,6 +2158,7 @@ PriorityDirectedPrefetcher::findDecodeStallMiss(const RequestPtr &req)
         if (miss.statsEpoch != requestStatsEpoch) {
             miss.statsEpoch = requestStatsEpoch;
             miss.decodeStallCycles = 0;
+            miss.decodeEmptyStallCycles = 0;
             miss.firstDecodeStallTick = MaxTick;
             miss.lastDecodeStallTick = 0;
             miss.hasStallControl = false;
@@ -2863,6 +2865,17 @@ PriorityDirectedPrefetcher::regProbeListeners()
     listeners.push_back(cpu->getProbeManager()->connect<DecodeStallListener>(
         "DecodeIcacheStall", [this](const auto &req) {
             notifyDecodeIcacheStall(req);
+        }));
+    listeners.push_back(cpu->getProbeManager()->connect<DecodeStallListener>(
+        "DecodeEmptyIcacheStall", [this](const auto &req) {
+            if (!enabled)
+                return;
+            if (auto *miss = findDecodeStallMiss(req)) {
+                ++miss->decodeEmptyStallCycles;
+                ++stats.decodeEmptyMatchedCycles;
+            } else {
+                ++stats.decodeEmptyUnmatchedCycles;
+            }
         }));
     if (probeManager) {
         using CacheListener = ProbeListenerArgFunc<CacheAccessProbeArg>;

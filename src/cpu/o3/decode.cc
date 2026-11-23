@@ -161,6 +161,22 @@ Decode::DecodeStats::DecodeStats(CPU *cpu)
     : statistics::Group(cpu, "decode"),
       ADD_STAT(status, statistics::units::Cycle::get(),
                "Number of cycles decode is idle"),
+      ADD_STAT(measuredActiveCycles, statistics::units::Cycle::get(),
+               "Decode ticks with at least one active thread"),
+      ADD_STAT(productiveCycles, statistics::units::Cycle::get(),
+               "Active decode ticks forwarding at least one instruction to rename"),
+      ADD_STAT(noOutputCycles, statistics::units::Cycle::get(),
+               "D: active decode ticks forwarding zero instructions to rename"),
+      ADD_STAT(icacheNoOutputCycles, statistics::units::Cycle::get(),
+               "L: D cycles with empty ready decode input waiting for an I-cache line"),
+      ADD_STAT(itlbNoOutputCycles, statistics::units::Cycle::get(),
+               "D cycles with empty ready input waiting for ITLB, after I-cache priority"),
+      ADD_STAT(backendNoOutputCycles, statistics::units::Cycle::get(),
+               "D cycles blocked/unblocking by downstream pressure, after ready-wait priority"),
+      ADD_STAT(recoveryNoOutputCycles, statistics::units::Cycle::get(),
+               "D cycles in squash recovery after ready-wait/downstream priority"),
+      ADD_STAT(otherNoOutputCycles, statistics::units::Cycle::get(),
+               "D cycles not assigned to I-cache, ITLB, backend or recovery"),
       ADD_STAT(branchResolved, statistics::units::Count::get(),
                "Number of times decode resolved a branch"),
       ADD_STAT(branchMispred, statistics::units::Count::get(),
@@ -571,6 +587,11 @@ Decode::tick()
 
     sortInsts();
 
+    RequestPtr emptyIcacheRequest;
+    bool emptyItlbWait = false;
+    bool downstreamWait = false;
+    bool recoveryWait = false;
+
     //Check stall and squash signals.
     for (ThreadID tid : *activeThreads) {
         DPRINTF(Decode,"Processing [tid:%i]\n",tid);
@@ -579,6 +600,18 @@ Decode::tick()
         const auto outputsBefore = toRenameIndex;
         const bool inputEmptyBefore = insts[tid].empty() && skidBuffer[tid].empty();
         decode(status_change, tid);
+        const bool emptyReady =
+            (decodeStatus[tid] == Running || decodeStatus[tid] == Idle) &&
+            insts[tid].empty() && skidBuffer[tid].empty();
+        if (emptyReady) {
+            if (!emptyIcacheRequest)
+                emptyIcacheRequest = cpu->icacheStallRequest(tid);
+            emptyItlbWait |= bool(cpu->itlbStallRequest(tid));
+        }
+        downstreamWait |= decodeStatus[tid] == Blocked ||
+                          decodeStatus[tid] == Unblocking;
+        recoveryWait |= decodeStatus[tid] == Squashing ||
+                        decodeStatus[tid] == StartSquash;
         if (inputEmptyBefore && toRenameIndex == outputsBefore &&
             (decodeStatus[tid] == Running || decodeStatus[tid] == Idle) &&
             insts[tid].empty() && skidBuffer[tid].empty())
@@ -595,6 +628,30 @@ Decode::tick()
                     if (evidence->decodeStallCycles++ == 0)
                         evidence->firstDecodeStall = curTick();
                 }
+            }
+        }
+    }
+
+    // Classify each core tick once. A drained input queue after forwarding
+    // instructions is productive, not a whole-cycle decoder stall. SMT uses
+    // ready I-cache > ITLB > downstream > recovery > other attribution.
+    if (!activeThreads->empty()) {
+        ++stats.measuredActiveCycles;
+        if (toRenameIndex) {
+            ++stats.productiveCycles;
+        } else {
+            ++stats.noOutputCycles;
+            if (emptyIcacheRequest) {
+                ++stats.icacheNoOutputCycles;
+                cpu->ppDecodeEmptyIcacheStall->notify(emptyIcacheRequest);
+            } else if (emptyItlbWait) {
+                ++stats.itlbNoOutputCycles;
+            } else if (downstreamWait) {
+                ++stats.backendNoOutputCycles;
+            } else if (recoveryWait) {
+                ++stats.recoveryNoOutputCycles;
+            } else {
+                ++stats.otherNoOutputCycles;
             }
         }
     }

@@ -308,6 +308,15 @@ class Decode
 
         /** Stat for total number of cycles spent in each decode state */
         statistics::Vector status;
+        // Per-core, once-per-active-tick accounting (not per thread).
+        statistics::Scalar measuredActiveCycles;
+        statistics::Scalar productiveCycles;
+        statistics::Scalar noOutputCycles;
+        statistics::Scalar icacheNoOutputCycles;
+        statistics::Scalar itlbNoOutputCycles;
+        statistics::Scalar backendNoOutputCycles;
+        statistics::Scalar recoveryNoOutputCycles;
+        statistics::Scalar otherNoOutputCycles;
         /** Stat for number of times a branch is resolved at decode. */
         statistics::Scalar branchResolved;
         /** Stat for number of times a branch mispredict is detected. */

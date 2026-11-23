@@ -334,6 +334,8 @@ CPU::regProbePoints()
                 getProbeManager(), "DataAccessComplete");
     ppDecodeIcacheStall = new ProbePointArg<RequestPtr>(
             getProbeManager(), "DecodeIcacheStall");
+    ppDecodeEmptyIcacheStall = new ProbePointArg<RequestPtr>(
+            getProbeManager(), "DecodeEmptyIcacheStall");
 
     ftq.regProbePoints();
     bac.regProbePoints();

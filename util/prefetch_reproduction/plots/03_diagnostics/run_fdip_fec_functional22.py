@@ -2,8 +2,8 @@
 """Replay the selected 22 functional FDIP controls with passive FEC observers.
 
 Reuses run_pdip_e2dv_matrix.run_one; does not launch a fixed sweep or PDIP arm.
-Existing counters support FEC frequency and the full-stall subtraction estimate,
-but not all-frontend stall attribution or a per-miss stall concentration curve.
+--decoder-stall-metrics requires a smoke-validated binary and reports D/L/F.
+No historical line-tag table or per-miss stall concentration curve is added.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -21,6 +21,7 @@ from analyze_pdip_e2dv_matched import read_run
 from common import stats_blocks
 from h2dv_ducb_metrics import ROOT, digest
 from run_pdip_e2dv_matrix import run_one, set_option
+from decoder_stall_metrics import decoder_stall_metrics
 
 EXCLUDED = {'benchbase-otmetrics', 'benchbase-templated', 'dacapo-h2'}
 DEFAULT_BASELINE = ROOT / 'results/prefetch_reproduction/01_baseline/latest-h2dv-functional'
@@ -36,7 +37,7 @@ def save(path, value):
     temporary.replace(path)
 
 
-def validate(run, warmup, measurement):
+def validate(run, warmup, measurement, decoder_metrics=False):
     config, metrics = read_run(run, warmup, measurement, False)
     assert not list(run.glob('*.sqlite*')) and not list(run.glob('*.db'))
     hierarchy = config['board']['cache_hierarchy']
@@ -59,6 +60,12 @@ def validate(run, warmup, measurement):
         'fecDecodeStallCycles', 'decodeStallEvents')}
     assert counts['retiredMisses'] == counts['filteredNoDecodeStall'] + counts['finalizedFECs']
     assert 0 <= counts['fecDecodeStallCycles'] <= metrics['cycles']
+    if decoder_metrics:
+        cpu = config['board']['processor']['cores'][1]['core']['path']
+        observer = prefix[:-1]
+        for block in blocks:
+            decoder_stall_metrics(block, cpu, observer)
+        counts['decoder_stall'] = decoder_stall_metrics(roi, cpu, observer)
     assert not residual(run)
     return dict(passed=True, ipc=metrics['ipc'], instructions=metrics['instructions'],
                 cycles=metrics['cycles'], **counts, stats_sha256=digest(run / 'stats.txt'),
@@ -68,6 +75,11 @@ def validate(run, warmup, measurement):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', type=Path, default=DEFAULT_BASELINE)
+    parser.add_argument('--binary', type=Path, help='Use a newly validated statistics binary')
+    parser.add_argument('--decoder-stall-metrics', action='store_true',
+                        help='Require D/L/F counters and enforce their closure in both stats blocks')
+    parser.add_argument('--smoke-validation', type=Path,
+                        help='Passed decoder-counter smoke validation for the supplied binary')
     parser.add_argument('--jobs', type=int, choices=range(1, 49), default=16)
     parser.add_argument('--timeout', type=int, default=72000)
     parser.add_argument('--warmup-insts', type=int, default=10_000_000)
@@ -91,8 +103,16 @@ def main():
     commands = [entry for entry in json.loads((baseline / 'commands.json').read_text())
                 if entry['arm'] == 'Base-FDIP' and entry['workload'] in names]
     assert len(commands) == 22 and {c['workload'] for c in commands} == set(names)
-    binary_source = baseline / 'binary/gem5.fast'
-    assert digest(binary_source) == registration['binary_sha256']
+    binary_source = (args.binary or baseline / 'binary/gem5.fast').resolve()
+    binary_hash = digest(binary_source)
+    if not args.binary:
+        assert binary_hash == registration['binary_sha256']
+    if args.decoder_stall_metrics:
+        if not args.binary or not args.smoke_validation:
+            parser.error('--decoder-stall-metrics requires --binary and --smoke-validation')
+        smoke = json.loads(args.smoke_validation.read_text())
+        assert smoke['passed'] and smoke['binary_sha256'] == binary_hash
+        assert smoke['statistics_version'] == 'decoder-dlf-v1'
     running = ROOT / 'results/prefetch_reproduction/06_running'
     out = (args.out or running / ('fdip-fec-functional22-10m100m-' +
                                  datetime.now().strftime('%Y%m%d-%H%M%S-%f'))).resolve()
@@ -118,6 +138,8 @@ def main():
     shutil.copy2(binary_source, out / 'binary/gem5.fast')
     (out / 'runtime').mkdir()
     for source in (Path(__file__), Path(__file__).with_name('run_pdip_e2dv_matrix.py'),
+                   Path(__file__).with_name('decoder_stall_metrics.py'),
+                   Path(__file__).with_name('report_fdip_decoder_stall.py'),
                    ROOT / 'gem5-configs/svr-simpoint-run-x86.py'):
         shutil.copy2(source, out / 'runtime' / source.name)
     save(out / 'commands.json', planned)
@@ -126,10 +148,14 @@ def main():
     save(out / 'manifest.json', dict(created_at=now(), baseline=str(baseline), workloads=names,
         excluded_workloads=sorted(EXCLUDED), runs=22, jobs=args.jobs, timeout=args.timeout,
         warmup_insts=args.warmup_insts, measurement_insts=args.measurement_insts,
-        binary_sha256=registration['binary_sha256'], measurement_core=1,
+        binary_sha256=binary_hash, baseline_binary_sha256=registration['binary_sha256'],
+        statistics_version='decoder-dlf-v1' if args.decoder_stall_metrics else 'legacy-fec',
+        smoke_validation=str(args.smoke_validation.resolve()) if args.smoke_validation else None,
+        measurement_core=1,
         prefetcher='FDIP only; passive FEC observer on every core; analyze core1',
         ptw_cache_enabled=False, database_enabled=False, launch_argv=sys.argv,
-        unavailable_metrics=['all-frontend stall attribution', 'per-miss stall concentration']))
+        unavailable_metrics=(['per-miss stall concentration'] if args.decoder_stall_metrics else
+                             ['all-frontend stall attribution', 'per-miss stall concentration'])))
     states = {name: 'prepared' if args.dry_run else 'queued' for name in names}
     lock, stop = threading.Lock(), threading.Event()
     checks = {}
@@ -164,7 +190,7 @@ def main():
         try:
             result = run_one((run, entry['argv']), args.timeout)
             assert result['complete'], result
-            check = validate(run, args.warmup_insts, args.measurement_insts)
+            check = validate(run, args.warmup_insts, args.measurement_insts, args.decoder_stall_metrics)
         except Exception as error:
             check = dict(passed=False, error=repr(error))
         with lock:
@@ -184,6 +210,10 @@ def main():
     if not passed:
         raise SystemExit('Incomplete FDIP FEC validation; inspect status.json and validation.json')
     print('22/22 complete; existing counter/configuration checks passed; no residual gem5.', flush=True)
+    if args.decoder_stall_metrics:
+        from report_fdip_decoder_stall import report
+        report(out)
+        print('D/L/F CSV and plots: ' + str(out / 'analysis-decoder-dlf'), flush=True)
 
 
 if __name__ == '__main__':
