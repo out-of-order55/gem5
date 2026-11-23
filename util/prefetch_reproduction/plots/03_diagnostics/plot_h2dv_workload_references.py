@@ -95,7 +95,8 @@ def main():
                        '  |  ' + r['best_configuration'] for r in rows])
     ax.invert_yaxis()
     ax.axvline(0, color='#333333', linewidth=.9)
-    ax.set_xlim(-2.5, 25)
+    all_gains = [float(r['best_vs_' + ref + '_pct']) for r in rows for ref in ('fdip', 'pdip')]
+    ax.set_xlim(min(-2.5, min(all_gains) - 2), max(25, max(all_gains) + 7))
     ax.set_xlabel('IPC change (%)')
     ax.grid(axis='x', alpha=.2)
     ax.set_axisbelow(True)
