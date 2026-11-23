@@ -1725,6 +1725,8 @@ PriorityDirectedPrefetcher::notifyCacheMiss(const CacheAccessProbeArg &arg)
     // been translated to physical by the time the L1I emits its miss probe,
     // so use the request PC to compare addresses in the same domain.
     const auto &req = arg.pkt->req;
+    if (auto evidence = req->getExtension<FecLineEvidence>())
+        evidence->decoderDemandMiss = true;
     if (lineMonitor)
         lineMonitor->access(req, true);
     if (!req->hasPC())

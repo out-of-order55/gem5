@@ -11,7 +11,8 @@ from pathlib import Path
 def report(root):
     validation = json.loads((root / 'validation.json').read_text())
     manifest = json.loads((root / 'manifest.json').read_text())
-    assert validation['passed'] and manifest['statistics_version'] == 'decoder-dlf-v1'
+    assert validation['passed'] and manifest['statistics_version'] in ('decoder-dlf-v1', 'decoder-dlf-cp-v2')
+    correct_path = manifest['statistics_version'] == 'decoder-dlf-cp-v2'
     assert len(validation['workload_checks']) == len(manifest['workloads']) == 22
     rows = []
     for name in manifest['workloads']:
@@ -27,6 +28,8 @@ def report(root):
             L_over_D=lines / total if total else None,
             F_over_L=fec / lines if lines else None,
             line_cycles_not_finalized_as_FEC=lines - fec,
+            discarded_cycles=counts.get('pathDiscardedCycles', ''),
+            pending_cycles=counts.get('pathPendingCycles', ''),
             ideal_ipc_estimate=instructions / (cycles - fec),
             ideal_speedup_estimate=cycles / (cycles - fec)))
     out = root / 'analysis-decoder-dlf'
@@ -41,10 +44,15 @@ def report(root):
         counter_sums=sums, pooled_F_over_D=sums['F'] / sums['D'],
         pooled_L_over_D=sums['L'] / sums['D'], pooled_F_over_L=sums['F'] / sums['L'],
         ideal_speedup_geomean_estimate=geo,
-        definitions=dict(D='Active decode tick with zero output to rename; CPU sleeping excluded.',
-            L='D cycle with ready empty input waiting for an instruction-cache request.',
-            F='L cycle associated with a finalized correct-path dynamic FEC miss; before training filters.'),
-        limitations=['L-F includes speculative/pending/hit/unassociated requests; not a non-FEC-line partition.',
+        statistics_version=manifest['statistics_version'],
+        definitions=dict(D=('No-output cycles whose next decoded owner actually commits; squash/pending excluded.' if correct_path else
+                             'Active decode tick with zero output to rename; CPU sleeping excluded.'),
+            L=('D line waits with committed-use proof of the exact fetch request.' if correct_path else
+               'D cycle with ready empty input waiting for an instruction-cache request.'),
+            F=('L waits for confirmed demand misses; before training filters.' if correct_path else
+               'L cycle associated with a finalized correct-path dynamic FEC miss; before training filters.')),
+        limitations=['Correct-path D uses subsequent decoded owner commit, not a causal critical-path decomposition.' if correct_path else
+                     'L-F includes speculative/pending/hit/unassociated requests; not a non-FEC-line partition.',
                      'Subtracting F from CPU cycles is an offline estimate, not a strict performance upper bound.',
                      'No historical-address FEC tag table or all-run retrospective address classification is added.'])
     (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
@@ -69,10 +77,12 @@ def report(root):
     ax.set_ylim(0, 112)
     ax.set_ylabel('Share of total decoder stall (%)')
     ax.legend(frameon=False)
-    ax.set_title('FDIP | common decoder-stall denominator | core1 | 22 functional workloads')
+    ax.set_title('FDIP | ' + ('commit-confirmed' if correct_path else 'common') + ' decoder-stall denominator | core1 | 22 functional workloads')
     ax.grid(axis='y', alpha=.18)
     ax.set_axisbelow(True)
-    fig.supxlabel('D includes backend/recovery/other no-output cycles; sleeping excluded. Pooled = sum counters, not GeoMean.', fontsize=9)
+    fig.supxlabel(('D requires next decoded owner commit; L/F also require committed fetch-request use. Squashed/pending excluded.'
+                   if correct_path else 'D includes backend/recovery/other no-output cycles; sleeping excluded.') +
+                  ' Pooled = sum counters.', fontsize=9)
     for extension in ('png', 'pdf'):
         fig.savefig(out / f'decoder-stall-shares.{extension}', dpi=180)
     plt.close(fig)

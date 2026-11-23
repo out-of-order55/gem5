@@ -37,7 +37,7 @@ def save(path, value):
     temporary.replace(path)
 
 
-def validate(run, warmup, measurement, decoder_metrics=False):
+def validate(run, warmup, measurement, decoder_metrics=False, correct_path=False):
     config, metrics = read_run(run, warmup, measurement, False)
     assert not list(run.glob('*.sqlite*')) and not list(run.glob('*.db'))
     hierarchy = config['board']['cache_hierarchy']
@@ -64,8 +64,8 @@ def validate(run, warmup, measurement, decoder_metrics=False):
         cpu = config['board']['processor']['cores'][1]['core']['path']
         observer = prefix[:-1]
         for block in blocks:
-            decoder_stall_metrics(block, cpu, observer)
-        counts['decoder_stall'] = decoder_stall_metrics(roi, cpu, observer)
+            decoder_stall_metrics(block, cpu, observer, correct_path)
+        counts['decoder_stall'] = decoder_stall_metrics(roi, cpu, observer, correct_path)
     assert not residual(run)
     return dict(passed=True, ipc=metrics['ipc'], instructions=metrics['instructions'],
                 cycles=metrics['cycles'], **counts, stats_sha256=digest(run / 'stats.txt'),
@@ -78,6 +78,8 @@ def main():
     parser.add_argument('--binary', type=Path, help='Use a newly validated statistics binary')
     parser.add_argument('--decoder-stall-metrics', action='store_true',
                         help='Require D/L/F counters and enforce their closure in both stats blocks')
+    parser.add_argument('--correct-path-metrics', action='store_true',
+                        help='Require commit-confirmed decoder/path/request ownership (v2)')
     parser.add_argument('--smoke-validation', type=Path,
                         help='Passed decoder-counter smoke validation for the supplied binary')
     parser.add_argument('--jobs', type=int, choices=range(1, 49), default=16)
@@ -88,6 +90,8 @@ def main():
     parser.add_argument('--dry-run', action='store_true', help='Prepare and check all commands without running gem5')
     parser.add_argument('--status', action='store_true', help='Show saved progress for --out and exit')
     args = parser.parse_args()
+    if args.correct_path_metrics and not args.decoder_stall_metrics:
+        parser.error('--correct-path-metrics requires --decoder-stall-metrics')
     if args.status:
         if not args.out:
             parser.error('--status requires --out')
@@ -112,7 +116,8 @@ def main():
             parser.error('--decoder-stall-metrics requires --binary and --smoke-validation')
         smoke = json.loads(args.smoke_validation.read_text())
         assert smoke['passed'] and smoke['binary_sha256'] == binary_hash
-        assert smoke['statistics_version'] == 'decoder-dlf-v1'
+        expected_version = 'decoder-dlf-cp-v2' if args.correct_path_metrics else 'decoder-dlf-v1'
+        assert smoke['statistics_version'] == expected_version
     running = ROOT / 'results/prefetch_reproduction/06_running'
     out = (args.out or running / ('fdip-fec-functional22-10m100m-' +
                                  datetime.now().strftime('%Y%m%d-%H%M%S-%f'))).resolve()
@@ -123,6 +128,8 @@ def main():
         run = out / name / 'simpoint-0'
         argv = list(entry['argv'])
         argv[0] = str(out / 'binary/gem5.fast')
+        if args.correct_path_metrics:
+            argv.insert(1, '--listener-mode=off')
         assert sum(arg.startswith('--outdir=') for arg in argv) == 1
         argv = [f'--outdir={run}' if arg.startswith('--outdir=') else arg for arg in argv]
         set_option(argv, '--warmup-insts', str(args.warmup_insts))
@@ -149,7 +156,10 @@ def main():
         excluded_workloads=sorted(EXCLUDED), runs=22, jobs=args.jobs, timeout=args.timeout,
         warmup_insts=args.warmup_insts, measurement_insts=args.measurement_insts,
         binary_sha256=binary_hash, baseline_binary_sha256=registration['binary_sha256'],
-        statistics_version='decoder-dlf-v1' if args.decoder_stall_metrics else 'legacy-fec',
+        statistics_version=('decoder-dlf-cp-v2' if args.correct_path_metrics else
+                            'decoder-dlf-v1' if args.decoder_stall_metrics else 'legacy-fec'),
+        path_confirmation=('D: next decoded owner actually commits; L/F also require exact fetch-request committed use. '
+                           'Squashed and unresolved observations excluded.' if args.correct_path_metrics else None),
         smoke_validation=str(args.smoke_validation.resolve()) if args.smoke_validation else None,
         measurement_core=1,
         prefetcher='FDIP only; passive FEC observer on every core; analyze core1',
@@ -190,7 +200,8 @@ def main():
         try:
             result = run_one((run, entry['argv']), args.timeout)
             assert result['complete'], result
-            check = validate(run, args.warmup_insts, args.measurement_insts, args.decoder_stall_metrics)
+            check = validate(run, args.warmup_insts, args.measurement_insts,
+                             args.decoder_stall_metrics, args.correct_path_metrics)
         except Exception as error:
             check = dict(passed=False, error=repr(error))
         with lock:

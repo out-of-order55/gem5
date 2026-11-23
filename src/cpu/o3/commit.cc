@@ -990,6 +990,8 @@ Commit::commitInsts()
                     ->committedInstType[head_inst->opClass()]++;
                 stats.committedInstType[tid][head_inst->opClass()]++;
                 ppCommit->notify(head_inst);
+                // Observation only, after observers confirm exact fetch use.
+                cpu->confirmDecoderStalls(head_inst);
 
                 // hardware transactional memory
 

@@ -24,6 +24,7 @@ from common import stats_blocks
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', type=Path, required=True)
+    parser.add_argument('--correct-path', action='store_true')
     parser.add_argument('--baseline', type=Path, default=ROOT / 'results/prefetch_reproduction/01_baseline/latest-h2dv-functional')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
@@ -40,6 +41,7 @@ def main():
             run = out / name / arm
             argv = list(entry['argv'])
             argv[0] = str(args.baseline.resolve() / 'binary/gem5.fast') if arm == 'old-monitor' else str(binary)
+            argv.insert(1, '--listener-mode=off')
             argv = [f'--outdir={run}' if a.startswith('--outdir=') else a for a in argv]
             set_option(argv, '--warmup-insts', '10000')
             set_option(argv, '--measurement-insts', '500000')
@@ -66,11 +68,13 @@ def main():
                 observer = (cfg['board']['cache_hierarchy']['l1icaches'][1]
                             ['prefetcher']['prefetchers'][1]['path']) if arm == 'new-monitor' else None
                 for block in blocks:
-                    counts = decoder_stall_metrics(block, cpu, observer)
+                    counts = decoder_stall_metrics(block, cpu, observer, args.correct_path)
                     assert counts['D'] > 0 and counts['L'] > 0 and counts['productiveCycles'] > 0
                 if arm == 'new-monitor':
-                    checked = validate(run, 10000, 500000, True)
+                    checked = validate(run, 10000, 500000, True, args.correct_path)
                     assert checked['decoder_stall']['F'] > 0
+                    if args.correct_path:
+                        assert checked['decoder_stall']['pathDiscardedCycles'] > 0
                     checks.append(dict(workload=name, **checked))
         reference_metrics = data['old-monitor']['metrics']
         for arm in ('new-monitor', 'new-no-monitor'):
@@ -85,7 +89,7 @@ def main():
             for suffix in ('measuredActiveCycles', 'productiveCycles', 'noOutputCycles', 'icacheNoOutputCycles'):
                 assert monitored[cpu + suffix] == bare[cpu + suffix]
     assert not residual(out)
-    report = dict(passed=True, statistics_version='decoder-dlf-v1', binary_path=str(binary),
+    report = dict(passed=True, statistics_version='decoder-dlf-cp-v2' if args.correct_path else 'decoder-dlf-v1', binary_path=str(binary),
         binary_sha256=digest(binary), checked_at=datetime.now().astimezone().isoformat(),
         completed=len(cases), total=len(cases), residual_processes=[], workload_checks=checks,
         checks=['core1 configured observer; both warmup and ROI blocks',
@@ -94,10 +98,15 @@ def main():
                 'nonzero D/L/F and productive cycles',
                 'no PDIP issuance, metadata transactions or DB',
                 'exact IPC/instruction/cycle equivalence to old binary and unmonitored FDIP',
-                'legacy FEC event/cycle counters unchanged; reset handled in both blocks'],
+                'legacy FEC event/cycle counters unchanged; reset handled in both blocks'] +
+                (['CP D requires actual owner commit; CP L/F additionally require exact fetch committed use',
+                  'raw D = committed-owner D + discarded + pending + unsupported',
+                  'CP D = confirmed L + unconfirmed request waits + four other committed-owner categories',
+                  'nonzero discarded speculative observations; F<=L<=D'] if args.correct_path else []),
         limitations=['Short functional validation, not formal performance results.',
                      'F is finalized correct-path dynamic FEC request attribution, not a historical line-tag partition.',
-                     'L-F retains speculative/pending/unassociated requests; not labelled non-FEC.'])
+                     'D owner rule: next decoded instruction; cycle association is observational, not causal.',
+                     'L/F exclude waiting requests without committed-use proof; pending observations are excluded.'])
     (out / 'validation.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
 

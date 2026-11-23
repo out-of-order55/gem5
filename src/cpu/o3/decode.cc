@@ -50,6 +50,7 @@
 #include "debug/Decode.hh"
 #include "params/BaseO3CPU.hh"
 #include "mem/fec_translation_evidence.hh"
+#include "mem/fec_line_evidence.hh"
 #include "mem/cache/capacity_trace.hh"
 #include "sim/full_system.hh"
 
@@ -91,7 +92,7 @@ Decode::Decode(CPU *_cpu, const BaseO3CPUParams &params)
       fetchToDecodeDelay(params.fetchToDecodeDelay),
       decodeWidth(params.decodeWidth),
       numThreads(params.numThreads),
-      stats(_cpu)
+      stats(_cpu, this)
 {
     if (decodeWidth > MaxWidth)
         fatal("decodeWidth (%d) is larger than compiled limit (%d),\n"
@@ -118,6 +119,7 @@ Decode::startupStage()
 void
 Decode::clearStates(ThreadID tid)
 {
+    discardStallObservations(tid, 0);
     decodeStatus[tid] = Idle;
     stalls[tid].rename = false;
 
@@ -157,7 +159,7 @@ Decode::name() const
     return cpu->name() + ".decode";
 }
 
-Decode::DecodeStats::DecodeStats(CPU *cpu)
+Decode::DecodeStats::DecodeStats(CPU *cpu, Decode *owner)
     : statistics::Group(cpu, "decode"),
       ADD_STAT(status, statistics::units::Cycle::get(),
                "Number of cycles decode is idle"),
@@ -177,6 +179,28 @@ Decode::DecodeStats::DecodeStats(CPU *cpu)
                "D cycles in squash recovery after ready-wait/downstream priority"),
       ADD_STAT(otherNoOutputCycles, statistics::units::Cycle::get(),
                "D cycles not assigned to I-cache, ITLB, backend or recovery"),
+      ADD_STAT(cpNoOutputCycles, statistics::units::Cycle::get(),
+               "CP D: no-output cycles owned by a subsequent decoded instruction that actually committed"),
+      ADD_STAT(cpLineWaitCycles, statistics::units::Cycle::get(),
+               "CP L: CP D line waits whose exact fetch request was used by a committed instruction"),
+      ADD_STAT(cpFecLineWaitCycles, statistics::units::Cycle::get(),
+               "CP F: CP L line waits for confirmed demand misses; no training sampling"),
+      ADD_STAT(cpUnconfirmedLineWaitCycles, statistics::units::Cycle::get(),
+               "Committed-owner line waits without committed-use evidence for the waiting request; excluded from CP L"),
+      ADD_STAT(cpItlbCycles, statistics::units::Cycle::get(),
+               "Committed-owner ITLB-wait cycles; owner is not proof of a specific translation request"),
+      ADD_STAT(cpBackendCycles, statistics::units::Cycle::get(),
+               "Committed-owner downstream no-output cycles"),
+      ADD_STAT(cpRecoveryCycles, statistics::units::Cycle::get(),
+               "Committed-owner recovery no-output cycles"),
+      ADD_STAT(cpOtherCycles, statistics::units::Cycle::get(),
+               "Committed-owner other no-output cycles"),
+      ADD_STAT(pathDiscardedCycles, statistics::units::Cycle::get(),
+               "No-output observations discarded on squash/reset before owner commit"),
+      ADD_STAT(pathUnsupportedCycles, statistics::units::Cycle::get(),
+               "No-output observations without a unique active thread; excluded from CP accounting"),
+      ADD_STAT(pathPendingCycles, statistics::units::Cycle::get(),
+               "No-output observations still awaiting owner assignment or actual commit"),
       ADD_STAT(branchResolved, statistics::units::Count::get(),
                "Number of times decode resolved a branch"),
       ADD_STAT(branchMispred, statistics::units::Count::get(),
@@ -187,8 +211,10 @@ Decode::DecodeStats::DecodeStats(CPU *cpu)
       ADD_STAT(decodedInsts, statistics::units::Count::get(),
                "Number of instructions handled by decode"),
       ADD_STAT(squashedInsts, statistics::units::Count::get(),
-               "Number of squashed instructions handled by decode")
+               "Number of squashed instructions handled by decode"),
+      owner(owner)
 {
+    pathPendingCycles.functor([owner]() { return owner->outstandingStallCycles(); });
     status.init(ThreadStatusMax).flags(statistics::pdf | statistics::nozero);
     for (int i = 0; i < ThreadStatusMax; ++i) {
         status.subname(i, statusStrings[i]);
@@ -199,6 +225,73 @@ Decode::DecodeStats::DecodeStats(CPU *cpu)
     controlMispred.prereq(controlMispred);
     decodedInsts.prereq(decodedInsts);
     squashedInsts.prereq(squashedInsts);
+}
+
+void
+Decode::DecodeStats::resetStats()
+{
+    owner->resetStallObservations();
+    statistics::Group::resetStats();
+}
+
+void
+Decode::resetStallObservations()
+{
+    for (auto &pending : pendingStalls) pending = StallObservation{};
+    ownedStalls.clear();
+}
+
+uint64_t
+Decode::outstandingStallCycles() const
+{
+    uint64_t total = 0;
+    for (const auto &pending : pendingStalls) total += pending.total();
+    for (const auto &[seq, observation] : ownedStalls) total += observation.total();
+    return total;
+}
+
+void
+Decode::discardStallObservations(ThreadID tid, InstSeqNum after)
+{
+    stats.pathDiscardedCycles += pendingStalls[tid].total();
+    pendingStalls[tid] = StallObservation{};
+    for (auto it = ownedStalls.upper_bound(after); it != ownedStalls.end();) {
+        if (it->second.tid == tid) {
+            stats.pathDiscardedCycles += it->second.total();
+            it = ownedStalls.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void
+Decode::confirmStallObservation(const DynInstPtr &inst)
+{
+    const auto it = ownedStalls.find(inst->seqNum);
+    if (it == ownedStalls.end()) return;
+    const auto &observation = it->second;
+    stats.cpNoOutputCycles += observation.total();
+    for (const auto &[request, wait] : observation.lineWaits) {
+        const auto evidence = request->getExtension<FecLineEvidence>();
+        const bool used_by_this_commit = std::find(inst->fecFetchRequests.begin(),
+            inst->fecFetchRequests.end(), request) != inst->fecFetchRequests.end();
+        if (used_by_this_commit || (evidence && evidence->confirmed &&
+                                   evidence->confirmation >= wait.lastTick)) {
+            stats.cpLineWaitCycles += wait.cycles;
+            // Dedicated demand-miss observation works in legacy, canonical
+            // and SQL-free modes without changing their lifecycle semantics.
+            if (evidence && evidence->decoderDemandMiss)
+                stats.cpFecLineWaitCycles += wait.cycles;
+        } else {
+            stats.cpUnconfirmedLineWaitCycles += wait.cycles;
+        }
+    }
+    stats.cpItlbCycles += observation.categories[1];
+    stats.cpBackendCycles += observation.categories[2];
+    stats.cpRecoveryCycles += observation.categories[3];
+    stats.cpOtherCycles += observation.categories[4];
+    ownedStalls.erase(it);
 }
 
 void
@@ -352,6 +445,7 @@ Decode::squash(const DynInstPtr &inst, bool control_miss, ThreadID tid)
     toFetch->decodeInfo[tid].squashInst = inst;
 
     InstSeqNum squash_seq_num = inst->seqNum;
+    discardStallObservations(tid, squash_seq_num);
 
     // Might have to tell fetch to unblock.
     if (decodeStatus[tid] == Blocked ||
@@ -386,6 +480,7 @@ Decode::squash(const DynInstPtr &inst, bool control_miss, ThreadID tid)
 unsigned
 Decode::squash(ThreadID tid)
 {
+    discardStallObservations(tid, fromCommit->commitInfo[tid].doneSeqNum);
     DPRINTF(Decode, "[tid:%i] Squashing.\n",tid);
 
     if (decodeStatus[tid] == Blocked ||
@@ -641,17 +736,34 @@ Decode::tick()
             ++stats.productiveCycles;
         } else {
             ++stats.noOutputCycles;
+            unsigned category = 4;
             if (emptyIcacheRequest) {
+                category = 0;
                 ++stats.icacheNoOutputCycles;
                 cpu->ppDecodeEmptyIcacheStall->notify(emptyIcacheRequest);
             } else if (emptyItlbWait) {
+                category = 1;
                 ++stats.itlbNoOutputCycles;
             } else if (downstreamWait) {
+                category = 2;
                 ++stats.backendNoOutputCycles;
             } else if (recoveryWait) {
+                category = 3;
                 ++stats.recoveryNoOutputCycles;
             } else {
                 ++stats.otherNoOutputCycles;
+            }
+            if (activeThreads->size() == 1) {
+                auto &pending = pendingStalls[activeThreads->front()];
+                pending.tid = activeThreads->front();
+                ++pending.categories[category];
+                if (category == 0) {
+                    auto &wait = pending.lineWaits[emptyIcacheRequest];
+                    ++wait.cycles;
+                    wait.lastTick = curTick();
+                }
+            } else {
+                ++stats.pathUnsupportedCycles;
             }
         }
     }
@@ -773,6 +885,11 @@ Decode::decodeInsts(ThreadID tid)
         // queue.  The next instruction may not be valid, so check to
         // see if branches were predicted correctly.
         toRename->insts[toRenameIndex] = inst;
+        auto &pending = pendingStalls[tid];
+        if (pending.total()) {
+            ownedStalls.emplace(inst->seqNum, std::move(pending));
+            pending = StallObservation{};
+        }
 
         ++(toRename->size);
         ++toRenameIndex;

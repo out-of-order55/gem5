@@ -20,6 +20,9 @@ struct FecLineEvidence : Extension<Request, FecLineEvidence>
     int64_t reuseDistance = -1;
     unsigned residencyState = 0; // 0 unknown, 1 first observed, 2 evicted, 3 invalidated
     bool observed = false, miss = false, confirmed = false;
+    // Observation only, set by the demand-miss probe even without a SQL
+    // monitor or canonical PDIP lifecycle. Never controls cache behavior.
+    bool decoderDemandMiss = false;
     Tick confirmation = MaxTick;
     // Owned by PDIP; the payload must not retain this Request or extension.
     // Clones share the same miss lifetime rather than duplicating an event.

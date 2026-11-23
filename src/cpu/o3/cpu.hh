@@ -210,6 +210,9 @@ class CPU : public BaseCPU
     ProbePointArg<std::pair<DynInstPtr, PacketPtr> > *ppDataAccessComplete;
     ProbePointArg<RequestPtr> *ppDecodeIcacheStall;
     ProbePointArg<RequestPtr> *ppDecodeEmptyIcacheStall;
+    void confirmDecoderStalls(const DynInstPtr &inst) {
+        decode.confirmStallObservation(inst);
+    }
 
     /** Register probe points. */
     void regProbePoints() override;

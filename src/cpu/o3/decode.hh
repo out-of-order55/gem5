@@ -42,6 +42,8 @@
 #ifndef __CPU_O3_DECODE_HH__
 #define __CPU_O3_DECODE_HH__
 
+#include <array>
+#include <map>
 #include <queue>
 
 #include "base/statistics.hh"
@@ -49,6 +51,7 @@
 #include "cpu/o3/dyn_inst_ptr.hh"
 #include "cpu/o3/limits.hh"
 #include "cpu/timebuf.hh"
+#include "mem/request.hh"
 
 namespace gem5
 {
@@ -136,6 +139,8 @@ class Decode
      * instructions as possible.
      */
     void tick();
+    void confirmStallObservation(const DynInstPtr &inst);
+    void resetStallObservations();
 
     /** Determines what to do based on decode's current status.
      * @param status_change decode() sets this variable if there was a status
@@ -152,6 +157,26 @@ class Decode
     void decodeInsts(ThreadID tid);
 
   private:
+    // Simulation-only path evidence. Consecutive no-output ticks are owned
+    // by the next forwarded instruction, and enter CP stats only at commit.
+    struct StallObservation {
+        struct LineWait {
+            uint64_t cycles = 0;
+            Tick lastTick = 0;
+        };
+        ThreadID tid = InvalidThreadID;
+        std::array<uint64_t, 5> categories{};
+        std::map<RequestPtr, LineWait> lineWaits;
+        uint64_t total() const {
+            uint64_t value = 0;
+            for (auto n : categories) value += n;
+            return value;
+        }
+    };
+    std::array<StallObservation, MaxThreads> pendingStalls;
+    std::map<InstSeqNum, StallObservation> ownedStalls;
+    void discardStallObservations(ThreadID tid, InstSeqNum after);
+    uint64_t outstandingStallCycles() const;
     /** Inserts a thread's instructions into the skid buffer, to be decoded
      * once decode unblocks.
      */
@@ -304,7 +329,9 @@ class Decode
         static std::string statusStrings[ThreadStatusMax];
         static std::string statusDefinitions[ThreadStatusMax];
 
-        DecodeStats(CPU *cpu);
+        DecodeStats(CPU *cpu, Decode *owner);
+        Decode *owner;
+        void resetStats() override;
 
         /** Stat for total number of cycles spent in each decode state */
         statistics::Vector status;
@@ -317,6 +344,17 @@ class Decode
         statistics::Scalar backendNoOutputCycles;
         statistics::Scalar recoveryNoOutputCycles;
         statistics::Scalar otherNoOutputCycles;
+        statistics::Scalar cpNoOutputCycles;
+        statistics::Scalar cpLineWaitCycles;
+        statistics::Scalar cpFecLineWaitCycles;
+        statistics::Scalar cpUnconfirmedLineWaitCycles;
+        statistics::Scalar cpItlbCycles;
+        statistics::Scalar cpBackendCycles;
+        statistics::Scalar cpRecoveryCycles;
+        statistics::Scalar cpOtherCycles;
+        statistics::Scalar pathDiscardedCycles;
+        statistics::Scalar pathUnsupportedCycles;
+        statistics::Value pathPendingCycles;
         /** Stat for number of times a branch is resolved at decode. */
         statistics::Scalar branchResolved;
         /** Stat for number of times a branch mispredict is detected. */
