@@ -1,0 +1,119 @@
+{
+  "status": "validated-measurements-with-phase-caveats",
+  "dataset_version": "h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive",
+  "selected_by_user": "2026-11-23T09:36:13.778205+08:00",
+  "default_for": "Functional H2DV fixed configurations and matched Base FDIP/Base PDIP only",
+  "experiment_root": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive",
+  "source_experiment": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-functional27-fixed31-fdip-pdip-roundrobin-core1-10m100m-20261118-225256",
+  "source_analysis": "/data1/GB/gem5/results/prefetch_reproduction/06_running/h2dv-functional27-fixed31-fdip-pdip-roundrobin-core1-10m100m-20261118-225256/analysis-snapshot-20261123-0923",
+  "scope": "complete-functional-workload-subset",
+  "source_experiment_complete": false,
+  "source_requested_workloads": 27,
+  "workloads": [
+    "benchbase-auctionmark",
+    "benchbase-epinions",
+    "benchbase-noop",
+    "benchbase-otmetrics",
+    "benchbase-resourcestresser",
+    "benchbase-seats",
+    "benchbase-sibench",
+    "benchbase-smallbank",
+    "benchbase-tatp",
+    "benchbase-templated",
+    "benchbase-tpcc",
+    "benchbase-twitter",
+    "benchbase-voter",
+    "benchbase-wikipedia",
+    "benchbase-ycsb",
+    "dacapo-cassandra",
+    "dacapo-h2",
+    "dacapo-h2o",
+    "dacapo-kafka",
+    "dacapo-luindex",
+    "dacapo-lusearch",
+    "dacapo-spring",
+    "dacapo-tomcat",
+    "renaissance-chirper",
+    "renaissance-http"
+  ],
+  "workload_count": 25,
+  "excluded_incomplete_workloads": [
+    "benchbase-hyadapt",
+    "benchbase-tpch"
+  ],
+  "fixed_configurations": 31,
+  "fixed_points": 775,
+  "baseline_fdip_points": 25,
+  "baseline_pdip_points": 25,
+  "completed": 825,
+  "total": 825,
+  "binary_sha256": "c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52",
+  "binary_path": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive/binary/gem5.fast",
+  "source_commit": "98e1cde103a49eca4b3c0cc0413567d63a004692",
+  "warmup": 10000000,
+  "measurement": 100000000,
+  "measurement_core": 1,
+  "pdip_measurement_core_only": true,
+  "other_cores": "FDIP only",
+  "ptw_cache_enabled": false,
+  "database_enabled": false,
+  "local_entries": 256,
+  "local_assoc": 8,
+  "sets": [
+    64,
+    128,
+    256,
+    512,
+    1024
+  ],
+  "ways": [
+    4,
+    6,
+    8,
+    12,
+    16,
+    18
+  ],
+  "include_l1_only": true,
+  "mapping": "bit-reverse",
+  "shared_tail": true,
+  "checkpoint_kind": "functional",
+  "csv": {
+    "fixed": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive/fixed-configurations.csv",
+    "fdip": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive/baseline-fdip.csv",
+    "pdip": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive/baseline-pdip.csv",
+    "summary": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive/workload-summary.csv"
+  },
+  "acceptance": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive/archive-validation.json",
+  "limitations": [
+    "User-selected complete 25-workload subset; parent 27-workload experiment remains incomplete.",
+    "Hyadapt and TPCH are excluded, not successful measurements; CHBenchmark was excluded at launch.",
+    "Functional restore plus 10M warmup / 100M core1 instructions; not representative SimPoints.",
+    "Single measurement per configuration; no confidence intervals; offline best is not online performance.",
+    "CPU IPC and whole-interval elapsed simulated time differ; scheduling/wait phases can differ.",
+    "Lusearch has a major execution-phase mismatch: Base PDIP ROI 79.76079683s, S256W16 ROI 2.2189943135s. Retained as descriptive measurements, not causal prefetch speedup.",
+    "Large Cassandra/H2/Spring/Tomcat IPC gains do not imply equal elapsed-time or business-throughput gains.",
+    "Reuse requires matching binary, inputs, actual nonprefetch configuration and measurement scope."
+  ],
+  "verify_tool": "util/prefetch_reproduction/plots/01_baseline/archive_h2dv_functional_reference.py",
+  "geomeans": [
+    {
+      "comparison": "Base PDIP / Base FDIP",
+      "speedup": 1.0428173698197032,
+      "gain_pct": 4.281736981970319,
+      "workloads": 25
+    },
+    {
+      "comparison": "Per-workload best / Base PDIP",
+      "speedup": 1.0677108827635877,
+      "gain_pct": 6.771088276358772,
+      "workloads": 25
+    },
+    {
+      "comparison": "Per-workload best / Base FDIP",
+      "speedup": 1.1134274544913978,
+      "gain_pct": 11.34274544913978,
+      "workloads": 25
+    }
+  ]
+}

@@ -24,6 +24,31 @@ may add stricter rules for a subdirectory, but it must not weaken these rules.
   or an instruction to expand an online controller's action space. Base PDIP
   normalization continues to use `01_baseline/registry/latest-pdip.json`.
 
+## Default functional H2DV reference
+
+- User-selected 2026-11-23: functional (`func`) H2DV fixed-configuration data
+  and matched Base FDIP/Base PDIP comparisons default to
+  `results/prefetch_reproduction/01_baseline/latest-h2dv-functional/` and
+  `01_baseline/registry/latest-h2dv-functional.json`. Version:
+  `h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive`.
+- This is the complete 25-workload subset: 775 fixed points and 25 each of
+  same-binary FDIP/PDIP, totaling 825 accepted measurements. The source
+  27-workload experiment remains incomplete; Hyadapt and TPCH are excluded.
+  Never describe this reference as a complete 27-workload result.
+- Functional restore, core1 10M warmup / 100M measurement; only core1 enables
+  PDIP, other cores FDIP only; PTW/DB off; local table 256 entries / 8 ways,
+  bit-reverse/shared-tail; 31 fixed configurations as in the grid above.
+- Use this archive's `baseline-fdip.csv` and `baseline-pdip.csv` for func
+  normalization. The earlier 11-workload SimPoint registries remain separate.
+  Reuse still requires matching binary, frozen inputs, actual nonprefetch
+  configuration and measurement scope.
+- Retain phase/scheduling caveats: Lusearch has a major execution-phase
+  mismatch; large Java IPC gains are descriptive measurements, not validated
+  elapsed-time or application-throughput gains. Preserve these points and
+  annotations; do not silently remove them or claim causal prefetch speedup.
+- Per-workload best is offline selection among 31 fixed configurations;
+  selecting this reference does not change an online controller's actions.
+
 ## Mathematical output
 
 - Whenever a response contains a formula or mathematical notation, first invoke

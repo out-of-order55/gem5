@@ -1,0 +1,427 @@
+{
+  "benchbase-auctionmark": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-auctionmark/m5.cpt",
+      "size": 17275444,
+      "mtime_ns": 1786765694799469872
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-auctionmark/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 520332824,
+      "mtime_ns": 1786765649103398258
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-auctionmark/board.physmem.store0.pmem",
+      "size": 340090162,
+      "mtime_ns": 1786765694531469389
+    }
+  ],
+  "benchbase-epinions": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-epinions/m5.cpt",
+      "size": 17275452,
+      "mtime_ns": 1786765580871334477
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-epinions/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 20325784,
+      "mtime_ns": 1786765542235323674
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-epinions/board.physmem.store0.pmem",
+      "size": 263675959,
+      "mtime_ns": 1786765580627334349
+    }
+  ],
+  "benchbase-noop": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-noop/m5.cpt",
+      "size": 17274817,
+      "mtime_ns": 1786765548955324150
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-noop/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 11344344,
+      "mtime_ns": 1786765510259329880
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-noop/board.physmem.store0.pmem",
+      "size": 260562288,
+      "mtime_ns": 1786765548691324121
+    }
+  ],
+  "benchbase-otmetrics": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-otmetrics/m5.cpt",
+      "size": 17277650,
+      "mtime_ns": 1786503498459006407
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-otmetrics/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 254196824,
+      "mtime_ns": 1786503448779089611
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-otmetrics/board.physmem.store0.pmem",
+      "size": 331583454,
+      "mtime_ns": 1786503498207006763
+    }
+  ],
+  "benchbase-resourcestresser": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-resourcestresser/m5.cpt",
+      "size": 17275543,
+      "mtime_ns": 1786765560235326296
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-resourcestresser/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 15882904,
+      "mtime_ns": 1786765521663326032
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-resourcestresser/board.physmem.store0.pmem",
+      "size": 261609696,
+      "mtime_ns": 1786765559983326229
+    }
+  ],
+  "benchbase-seats": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-seats/m5.cpt",
+      "size": 17275386,
+      "mtime_ns": 1786765699527478506
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-seats/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 462700184,
+      "mtime_ns": 1786765652983403479
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-seats/board.physmem.store0.pmem",
+      "size": 349933596,
+      "mtime_ns": 1786765699275478039
+    }
+  ],
+  "benchbase-sibench": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-sibench/m5.cpt",
+      "size": 17275440,
+      "mtime_ns": 1786765577223332638
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-sibench/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 14335384,
+      "mtime_ns": 1786765538427323674
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-sibench/board.physmem.store0.pmem",
+      "size": 259632734,
+      "mtime_ns": 1786765576931332498
+    }
+  ],
+  "benchbase-smallbank": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-smallbank/m5.cpt",
+      "size": 17275220,
+      "mtime_ns": 1786765666907423556
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-smallbank/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 385869144,
+      "mtime_ns": 1786765623115367584
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-smallbank/board.physmem.store0.pmem",
+      "size": 300185272,
+      "mtime_ns": 1786765666655423175
+    }
+  ],
+  "benchbase-tatp": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-tatp/m5.cpt",
+      "size": 17275591,
+      "mtime_ns": 1786765583419335861
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-tatp/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 184637464,
+      "mtime_ns": 1786765537683323697
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-tatp/board.physmem.store0.pmem",
+      "size": 324340585,
+      "mtime_ns": 1786765583151335711
+    }
+  ],
+  "benchbase-templated": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-templated/m5.cpt",
+      "size": 17295784,
+      "mtime_ns": 1786765550415324334
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-templated/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 11211224,
+      "mtime_ns": 1786765510747329677
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-templated/board.physmem.store0.pmem",
+      "size": 268818095,
+      "mtime_ns": 1786765550163324300
+    }
+  ],
+  "benchbase-tpcc": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-tpcc/m5.cpt",
+      "size": 17270917,
+      "mtime_ns": 1786503012737399483
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-tpcc/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 255835864,
+      "mtime_ns": 1786502965521889992
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-tpcc/board.physmem.store0.pmem",
+      "size": 368544020,
+      "mtime_ns": 1786503012481401979
+    }
+  ],
+  "benchbase-twitter": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-twitter/m5.cpt",
+      "size": 17275440,
+      "mtime_ns": 1786765586995337937
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-twitter/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 19011224,
+      "mtime_ns": 1786765541855323666
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-twitter/board.physmem.store0.pmem",
+      "size": 318368723,
+      "mtime_ns": 1786765586735337782
+    }
+  ],
+  "benchbase-voter": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-voter/m5.cpt",
+      "size": 17275549,
+      "mtime_ns": 1786765580579334324
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-voter/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 17172504,
+      "mtime_ns": 1786765542015323669
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-voter/board.physmem.store0.pmem",
+      "size": 260794086,
+      "mtime_ns": 1786765580311334185
+    }
+  ],
+  "benchbase-wikipedia": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-wikipedia/m5.cpt",
+      "size": 17267156,
+      "mtime_ns": 1786503096784669607
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-wikipedia/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 435077784,
+      "mtime_ns": 1786503050853046993
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-wikipedia/board.physmem.store0.pmem",
+      "size": 486918291,
+      "mtime_ns": 1786503096508671729
+    }
+  ],
+  "benchbase-ycsb": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-ycsb/m5.cpt",
+      "size": 17275746,
+      "mtime_ns": 1786765580455334259
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-ycsb/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 18682584,
+      "mtime_ns": 1786765541067323653
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/benchbase-ycsb/board.physmem.store0.pmem",
+      "size": 283811242,
+      "mtime_ns": 1786765580191334122
+    }
+  ],
+  "dacapo-cassandra": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-cassandra/m5.cpt",
+      "size": 17268653,
+      "mtime_ns": 1786503058476980877
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-cassandra/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 171832984,
+      "mtime_ns": 1786503004117484448
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-cassandra/board.physmem.store0.pmem",
+      "size": 589215824,
+      "mtime_ns": 1786503058216983107
+    }
+  ],
+  "dacapo-h2": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-h2/m5.cpt",
+      "size": 17267197,
+      "mtime_ns": 1786503359271312042
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-h2/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 12471704,
+      "mtime_ns": 1786503307643488373
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-h2/board.physmem.store0.pmem",
+      "size": 397762083,
+      "mtime_ns": 1786503359015312824
+    }
+  ],
+  "dacapo-h2o": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-h2o/m5.cpt",
+      "size": 17268355,
+      "mtime_ns": 1786502777288556783
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-h2o/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 170614104,
+      "mtime_ns": 1786502710417837738
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-h2o/board.physmem.store0.pmem",
+      "size": 758154678,
+      "mtime_ns": 1786502777028561379
+    }
+  ],
+  "dacapo-kafka": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-kafka/m5.cpt",
+      "size": 17267219,
+      "mtime_ns": 1786502737153301373
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-kafka/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 1409129304,
+      "mtime_ns": 1786502690390261899
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-kafka/board.physmem.store0.pmem",
+      "size": 419955932,
+      "mtime_ns": 1786502736897306351
+    }
+  ],
+  "dacapo-luindex": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-luindex/m5.cpt",
+      "size": 17295764,
+      "mtime_ns": 1786765881251960365
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-luindex/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 39274584,
+      "mtime_ns": 1786765765203620447
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-luindex/board.physmem.store0.pmem",
+      "size": 971912382,
+      "mtime_ns": 1786765880983959463
+    }
+  ],
+  "dacapo-lusearch": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-lusearch/m5.cpt",
+      "size": 17330162,
+      "mtime_ns": 1786502914194497148
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-lusearch/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 160958744,
+      "mtime_ns": 1786502842143494735
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-lusearch/board.physmem.store0.pmem",
+      "size": 1092050400,
+      "mtime_ns": 1786502913942500331
+    }
+  ],
+  "dacapo-spring": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-spring/m5.cpt",
+      "size": 17270646,
+      "mtime_ns": 1786502850183374357
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-spring/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 11943384,
+      "mtime_ns": 1786502803196112505
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-spring/board.physmem.store0.pmem",
+      "size": 374202634,
+      "mtime_ns": 1786502849923378212
+    }
+  ],
+  "dacapo-tomcat": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-tomcat/m5.cpt",
+      "size": 17267233,
+      "mtime_ns": 1786502943782137323
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-tomcat/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 59492184,
+      "mtime_ns": 1786502899302688821
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/dacapo-tomcat/board.physmem.store0.pmem",
+      "size": 326032325,
+      "mtime_ns": 1786502943530140275
+    }
+  ],
+  "renaissance-chirper": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/renaissance-chirper/m5.cpt",
+      "size": 17267258,
+      "mtime_ns": 1786502928118324401
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/renaissance-chirper/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 64409304,
+      "mtime_ns": 1786502884690884035
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/renaissance-chirper/board.physmem.store0.pmem",
+      "size": 375346347,
+      "mtime_ns": 1786502927846327718
+    }
+  ],
+  "renaissance-http": [
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/renaissance-http/m5.cpt",
+      "size": 17267251,
+      "mtime_ns": 1786502884698883926
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/renaissance-http/board.pc.south_bridge.ide.disks.image.cow",
+      "size": 58864024,
+      "mtime_ns": 1786502841683501697
+    },
+    {
+      "path": "/data2/cpu_workload/gem5/server_workload/checkpoints/functional/amd64-java/renaissance-http/board.physmem.store0.pmem",
+      "size": 371408435,
+      "mtime_ns": 1786502884442887412
+    }
+  ]
+}

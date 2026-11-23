@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "workloads": 25,
+  "fixed_points": 775,
+  "geomeans": [
+    {
+      "comparison": "Base PDIP / Base FDIP",
+      "speedup": 1.0428173698197032,
+      "gain_pct": 4.281736981970319,
+      "workloads": 25
+    },
+    {
+      "comparison": "Per-workload best / Base PDIP",
+      "speedup": 1.0677108827635877,
+      "gain_pct": 6.771088276358772,
+      "workloads": 25
+    },
+    {
+      "comparison": "Per-workload best / Base FDIP",
+      "speedup": 1.1134274544913978,
+      "gain_pct": 11.34274544913978,
+      "workloads": 25
+    }
+  ],
+  "per_geometry_geomean_points": 31,
+  "source_archive": "/data1/GB/gem5/results/prefetch_reproduction/01_baseline/h2dv-functional25-fixed31-fdip-pdip-core1only-ptwoff-10m100m-20261123-archive"
+}
