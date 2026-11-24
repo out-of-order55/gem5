@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "checked_at": "2026-11-24T14:03:49.535683+08:00",
+  "source_experiment": "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-decoder-cp-functional22-10m100m-20261123-213721",
+  "workloads": 22,
+  "statistics_version": "decoder-dlf-cp-v2",
+  "geomean_fec_speedup_estimate": 1.0609814745494905,
+  "geomean_l1i_speedup_estimate": 1.1030871307784524,
+  "arithmetic_mean_ipc": {
+    "base_fdip_ipc": 0.6000652110555932,
+    "fec_zero_wait_ipc_estimate": 0.6323456796853203,
+    "l1i_zero_wait_ipc_estimate": 0.6563349069217732
+  },
+  "limitations": [
+    "Offline subtraction does not reproduce changed execution/cache/scheduling timing.",
+    "L includes confirmed hit response waits; not an ideal-hit-rate experiment."
+  ]
+}
