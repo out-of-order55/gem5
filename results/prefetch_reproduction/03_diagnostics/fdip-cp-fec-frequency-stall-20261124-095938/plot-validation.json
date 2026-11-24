@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "checked_at": "2026-11-24T09:59:42.162070+08:00",
+  "source_experiment": "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-decoder-cp-functional22-10m100m-20261123-213721",
+  "statistics_version": "decoder-dlf-cp-v2",
+  "complete_workloads": 17,
+  "requested_workloads": 22,
+  "aggregate_published": false,
+  "pending_workloads": [
+    "dacapo-lusearch",
+    "dacapo-spring",
+    "dacapo-tomcat",
+    "renaissance-chirper",
+    "renaissance-http"
+  ],
+  "definitions": {
+    "fec_miss_share": "finalizedFECs / retiredMisses; correct-path dynamic misses only",
+    "fec_stall_share": "cpFecLineWaitCycles / cpLineWaitCycles; committed-use request waits"
+  },
+  "geomean": null,
+  "caveats": [
+    "FEC event is any retired miss with observed decode starvation; not only high-cost training events.",
+    "Miss and stall ratios use separately defined dynamic event and cycle populations.",
+    "No partial GeoMean; pending observations are not zero-valued data."
+  ]
+}
