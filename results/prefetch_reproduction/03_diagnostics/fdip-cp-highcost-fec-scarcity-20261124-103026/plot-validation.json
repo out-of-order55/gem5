@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "checked_at": "2026-11-24T10:30:30.490179+08:00",
+  "source_experiment": "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-decoder-cp-functional22-10m100m-20261123-213721",
+  "statistics_version": "decoder-dlf-cp-v2",
+  "complete_workloads": 18,
+  "requested_workloads": 22,
+  "aggregate_published": false,
+  "pending_workloads": [
+    "dacapo-lusearch",
+    "dacapo-spring",
+    "dacapo-tomcat",
+    "renaissance-http"
+  ],
+  "definitions": {
+    "high_cost_miss_share": "(finalizedFECs - filteredLowCost) / all L1-I demandMisses; threshold >10 cycles; denominator includes speculation",
+    "fec_stall_share": "cpFecLineWaitCycles / cpLineWaitCycles; all FEC stall, not high-cost-only; committed-use request waits"
+  },
+  "geomean": null,
+  "caveats": [
+    "Blue numerator is the strict >10-cycle FEC subset; blue denominator includes speculative demand misses.",
+    "Orange includes all confirmed FEC stall cycles; high-cost-only FEC stall cycles are not separately accumulated.",
+    "Miss and stall ratios use separately defined dynamic event and cycle populations.",
+    "No partial GeoMean; pending observations are not zero-valued data."
+  ]
+}
