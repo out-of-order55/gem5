@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "checked_at": "2026-11-24T13:54:58.299770+08:00",
+  "source_experiment": "/data1/GB/gem5/results/prefetch_reproduction/06_running/fdip-decoder-cp-functional22-10m100m-20261123-213721",
+  "statistics_version": "decoder-dlf-cp-v2",
+  "complete_workloads": 22,
+  "requested_workloads": 22,
+  "aggregate_published": true,
+  "pending_workloads": [],
+  "definitions": {
+    "high_cost_miss_share": "(finalizedFECs - filteredLowCost) / all L1-I demandMisses; threshold >10 cycles; denominator includes speculation",
+    "fec_stall_share": "cpFecLineWaitCycles / cpLineWaitCycles; all FEC stall, not high-cost-only; committed-use request waits"
+  },
+  "geomean": {
+    "workload": "GeoMean",
+    "status": "complete",
+    "all_demand_misses_including_speculation": "",
+    "correct_path_misses": "",
+    "finalized_fec_misses": "",
+    "high_cost_fec_misses": "",
+    "high_cost_miss_share": 0.18020364316669676,
+    "committed_line_wait_cycles": "",
+    "fec_line_wait_cycles": "",
+    "fec_stall_share": 0.48404555940415034
+  },
+  "caveats": [
+    "Blue numerator is the strict >10-cycle FEC subset; blue denominator includes speculative demand misses.",
+    "Orange includes all confirmed FEC stall cycles; high-cost-only FEC stall cycles are not separately accumulated.",
+    "Miss and stall ratios use separately defined dynamic event and cycle populations.",
+    "No partial GeoMean; pending observations are not zero-valued data."
+  ]
+}
