@@ -1,0 +1,53 @@
+
+digraph TargetEncode {
+
+  graph [bgcolor="white", fontname="Noto Sans CJK SC", fontsize=21,
+         labelloc=t, pad=.25, nodesep=.32, ranksep=.60, splines=polyline];
+  node [shape=box, style="rounded,filled", fontname="Noto Sans CJK SC",
+        fontsize=12, color="#8ba2b6", fillcolor="#eef5fb", margin=".18,.12"];
+  edge [fontname="Noto Sans CJK SC", fontsize=10, color="#506b82", arrowsize=.75];
+
+  rankdir=TB;
+  label="Target encode 架构｜当前 H2DV shared-base HBE\n有符号 VA 行位移 · 60-bit payload · 80-bit 编码行 · 最多 4 个 target 槽";
+  subgraph cluster_write {
+    label="训练 / 更新路径（通过训练采样的 pair）";
+    color="#b6cddd"; style=rounded; fontsize=15;
+    pair [label="输入：trigger VA S、target VA T\n64B cache line\n来自 buffered trigger / FEC 训练"];
+    delta [label="有符号位移编码\nd = (T >> 6) − (S >> 6)\n内存中保留符号扩展\n自指目标 d=0 不训练", fillcolor="#fff2d6", color="#c4a05b"];
+    merge [label="行更新 / mask 合并\n精确重复：更新已有目标\n相邻 +1…+4 行：合并 mask4\n向低地址重基后重新检查容量"];
+    layout [label="Shared-base 布局选择\n枚举已有目标作为 anchor a\nB = d_a，b = signedWidth(B)\n其余槽保存 o_i = d_i − B\nn>1：w = floor((60 − b − 4n)/(n−1))\nn=1：仅保存 B 和 mask4", fillcolor="#fff2d6", color="#c4a05b"];
+    fit [label="容量 / 可表示性检查\nn ≤ 4；offset 有符号宽度 ≤ w\nb + (n−1)w + 4n ≤ 60\n放不下：淘汰旧槽后重试\n单个目标仍不可表示：拒绝 / 计数"];
+    {rank=same; pair; delta; merge;}
+    {rank=same; layout; fit;}
+    pair -> delta -> merge;
+    merge -> layout;
+    layout -> fit;
+  }
+  row [shape=plain, label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="9" COLOR="#678294">
+      <TR><TD COLSPAN="6" BGCOLOR="#dcefe4"><B>编码后的单行：80 bits = 10 bytes</B></TD></TR>
+      <TR><TD BGCOLOR="#edf3f8">n[2]<BR/>1 bit</TD><TD BGCOLOR="#edf3f8">NRU<BR/>1 bit</TD><TD BGCOLOR="#edf3f8">tag<BR/>10 bits</TD><TD BGCOLOR="#fff2d6">anchor width b<BR/>6 bits</TD><TD BGCOLOR="#dcefe4">payload<BR/>60 bits</TD><TD BGCOLOR="#edf3f8">n[1:0]<BR/>2 bits</TD></TR>
+      <TR><TD COLSPAN="6" ALIGN="LEFT">payload：B + anchor mask4 + (o_i + mask4) …；anchor 先存；未用位填零<BR/>count=0 表示无效；w 从 n、b 和预算推导；无 offset-width / anchor-index 字段<BR/>当前 shared-base 无 per-target confidence；本地运行时对象不等于这 80-bit 后备记录</TD></TR>
+    </TABLE>>];
+  fit -> row [label="packSharedTargets / 后备表序列化"];
+  subgraph cluster_read {
+    label="查询 / 解码 / 预取路径";
+    color="#b6cddd"; style=rounded; fontsize=15;
+    lookup [label="FTQ 当前查询 key\n查本地相关表\n必要时读 H2DV 后备记录"];
+    unpack [label="行命中：检查 tag / count\n读取 n、b，推导 w\nsign-extend B、o_i"];
+    reconstruct [label="重建目标位移与 VA\nanchor：d_a = B\n其余：d_i = B + o_i\nT_i = ((S >> 6) + d_i) << 6", fillcolor="#fff2d6", color="#c4a05b"];
+    mask [label="mask4 展开\n每槽 base target 进入候选\nmask[k] → T_i + 64(k+1)\n共享 TQ / PQ / MSHR 资源门禁"];
+    issue [label="目标仍是 VA\nTQ → 正常地址翻译 / ITLB\nPQ → 物理预取请求"];
+    {rank=same; lookup; unpack; reconstruct;}
+    {rank=same; mask; issue;}
+    lookup -> unpack -> reconstruct;
+    reconstruct -> mask -> issue;
+  }
+  row -> unpack [label="unpackSharedTargets", style=dashed];
+  example [shape=note, fillcolor="#fffdf3", color="#c7bd91", fontsize=11,
+    label="位宽示例（不代表实测分布）\nd = [1048576, 1048579, 1048583, 1048587] 行\nB = 1048576，b = 22，offset = [3, 7, 11]\nn = 4，推导 w = 7；22 + 3×7 + 4×4 = 59 ≤ 60 bits\n普通等宽编码每槽要 22+4+c bits，无法在 60 bits 中容纳 4 槽。"];
+  note [shape=note, fillcolor="#fffdf3", color="#c7bd91", fontsize=11,
+    label="机制范围与边界\n① 当前 shared-base：confidence=0，无置信度发射筛选；发射仍受队列 / MSHR 限制。\n② 另有等宽 target encode 分支：每槽 w+mask4+confidence；不是本图主格式。\n③ 普通 Base PDIP 的 fixed delta34 行是 88 bits，不要与此 80-bit 编码行混淆。\n④ overflow-extra、PGO、元数据容量动态调整均为独立机制，未画入。\n⑤ 这是算法 / 数据通路架构，不承诺新增编码器的门级面积或流水延迟。"];
+  {rank=same; example; note;}
+  issue -> example [style=invis];
+}

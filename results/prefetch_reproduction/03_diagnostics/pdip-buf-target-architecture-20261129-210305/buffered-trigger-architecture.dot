@@ -1,0 +1,63 @@
+
+digraph BufferedTrigger {
+
+  graph [bgcolor="white", fontname="Noto Sans CJK SC", fontsize=21,
+         labelloc=t, pad=.25, nodesep=.32, ranksep=.60, splines=polyline];
+  node [shape=box, style="rounded,filled", fontname="Noto Sans CJK SC",
+        fontsize=12, color="#8ba2b6", fillcolor="#eef5fb", margin=".18,.12"];
+  edge [fontname="Noto Sans CJK SC", fontsize=10, color="#506b82", arrowsize=.75];
+
+  rankdir=TB;
+  label="Buffered trigger 架构｜当前 H2DV 的已提交 redirect 历史\n6 项历史 · 同线程筛选 · refill 后选择 · commit 后训练";
+  subgraph cluster_lookup {
+    label="正常查询路径：每次 FTQ 插入都可查询，不等待历史选择";
+    color="#b6cddd"; style=rounded; fontsize=15;
+    ftq [label="FTQ 插入\n有 exit branch：取结束块\n否则：取起始块 / NIP"];
+    table [label="PDIP / H2DV 相关表\nkey：当前 FTQ 查询地址\n本地表，必要时访问后备表", fillcolor="#dcefe4", color="#75a18a"];
+    issue [label="Target 解码与 mask 展开\nVA → TQ / ITLB → PQ\n共享预取发射路径"];
+    {rank=same; ftq; table; issue;}
+    ftq -> table [label="lookup"];
+    table -> issue [label="hit / targets"];
+  }
+  subgraph cluster_history {
+    label="历史捕获：先待提交，再进入有界 buffer";
+    color="#b6cddd"; style=rounded; fontsize=15;
+    redirect [label="实际生效的 branch redirect\n过滤非控制指令 / 已 squash\n按 ignore_returns 策略过滤 Return"];
+    pending [label="待提交候选\nbranchSeq、tid、源分支 VA 行\nredirectTick、源 FTQ 查询证据"];
+    commit [label="该 redirect 分支实际 Commit\n记录 commitTick\n去重后 admission", fillcolor="#fff2d6", color="#c4a05b"];
+    history [label="Committed Redirect Buffer（6 项）\n保存源 key + commitTick + tid\n满时淘汰最早插入项\n查询时排除 squash / 其他线程", fillcolor="#dcefe4", color="#75a18a"];
+    squash [label="Squash：失效年轻分支候选\n已被 FTQ / miss 引用的候选\n即使移出 buffer 仍受失效约束", fillcolor="#f9e7e7", color="#bc8888"];
+    {rank=same; redirect; pending; commit; history;}
+    redirect -> pending;
+    pending -> commit [label="同一动态分支"];
+    commit -> history;
+    squash -> pending [style=dashed, color="#b36b6b", label="invalidate", constraint=false];
+    squash -> history [style=dashed, color="#b36b6b", constraint=false];
+  }
+  subgraph cluster_training {
+    label="训练路径：用实际 miss 服务时间选择提前出现的已提交 trigger";
+    color="#b6cddd"; style=rounded; fontsize=15;
+    miss [label="Demand I-cache miss\n记录 t_miss\nrefill 时记录 t_refill"];
+    lead [label="所需提前量\nR = t_refill − t_miss + PQ margin\n当前 PQ margin = 10 cycles", fillcolor="#fff2d6", color="#c4a05b"];
+    choose [label="Trigger selector：检查全部合格历史\n优先：t_miss − t_commit ≥ R 中\ncommit 时间最近的一项\n无及时项：选最早的合格 commit", fillcolor="#fff2d6", color="#c4a05b"];
+    saved [label="MissState 保存选择结果\ntrigger key + timely 标记\n不立即训练，不修改当前 lookup"];
+    fec [label="该 miss 对应的指令实际 Commit\n确认 FEC → stall >10 cycles\n后端停顿条件 → 25% 训练采样"];
+    update [label="训练 pair\n所选源分支 key → FEC target VA\nTarget encode / 行更新", fillcolor="#dcefe4", color="#75a18a"];
+    fallback [label="若没有合格 buffer 候选\n使用该 miss / FTQ 保存的\n已提交 resteer 或 last-taken 源\n源无效则跳过训练"];
+    {rank=same; miss; lead; choose; saved;}
+    {rank=same; fec; update; fallback;}
+    miss -> lead;
+    lead -> choose;
+    choose -> saved [label="refill 时绑定"];
+    saved -> fec;
+    fec -> update [label="门禁通过"];
+    fallback -> saved [label="无历史候选时", style=dashed];
+  }
+  ftq -> pending [label="源 FTQ key / lookupTick\n仅用于绑定诊断", style=dashed];
+  history -> choose [label="有效、同线程、已提交\nt_commit ≤ t_miss"];
+  update -> table [label="写回关联", color="#267654", penwidth=1.6, constraint=false];
+  note [shape=note, fillcolor="#fffdf3", color="#c7bd91", fontsize=11,
+        label="实现边界\n① 时间比较实际用 commitTick；不是 lookupTick。\n② buffer 选择改变训练源，正常预测仍由 FTQ lookup 触发。\n③ pending / miss 引用是模拟器状态，图不宣称硬件寄存器面积或精确流水级。\n④ 普通 source 编码路径；PHR / sampled-pairs / DUCB 不在本图范围。"];
+  {rank=same; squash; note;}
+  update -> note [style=invis];
+}

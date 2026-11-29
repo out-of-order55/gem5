@@ -1,0 +1,19 @@
+{
+  "created_at": "2026-11-29T21:03:06.579919+08:00",
+  "source_commit": "b8b8d8fc26bccd8920f60634a0708a572f3b87b9",
+  "source_sha256": {
+    "src/mem/cache/prefetch/pdip_buffered_trigger.hh": "1bbd62fe77771dee143b56da91135a9d7fe03a1cbec7c4b9e3e8524d7b2dd7e3",
+    "src/mem/cache/prefetch/pdip_target_encoding.hh": "7d8c8fdd259f0f70bd4baa7f1cebfeba3f7b30885d01f0349b82ef4db1fedcb3",
+    "src/mem/cache/prefetch/pdip.cc": "6911043ed648d098f13d277d0e2f523530665ae9c88740a531425651a3c271e8",
+    "src/mem/cache/prefetch/pdip.hh": "434f49e4f4070bb3015d58c43716f240eacf302ce4bfea2b1f294e68156dd979",
+    "src/mem/cache/prefetch/pdip_virtual.cc": "ad0040dff70e00ae6cf69bbe9a9a95840f526ec72a2423bc38249b5a57f26b4b",
+    "src/mem/cache/prefetch/Prefetcher.py": "f973b151879155f12cf92d0020656433340da59e0940823c9a97684d3c654858",
+    "src/mem/cache/pdip_metadata.hh": "9112b57f21881c5e6509b0366e895b807a75104ed14099abeda4b5b85292f68f"
+  },
+  "scope": "Current source architecture, ordinary VA trigger and shared-base target encoding; not a timing or area validation.",
+  "implementation_notes": [
+    "Buffered selector compares commitTick, not source lookupTick.",
+    "Encoded row is 80 bits; variable payload is 60 bits; confidence is zero in shared-base mode.",
+    "No simulator source changed and no new experiment launched."
+  ]
+}
