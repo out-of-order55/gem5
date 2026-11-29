@@ -1,0 +1,321 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="1152pt" height="720pt" viewBox="0 0 1152 720" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-11-29T21:27:51.240082</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.9.4, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 720
+L 1152 720
+L 1152 0
+L 0 0
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 50.8032 213.336
+L 63.93312 213.336
+L 63.93312 157.464
+L 50.8032 157.464
+z
+" clip-path="url(#p434f751108)" style="fill: #dbeafa; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 63.93312 213.336
+L 77.06304 213.336
+L 77.06304 157.464
+L 63.93312 157.464
+z
+" clip-path="url(#p434f751108)" style="fill: #edf0f3; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 77.06304 213.336
+L 208.36224 213.336
+L 208.36224 157.464
+L 77.06304 157.464
+z
+" clip-path="url(#p434f751108)" style="fill: #edf0f3; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 208.36224 213.336
+L 287.14176 213.336
+L 287.14176 157.464
+L 208.36224 157.464
+z
+" clip-path="url(#p434f751108)" style="fill: #ffedc9; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 287.14176 213.336
+L 1074.93696 213.336
+L 1074.93696 157.464
+L 287.14176 157.464
+z
+" clip-path="url(#p434f751108)" style="fill: #dcefe3; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 1074.93696 213.336
+L 1101.1968 213.336
+L 1101.1968 157.464
+L 1074.93696 157.464
+z
+" clip-path="url(#p434f751108)" style="fill: #dbeafa; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 50.8032 408.888
+L 435.94752 408.888
+L 435.94752 353.016
+L 50.8032 353.016
+z
+" clip-path="url(#p434f751108)" style="fill: #ffedc9; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 435.94752 408.888
+L 505.97376 408.888
+L 505.97376 353.016
+L 435.94752 353.016
+z
+" clip-path="url(#p434f751108)" style="fill: #ffedc9; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 505.97376 408.888
+L 628.51968 408.888
+L 628.51968 353.016
+L 505.97376 353.016
+z
+" clip-path="url(#p434f751108)" style="fill: #dbeafa; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 628.51968 408.888
+L 698.54592 408.888
+L 698.54592 353.016
+L 628.51968 353.016
+z
+" clip-path="url(#p434f751108)" style="fill: #dbeafa; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 698.54592 408.888
+L 821.09184 408.888
+L 821.09184 353.016
+L 698.54592 353.016
+z
+" clip-path="url(#p434f751108)" style="fill: #dcefe3; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 821.09184 408.888
+L 891.11808 408.888
+L 891.11808 353.016
+L 821.09184 353.016
+z
+" clip-path="url(#p434f751108)" style="fill: #dcefe3; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 891.11808 408.888
+L 1013.664 408.888
+L 1013.664 353.016
+L 891.11808 353.016
+z
+" clip-path="url(#p434f751108)" style="fill: #eee3f6; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 1013.664 408.888
+L 1083.69024 408.888
+L 1083.69024 353.016
+L 1013.664 353.016
+z
+" clip-path="url(#p434f751108)" style="fill: #eee3f6; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 1083.69024 408.888
+L 1101.1968 408.888
+L 1101.1968 353.016
+L 1083.69024 353.016
+z
+" clip-path="url(#p434f751108)" style="fill: #edf0f3; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 50.8032 632.376
+L 296.64 632.376
+L 296.64 583.488
+L 50.8032 583.488
+z
+" clip-path="url(#p434f751108)" style="fill: #ffedc9; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 318.9888 632.376
+L 564.8256 632.376
+L 564.8256 583.488
+L 318.9888 583.488
+z
+" clip-path="url(#p434f751108)" style="fill: #dbeafa; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 587.1744 632.376
+L 833.0112 632.376
+L 833.0112 583.488
+L 587.1744 583.488
+z
+" clip-path="url(#p434f751108)" style="fill: #dcefe3; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_20">
+    <path d="M 855.36 632.376
+L 1101.1968 632.376
+L 1101.1968 583.488
+L 855.36 583.488
+z
+" clip-path="url(#p434f751108)" style="fill: #eee3f6; stroke: #7790a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 55.27296 419.364
+L 501.504 419.364
+" clip-path="url(#p434f751108)" style="fill: none; stroke: #20354b; stroke-width: 1.4; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 510.44352 419.364
+L 694.07616 419.364
+" clip-path="url(#p434f751108)" style="fill: none; stroke: #20354b; stroke-width: 1.4; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 703.01568 419.364
+L 886.64832 419.364
+" clip-path="url(#p434f751108)" style="fill: none; stroke: #20354b; stroke-width: 1.4; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 895.58784 419.364
+L 1079.22048 419.364
+" clip-path="url(#p434f751108)" style="fill: none; stroke: #20354b; stroke-width: 1.4; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="fill: #20354b; font: 700 24px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: middle" x="576" y="45.3585" transform="rotate(-0 576 45.3585)">Shared-base 槽位结构</text>
+   </g>
+   <g id="text_2">
+    <text style="fill: #20354b; font: 14px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: middle" x="576" y="78.086781" transform="rotate(-0 576 78.086781)">当前 H2DV：80-bit 后备记录 · 60-bit payload · 无 confidence</text>
+   </g>
+   <g id="text_3">
+    <text style="fill: #20354b; font: 700 15px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: start" x="50.8032" y="126.683063" transform="rotate(-0 50.8032 126.683063)">① 整行物理布局（按 bit 编号从小到大）</text>
+   </g>
+   <g id="text_4">
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(132.874515 181.992562)">tag</text>
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(122.217015 195.429937)">10 bits</text>
+   </g>
+   <g id="text_5">
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(243.942937 181.992562)">b</text>
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(231.073875 195.429937)">6 bits</text>
+   </g>
+   <g id="text_6">
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: middle" x="681.03936" y="188.71125" transform="rotate(-0 681.03936 188.71125)">payload：60 bits</text>
+   </g>
+   <g id="text_7">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: start" x="50.8032" y="237.323312" transform="rotate(-0 50.8032 237.323312)">bit 0：count[2]；bit 1：NRU</text>
+   </g>
+   <g id="text_8">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: end" x="1101.1968" y="237.323312" transform="rotate(-0 1101.1968 237.323312)">bits 78–79：count[1:0]</text>
+   </g>
+   <g id="text_9">
+    <text style="fill: #20354b; font: 13px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: start" x="50.8032" y="272.795187" transform="rotate(-0 50.8032 272.795187)">count：目标槽数量（0–4）；b：基准 B 的有符号编码位宽。两者独立。</text>
+   </g>
+   <g id="text_10">
+    <text style="fill: #20354b; font: 700 15px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: start" x="50.8032" y="322.830375" transform="rotate(-0 50.8032 322.830375)">② 展开 payload：以 4 个目标槽、b = 22 为例</text>
+   </g>
+   <g id="text_11">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(226.853876 377.828516)">基准 B</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(224.587704 390.146109)">22 bits</text>
+   </g>
+   <g id="text_12">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(464.010015 377.828516)">M₀</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(467.461265 390.146109)">4</text>
+   </g>
+   <g id="text_13">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(549.398361 377.828516)">offset₁</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(551.958439 390.146109)">7 bits</text>
+   </g>
+   <g id="text_14">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(656.582175 377.828516)">M₁</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(660.033425 390.146109)">4</text>
+   </g>
+   <g id="text_15">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(741.970521 377.828516)">offset₂</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(744.530599 390.146109)">7 bits</text>
+   </g>
+   <g id="text_16">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(849.154335 377.828516)">M₂</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(852.605585 390.146109)">4</text>
+   </g>
+   <g id="text_17">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(934.542681 377.828516)">offset₃</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(937.102759 390.146109)">7 bits</text>
+   </g>
+   <g id="text_18">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(1041.726495 377.828516)">M₃</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(1045.177745 390.146109)">4</text>
+   </g>
+   <g id="text_19">
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: middle" x="278.38848" y="443.62725" transform="rotate(-0 278.38848 443.62725)">槽 0（基准槽）</text>
+   </g>
+   <g id="text_20">
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: middle" x="602.25984" y="443.62725" transform="rotate(-0 602.25984 443.62725)">槽 1</text>
+   </g>
+   <g id="text_21">
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: middle" x="794.832" y="443.62725" transform="rotate(-0 794.832 443.62725)">槽 2</text>
+   </g>
+   <g id="text_22">
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: middle" x="987.40416" y="443.62725" transform="rotate(-0 987.40416 443.62725)">槽 3</text>
+   </g>
+   <g id="text_23">
+    <text style="fill: #20354b; font: 10px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: end" x="1101.1968" y="334.823375" transform="rotate(-0 1101.1968 334.823375)">最后 1 bit 未使用</text>
+   </g>
+   <g id="text_24">
+    <text style="fill: #20354b; font: 13px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: start" x="50.8032" y="482.445187" transform="rotate(-0 50.8032 482.445187)">w = ⌊(60 − b − 4×count) ÷ (count − 1)⌋ = 7 bits（count &gt; 1）</text>
+   </g>
+   <g id="text_25">
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: start" x="50.8032" y="516.95925" transform="rotate(-0 50.8032 516.95925)">不保存 offset 位宽或 anchor 索引：w 由头部推导，基准槽始终先存。</text>
+   </g>
+   <g id="text_26">
+    <text style="fill: #20354b; font: 700 15px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: start" x="50.8032" y="566.675062" transform="rotate(-0 50.8032 566.675062)">③ 查询还原（位移单位均为 64B 缓存行）</text>
+   </g>
+   <g id="text_27">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(162.974256 604.808516)">槽 0</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(156.146522 617.126109)">d₀ = B</text>
+   </g>
+   <g id="text_28">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(431.159856 604.808516)">槽 1</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(398.378997 617.126109)">d₁ = B + offset₁</text>
+   </g>
+   <g id="text_29">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(699.345456 604.808516)">槽 2</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(666.564597 617.126109)">d₂ = B + offset₂</text>
+   </g>
+   <g id="text_30">
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(967.531056 604.808516)">槽 3</text>
+    <text style="fill: #20354b; font: 11px 'DejaVu Sans', 'Noto Sans CJK JP'" transform="translate(934.750197 617.126109)">d₃ = B + offset₃</text>
+   </g>
+   <g id="text_31">
+    <text style="fill: #20354b; font: 12px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: middle" x="576" y="664.109812" transform="rotate(-0 576 664.109812)">目标行号 = 当前 trigger 行号 + dᵢ；再按 Mᵢ 展开后续第 1–4 条相邻行。</text>
+   </g>
+   <g id="text_32">
+    <text style="fill: #20354b; font: 10px 'DejaVu Sans', 'Noto Sans CJK JP'; text-anchor: middle" x="576" y="697.991375" transform="rotate(-0 576 697.991375)">Mᵢ 是 mask4，目标本身隐含存在；count = 0 表示整行无效。槽边界随 count、b 改变，图示并非固定分槽。</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p434f751108">
+   <rect x="17.28" y="10.8" width="1117.44" height="698.4"/>
+  </clipPath>
+ </defs>
+</svg>
