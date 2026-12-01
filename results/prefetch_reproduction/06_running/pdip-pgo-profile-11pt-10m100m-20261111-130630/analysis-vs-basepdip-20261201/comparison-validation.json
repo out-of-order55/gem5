@@ -1,0 +1,110 @@
+{
+  "source_status": {
+    "state": "complete",
+    "started_at": "2026-11-11T13:06:30.869973+08:00",
+    "complete": 11,
+    "total": 11,
+    "failed": [],
+    "failure_reasons": {},
+    "jobs": 16,
+    "timeout": 12000,
+    "retries": 0,
+    "ended_at": "2026-11-11T16:12:48.363461+08:00",
+    "residual_processes": []
+  },
+  "reference_version": "pdip-base-event-delta34-core1only-ptwoff-10m100m-20261117-052150",
+  "reference_binary_sha256": "c976f7c4589a2f74f371e754aa7ee15cdde739a2a5457a1b0b32100f844fcf52",
+  "measured_binary_sha256": "b9e962a6d2cfb35ca743af6df9f7fe3b6efd6d8598aa4f1156558ef2ce101cad",
+  "measured_pdip_cores": [
+    0,
+    1,
+    2
+  ],
+  "reference_pdip_cores": [
+    1
+  ],
+  "comparison": "Descriptive, not controlled; different binaries, cores, table sizes and predictor modes.",
+  "definition": "Final core1 ROI committed instructions / cycles; equal-weight GeoMean of workload IPC ratios.",
+  "geomean_ratio": 0.9439802377007055,
+  "geomean_change_pct": -5.60197622992945,
+  "live_residual_processes": [],
+  "evidence": [
+    {
+      "workload": "verilator",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/verilator/pgo_profile/simpoint-0",
+      "roi_instructions": 100000002.0,
+      "roi_cycles": 103253477.0,
+      "stats_sha256": "44a61af5260ced76c2db081fedae22a4b5df12d283bde981621602fad6c88ea8"
+    },
+    {
+      "workload": "kafka.final",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/kafka.final/pgo_profile/simpoint-2",
+      "roi_instructions": 100000000.0,
+      "roi_cycles": 141482193.0,
+      "stats_sha256": "6a3b66b80a9e372ef23a2b0a30056e45e9b17ead3370b47df338cdad8f5c8eab"
+    },
+    {
+      "workload": "benchbase-tpcc2.no_security_features",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/benchbase-tpcc2.no_security_features/pgo_profile/simpoint-2",
+      "roi_instructions": 100000000.0,
+      "roi_cycles": 113043903.0,
+      "stats_sha256": "14f3f6698cf82531728655fbf94a8e0fbda8674e182961cb10b51f432409a459"
+    },
+    {
+      "workload": "tomcat.dacapo-new",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/tomcat.dacapo-new/pgo_profile/simpoint-1",
+      "roi_instructions": 100000000.0,
+      "roi_cycles": 127188553.0,
+      "stats_sha256": "95315fb59561840ac3a5f369753220ad6deec76014f629e06b747f5e1eb0e4f7"
+    },
+    {
+      "workload": "benchbase-ycsb",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/benchbase-ycsb/pgo_profile/simpoint-3",
+      "roi_instructions": 100000005.0,
+      "roi_cycles": 117321111.0,
+      "stats_sha256": "f1146d6b6009722b48f7835322aa0d0e135eca4c175f1f94ffe9a5b3bf1c03ce"
+    },
+    {
+      "workload": "benchbase-twitter",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/benchbase-twitter/pgo_profile/simpoint-3",
+      "roi_instructions": 100000000.0,
+      "roi_cycles": 117928650.0,
+      "stats_sha256": "105643d725208e65950af044079833b006ca3c8be290cc4b06cbd4c7f0869eb7"
+    },
+    {
+      "workload": "benchbase-voter",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/benchbase-voter/pgo_profile/simpoint-3",
+      "roi_instructions": 100000000.0,
+      "roi_cycles": 121139052.0,
+      "stats_sha256": "4b20d42ec447130a9e2d78e2c2460c3069466d534b15a42963e6fd228faba5e9"
+    },
+    {
+      "workload": "benchbase-smallbank",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/benchbase-smallbank/pgo_profile/simpoint-1",
+      "roi_instructions": 100000001.0,
+      "roi_cycles": 226510421.0,
+      "stats_sha256": "ae41db313aa0c595d96240a8f6f2281f846fec619c8b86ed4743687b4dbf9eb8"
+    },
+    {
+      "workload": "benchbase-tatp",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/benchbase-tatp/pgo_profile/simpoint-0",
+      "roi_instructions": 100000000.0,
+      "roi_cycles": 187727787.0,
+      "stats_sha256": "efe23ac68c08f393164e178a1fc2ba0490c8f39b655446b95dcf48a0d2907174"
+    },
+    {
+      "workload": "benchbase-sibench",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/benchbase-sibench/pgo_profile/simpoint-0",
+      "roi_instructions": 100000000.0,
+      "roi_cycles": 176146858.0,
+      "stats_sha256": "c93915b419ecc3fa41f3305a266f03dad838054d5bf938a102dd2658bd2f147d"
+    },
+    {
+      "workload": "benchbase-noop",
+      "run": "/data1/GB/gem5/results/prefetch_reproduction/06_running/pdip-pgo-profile-11pt-10m100m-20261111-130630/results/benchbase-noop/pgo_profile/simpoint-0",
+      "roi_instructions": 100000002.0,
+      "roi_cycles": 228578897.0,
+      "stats_sha256": "72195e19638572857d27c1c2a18c8b8f085d968ba257ef541f4d4f4a11bf09e5"
+    }
+  ]
+}
